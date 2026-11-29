@@ -33,11 +33,15 @@ import {
 /** Path erasure yang sama dengan yang dipakai erasure-router. */
 const ERASURE_PATH = '/api/v1/members/:memberId/erasure';
 
-/** Host minimal yang dibutuhkan: aplikasi Express atau subrouter. */
+/**
+ * Host minimal yang dibutuhkan: aplikasi Express atau subrouter.
+ * Handler bersifat variadic supaya adapter bisa menyisipkan middleware
+ * penjaga (autentikasi + otorisasi) sebelum handler route.
+ */
 export interface ErasureExpressHost {
-  get(path: string, handler: RequestHandler): unknown;
-  post(path: string, handler: RequestHandler): unknown;
-  delete(path: string, handler: RequestHandler): unknown;
+  get(path: string, ...handlers: RequestHandler[]): unknown;
+  post(path: string, ...handlers: RequestHandler[]): unknown;
+  delete(path: string, ...handlers: RequestHandler[]): unknown;
 }
 
 /**
@@ -53,7 +57,12 @@ export interface ErasurePrismaClient extends ErasureNotificationPrismaClient {
       orderBy: { createdAt: 'asc' };
     }): Promise<Array<{ type: string; payloadJson: string }>>;
     create(args: {
-      data: { type: string; payloadJson: string };
+      data: {
+        type: string;
+        payloadJson: string;
+        actorUserId?: string | null;
+        familyTreeId?: string | null;
+      };
     }): Promise<unknown>;
   };
 }
@@ -62,10 +71,20 @@ export interface ErasurePrismaClient extends ErasureNotificationPrismaClient {
 export interface ErasureExpressAdapterOptions {
   app: ErasureExpressHost;
   prisma: ErasurePrismaClient;
+  /**
+   * Middleware yang dijalankan sebelum handler route (urutan dijaga).
+   * Route erasure menulis/membaca PII level member, jadi pemanggil WAJIB
+   * mengisi ini dengan requireAuth + otorisasi per-member (pemilik tree
+   * atau subjek data itu sendiri). Tanpa middleware, route tetap terpasang
+   * terbuka; nilainya opsional semata untuk harness uji lama.
+   */
+  authorize?: RequestHandler[];
 }
 
 interface ErasureExpressRequest extends Request {
   params: { memberId?: string } & Request['params'];
+  /** Diisi requireAuth server; `user` dipertahankan untuk harness uji lama. */
+  userId?: string;
   user?: { id?: string };
 }
 
@@ -84,7 +103,8 @@ function toRequestHandler(handler: ErasureRouteHandler): RequestHandler {
     const erasureReq = req as ErasureExpressRequest;
     const ctx = {
       memberId: String(erasureReq.params.memberId ?? ''),
-      userId: String(erasureReq.user?.id ?? ''),
+      // requireAuth mengisi req.userId; `user` hanya jalur lama.
+      userId: String(erasureReq.userId ?? erasureReq.user?.id ?? ''),
       body: erasureReq.body,
     };
     handler(ctx)
@@ -138,18 +158,31 @@ export function createErasureExpressAdapter(options: ErasureExpressAdapterOption
         row.payloadJson,
         ctxExtra?.memberId ?? '',
       );
-      let payloadJson = row.payloadJson;
+      // treeId dipakai dua kali: DEK untuk enkripsi payload dan kolom
+      // familyTreeId di ledger Event (ADR 0003: event tanpa tree tidak
+      // terproyeksi ke admin/activity feed).
+      let treeId: string | null = null;
       try {
-        const parsedPayload: unknown = JSON.parse(row.payloadJson);
-        const treeId = await resolveTreeIdForMember(prisma, payloadMemberId);
-        if (treeId !== null) {
-          payloadJson = encryptEventForWrite(treeId, parsedPayload).stored;
-        }
+        treeId = await resolveTreeIdForMember(prisma, payloadMemberId);
       } catch {
-        payloadJson = row.payloadJson;
+        treeId = null;
+      }
+      let payloadJson = row.payloadJson;
+      if (treeId !== null) {
+        try {
+          const parsedPayload: unknown = JSON.parse(row.payloadJson);
+          payloadJson = encryptEventForWrite(treeId, parsedPayload).stored;
+        } catch {
+          payloadJson = row.payloadJson;
+        }
       }
       await prisma.event.create({
-        data: { type: row.type, payloadJson },
+        data: {
+          type: row.type,
+          payloadJson,
+          actorUserId: ctxExtra?.userId ? ctxExtra.userId : null,
+          familyTreeId: treeId,
+        },
       });
 
       // Emisi notifikasi owner fire-and-log: seluruh kegagalan ditelan
@@ -166,10 +199,14 @@ export function createErasureExpressAdapter(options: ErasureExpressAdapterOption
     },
   };
 
+  // Middleware penjaga (requireAuth + otorisasi per-member) membungkus
+  // ketiga route; urutannya dijaga persis seperti yang diberikan.
+  const guards: RequestHandler[] = options.authorize ?? [];
+
   const router: ErasureRouter = {
-    get: (_path, handler) => app.get(ERASURE_PATH, toRequestHandler(handler)),
-    post: (_path, handler) => app.post(ERASURE_PATH, toRequestHandler(handler)),
-    delete: (_path, handler) => app.delete(ERASURE_PATH, toRequestHandler(handler)),
+    get: (_path, handler) => app.get(ERASURE_PATH, ...guards, toRequestHandler(handler)),
+    post: (_path, handler) => app.post(ERASURE_PATH, ...guards, toRequestHandler(handler)),
+    delete: (_path, handler) => app.delete(ERASURE_PATH, ...guards, toRequestHandler(handler)),
   };
 
   registerErasureRoutes(router, deps);

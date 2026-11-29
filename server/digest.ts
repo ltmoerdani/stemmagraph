@@ -103,7 +103,9 @@ export async function loadUpcomingReminders(
   if (treeIds.length === 0) return [];
   const [members, events] = await Promise.all([
     prisma.familyMember.findMany({
-      where: { treeId: { in: [...treeIds] }, isAlive: true, birthDate: { not: '' } },
+      // birthDate non-nullable DateTime; filter string lama `not: ''`
+      // membuat Prisma melempar error, jadi dihapus.
+      where: { treeId: { in: [...treeIds] }, isAlive: true },
       select: { id: true, name: true, birthDate: true },
     }),
     prisma.lifeEvent.findMany({

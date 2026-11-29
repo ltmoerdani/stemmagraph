@@ -68,7 +68,6 @@ import { applyMemberVisibility, redactMember } from '../src/lib/privacy/member-r
 import { resolveVisibilityWithSettings } from '../src/lib/privacy/relationship-visibility-settings';
 import {
   calculateRelationshipDistance,
-  DEFAULT_RELATIONSHIP_DISTANCE_LIMIT,
 } from '../src/lib/privacy/relationship-privacy';
 import {
   defaultFamilyPrivacySettings,
@@ -209,7 +208,52 @@ interface PublicUser {
 // ─── Auth Helpers ────────────────────────────────────────
 
 function signToken(userId: string): string {
-  return jwt.sign({ sub: userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  // jti dipakai logout untuk mencabut token tanpa tabel sesi (lihat
+  // revokedTokenIds). exp tetap 7 hari seperti sebelumnya.
+  return jwt.sign({ sub: userId, jti: randomUUID() }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+}
+
+/**
+ * Daftar cabut token in-memory (P2). JWT stateless tidak bisa dicabut tanpa
+ * menyimpan sesuatu; untuk deployment satu proses ini cukup: logout mencatat
+ * jti sampai exp aslinya, dan requireAuth menolak jti yang tercatat.
+ * Restart proses mengosongkan daftar, sama seperti hilangnya cache apa pun.
+ */
+const revokedTokenIds = new Map<string, number>();
+const REVOKED_SWEEP_THRESHOLD = 512;
+
+function pruneRevokedTokens(nowMs: number): void {
+  if (revokedTokenIds.size < REVOKED_SWEEP_THRESHOLD) return;
+  for (const [jti, expMs] of revokedTokenIds) {
+    if (expMs <= nowMs) revokedTokenIds.delete(jti);
+  }
+}
+
+function isTokenRevoked(jti: string | undefined, nowMs: number): boolean {
+  if (jti === undefined) return false;
+  const expMs = revokedTokenIds.get(jti);
+  if (expMs === undefined) return false;
+  if (expMs <= nowMs) {
+    revokedTokenIds.delete(jti);
+    return false;
+  }
+  return true;
+}
+
+// ─── Auth rate limiting (P2) ─────────────────────────────
+// Login dikunci per (IP, email): satu IP bersama tidak menghabiskan kuota
+// akun lain, tetapi tebakan password pada satu akun tetap dibatasi.
+// Register dikunci per IP karena tidak ada identitas lain sebelum akun ada.
+const loginLimiter = new FixedWindowRateLimiter({ limit: 20, windowMs: 5 * 60_000 });
+const registerLimiter = new FixedWindowRateLimiter({ limit: 10, windowMs: 60 * 60_000 });
+
+function authRateKey(req: express.Request, purpose: string, subject?: string): string {
+  return `${req.ip ?? 'unknown'}|${purpose}|${(subject ?? '').trim().toLowerCase()}`;
+}
+
+function sendAuthRateLimited(res: express.Response, retryAfterSeconds: number): express.Response {
+  res.set('Retry-After', String(retryAfterSeconds));
+  return res.status(429).json({ code: 'AUTH_RATE_LIMITED', message: 'Too many attempts; retry later' });
 }
 
 function toPublicUser(user: User): PublicUser {
@@ -284,6 +328,10 @@ async function requireAuth(req: AuthenticatedRequest, res: express.Response, nex
       res.status(401).json({ code: 'UNAUTHORIZED', message: 'Invalid token payload' });
       return;
     }
+    if (isTokenRevoked(typeof payload.jti === 'string' ? payload.jti : undefined, Date.now())) {
+      res.status(401).json({ code: 'UNAUTHORIZED', message: 'Token has been revoked (logged out)' });
+      return;
+    }
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user) {
       res.status(401).json({ code: 'UNAUTHORIZED', message: 'Account no longer exists' });
@@ -347,6 +395,9 @@ async function requireOwner(req: AuthenticatedRequest, res: express.Response, ne
 
 app.post('/api/v1/auth/register', async (req, res) => {
   try {
+    const registerLimit = registerLimiter.check(authRateKey(req, 'register'));
+    if (!registerLimit.allowed) return sendAuthRateLimited(res, registerLimit.retryAfterSeconds);
+
     const { email, password, name, familyName } = req.body;
     const invitationToken =
       typeof req.body?.invitationToken === 'string' && req.body.invitationToken !== ''
@@ -489,6 +540,11 @@ app.post('/api/v1/auth/login', async (req, res) => {
       return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'email and password are required' });
     }
 
+    // Limiter per (IP, email): hit hanya dicatat setelah body valid agar
+    // request rusak tidak menghabiskan kuota akun yang sah.
+    const loginLimit = loginLimiter.check(authRateKey(req, 'login', typeof email === 'string' ? email : ''));
+    if (!loginLimit.allowed) return sendAuthRateLimited(res, loginLimit.retryAfterSeconds);
+
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       return res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
@@ -525,7 +581,26 @@ app.get('/api/v1/auth/session', requireAuth, async (req: AuthenticatedRequest, r
   }
 });
 
-app.post('/api/v1/auth/logout', (_req, res) => res.status(204).send());
+app.post('/api/v1/auth/logout', (req, res) => {
+  // P2: JWT stateless, jadi satu-satunya pencabutan tanpa tabel sesi adalah
+  // memblokir jti sampai exp aslinya. Token rusak/kedaluwarsa tetap 204:
+  // logout tidak boleh gagal hanya karena token sudah tidak berlaku.
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    try {
+      const payload = jwt.verify(authHeader.slice(7), JWT_SECRET) as jwt.JwtPayload;
+      const jti = typeof payload.jti === 'string' ? payload.jti : null;
+      if (jti !== null) {
+        const expMs = typeof payload.exp === 'number' ? payload.exp * 1000 : Date.now() + 7 * 86_400_000;
+        revokedTokenIds.set(jti, expMs);
+        pruneRevokedTokens(Date.now());
+      }
+    } catch {
+      // Token tidak valid: tidak ada yang perlu dicabut.
+    }
+  }
+  return res.status(204).send();
+});
 
 // ─── Admin: Account Management (P2-1) ────────────────────
 // All routes require an active owner. The state machine and the
@@ -1688,13 +1763,13 @@ app.get('/api/v1/trees', requireAuth, async (_req: AuthenticatedRequest, res) =>
     const roleByTree = new Map(memberships.map((m) => [m.treeId, m.role as TreeRole]));
     const fallback: TreeRole | null = user !== null && user.role === 'owner' ? 'owner' : null;
     if (user !== null && user.role === 'owner') {
-      const trees = await prisma.familyTree.findMany({ orderBy: { createdAt: 'desc' } });
+      const trees = await withComputedTreeCounts(await prisma.familyTree.findMany({ orderBy: { createdAt: 'desc' } }));
       return res.json(trees.map((t) => formatTree(t, roleByTree.get(t.id) ?? fallback)));
     }
-    const trees = await prisma.familyTree.findMany({
+    const trees = await withComputedTreeCounts(await prisma.familyTree.findMany({
       where: { id: { in: memberships.map((m) => m.treeId) } },
       orderBy: { createdAt: 'desc' },
-    });
+    }));
     res.json(trees.map((t) => formatTree(t, roleByTree.get(t.id) ?? fallback)));
   } catch (e) {
     res.status(500).json({ code: 'TREE_ERROR', message: (e as Error).message });
@@ -1707,7 +1782,8 @@ app.get('/api/v1/trees/:id', requireAuth, async (req: AuthenticatedRequest<{ id:
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
     const t = await prisma.familyTree.findUnique({ where: { id: req.params.id } });
     if (!t) return res.status(404).json({ code: 'NOT_FOUND', message: 'Tree not found' });
-    res.json(formatTree(t, guard.role));
+    const [counted] = await withComputedTreeCounts([t]);
+    res.json(formatTree(counted, guard.role));
   } catch (e) {
     res.status(500).json({ code: 'TREE_ERROR', message: (e as Error).message });
   }
@@ -1940,11 +2016,18 @@ app.get('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedR
       members: members.map((m) => ({ id: m.id, email: m.email })),
       relationships: relationships.map((r) => ({ memberId: r.memberId, relatedId: r.relatedId, type: r.type })),
     };
+    // Redaksi berbasis relasi hanya untuk role viewer. Owner/editor mengelola
+    // pohon sehingga wajib melihat daftar penuh (ADR 0002); sebelumnya mereka
+    // ikut ditapis, akibatnya pohon berisi anggota tanpa privacyStatus (mis.
+    // hasil template onboarding) tampak kosong bagi pemiliknya sendiri.
+    const privileged = guard.role === 'owner' || guard.role === 'editor';
     const visible = members
       .map((m) => {
         // v423-ac2a: RESN read enforcement fail-closed (CONFIDENTIAL dan
-        // LOCKED serta token tak dikenal tidak muncul di list).
+        // LOCKED serta token tak dikenal tidak muncul di list) — berlaku
+        // untuk semua role, termasuk owner.
         if (isResnHidden({ resnVerbatim: m.resnVerbatim })) return null;
+        if (privileged) return formatMember(m);
         const relation = resolveViewerRelation({ ...viewerRelationInput, targetMemberId: m.id });
         const minimal = {
           id: m.id,
@@ -2917,8 +3000,10 @@ app.get('/api/v1/trees/:treeId/reminders/upcoming', requireAuthStatsLiving, asyn
     if (!Number.isInteger(days) || days < 1 || days > 365) {
       return res.status(422).json({ code: 'INVALID_DAYS', message: 'days must be an integer between 1 and 365' });
     }
+    // birthDate non-nullable DateTime: sisa filter string lama (`not: ''`)
+    // membuat Prisma melempar 500, jadi filter itu dibuang.
     const members = await prisma.familyMember.findMany({
-      where: { treeId: req.params.treeId, isAlive: true, birthDate: { not: '' } },
+      where: { treeId: req.params.treeId, isAlive: true },
       select: { id: true, name: true, birthDate: true },
     });
     // v393: anggota wafat dengan tanggal haul efektif (haulOverrideDate
@@ -3034,8 +3119,10 @@ app.get('/api/v1/trees/:treeId/calendar.ics', async (req: express.Request<{ tree
     if (!tree) {
       return res.status(404).type('text/plain').send('Not Found');
     }
+    // birthDate non-nullable DateTime: filter string lama (`not: ''`)
+    // membuat feed ICS selalu gagal, jadi dibuang.
     const members = await prisma.familyMember.findMany({
-      where: { treeId: tree.id, isAlive: true, birthDate: { not: '' } },
+      where: { treeId: tree.id, isAlive: true },
       select: { id: true, name: true, birthDate: true },
     });
     const deceased = await prisma.familyMember.findMany({
@@ -3842,6 +3929,11 @@ app.get('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
     }
     const guard = await guardTreeAction(req.userId!, m.treeId, 'view_tree');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
+    // Owner/editor mengelola pohon: detail penuh tanpa redaksi relasi
+    // (ADR 0002). RESN LOCKED/CONFIDENTIAL tetap 404 di atas untuk semua role.
+    if (guard.role === 'owner' || guard.role === 'editor') {
+      return res.json(formatMember(m));
+    }
     // Privacy read wiring v261-i: hidden direspons 404 bentuk identik
     // dengan member nihil (anti-enumerasi); self dan deceased lolos penuh
     // lewat urutan aturan v260-i.
@@ -3988,13 +4080,79 @@ app.put('/api/v1/trees/:treeId/privacy-settings', requireAuth, async (req: Authe
   }
 });
 
+// ─── Mass-assignment guard (P2) ─────────────────────────
+// Body request anggota TIDAK lagi di-spread mentah ke Prisma. Tanpa
+// allowlist, klien bisa menyelundupkan kolom terlindungi (treeId lain,
+// privacyStatus tanpa catatan consent, mergedIntoId, resnVerbatim,
+// photoUrl). Daftar di bawah adalah satu-satunya permukaan tulis yang sah;
+// key lain diabaikan diam-diam, bukan diteruskan.
+const MEMBER_WRITABLE_FIELDS = [
+  'name',
+  'nickname',
+  'marga',
+  'gender',
+  'sexGed',
+  'birthDate',
+  'birthDateGed',
+  'deathDate',
+  'deathDateGed',
+  'birthPlace',
+  'currentLocation',
+  'profession',
+  'education',
+  'isAlive',
+  'generation',
+  'maritalStatus',
+  'notes',
+  'email',
+  'phone',
+  'associations',
+  'haulOverrideDate',
+] as const;
+
+const RELATIONSHIP_WRITABLE_FIELDS = ['memberId', 'relatedId', 'type'] as const;
+const RELATIONSHIP_TYPES = ['spouse', 'parent', 'child', 'sibling'] as const;
+
+/** Ambil hanya key yang diizinkan dan bernilai bukan undefined. */
+function pickWritable<T extends string>(body: unknown, allowed: readonly T[]): Partial<Record<T, unknown>> {
+  const source = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const out: Partial<Record<T, unknown>> = {};
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined) {
+      out[key] = source[key];
+    }
+  }
+  return out;
+}
+
+/**
+ * birthDate bertipe DateTime wajib (default now()). Klien lama/seed bisa
+ * mengirim string kosong; Prisma menolaknya dengan error sehingga route
+ * membalas 500. Key kosong dibuang: create memakai default, update tidak
+ * menyentuh kolom.
+ */
+function dropEmptyBirthDate(fields: Partial<Record<string, unknown>>): void {
+  const value = fields['birthDate'];
+  if (value === '' || value === null) delete fields['birthDate'];
+}
+
 app.post('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'create_member');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    const m = await prisma.familyMember.create({
-      data: { ...req.body, treeId: req.params.treeId, sexGed: req.body?.sexGed ?? null },
-    });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (name.length === 0) {
+      return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'name is required' });
+    }
+    const writable = pickWritable(req.body, MEMBER_WRITABLE_FIELDS);
+    dropEmptyBirthDate(writable);
+    const data = {
+      ...(writable as Record<string, unknown>),
+      name,
+      treeId: req.params.treeId,
+      sexGed: typeof req.body?.sexGed === 'string' ? req.body.sexGed : null,
+    } as unknown as Prisma.FamilyMemberUncheckedCreateInput;
+    const m = await prisma.familyMember.create({ data });
     res.status(201).json(formatMember(m));
   } catch (e) {
     res.status(500).json({ code: 'MEMBER_ERROR', message: (e as Error).message });
@@ -4133,7 +4291,17 @@ app.put('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
         }
       }
     }
-    const m = await prisma.familyMember.update({ where: { id: req.params.id }, data: req.body });
+    const m = await prisma.familyMember.update({
+      where: { id: req.params.id },
+      // Allowlist mass-assignment; nilai diteruskan apa adanya supaya
+      // kontrak v393 (string kosong = hapus override haul) tetap utuh.
+      // birthDate kosong dibuang agar tidak menjadi 500 (kolom DateTime).
+      data: (() => {
+        const writable = pickWritable(req.body, MEMBER_WRITABLE_FIELDS);
+        dropEmptyBirthDate(writable);
+        return writable as unknown as Prisma.FamilyMemberUncheckedUpdateInput;
+      })(),
+    });
     res.json(formatMember(m));
   } catch (e) {
     res.status(500).json({ code: 'MEMBER_ERROR', message: (e as Error).message });
@@ -4607,9 +4775,60 @@ app.get('/api/v1/members/:memberId/consent/self/events', requireAuth, async (req
 
 // ─── Erasure (S-09b-vi-ii-b, wiring adapter Express ke server hidup) ───────────
 
-createErasureExpressAdapter({ app, prisma });
+/**
+ * Otorisasi per-member untuk route consent self-service (erasure dan
+ * withdrawal). Sebelum perbaikan ini ketiga route terpasang TANPA
+ * autentikasi, sehingga siapa pun bisa memicu atau membaca status erasure
+ * untuk member mana pun. Aturan: pemilik/editor tree (manage_invitations,
+ * sama dengan jalur konsen owner) ATAU subjek data itu sendiri (email User
+ * == email member, memakai resolver pure resolveSelfConsentAccess).
+ */
+async function guardMemberSubjectOrOwner(
+  req: AuthenticatedRequest<{ memberId: string }>,
+  res: express.Response,
+  next: express.NextFunction,
+): Promise<void> {
+  try {
+    const memberId = String(req.params.memberId ?? '');
+    const member = await prisma.familyMember.findUnique({
+      where: { id: memberId },
+      select: { id: true, treeId: true, email: true },
+    });
+    if (!member) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found' });
+      return;
+    }
+    const role = await resolveTreeRole(req.userId!, member.treeId);
+    if (role !== null && canPerformTreeAction(role, 'manage_invitations')) {
+      next();
+      return;
+    }
+    const account = await prisma.user.findUnique({ where: { id: req.userId! }, select: { email: true } });
+    const access = resolveSelfConsentAccess({
+      viewerEmail: account?.email ?? '',
+      memberEmail: member.email,
+      memberId: member.id,
+      targetMemberId: memberId,
+    });
+    if (access.ok) {
+      next();
+      return;
+    }
+    // 403 tanpa membocorkan ada-tidaknya member (anti-enumerasi v261-i).
+    res.status(403).json({ code: 'FORBIDDEN_MEMBER', message: 'You may only access your own consent records' });
+  } catch {
+    res.status(500).json({ code: 'CONSENT_GUARD_ERROR', message: 'gagal memeriksa akses member' });
+  }
+}
 
-createWithdrawalExpressAdapter({ app, prisma });
+// Middleware Express bertipe RequestHandler; requireAuth/guard memakai
+// AuthenticatedRequest (userId) sehingga perlu cast eksplisit saat
+// diserahkan sebagai array (posisi array mematikan bivariance param).
+const consentRouteGuards = [requireAuth, guardMemberSubjectOrOwner] as unknown as express.RequestHandler[];
+
+createErasureExpressAdapter({ app, prisma, authorize: consentRouteGuards });
+
+createWithdrawalExpressAdapter({ app, prisma, authorize: consentRouteGuards });
 
 createErasurePurgeScheduler({ prisma });
 createConsentNotificationScheduler({ prisma });
@@ -4676,8 +4895,39 @@ app.post('/api/v1/trees/:treeId/relationships', requireAuth, async (req: Authent
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'create_relationship');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
+    // Mass-assignment guard: hanya tiga kolom kontrak yang boleh ditulis,
+    // dan kedua ujung relasi wajib anggota tree yang sama (BOLA).
+    const body = pickWritable(req.body, RELATIONSHIP_WRITABLE_FIELDS);
+    const memberId = typeof body.memberId === 'string' ? body.memberId : '';
+    const relatedId = typeof body.relatedId === 'string' ? body.relatedId : '';
+    const type = body.type;
+    if (memberId === '' || relatedId === '') {
+      return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'memberId and relatedId are required' });
+    }
+    if (memberId === relatedId) {
+      return res.status(422).json({ code: 'SELF_RELATIONSHIP', message: 'A member cannot be related to itself' });
+    }
+    if (typeof type !== 'string' || !(RELATIONSHIP_TYPES as readonly string[]).includes(type)) {
+      return res.status(400).json({
+        code: 'VALIDATION_ERROR',
+        message: `type must be one of: ${RELATIONSHIP_TYPES.join(', ')}`,
+      });
+    }
+    const ends = await prisma.familyMember.findMany({
+      where: { id: { in: [memberId, relatedId] } },
+      select: { id: true, treeId: true },
+    });
+    const inTree = new Set(ends.filter((m) => m.treeId === req.params.treeId).map((m) => m.id));
+    if (!inTree.has(memberId) || !inTree.has(relatedId)) {
+      return res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found in this tree' });
+    }
     const r = await prisma.familyRelationship.create({
-      data: { ...req.body, treeId: req.params.treeId },
+      data: {
+        treeId: req.params.treeId,
+        memberId,
+        relatedId,
+        type,
+      } as Prisma.FamilyRelationshipUncheckedCreateInput,
     });
     res.status(201).json(formatRelationship(r));
   } catch (e) {
@@ -5142,6 +5392,32 @@ app.post('/api/v1/trees/:treeId/share-links', requireAuth, async (req: Authentic
 });
 
 // ─── Formatters ──────────────────────────────────────────
+
+/**
+ * Hitungan anggota/generasi dihitung dari tabel anggota, bukan dari kolom
+ * denormalisasi `FamilyTree.memberCount` / `generationCount` yang tidak
+ * pernah diperbarui oleh CRUD anggota, seeding template onboarding, maupun
+ * GEDCOM apply — akibatnya dashboard menampilkan "0 anggota" untuk pohon
+ * yang jelas berisi orang. Satu groupBy per permintaan, selalu jujur.
+ */
+async function withComputedTreeCounts(trees: FamilyTree[]): Promise<FamilyTree[]> {
+  if (trees.length === 0) return trees;
+  const rows = await prisma.familyMember.groupBy({
+    by: ['treeId'],
+    where: { treeId: { in: trees.map((t) => t.id) } },
+    _count: { _all: true },
+    _max: { generation: true },
+  });
+  const byTree = new Map(rows.map((row) => [row.treeId, row]));
+  return trees.map((t) => {
+    const row = byTree.get(t.id);
+    return {
+      ...t,
+      memberCount: row?._count._all ?? 0,
+      generationCount: row?._max.generation ?? 0,
+    };
+  });
+}
 
 function formatTree(t: FamilyTree, viewerRole?: TreeRole | null) {
   return {
