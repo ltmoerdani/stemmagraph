@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { FamilyMember, FamilyStats, ViewMode, TreePosition } from '../types/family';
 import { getAdapter } from '@/lib/adapters';
-import type { FamilyMemberRecord, MemberRelationship } from '@/lib/adapters';
+import type { CreateMemberInput, FamilyMemberRecord, MemberRelationship } from '@/lib/adapters';
 import { isNameOnlyMember } from '@/types/redacted';
 import { getTree } from '@/lib/offline/idb';
 import { deserializeTree } from '@/lib/offline/familyStoreAdapter';
@@ -11,6 +11,29 @@ import type { ReconnectStatus } from '@/lib/offline/reconnect';
 // v111 slice 2: status hasil refresh reconnect untuk pohon aktif.
 // 'idle' berarti belum ada hasil yang perlu ditampilkan banner.
 export type ReconnectState = 'idle' | ReconnectStatus;
+
+// ─── Perluasan lokal kolom haul override ───────────────────
+//
+// haulOverrideDate (v393) sudah ada sebagai kolom DB dan sudah dikumpulkan
+// UnifiedMemberModal, tetapi belum dideklarasikan di kontrak adapter
+// (FamilyMemberRecord/CreateMemberInput) dan src/lib/adapters/** dipegang
+// worker lain. Perluasan lokal ini menjaga jalur simpan tetap utuh tanpa
+// mengubah kontrak milik worker tersebut.
+
+/** Record adapter + kolom haul override. */
+type MemberRecordWithHaulOverride = FamilyMemberRecord & {
+  haulOverrideDate?: string | null;
+};
+
+/** Payload createMember + kolom haul override. */
+type CreateMemberWithHaulOverride = CreateMemberInput & {
+  haulOverrideDate?: string | null;
+};
+
+/** Payload updateMember + kolom haul override. */
+type UpdateMemberWithHaulOverride = Partial<FamilyMemberRecord> & {
+  haulOverrideDate?: string | null;
+};
 
 // ─── Adapter ⟷ Legacy Type Bridge ──────────────────────────
 
@@ -50,13 +73,22 @@ export function hydrateMembers(
 
     // v261-ii fase ii: payload name-only (redaksi server v261-i) di-hydrate
     // jadi bentuk aman render, tanpa mengubah perilaku payload penuh.
+    // marga & haulOverrideDate ikut dipetakan: tanpa ini nilai yang sudah
+    // tersimpan di adapter hilang lagi saat fetchMembers (modal edit tampil
+    // kosong). Keduanya diperlakukan sebagai detail identitas, jadi ikut
+    // disembunyikan pada payload redaksi.
     const redacted = isNameOnlyMember(r);
+    // Satu kali cast lokal: haulOverrideDate belum ada di FamilyMemberRecord
+    // dan marga dibaca lewat record yang sama agar tidak menambah asumsi tipe.
+    const record = r as MemberRecordWithHaulOverride;
     return {
       id: r.id,
       name: r.name,
       nickname: redacted ? undefined : r.nickname,
+      marga: redacted ? undefined : record.marga,
       birthDate: redacted ? '' : r.birthDate,
       deathDate: redacted ? undefined : r.deathDate,
+      haulOverrideDate: redacted ? undefined : record.haulOverrideDate,
       birthPlace: redacted ? undefined : r.birthPlace,
       currentLocation: redacted ? undefined : r.currentLocation,
       profession: redacted ? undefined : r.profession,
@@ -121,6 +153,17 @@ interface FamilyStore {
   deleteMember: (id: string) => Promise<void>;
   /** S-14 fix: balikan id record dari adapter (bukan id lokal caller). */
   addMemberWithRelationship: (member: FamilyMember, relationshipType: string, targetMemberId: string) => Promise<string>;
+  /**
+   * BUG 1 fix: relasi yang digambar tangan di canvas (onConnect) harus
+   * tersimpan ke adapter, bukan hanya hidup di state React Flow lokal.
+   * memberId/relatedId mengikuti konvensi edge: parent = (ortu, anak),
+   * spouse & sibling = pasangan apa adanya. Balikan record dari adapter.
+   */
+  addRelationship: (
+    memberId: string,
+    relatedId: string,
+    type: 'parent' | 'spouse' | 'sibling',
+  ) => Promise<MemberRelationship>;
   /** GOAL v111 slice 2: catat hasil refresh reconnect dari wiring App. */
   setReconnectStatus: (status: ReconnectState) => void;
   /** GOAL v112 slice 3: setter state outbox untuk banner dan dialog. */
@@ -307,17 +350,23 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
 
     // S-14 fix (QA put-1 T1): id canonical hanya yang dibuat adapter.
     // Kembalikan agar pemanggil (modal reveal) memakai id yang sama dengan store.
-    const record = await adapter.createMember(treeId, {
+    // marga & haulOverrideDate wajib ikut: keduanya dikumpulkan modal, dan
+    // daftar field eksplisit di sini adalah satu-satunya jalan nilainya
+    // mencapai adapter.
+    const createPayload: CreateMemberWithHaulOverride = {
       name: newMember.name,
       nickname: newMember.nickname,
+      marga: newMember.marga,
       gender: (newMember.gender as 'male' | 'female' | 'unknown' | 'other') || 'male',
       birthDate: newMember.birthDate,
       birthPlace: newMember.birthPlace,
       isAlive: newMember.isAlive ?? true,
       deathDate: newMember.deathDate,
+      haulOverrideDate: newMember.haulOverrideDate ?? undefined,
       generation: newMember.generation || 1,
       maritalStatus: newMember.maritalStatus || 'single',
-    });
+    };
+    const record = await adapter.createMember(treeId, createPayload);
 
     // Re-fetch to get hydrated members with relationships
     await get().fetchMembers(treeId);
@@ -326,9 +375,16 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
 
   updateMember: async (id: string, updates: Partial<FamilyMember>) => {
     const adapter = getAdapter();
-    await adapter.updateMember(id, {
+    // marga & haulOverrideDate ikut diteruskan. haulOverrideDate memakai
+    // semantik hadir/tidak: modal selalu menulis key ini (undefined saat
+    // anggota hidup atau tanggal dikosongkan), jadi undefined dari pemanggil
+    // yang menyertakan key berarti "hapus override" dan dikirim sebagai null
+    // (server v393 memperlakukan null/'' sebagai hapus). Pemanggil yang tidak
+    // menyebut key sama sekali tidak menyentuh kolom.
+    const updatePayload: UpdateMemberWithHaulOverride = {
       name: updates.name,
       nickname: updates.nickname,
+      marga: updates.marga,
       birthDate: updates.birthDate,
       deathDate: updates.deathDate,
       birthPlace: updates.birthPlace,
@@ -342,7 +398,9 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
       isAlive: updates.isAlive,
       generation: updates.generation,
       maritalStatus: updates.maritalStatus,
-    });
+      haulOverrideDate: 'haulOverrideDate' in updates ? updates.haulOverrideDate ?? null : undefined,
+    };
+    await adapter.updateMember(id, updatePayload);
 
     // Optimistic update + re-fetch
     const treeId = get().currentFamilyTreeId;
@@ -399,17 +457,22 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
     }
 
     // Create member via adapter
-    const record = await adapter.createMember(treeId, {
+    // Jalur modal berelasi memakai aksi ini, bukan addMember, jadi marga &
+    // haulOverrideDate harus diteruskan di sini juga.
+    const createPayload: CreateMemberWithHaulOverride = {
       name: member.name,
       nickname: member.nickname,
+      marga: member.marga,
       gender: (member.gender as 'male' | 'female' | 'other') || 'male',
       birthDate: member.birthDate,
       birthPlace: member.birthPlace,
       isAlive: member.isAlive ?? true,
       deathDate: member.deathDate,
+      haulOverrideDate: member.haulOverrideDate ?? undefined,
       generation: newGeneration,
       maritalStatus: member.maritalStatus || 'single',
-    });
+    };
+    const record = await adapter.createMember(treeId, createPayload);
 
     // Create relationship via adapter
     const relType = mapRelationshipType(relationshipType);
@@ -429,6 +492,21 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
     // S-14 fix (QA put-1 T1): kembalikan id record adapter, bukan id lokal
     // member payload. Rantai reveal modal bergantung pada nilai ini.
     return record.id;
+  },
+
+  addRelationship: async (memberId, relatedId, type) => {
+    const adapter = getAdapter();
+    const treeId = get().currentFamilyTreeId;
+    // Guard sama dengan addMember/addMemberWithRelationship: tanpa pohon
+    // aktif ini error nyata, bukan penulisan senyap yang lalu hilang.
+    if (!treeId) throw new Error('No active family tree. Please open or create a family tree first, then connect these members again.');
+
+    const relationship = await adapter.createRelationship(treeId, memberId, relatedId, type);
+
+    // Re-fetch supaya edge canonical (createFamilyEdgeSpecs di canvas)
+    // terbentuk dari relationships hasil server, bukan dari state lokal.
+    await get().fetchMembers(treeId);
+    return relationship;
   },
 
   setReconnectStatus: (status) => set({ reconnectStatus: status }),

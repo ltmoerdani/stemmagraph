@@ -17,7 +17,8 @@ const MemberCardImpl: React.FC<MemberCardProps> = ({
   showConnections = true,
   size = 'medium'
 }) => {
-  const { setSelectedMember, selectedMember } = useFamilyStore();
+  // selectedMember tidak dipakai di render ini; cukup aksi pemilihan.
+  const { setSelectedMember } = useFamilyStore();
 
   const handleClick = () => {
     setSelectedMember(member);

@@ -2,7 +2,6 @@ import React, { memo, useCallback, useEffect, useState, useMemo, useRef } from '
 import {
   ReactFlow,
   Edge,
-  addEdge,
   useNodesState,
   useEdgesState,
   Controls,
@@ -21,6 +20,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useTranslation } from 'react-i18next';
 import type { FamilyMember } from '../../types/family';
+import { useFamilyStore } from '../../store/familyStore';
 import { FamilyMemberNode, type FamilyMemberFlowNode } from './nodes/FamilyMemberNode';
 import { MarriageEdge } from './edges/MarriageEdge';
 import { ParentChildEdge } from './edges/ParentChildEdge';
@@ -46,6 +46,9 @@ import {
 } from './generations';
 import { shouldOnlyRenderVisibleElements } from './generations';
 import { parentChildMarkerEnd } from './edges/edgeMarkers';
+// BUG 1: terjemahan handle → intent relasi dipisah ke modul murni supaya
+// bisa diuji tanpa React dan file komponen tetap hanya mengekspor komponen.
+import { hasExistingRelation, resolveConnectIntent } from './connectIntent';
 
 // Define custom node and edge types
 const nodeTypes: NodeTypes = {
@@ -475,9 +478,53 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
     }
   }, [onNodesChange, layoutDirection, tiers]);
 
+  // BUG 1 fix: garis yang digambar pengguna ditulis ke adapter lewat store,
+  // bukan hanya ke state React Flow lokal. Tidak ada addEdge lokal sama
+  // sekali supaya tidak ada edge hantu yang berbeda dari data server.
+  const addRelationship = useFamilyStore((s) => s.addRelationship);
+  const fetchMembers = useFamilyStore((s) => s.fetchMembers);
+  const activeTreeId = useFamilyStore((s) => s.currentFamilyTreeId);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  // Duplikat cukup disegarkan: fetch ulang membangun edge canonical dari
+  // relationships server, tanpa menulis relasi kembar ke adapter.
+  const refreshMembersAfterConnect = useCallback(() => {
+    if (activeTreeId && fetchMembers) void fetchMembers(activeTreeId);
+    fitView({ padding: 0.2 });
+  }, [activeTreeId, fetchMembers, fitView]);
+
   const onConnect = useCallback(
-    (params: Connection) => setEdges((eds) => addEdge(params, eds)),
-    [setEdges]
+    (params: Connection) => {
+      const intent = resolveConnectIntent(params);
+      if (!intent) return;
+
+      if (hasExistingRelation(membersRef.current, intent)) {
+        refreshMembersAfterConnect();
+        return;
+      }
+
+      // Store belum ter-wire (mis. render terisolasi/uji): jangan menulis
+      // edge lokal yang nanti dibuang layout.
+      if (!addRelationship) return;
+
+      void addRelationship(intent.memberId, intent.relatedId, intent.type)
+        .then(() => {
+          setConnectError(null);
+        })
+        .catch((error: unknown) => {
+          // Pesan non-blocking; canvas tidak pernah memuat edge hantu, jadi
+          // cukup segarkan viewport agar fokus pengguna tetap di tempat.
+          setConnectError(
+            error instanceof Error && error.message
+              ? error.message
+              : t('connect.saveFailed', {
+                  defaultValue: 'Gagal menyimpan hubungan. Coba lagi.',
+                })
+          );
+          fitView({ padding: 0.2 });
+        });
+    },
+    [addRelationship, refreshMembersAfterConnect, fitView, t]
   );
 
   const handleLayoutChange = useCallback((direction: 'TB' | 'LR') => {
@@ -505,6 +552,23 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
 
   return (
     <div className="w-full h-full relative">
+      {/* BUG 1: kegagalan simpan garis ditampilkan inline, tidak memblokir
+          kanvas dan bisa ditutup pengguna. */}
+      {connectError && (
+        <div
+          role="alert"
+          className="absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 shadow-sm"
+        >
+          <span>{connectError}</span>
+          <button
+            type="button"
+            className="rounded border border-red-300 bg-white px-2 py-0.5 text-xs text-red-700 hover:bg-red-100"
+            onClick={() => setConnectError(null)}
+          >
+            {t('connect.dismiss', { defaultValue: 'Tutup' })}
+          </button>
+        </div>
+      )}
       <ReactFlow<FamilyMemberFlowNode>
         nodes={nodes}
         edges={edges}

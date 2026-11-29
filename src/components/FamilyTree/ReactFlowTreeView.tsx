@@ -1,4 +1,4 @@
-import React, { memo, useCallback } from 'react';
+import React, { memo, useCallback, useState } from 'react';
 import { ReactFlowFamilyTree } from './ReactFlowFamilyTree';
 import { UnifiedMemberModal } from '../Forms/UnifiedMemberModal';
 import { useFamilyStore } from '../../store/familyStore';
@@ -8,8 +8,6 @@ interface AddMemberContext {
   relationshipType: string;
   targetMemberId: string;
 }
-
-ReactFlowTreeView.displayName = 'ReactFlowTreeView';
 
 const ReactFlowTreeViewImpl: React.FC = () => {
   const { members, updateMember, deleteMember } = useFamilyStore();

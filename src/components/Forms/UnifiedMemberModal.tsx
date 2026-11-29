@@ -7,6 +7,7 @@ import { useDashboardStore } from '../../store/dashboardStore';
 import { getChangeReviewApi, getDuplicateCheckApi, getMergeApi } from '../../lib/adapters';
 import { suggestMargaValues } from '../../lib/genealogy/leksikon-bank';
 import { MergeMemberDialog } from './MergeMemberDialog';
+import { UnmergeMemberDialog } from './UnmergeMemberDialog';
 
 interface DuplicateCandidateView {
   memberId: string;

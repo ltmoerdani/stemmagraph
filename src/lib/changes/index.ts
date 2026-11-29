@@ -86,11 +86,14 @@ export function validateDecisionNote(value: unknown): NoteValidation {
 // Two keys are deliberately absent from the member list: privacyStatus is
 // the per-individual consent switch (T0e) and a proposal never touches
 // consent, and technical keys (id, treeId, timestamps) identify the row
-// rather than describe it.
+// rather than describe it. marga sits next to nickname because the editor
+// form collects it; without it the editor's afterJson was refused with
+// CHANGE_PAYLOAD_INVALID on every proposal that carried a clan name.
 
 export const MEMBER_PROPOSAL_FIELDS = [
   'name',
   'nickname',
+  'marga',
   'birthDate',
   'deathDate',
   'haulOverrideDate',

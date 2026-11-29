@@ -113,26 +113,33 @@ export const FamilyMemberNode = memo(({ data, selected }: NodeProps<FamilyMember
 
   return (
     <div className="relative">
-      {/* Connection handles - positioned for bracket connections */}
+      {/* Connection handles - positioned for bracket connections.
+          id eksplisit (BUG 1): onConnect butuh identitas handle untuk
+          menebak makna garis (bottom = sumber ortu, top = target ortu,
+          left/right = pasangan). Tanpa id, sourceHandle selalu null. */}
       <Handle
+        id="top"
         type="target"
         position={Position.Top}
         className="w-4 h-4 bg-gray-400 border-2 border-white"
         style={{ top: -8 }}
       />
       <Handle
+        id="bottom"
         type="source"
         position={Position.Bottom}
         className="w-4 h-4 bg-gray-400 border-2 border-white"
         style={{ bottom: -8 }}
       />
       <Handle
+        id="left"
         type="target"
         position={Position.Left}
         className="w-4 h-4 bg-gray-400 border-2 border-white"
         style={{ left: -8 }}
       />
       <Handle
+        id="right"
         type="source"
         position={Position.Right}
         className="w-4 h-4 bg-gray-400 border-2 border-white"

@@ -14,6 +14,8 @@ import {
 import { suggestMargaValues } from '../../lib/genealogy/leksikon-bank';
 import { searchMembersWithLeksikon } from '../../lib/genealogy/leksikon-search-bridge';
 import { aliasDisplay } from '../../lib/genealogy/kinship-alias-note';
+import { csvFileName, downloadCsv, toCsv } from './bulk-actions';
+import type { CsvRowInput } from './bulk-actions';
 import { 
   ChevronUp, 
   ChevronDown, 
@@ -24,7 +26,6 @@ import {
   Users,
   Filter,
   Download,
-  MessageSquare,
   Trash2,
   Settings,
   Search
@@ -286,7 +287,8 @@ export const FamilyTable: React.FC = () => {
     viewMode, 
     searchQuery, 
     selectedMember, 
-    setSelectedMember 
+    setSelectedMember,
+    deleteMember,
   } = useFamilyStore();
   const { t, i18n } = useTranslation('canvas');
   const locale: 'id' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'id';
@@ -295,6 +297,9 @@ export const FamilyTable: React.FC = () => {
   const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'name', direction: 'asc' });
   const [itemsPerPage, setItemsPerPage] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
+  // v479-bulk: status aksi massal tampil sebagai banner inline, bukan alert.
+  const [bulkStatus, setBulkStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
   // Filter marga lokal (v252-v): satu dimensi, nilai kosong berarti semua.
   const [margaFilter, setMargaFilter] = useState('');
@@ -485,6 +490,8 @@ export const FamilyTable: React.FC = () => {
       newSelected.add(memberId);
     }
     setSelectedRows(newSelected);
+    // Laporan aksi sebelumnya basi begitu pilihan berubah.
+    setBulkStatus(null);
   };
 
   const handleSelectAll = () => {
@@ -493,6 +500,67 @@ export const FamilyTable: React.FC = () => {
     } else {
       setSelectedRows(new Set(currentMembers.map((m: FamilyMember) => m.id)));
     }
+    setBulkStatus(null);
+  };
+
+  // Baris terpilih dipetakan ke objek member asli (urutan mengikuti members)
+  // untuk konsumsi ekspor. Satu cast lokal: birthPlace memang ada di objek
+  // hasil hydrateMembers walau belum dideklarasikan di tipe FamilyMember.
+  const selectedRowsData = useMemo(
+    () => members.filter((member) => selectedRows.has(member.id)) as unknown as CsvRowInput[],
+    [members, selectedRows],
+  );
+
+  // Ekspor CSV klien-side (v479-bulk): tombol nonaktif saat tidak ada pilihan,
+  // kegagalan pembuatan Blob dilaporkan inline.
+  const handleExportSelected = () => {
+    if (selectedRowsData.length === 0) return;
+    try {
+      downloadCsv(toCsv(selectedRowsData), csvFileName());
+      setBulkStatus({
+        kind: 'success',
+        message: `Ekspor selesai: ${selectedRowsData.length} anggota diunduh sebagai CSV.`,
+      });
+    } catch {
+      setBulkStatus({
+        kind: 'error',
+        message: 'Ekspor gagal: berkas CSV tidak bisa dibuat di peramban ini.',
+      });
+    }
+  };
+
+  // Hapus massal (v479-bulk): konfirmasi dulu, lalu hapus berurutan dan
+  // kumpulkan kegagalan. Seleksi selalu dibersihkan di finally supaya baris
+  // yang sudah terhapus tidak tertinggal sebagai pilihan basi.
+  const handleDeleteSelected = async () => {
+    const ids = Array.from(selectedRows);
+    if (ids.length === 0 || bulkBusy) return;
+
+    const confirmed = window.confirm(
+      `Hapus ${ids.length} anggota terpilih? Tindakan ini tidak bisa dibatalkan.`,
+    );
+    if (!confirmed) return;
+
+    setBulkBusy(true);
+    let deleted = 0;
+    let failed = 0;
+    try {
+      for (const id of ids) {
+        try {
+          await deleteMember(id);
+          deleted += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+    } finally {
+      setSelectedRows(new Set());
+      setBulkBusy(false);
+    }
+    setBulkStatus({
+      kind: failed > 0 ? 'error' : 'success',
+      message: `${deleted} dihapus, ${failed} gagal.`,
+    });
   };
 
   const handleRowClick = (member: FamilyMember) => {
@@ -524,34 +592,69 @@ export const FamilyTable: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <span className="text-sm font-medium text-blue-900">
-                {selectedRows.size} anggota dipilih
+                {t('table.selected', { count: selectedRows.size })}
               </span>
               <div className="flex items-center space-x-2">
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors">
+                <button
+                  type="button"
+                  onClick={handleExportSelected}
+                  disabled={selectedRows.size === 0}
+                  aria-disabled={selectedRows.size === 0}
+                  data-testid="family-table-bulk-export"
+                  className="flex items-center space-x-1 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <Download className="w-4 h-4" />
-                  <span>Export</span>
+                  <span>{t('table.export')}</span>
                 </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-green-600 text-white text-sm rounded-md hover:bg-green-700 transition-colors">
-                  <MessageSquare className="w-4 h-4" />
-                  <span>Kirim Pesan</span>
-                </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-gray-600 text-white text-sm rounded-md hover:bg-gray-700 transition-colors">
-                  <Users className="w-4 h-4" />
-                  <span>Grup</span>
-                </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 transition-colors">
+                <button
+                  type="button"
+                  onClick={handleDeleteSelected}
+                  disabled={selectedRows.size === 0 || bulkBusy}
+                  aria-disabled={selectedRows.size === 0 || bulkBusy}
+                  aria-busy={bulkBusy}
+                  data-testid="family-table-bulk-delete"
+                  className="flex items-center space-x-1 px-3 py-1.5 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <Trash2 className="w-4 h-4" />
-                  <span>Delete</span>
+                  <span>{t('table.delete')}</span>
                 </button>
               </div>
             </div>
-            <button 
-              onClick={() => setSelectedRows(new Set())}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRows(new Set());
+                setBulkStatus(null);
+              }}
+              data-testid="family-table-bulk-clear"
               className="text-sm text-blue-600 hover:text-blue-800"
             >
-              Batal Pilih
+              {t('table.clearSelection')}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Laporan aksi massal (v479-bulk): tetap tampil setelah seleksi dibersihkan */}
+      {bulkStatus && (
+        <div
+          role="status"
+          data-testid="family-table-bulk-status"
+          className={`flex items-center justify-between px-6 py-2 border-b text-sm ${
+            bulkStatus.kind === 'success'
+              ? 'bg-green-50 border-green-200 text-green-800'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <span>{bulkStatus.message}</span>
+          <button
+            type="button"
+            onClick={() => setBulkStatus(null)}
+            aria-label="Tutup laporan"
+            className="ml-4 text-xs underline hover:no-underline"
+          >
+            Tutup
+          </button>
         </div>
       )}
 
