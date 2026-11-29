@@ -70,13 +70,15 @@ describe('isNameOnlyMember guard (v261-ii)', () => {
 
   it('kasus 7: kunci generation absen => bukan name-only', () => {
     const p = nameOnly();
-    delete (p as Record<string, unknown>).generation;
+    // Hapus kunci lewat pelebaran unknown: payload redaksi tidak punya index
+    // signature, dan uji ini justru menargetkan kunci yang tidak ada.
+    delete (p as unknown as Record<string, unknown>).generation;
     expect(isNameOnlyMember(p)).toBe(false);
   });
 
   it('kasus 8: kunci gender absen => bukan name-only', () => {
     const p = nameOnly();
-    delete (p as Record<string, unknown>).gender;
+    delete (p as unknown as Record<string, unknown>).gender;
     expect(isNameOnlyMember(p)).toBe(false);
   });
 

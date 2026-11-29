@@ -95,7 +95,11 @@ describe('RestAdapter getGenerationsCount', () => {
     const hasil: GenerationsCountDto = await makeRest().getGenerationsCount('tree_9');
 
     expect(hasil.generationCount).toBe(7);
-    expect((hasil as Record<string, unknown>)['depthByMember']).toEqual({ mem_1: 1 });
-    expect((hasil as Record<string, unknown>)['cached']).toBe(true);
+    // DTO sengaja tidak mendeklarasikan field ekstra; pelebaran lewat
+    // `unknown` (bukan langsung ke Record) karena interface tanpa index
+    // signature tidak kompatibel struktural. Asersi runtime tetap utuh.
+    const extra = hasil as unknown as Record<string, unknown>;
+    expect(extra['depthByMember']).toEqual({ mem_1: 1 });
+    expect(extra['cached']).toBe(true);
   });
 });

@@ -94,10 +94,13 @@ describe('buildTreeJsonExport', () => {
     expect(byId.get('m2')?.redacted).toBe(false)
     expect(byId.get('m3')?.redacted).toBe(false)
     const full = byId.get('m2')
-    if (!full?.redacted) {
-      expect(full.name).toBe('Siti Aminah')
-      expect(full.deathDate).toBe('2020-05-05')
-    }
+    if (full === undefined) throw new Error('m2 wajib ada di ekspor')
+    expect(full.redacted).toBe(false)
+    // MemberExport adalah union berdiskriminan: sempitkan ke varian penuh
+    // sebelum mengakses kolom yang hanya ada di varian itu.
+    if (full.redacted) throw new Error('m2 wajib diekspor penuh')
+    expect(full.name).toBe('Siti Aminah')
+    expect(full.deathDate).toBe('2020-05-05')
   })
 
   it('mode full: gate tidak menyaring apa pun', () => {

@@ -18,9 +18,13 @@ import { buildShareOgImageSvg, SHARE_OG_IMAGE_HEIGHT, SHARE_OG_IMAGE_WIDTH } fro
 // bytes 12..16, width at 16, height at 20, both big-endian).
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
+// Spesifier non-literal: @resvg/resvg-js adalah optionalDependency tanpa
+// deklarasi tipe di repo ini, jadi import statis akan gagal typecheck.
+const RESVG_MODULE = '@resvg/resvg-js';
+
 async function hasResvgBinding(): Promise<boolean> {
   try {
-    await import('@resvg/resvg-js');
+    await import(/* @vite-ignore */ RESVG_MODULE);
     return true;
   } catch {
     return false;

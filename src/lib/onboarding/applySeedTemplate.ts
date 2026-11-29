@@ -8,6 +8,13 @@
  *   (male|female|other), sama seperti `seedToMemberInputs` di seedTemplates.
  * - Generasi dihitung deterministik dari graf seed: root = 1,
  *   anak = max(generasi parent) + 1.
+ * - `birthDate` DIISI dari generasi, bukan dibiarkan ke default server.
+ *   Kolom `birthDate` bertipe DateTime wajib; bila key-nya tidak dikirim,
+ *   Prisma memakai `now()` sehingga setiap anggota contoh berumur 0 tahun
+ *   dan mencemari statistik usia. Nilainya data contoh deterministik
+ *   (bukan data acak): generasi 1 = 1940-01-01, tiap generasi anak +25
+ *   tahun (`seedBirthDateForGeneration`). UI menandai hasil onboarding
+ *   sebagai template, jadi tanggal ini tidak pernah diklaim sebagai fakta.
  * - Relasi parent memakai arah (parent, child) mengikuti konvensi
  *   `familyStore.addMemberWithRelationship` dan pembaca hydrateMembers yang
  *   hanya memahami `type: 'parent'` dengan memberId = orang tua.
@@ -54,6 +61,27 @@ export function mapSeedGender(gender: SeedPerson['gender']): CreateMemberInput['
   if (gender === 'M') return 'male';
   if (gender === 'F') return 'female';
   return 'other';
+}
+
+/** Tahun lahir contoh untuk generasi 1 (data template, bukan data nyata). */
+export const SEED_BIRTH_YEAR_BASE = 1940;
+
+/** Jarak antargenerasi contoh dalam tahun (satu generasi ≈ 25 tahun). */
+export const SEED_GENERATION_SPAN_YEARS = 25;
+
+/**
+ * Tanggal lahir contoh yang deterministik dari nomor generasi.
+ *
+ * Dipakai sebagai pengganti default `now()` server: generasi 1 = 1940-01-01,
+ * tiap generasi berikutnya +25 tahun (generasi 2 = 1965, 3 = 1990, dst.).
+ * Nilai yang tidak masuk akal (NaN, <1) dianggap generasi 1 supaya fungsi
+ * ini tidak pernah melempar dan tidak pernah menghasilkan tahun mustahil.
+ */
+export function seedBirthDateForGeneration(generation: number): string {
+  const safeGeneration =
+    Number.isFinite(generation) && generation >= 1 ? Math.floor(generation) : 1;
+  const year = SEED_BIRTH_YEAR_BASE + (safeGeneration - 1) * SEED_GENERATION_SPAN_YEARS;
+  return `${year}-01-01`;
 }
 
 /**
@@ -140,14 +168,15 @@ export async function applySeedTemplate({
     }
 
     try {
+      const generation = generations.get(person.id) ?? 1;
       const record = await adapter.createMember(treeId, {
         name: person.nama,
         gender: mapSeedGender(person.gender),
-        // Seed tidak membawa tanggal lahir. Kolom birthDate bertipe DateTime
-        // wajib, jadi key-nya TIDAK dikirim (server memakai default) alih-alih
-        // mengirim string kosong yang ditolak Prisma (500).
+        // Tanggal lahir contoh: diturunkan dari generasi (lihat catatan
+        // kontrak di kepala berkas), supaya tidak jatuh ke default now().
+        birthDate: seedBirthDateForGeneration(generation),
         isAlive: true,
-        generation: generations.get(person.id) ?? 1,
+        generation,
         maritalStatus: 'single',
       });
       realIds.set(person.id, record.id);

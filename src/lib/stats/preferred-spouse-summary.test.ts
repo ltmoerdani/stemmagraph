@@ -22,6 +22,16 @@ function fam(
   return { familyId, marriageDate, husbandId, wifeId }
 }
 
+/** Famili sengaja rusak: uji validasi runtime, jadi tipe dilebarkan. */
+function brokenFam(
+  familyId: unknown,
+  marriageDate: unknown,
+  husbandId: unknown,
+  wifeId: unknown,
+) {
+  return { familyId, marriageDate, husbandId, wifeId }
+}
+
 describe('computePreferredSpouseSummary', () => {
   it('kasus 1 input kosong: payload nol, averageAgeGapAtMarriage null', () => {
     const result = computePreferredSpouseSummary({ individuals: [], families: [] })
@@ -250,7 +260,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(() =>
       computePreferredSpouseSummary({
         individuals: [],
-        families: [fam('F1', 20050101, null, null)],
+        families: [brokenFam('F1', 20050101, null, null)],
       }),
     ).toThrow()
   })

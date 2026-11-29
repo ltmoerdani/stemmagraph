@@ -1,23 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeMarriageAgeExtremes,
+  type MarriageAgeExtremesDate,
   type MarriageAgeExtremesPair,
 } from './marriage-age-extremes'
 
-function d(y: number, m: number, day: number) {
+function d(y: number, m: number, day: number): MarriageAgeExtremesDate {
   return { dateKind: 'EXACT', yearStart: y, monthStart: m, dayStart: day }
 }
-function about(y: number, m: number, day: number) {
+function about(y: number, m: number, day: number): MarriageAgeExtremesDate {
   return { dateKind: 'ABOUT', yearStart: y, monthStart: m, dayStart: day }
 }
-function spouse(id: string, sex: string, birth: ReturnType<typeof d> | ReturnType<typeof about> | null) {
+function spouse(
+  id: string,
+  sex: string,
+  birth: MarriageAgeExtremesDate | null,
+) {
   return { id, sex, birthDate: birth }
 }
 function pair(
   pairId: string,
   a: ReturnType<typeof spouse>,
   b: ReturnType<typeof spouse>,
-  marriage: ReturnType<typeof d> | ReturnType<typeof about> | null,
+  marriage: MarriageAgeExtremesDate | null,
 ): MarriageAgeExtremesPair {
   return { pairId, spouseA: a, spouseB: b, marriageDate: marriage }
 }

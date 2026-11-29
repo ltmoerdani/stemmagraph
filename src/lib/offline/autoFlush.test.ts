@@ -59,9 +59,11 @@ describe('maybeAutoFlush', () => {
   });
 
   it('(5) double invoke bersamaan: hanya satu confirm dan satu flush (inFlight guard)', async () => {
-    let releaseConfirm: ((ok: boolean) => void) | null = null;
+    // Holder objek: `let` akan disempitkan TS ke null karena penugasan
+    // terjadi di dalam executor promise, bukan di alur utama.
+    const gate: { release: ((ok: boolean) => void) | null } = { release: null };
     const confirmGate = new Promise<boolean>((res) => {
-      releaseConfirm = res;
+      gate.release = res;
     });
 
     const countOutbox = vi.fn().mockResolvedValue(5);
@@ -75,7 +77,7 @@ describe('maybeAutoFlush', () => {
     await tick();
     expect(confirm).toHaveBeenCalledTimes(1);
 
-    releaseConfirm?.(true);
+    gate.release?.(true);
     await Promise.all([first, second]);
 
     expect(confirm).toHaveBeenCalledTimes(1);

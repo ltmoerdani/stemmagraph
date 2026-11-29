@@ -15,6 +15,9 @@ import {
   applySeedTemplate,
   computeSeedGenerations,
   mapSeedGender,
+  seedBirthDateForGeneration,
+  SEED_BIRTH_YEAR_BASE,
+  SEED_GENERATION_SPAN_YEARS,
   type SeedAdapter,
 } from './applySeedTemplate';
 
@@ -84,6 +87,24 @@ describe('mapSeedGender', () => {
   });
 });
 
+describe('seedBirthDateForGeneration', () => {
+  it('generasi 1 = 1940-01-01 dan tiap generasi anak +25 tahun', () => {
+    expect(SEED_BIRTH_YEAR_BASE).toBe(1940);
+    expect(SEED_GENERATION_SPAN_YEARS).toBe(25);
+    expect(seedBirthDateForGeneration(1)).toBe('1940-01-01');
+    expect(seedBirthDateForGeneration(2)).toBe('1965-01-01');
+    expect(seedBirthDateForGeneration(3)).toBe('1990-01-01');
+    expect(seedBirthDateForGeneration(9)).toBe('2140-01-01');
+  });
+
+  it('nilai generasi tidak masuk akal diterima sebagai generasi 1 (tanpa throw)', () => {
+    expect(seedBirthDateForGeneration(0)).toBe('1940-01-01');
+    expect(seedBirthDateForGeneration(-4)).toBe('1940-01-01');
+    expect(seedBirthDateForGeneration(Number.NaN)).toBe('1940-01-01');
+    expect(seedBirthDateForGeneration(2.7)).toBe('1965-01-01');
+  });
+});
+
 describe('computeSeedGenerations', () => {
   it('keluarga-inti menghasilkan generasi 1,1,2,3', () => {
     const generations = computeSeedGenerations(tpl('keluarga-inti'));
@@ -119,6 +140,13 @@ describe('applySeedTemplate', () => {
     ]);
     expect(adapter.members.map((m) => m.generation)).toEqual([1, 1, 2, 3]);
     expect(adapter.members.map((m) => m.gender)).toEqual(['male', 'female', 'other', 'other']);
+    // Tanggal lahir contoh diturunkan dari generasi (bukan now() server).
+    expect(adapter.members.map((m) => m.birthDate)).toEqual([
+      '1940-01-01',
+      '1940-01-01',
+      '1965-01-01',
+      '1990-01-01',
+    ]);
 
     const parentEdges = adapter.relationships.filter((r) => r.type === 'parent');
     expect(parentEdges).toHaveLength(3);
@@ -148,6 +176,17 @@ describe('applySeedTemplate', () => {
     expect(adapter.relationships.filter((r) => r.type === 'spouse')).toHaveLength(1);
     // generasi: r1=1 c1=2 c2=3 r2=1 d1=2 g1=4 r3=1 e1=2 e2=3
     expect(adapter.members.map((m) => m.generation)).toEqual([1, 2, 3, 1, 2, 4, 1, 2, 3]);
+    expect(adapter.members.map((m) => m.birthDate)).toEqual([
+      '1940-01-01',
+      '1965-01-01',
+      '1990-01-01',
+      '1940-01-01',
+      '1965-01-01',
+      '2015-01-01',
+      '1940-01-01',
+      '1965-01-01',
+      '1990-01-01',
+    ]);
   });
 
   it('zupu: 8 anggota, 7 edge parent, tanpa edge spouse', async () => {
@@ -158,6 +197,19 @@ describe('applySeedTemplate', () => {
     expect(summary.failures).toEqual([]);
     expect(adapter.relationships.filter((r) => r.type === 'parent')).toHaveLength(7);
     expect(adapter.relationships.filter((r) => r.type === 'spouse')).toHaveLength(0);
+    // Setiap anggota mendapat tanggal lahir contoh yang konsisten dengan generasinya.
+    for (const member of adapter.members) {
+      expect(member.birthDate).toBe(seedBirthDateForGeneration(member.generation));
+    }
+  });
+
+  it('tanggal lahir seed tidak pernah jatuh ke tanggal hari ini', async () => {
+    const adapter = new FakeAdapter();
+    await applySeedTemplate({ adapter, treeId: TREE_ID, template: tpl('keluarga-inti') });
+
+    const today = new Date().toISOString().slice(0, 10);
+    expect(adapter.members.map((m) => m.birthDate)).not.toContain(today);
+    expect(adapter.members.every((m) => m.birthDate.endsWith('-01-01'))).toBe(true);
   });
 
   it('idempoten: run kedua pada tree yang sama tidak membuat baris baru', async () => {

@@ -123,7 +123,11 @@ describe('RestAdapter getFamilySizeStats', () => {
     const hasil: FamilySizeStatsDto = await makeRest().getFamilySizeStats('tree_9');
 
     expect(hasil.familyCount).toBe(7);
-    expect((hasil as Record<string, unknown>)['cached']).toBe(true);
-    expect((hasil as Record<string, unknown>)['generatedAt']).toBe('2026-10-18T00:00:00Z');
+    // DTO sengaja tidak mendeklarasikan field ekstra; pelebaran lewat
+    // `unknown` (bukan langsung ke Record) karena interface tanpa index
+    // signature tidak kompatibel struktural. Asersi runtime tetap utuh.
+    const extra = hasil as unknown as Record<string, unknown>;
+    expect(extra['cached']).toBe(true);
+    expect(extra['generatedAt']).toBe('2026-10-18T00:00:00Z');
   });
 });

@@ -259,7 +259,9 @@ describe('familyStoreAdapter', () => {
 
   it('7. serializeTree dengan field function melempar serializable_violation', () => {
     const member = makeMember('m1', 'Ali') as unknown as FamilyMember;
-    (member as Record<string, unknown>).callback = () => 'x';
+    // Pelebaran lewat unknown: FamilyMember tidak punya index signature,
+    // dan uji ini sengaja menempelkan field function yang tidak ada di kontrak.
+    (member as unknown as Record<string, unknown>).callback = () => 'x';
     expect(() => serializeTree('tree-f', 'F', [member], [])).toThrow(/serializable_violation/);
   });
 });

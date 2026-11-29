@@ -16,11 +16,11 @@ import {
   type AgeAtDivorceEntry,
 } from './age-at-divorce'
 
-function m(birthDate: string, divorceDate: string): AgeAtDivorceEntry {
+function m(birthDate: string | null, divorceDate: string | null): AgeAtDivorceEntry {
   return { sex: 'M', birthDate, divorceDate }
 }
 
-function f(birthDate: string, divorceDate: string): AgeAtDivorceEntry {
+function f(birthDate: string | null, divorceDate: string | null): AgeAtDivorceEntry {
   return { sex: 'F', birthDate, divorceDate }
 }
 

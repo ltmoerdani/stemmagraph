@@ -101,9 +101,11 @@ describe('subscribeReconnectRefresh', () => {
   });
 
   it('(e) unsubscribe saat in-flight: nihil efek samping setelah resolve', async () => {
-    let resolveServer: ((val: { savedAt: number }) => void) | null = null;
+    // Holder objek: `let` akan disempitkan TS ke null karena penugasan
+    // terjadi di dalam executor promise, bukan di alur utama.
+    const server: { resolve: ((val: { savedAt: number }) => void) | null } = { resolve: null };
     const deferredServer = new Promise<{ savedAt: number }>((res) => {
-      resolveServer = res;
+      server.resolve = res;
     });
 
     const getLocalTree = vi.fn().mockResolvedValue({ savedAt: 100 });
@@ -123,7 +125,7 @@ describe('subscribeReconnectRefresh', () => {
 
     unsub();
 
-    resolveServer?.({ savedAt: 200 });
+    server.resolve?.({ savedAt: 200 });
     await new Promise((r) => setTimeout(r, 0));
 
     expect(refreshMembers).not.toHaveBeenCalled();

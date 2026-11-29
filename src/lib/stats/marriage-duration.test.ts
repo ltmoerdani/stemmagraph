@@ -6,14 +6,23 @@ import {
   parseMarriageDurationFamilies,
   shortestMarriageRecord,
 } from './marriage-duration'
+import type { MarriageDurationDate } from './marriage-duration'
 
-function d(y: number, m: number, day: number) {
+function d(y: number, m: number, day: number): MarriageDurationDate {
   return { dateKind: 'EXACT', yearStart: y, monthStart: m, dayStart: day }
 }
-function approx(y: number, m: number, day: number) {
+function approx(y: number, m: number, day: number): MarriageDurationDate {
   return { dateKind: 'APPROXIMATE', yearStart: y, monthStart: m, dayStart: day }
 }
-function fam(familyId: string, marriage: ReturnType<typeof d>, extra: Partial<{ divorce: ReturnType<typeof d>; s1: ReturnType<typeof d>; s2: ReturnType<typeof d> }> = {}) {
+function fam(
+  familyId: string,
+  marriage: MarriageDurationDate,
+  extra: Partial<{
+    divorce: MarriageDurationDate
+    s1: MarriageDurationDate
+    s2: MarriageDurationDate
+  }> = {},
+) {
   return {
     familyId,
     marriageDate: marriage,
