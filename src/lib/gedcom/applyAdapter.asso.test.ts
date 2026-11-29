@@ -277,3 +277,43 @@ describe('applyAdapter ASSO wiring (v466)', () => {
     ])
   })
 })
+
+// BUG 2 & BUG 3: SEX dan RESN verbatim harus benar-benar tertulis ke
+// kolom FamilyMember (sexGed, resnVerbatim), bukan NULL yang di-hardcode.
+// Alur penuh: GEDCOM -> importIndividuals -> buildImportPlan ->
+// applyImportPlan -> createPrismaApplyAdapter (fake tx in-memory).
+describe('applyAdapter SEX + RESN verbatim wiring (BUG 2 & BUG 3)', () => {
+  it('SEX U diteruskan verbatim ke kolom sexGed, bukan null', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Anak /U/', '1 SEX U'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBe('U')
+  })
+
+  it('SEX F tertulis verbatim', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Ibu', '1 SEX F'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBe('F')
+  })
+
+  it('record tanpa SEX menulis sexGed null (bukan string)', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Tanpa Sex'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBeNull()
+  })
+
+  it('RESN multi-nilai ditulis verbatim ke kolom resnVerbatim', async () => {
+    const gedcom = gedcomOf([
+      '0 @I1@ INDI',
+      '1 NAME Rahasia',
+      '1 RESN CONFIDENTIAL, LOCKED',
+    ])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].resnVerbatim).toBe('CONFIDENTIAL, LOCKED')
+  })
+
+  it('record tanpa RESN menulis resnVerbatim null', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Biasa'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].resnVerbatim).toBeNull()
+  })
+})

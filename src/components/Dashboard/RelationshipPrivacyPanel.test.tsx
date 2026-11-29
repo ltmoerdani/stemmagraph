@@ -6,34 +6,45 @@
  * (guard di level render), owner/editor merender form dengan field
  * steps, mode, pasca-kematian; guard submit ganda lewat flag saving.
  *
- * fetch dimock: panel memakai fetch langsung ke /api/v1.
+ * Sejak P0 fix, panel memakai surface opsional getPrivacySettingsApi()
+ * (bukan fetch mentah) sehingga tidak pernah 401 karena header
+ * Authorization hilang; surface mock disuntik lewat vi.mock modul adapter.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import React from 'react';
-
-const fetchMock = vi.fn();
-vi.stubGlobal('fetch', fetchMock);
-
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RelationshipPrivacyPanel } from './RelationshipPrivacyPanel';
 
-function okResponse(body: unknown): Response {
-  return {
-    ok: true,
-    status: 200,
-    json: async () => body,
-  } as unknown as Response;
-}
+const mocks = vi.hoisted(() => ({
+  getPrivacySettings: vi.fn(async () => ({
+    relationshipSteps: 2,
+    relationshipMode: 'redact-full',
+    posthumousYears: 30,
+  })),
+  updatePrivacySettings: vi.fn(async (_treeId: string, value: unknown) => value),
+}));
 
-const settingsBody = {
-  relationshipSteps: 2,
-  relationshipMode: 'redact-full',
-  posthumousYears: 30,
-};
+const state = vi.hoisted(() => ({ apiNull: false }));
+
+vi.mock('../../lib/adapters', () => ({
+  getPrivacySettingsApi: () =>
+    state.apiNull
+      ? null
+      : {
+          getPrivacySettings: mocks.getPrivacySettings,
+          updatePrivacySettings: mocks.updatePrivacySettings,
+        },
+}));
 
 beforeEach(() => {
-  fetchMock.mockReset();
-  fetchMock.mockResolvedValue(okResponse(settingsBody));
+  mocks.getPrivacySettings.mockReset();
+  mocks.getPrivacySettings.mockResolvedValue({
+    relationshipSteps: 2,
+    relationshipMode: 'redact-full',
+    posthumousYears: 30,
+  });
+  mocks.updatePrivacySettings.mockReset();
+  mocks.updatePrivacySettings.mockImplementation(async (_treeId: string, value: unknown) => value);
+  state.apiNull = false;
   cleanup();
 });
 
@@ -56,5 +67,43 @@ describe('RelationshipPrivacyPanel (v445 AC3)', () => {
     render(<RelationshipPrivacyPanel treeId="t1" treeRole="editor" />);
     await waitFor(() => expect(screen.getByTestId('relationship-privacy-panel')).toBeTruthy());
     expect(document.getElementById('rp-steps')).toBeTruthy();
+  });
+
+  it('memuat pengaturan lewat adapter API, bukan fetch mentah', async () => {
+    render(<RelationshipPrivacyPanel treeId="t1" treeRole="owner" />);
+    await waitFor(() => expect(mocks.getPrivacySettings).toHaveBeenCalledWith('t1'));
+    await waitFor(() => expect(document.getElementById('rp-steps')).toBeTruthy());
+  });
+
+  it('adapter tanpa surface (mock/supabase) menampilkan state tidak tersedia, bukan error fetch', async () => {
+    state.apiNull = true;
+    render(<RelationshipPrivacyPanel treeId="t1" treeRole="owner" />);
+    await waitFor(() => expect(screen.getByTestId('relationship-privacy-unavailable')).toBeTruthy());
+    expect(document.getElementById('rp-steps')).toBeNull();
+    expect(document.getElementById('rp-save')).toBeNull();
+    expect(mocks.getPrivacySettings).not.toHaveBeenCalled();
+  });
+
+  it('kegagalan API sungguhan menampilkan loadFailed dan tombol retry', async () => {
+    mocks.getPrivacySettings.mockRejectedValueOnce(new Error('HTTP 500'));
+    render(<RelationshipPrivacyPanel treeId="t1" treeRole="owner" />);
+    await waitFor(() => expect(screen.getByText('relationshipPrivacy.loadFailed')).toBeTruthy());
+    expect(screen.getByText('relationshipPrivacy.retry')).toBeTruthy();
+  });
+
+  it('422 dengan serverErrors menampilkan kunci error per field pertama', async () => {
+    const rejection = Object.assign(new Error('HTTP 422'), {
+      serverErrors: ['relationshipPrivacy.error.stepsOutOfRange'],
+    });
+    mocks.updatePrivacySettings.mockRejectedValueOnce(rejection);
+    render(<RelationshipPrivacyPanel treeId="t1" treeRole="owner" />);
+    await waitFor(() => expect(document.getElementById('rp-steps')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'relationshipPrivacy.save' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('relationshipPrivacy.error.stepsOutOfRange'),
+    );
+    expect(mocks.updatePrivacySettings).toHaveBeenCalledTimes(1);
   });
 });

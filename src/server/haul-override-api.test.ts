@@ -199,13 +199,23 @@ describe('PUT members validasi haulOverrideDate (v393)', () => {
 });
 
 describe('GET reminders/upcoming memuat haul (v393)', () => {
+  // Tanggal acuan dihitung relatif terhadap "hari ini" supaya kasus ini
+  // tidak pernah basi (versi lama memakai 2026-11-15 sehingga gagal
+  // begitu tanggal tersebut lewat dan haul pindah ke tahun berikutnya).
+  const isoDateOffsetFromToday = (days: number): string => {
+    const now = new Date();
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days));
+    return d.toISOString().slice(0, 10);
+  };
+
   it('anggota wafat ber-override masuk hasil dengan tanggal override, bukan deathDate', async () => {
     mockGuardEditor();
+    const haulDate = isoDateOffsetFromToday(5);
     prismaMock.familyMember.findMany.mockImplementation(async (args: { where: { isAlive?: boolean } }) => {
       if (args.where.isAlive === true) {
-        return [{ id: 'm-hidup', name: 'Budi', birthDate: '1990-10-24' }];
+        return [{ id: 'm-hidup', name: 'Budi', birthDate: isoDateOffsetFromToday(3) }];
       }
-      return [{ id: 'm-1', name: 'Adi', deathDate: '2020-05-10', haulOverrideDate: '2026-11-15' }];
+      return [{ id: 'm-1', name: 'Adi', deathDate: '2020-05-10', haulOverrideDate: haulDate }];
     });
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
     const r = await call('GET', '/api/v1/trees/tree-1/reminders/upcoming');
@@ -214,14 +224,18 @@ describe('GET reminders/upcoming memuat haul (v393)', () => {
     const haul = items.find((i) => i.kind === 'haul');
     expect(haul).toBeTruthy();
     expect(haul?.refId).toBe('m-1');
-    expect(haul?.date).toBe('2026-11-15');
+    expect(haul?.date).toBe(haulDate);
   });
 
   it('override kosong: haul jatuh pada tanggal efektif fallback deathDate', async () => {
     mockGuardEditor();
+    // Ulang tahun haul berikutnya 10 hari dari sekarang; deathDate memakai
+    // bulan-hari yang sama sehingga nextDate = tanggal tersebut.
+    const nextOccurrence = isoDateOffsetFromToday(10);
+    const deathDate = `2020-${nextOccurrence.slice(5)}`;
     prismaMock.familyMember.findMany.mockImplementation(async (args: { where: { isAlive?: boolean } }) => {
       if (args.where.isAlive === true) return [];
-      return [{ id: 'm-2', name: 'Citra', deathDate: '2020-12-05', haulOverrideDate: null }];
+      return [{ id: 'm-2', name: 'Citra', deathDate, haulOverrideDate: null }];
     });
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
     const r = await call('GET', '/api/v1/trees/tree-1/reminders/upcoming?days=60');
@@ -229,7 +243,7 @@ describe('GET reminders/upcoming memuat haul (v393)', () => {
     const items = r.body as unknown as { kind: string; refId: string; date: string; nextDate: string }[];
     const haul = items.find((i) => i.kind === 'haul');
     expect(haul).toBeTruthy();
-    expect(haul?.date).toBe('2020-12-05');
-    expect(haul?.nextDate).toBe('2026-12-05');
+    expect(haul?.date).toBe(deathDate);
+    expect(haul?.nextDate).toBe(nextOccurrence);
   });
 });

@@ -44,15 +44,22 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+// Selector-aware: sidebar menurunkan potongan state lewat
+// useFamilyStore((s) => s.members), jadi mock harus mengembalikan state utuh
+// saat dipanggil dengan selector (bukan hanya objek aksi modal).
 vi.mock('../../store/familyStore', () => ({
-  useFamilyStore: () => ({
-    addMember: mocks.addMember,
-    updateMember: mocks.updateMember,
-    addMemberWithRelationship: mocks.addMemberWithRelationship,
-    currentFamilyTreeId: 'tree-1',
-    selectedMember: mocks.selectedMember,
-    setSelectedMember: vi.fn(),
-  }),
+  useFamilyStore: (selector?: (state: unknown) => unknown) => {
+    const state = {
+      members: [],
+      addMember: mocks.addMember,
+      updateMember: mocks.updateMember,
+      addMemberWithRelationship: mocks.addMemberWithRelationship,
+      currentFamilyTreeId: 'tree-1',
+      selectedMember: mocks.selectedMember,
+      setSelectedMember: vi.fn(),
+    };
+    return typeof selector === 'function' ? selector(state) : state;
+  },
 }));
 
 vi.mock('../../store/dashboardStore', () => ({
@@ -60,9 +67,22 @@ vi.mock('../../store/dashboardStore', () => ({
     selector({ familyTrees: [{ id: 'tree-1', role: 'owner' }] }),
 }));
 
-vi.mock('../../lib/adapters', () => ({
-  getChangeReviewApi: () => ({ createChangeProposal: mocks.createChangeProposal }),
-}));
+// Partial mock: modul asli di-spread supaya surface adapter lain yang dipakai
+// sidebar (comment, stats, photo, merge) tetap ada. Tanpa ini render
+// MemberDetailSidebar gagal karena export yang tidak didefinisikan di mock.
+vi.mock('../../lib/adapters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/adapters')>();
+  return {
+    ...actual,
+    getChangeReviewApi: () => ({ createChangeProposal: mocks.createChangeProposal }),
+    // Jalur modal memanggil cek duplikat saat create dan dialog
+    // merge/unmerge. null = tidak tersedia (jalur non-server), jadi alur
+    // lama tetap berjalan.
+    getDuplicateCheckApi: () => null,
+    getMergeApi: () => null,
+    getMemberPhotoApi: () => null,
+  };
+});
 
 vi.mock('../../hooks/useKinshipGraph', () => ({
   useKinshipGraph: () => ({ graph: null, selectedMember: null }),
