@@ -658,8 +658,14 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
     // (event beats record, CONFIDENTIAL is dropped so no RESN line is
     // written at all, PRIVACY/LOCKED are written normalized). Empty
     // resolution writes nothing: no empty RESN tag (notes/303).
+    //
+    // Mode check is `!== 'clean'`, not `=== 'full'`: the documented S-06
+    // contract says omitting privacyMode equals the explicit full archive
+    // byte for byte (scripts/verify-privacy-export.mjs part c). Testing
+    // only for 'full' silently dropped the marker on legacy calls and
+    // broke that contract.
     const recordResn =
-      input.privacyMode === 'full' &&
+      input.privacyMode !== 'clean' &&
       isLiving(m) &&
       m.privacyStatus === 'private'
         ? privacyStatusToResn(m.privacyStatus)

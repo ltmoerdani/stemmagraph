@@ -54,8 +54,9 @@ chore: upgrade dependencies
 
 - [ ] Run `npm run lint` — must pass with 0 errors
 - [ ] Run `npx tsc -p tsconfig.app.json --noEmit` and `npx tsc -p tsconfig.node.json --noEmit` — both must pass with 0 errors
-- [ ] Run `npm test` — the Vitest suite must pass
 - [ ] Run `npm run build` — must succeed (it runs the pure-core guard first)
+- [ ] Run `npm test` — the Vitest suite must pass (the PWA audit tests read
+      `dist/`, so build first)
 - [ ] Test your changes in the browser
 - [ ] Update documentation if needed
 

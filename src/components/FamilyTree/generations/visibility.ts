@@ -21,7 +21,15 @@ const readPerfVisibilityOverride = (): 'on' | 'off' | undefined => {
   } catch {
     // Lingkungan tanpa window (test node): lanjut ke env.
   }
-  const fromEnv = import.meta.env.VITE_PERF_FORCE_VISIBILITY;
+  // `import.meta.env` hanya ada saat Vite menggantinya. Harness yang
+  // mem-bundle modul ini dengan esbuild (scripts/verify-canvas-scale.mjs)
+  // tidak punya env sama sekali, dan akses properti langsung di situ
+  // melempar TypeError. Harness tetap menjalankan jalur default threshold,
+  // yang memang perilaku kontraknya.
+  const env = (import.meta as ImportMeta & {
+    env?: { VITE_PERF_FORCE_VISIBILITY?: string };
+  }).env;
+  const fromEnv = env?.VITE_PERF_FORCE_VISIBILITY;
   if (fromEnv === 'on' || fromEnv === 'off') return fromEnv;
   return undefined;
 };
