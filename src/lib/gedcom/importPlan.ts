@@ -35,7 +35,7 @@
 
 import type { ImportedIndividual } from './importIndividuals'
 import type { ImportedFamily } from './importFamilies'
-import type { ParsedEventDate } from './parseEventDate'
+import type { ParsedEventDateExt } from './parseEventDateExt'
 import { applyResnToPrivacyStatus } from './resn-import'
 import { assessImportPrivacy } from './importPrivacyGate'
 
@@ -51,10 +51,10 @@ export interface PlannedMember {
   /** 'M' -> male, 'F' -> female, anything else -> 'other' (no guessing). */
   gender: PlannedGender
   /** SEX payload verbatim dari sumber (M/F/X/U atau non-enum), tanpa normalisasi; undefined saat record nihil SEX. */
-  sexGed: string | undefined
-  birthDate: ParsedEventDate | undefined
+  sexGed?: string | undefined
+  birthDate: ParsedEventDateExt | undefined
   birthPlace: string | undefined
-  deathDate: ParsedEventDate | undefined
+  deathDate: ParsedEventDateExt | undefined
   deathPlace: string | undefined
   /** Hasil assessImportPrivacy (v138-c): ada deathDate berarti bukan living; tanpa deathDate living safe default. */
   livingSuggested?: boolean
@@ -64,6 +64,12 @@ export interface PlannedMember {
    * keputusan tetap milik wiring layer, tidak ada fabrikasi nilai.
    */
   privacyStatus?: 'shared' | 'private'
+  /**
+   * RESN payload verbatim dari sumber (ADR 0014, v423 AC2), bisa
+   * multi-nilai (mis. 'CONFIDENTIAL, LOCKED'). Hanya hadir bila record
+   * punya RESN; wiring layer menulisnya ke FamilyMember.resnVerbatim.
+   */
+  resnVerbatim?: string | undefined
   /** Asosiasi ASSO hasil capture import (v405), verbatim; undefined saat record nihil ASSO ber-ROLE. */
   associations?: unknown[]
 }
@@ -124,6 +130,13 @@ function plannedMember(individual: ImportedIndividual): PlannedMember {
   // supaya bentuk output utk INDI nihil ASSO tetap persis perilaku lama.
   if (individual.associations !== undefined && individual.associations.length > 0) {
     member.associations = individual.associations
+  }
+  // RESN verbatim ADR 0014: payload mentah dipertahankan supaya enforcement
+  // baca/mutasi punya bahan; hanya hadir bila record punya RESN agar bentuk
+  // output lama tak berubah. RESN level FAM tidak dapat direpresentasikan
+  // pada model plan (relationships hanya edge), jadi hanya INDI yang dibawa.
+  if (individual.resn !== undefined) {
+    member.resnVerbatim = individual.resn
   }
   return member
 }

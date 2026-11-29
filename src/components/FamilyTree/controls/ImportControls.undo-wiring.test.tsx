@@ -59,6 +59,11 @@ vi.mock('../../../store/familyStore', () => ({
 vi.mock('../../../lib/adapters', () => ({
   getAdapter: () => mocks.adapter,
   getCitationApi: () => null,
+  // ImportControls membaca getGedcomImportApi() untuk memilih alur server;
+  // null = alur import lokal yang diuji di sini. AdapterError ikut diekspor
+  // karena modul aslinya mengekspornya dan dipakai pada jalur server.
+  getGedcomImportApi: () => null,
+  AdapterError: class AdapterError extends Error {},
 }));
 
 vi.mock('../../../lib/gedcom/importPipeline', () => ({

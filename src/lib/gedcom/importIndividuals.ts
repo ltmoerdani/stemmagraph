@@ -109,7 +109,7 @@ function dateOf(event: GEDCStruct | undefined): ParsedEventDateExt | undefined {
     }
   }
   const raw = payloadOf(dateStruct)
-  if (raw === undefined) return undefined
+  if (dateStruct === undefined || raw === undefined) return undefined
   const hasTime = dateStruct.sub.some((s) => s.tag === 'TIME')
   const parsed = parseEventDateExt(raw)
   if (dateSubstructureViolation(parsed, hasTime) !== null) {

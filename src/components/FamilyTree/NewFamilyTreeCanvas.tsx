@@ -1,4 +1,6 @@
-import React, { memo } from 'react';
+// BUG 2 fix: useState wajib diimpor; sebelumnya hanya React & memo, sehingga
+// render komponen ini melempar ReferenceError.
+import React, { memo, useState } from 'react';
 import { User, Plus } from 'lucide-react';
 import { Header } from '../Header/Header';
 import { Toolbar } from '../Toolbar/Toolbar';

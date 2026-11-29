@@ -5,6 +5,15 @@ import {
   parseGedcomDocument,
 } from './tagLinePayload';
 
+/**
+ * Gagal keras bila parse mengembalikan null. Vitest 4 tidak mengekspor
+ * helper `fail` dan config ini tidak memakai globals, jadi helper lokal
+ * ini menggantikan pemakaian `fail()` di bawah.
+ */
+function fail(): never {
+  throw new Error('parseTagLine mengembalikan null tak terduga');
+}
+
 describe('tagLinePayload: payload kosong dan delimiter spasi (STG v465 unit B)', () => {
   it("baris '1 SOUR' tanpa payload sah dengan payload undefined", () => {
     const parsed = parseTagLine('1 SOUR');

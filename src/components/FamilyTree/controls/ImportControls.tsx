@@ -386,9 +386,9 @@ const ImportControlsImpl: React.FC = () => {
       const adapter = getAdapter();
       const treeId = currentFamilyTreeId;
       const undoReport = await executeUndoPlan(undoPlan, treeId, {
-        listRelationships: (tid) => adapter.listRelationships(tid),
-        deleteRelationship: (id) => adapter.deleteRelationship(id),
-        deleteMember: (id) => adapter.deleteMember(id),
+        listRelationships: (tid: string) => adapter.listRelationships(tid),
+        deleteRelationship: (id: string) => adapter.deleteRelationship(id),
+        deleteMember: (id: string) => adapter.deleteMember(id),
       });
       setUndoSummary(undoReport);
       setUndoPlan(null);

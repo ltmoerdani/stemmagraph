@@ -18,13 +18,15 @@ import {
 } from '@testing-library/react';
 import { ImportControls } from './ImportControls';
 import { buildXlsx, type FixtureCell } from '../../../lib/importxlsx/fixture';
+import type { CreateMemberInput } from '../../../lib/adapters';
 
 const mocks = vi.hoisted(() => ({
   currentFamilyTreeId: 'tree-1' as string | null,
   fetchMembers: vi.fn(async () => undefined),
   adapter: {
     listMembers: vi.fn(async () => [] as Array<{ id: string }>),
-    createMember: vi.fn(async () => ({ id: 'db-x' })),
+    // Arity nyata supaya mock.calls[i][1] ada isinya (input anggota).
+    createMember: vi.fn(async (_treeId: string, _input: CreateMemberInput) => ({ id: 'db-x' })),
   },
 }));
 

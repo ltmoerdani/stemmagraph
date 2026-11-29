@@ -129,6 +129,11 @@ export function computeFirstChildrenByMonth(
       throw new Error(`${ERROR_PREFIX}: entri index ${index} id harus string`)
     }
     const birthDate = child.birthDate
+    // Guard tipe sebelum dipakai sebagai string (parse di bawah hanya
+    // memvalidasi format, bukan menyempitkan tipe variabel asal).
+    if (typeof birthDate !== 'string') {
+      throw new Error(`${ERROR_PREFIX}: entri index ${index} birthDate harus string`)
+    }
     parseStrictIsoDateMonth(birthDate, index)
 
     const existing = firstByFamily.get(record.familyId)

@@ -72,6 +72,10 @@ vi.mock('../../../lib/adapters', () => ({
     createRelationship: vi.fn(async () => ({})),
   }),
   getCitationApi: (): CitationApiStub | null => mocks.citationApi,
+  // ImportControls memanggil getGedcomImportApi() untuk memilih alur server;
+  // null menjaga alur import lokal + fase sitasi yang diuji di sini.
+  getGedcomImportApi: () => null,
+  AdapterError: class AdapterError extends Error {},
 }));
 
 vi.mock('../../../lib/gedcom/importPipeline', () => ({

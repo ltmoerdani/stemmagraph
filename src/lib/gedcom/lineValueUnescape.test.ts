@@ -32,6 +32,9 @@ describe('unescapeLineValue import', () => {
 describe('roundtrip @Riwayat', () => {
   it("value '@Riwayat' export jadi '@@Riwayat' lalu import balik identik", () => {
     const exported = placePayload('@Riwayat')
+    // placePayload mengembalikan string | undefined (undefined hanya untuk
+    // payload kosong); sempitkan dulu agar asersi roundtrip bertipe string.
+    if (exported === undefined) throw new Error('payload place wajib terisi')
     expect(exported).toBe('@@Riwayat')
     expect(unescapeLineValue(exported)).toBe('@Riwayat')
   })

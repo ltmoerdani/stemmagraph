@@ -101,9 +101,11 @@ describe('subscribeReconnectRefresh', () => {
   });
 
   it('(e) unsubscribe saat in-flight: nihil efek samping setelah resolve', async () => {
-    let resolveServer: ((val: { savedAt: number }) => void) | null = null;
+    // Holder objek: `let` akan disempitkan TS ke null karena penugasan
+    // terjadi di dalam executor promise, bukan di alur utama.
+    const server: { resolve: ((val: { savedAt: number }) => void) | null } = { resolve: null };
     const deferredServer = new Promise<{ savedAt: number }>((res) => {
-      resolveServer = res;
+      server.resolve = res;
     });
 
     const getLocalTree = vi.fn().mockResolvedValue({ savedAt: 100 });
@@ -123,7 +125,7 @@ describe('subscribeReconnectRefresh', () => {
 
     unsub();
 
-    resolveServer?.({ savedAt: 200 });
+    server.resolve?.({ savedAt: 200 });
     await new Promise((r) => setTimeout(r, 0));
 
     expect(refreshMembers).not.toHaveBeenCalled();
@@ -246,6 +248,55 @@ describe('subscribeReconnectRefresh', () => {
 
     expect(refreshMembers).not.toHaveBeenCalled();
     expect(onStatus).toHaveBeenCalledWith('kept', 'active');
+    unsub();
+  });
+
+  it('(k) server tidak punya pohon: onTreeMissing dipanggil, snapshot boleh dibuang', async () => {
+    const getLocalTree = vi.fn().mockResolvedValue({ savedAt: 200 });
+    const getServerTree = vi.fn().mockResolvedValue(null);
+    const refreshMembers = vi.fn();
+    const onStatus = vi.fn();
+    const onTreeMissing = vi.fn().mockResolvedValue(undefined);
+
+    const unsub = subscribeReconnectRefresh({
+      getLocalTree,
+      getServerTree,
+      refreshMembers,
+      onStatus,
+      onTreeMissing,
+    });
+
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(onTreeMissing).toHaveBeenCalledWith('active');
+    expect(onStatus).toHaveBeenCalledWith('kept', 'active');
+    expect(refreshMembers).not.toHaveBeenCalled();
+    unsub();
+  });
+
+  it('(l) kegagalan onTreeMissing tidak menggagalkan siklus refresh', async () => {
+    const getLocalTree = vi.fn().mockResolvedValue({ savedAt: 200 });
+    const getServerTree = vi.fn().mockResolvedValue(null);
+    const refreshMembers = vi.fn();
+    const onStatus = vi.fn();
+    const onServerReachable = vi.fn().mockResolvedValue(undefined);
+    const onTreeMissing = vi.fn().mockRejectedValue(new Error('idb rusak'));
+
+    const unsub = subscribeReconnectRefresh({
+      getLocalTree,
+      getServerTree,
+      refreshMembers,
+      onStatus,
+      onServerReachable,
+      onTreeMissing,
+    });
+
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(onStatus).toHaveBeenCalledWith('kept', 'active');
+    expect(onServerReachable).toHaveBeenCalledTimes(1);
     unsub();
   });
 });

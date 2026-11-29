@@ -58,4 +58,15 @@ describe('v130-ii: pemetaan RESN ke PlannedMember.privacyStatus', () => {
     expect(by.get('I1')).toBe('private')
     expect(by.get('I2')).toBeUndefined()
   })
+
+  it('RESN verbatim ditulis apa adanya ke PlannedMember.resnVerbatim', () => {
+    const plan = buildImportPlan([indiv('I1', MULTI)], NO_FAMILIES)
+    expect(plan.members[0]?.resnVerbatim).toBe(MULTI)
+  })
+
+  it('RESN absent: resnVerbatim tidak hadir sama sekali (bentuk output lama)', () => {
+    const plan = buildImportPlan([indiv('I1')], NO_FAMILIES)
+    const m = plan.members[0]
+    expect(m !== undefined && 'resnVerbatim' in m).toBe(false)
+  })
 })

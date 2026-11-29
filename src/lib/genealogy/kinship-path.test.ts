@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildKinshipGraph, type KinshipGraph } from './kinship'
+import { buildKinshipGraph, type ChildLink, type KinshipGraph } from './kinship'
 import type { PartnerRelation } from './relationship'
 import { resolveKinshipPath } from './kinship-path'
 
@@ -7,10 +7,9 @@ function pr(a: string, b: string): PartnerRelation {
   return { partners: [a, b], type: 'PARTNER' }
 }
 
-interface ChildLinkInput {
-  childId: string
-  parentId: string
-  type?: string
+/** Tautan anak-orang tua biologis (PEDI BIRTH) untuk fixture graph. */
+function cl(childId: string, parentId: string): ChildLink {
+  return { childId, parentId, type: 'BIRTH' }
 }
 
 /**
@@ -27,12 +26,12 @@ function graphKecil(): KinshipGraph {
       pr('bapak', 'istri_bapak'),
     ],
     [
-      { childId: 'saya', parentId: 'bapak' },
-      { childId: 'saya', parentId: 'ibu' },
-      { childId: 'adik', parentId: 'bapak' },
-      { childId: 'adik', parentId: 'ibu' },
-      { childId: 'bapak', parentId: 'kakek' },
-    ] as ChildLinkInput[],
+      cl('saya', 'bapak'),
+      cl('saya', 'ibu'),
+      cl('adik', 'bapak'),
+      cl('adik', 'ibu'),
+      cl('bapak', 'kakek'),
+    ],
   )
 }
 
@@ -46,11 +45,11 @@ function graphSepupu(): KinshipGraph {
     ['saya', 'ortu', 'om', 'anak_om', 'kakek_sepupu'],
     [pr('ortu', 'tante')],
     [
-      { childId: 'saya', parentId: 'ortu' },
-      { childId: 'ortu', parentId: 'kakek_sepupu' },
-      { childId: 'om', parentId: 'kakek_sepupu' },
-      { childId: 'anak_om', parentId: 'om' },
-    ] as ChildLinkInput[],
+      cl('saya', 'ortu'),
+      cl('ortu', 'kakek_sepupu'),
+      cl('om', 'kakek_sepupu'),
+      cl('anak_om', 'om'),
+    ],
   )
 }
 
@@ -59,9 +58,9 @@ function graphDuaPohon(): KinshipGraph {
     ['a1', 'a2', 'b1', 'b2'],
     [],
     [
-      { childId: 'a2', parentId: 'a1' },
-      { childId: 'b2', parentId: 'b1' },
-    ] as ChildLinkInput[],
+      cl('a2', 'a1'),
+      cl('b2', 'b1'),
+    ],
   )
 }
 
@@ -167,9 +166,9 @@ describe('resolveKinshipPath', () => {
       ['x', 'y'],
       [],
       [
-        { childId: 'y', parentId: 'x' },
-        { childId: 'x', parentId: 'y' },
-      ] as ChildLinkInput[],
+        cl('y', 'x'),
+        cl('x', 'y'),
+      ],
     )
     // x dan y saling ortu-anak: path x ke y tetap ketemu 1 hop, dan
     // panggilan selesai tanpa infinite loop (depth guard).

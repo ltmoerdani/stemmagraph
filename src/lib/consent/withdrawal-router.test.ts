@@ -246,3 +246,21 @@ describe('kegagalan deps', () => {
     }
   });
 });
+
+describe('aktor ledger withdrawal', () => {
+  it('userId konteks route diteruskan ke appendEvent sebagai argumen ketiga', async () => {
+    const mock = createMockRouter();
+    const seen: Array<string | undefined> = [];
+    registerWithdrawalRoutes(mock.router, {
+      listEvents: async () => [],
+      appendEvent: async (_memberId: string, _event: WithdrawalEvent, actorUserId?: string) => {
+        seen.push(actorUserId);
+      },
+      now: () => T1,
+    });
+
+    await mock.invoke('post', PATH, callCtx({ userId: 'u-aktor' }));
+
+    expect(seen).toEqual(['u-aktor']);
+  });
+});

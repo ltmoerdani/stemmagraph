@@ -52,7 +52,12 @@ export interface WithdrawalRouter {
 /** Ledger access the routes rely on; implemented by the host app. */
 export interface WithdrawalRouterDeps {
   listEvents: (memberId: string) => Promise<WithdrawalEvent[]>;
-  appendEvent: (memberId: string, event: WithdrawalEvent) => Promise<void>;
+  /**
+   * Tulis satu event ke ledger. `actorUserId` adalah pengguna yang memicu
+   * transisi (ctx.userId). Opsional supaya implementasi lama tetap sah; host
+   * yang punya kolom aktor WAJIB menyimpannya ke Event.actorUserId.
+   */
+  appendEvent: (memberId: string, event: WithdrawalEvent, actorUserId?: string) => Promise<void>;
   now: () => string;
 }
 
@@ -151,7 +156,7 @@ async function runRequest(ctx: WithdrawalRouteContext, deps: WithdrawalRouterDep
   if (before.stage === 'pending' || before.stage === 'refused') {
     return invalidTransition(`penarikan consent sudah berjalan (stage: ${before.stage})`);
   }
-  await deps.appendEvent(ctx.memberId, recordWithdrawalRequest(deps.now()));
+  await deps.appendEvent(ctx.memberId, recordWithdrawalRequest(deps.now()), ctx.userId);
   const after = await replay(deps, ctx.memberId);
   return { status: 201, code: 'write', payload: after };
 }
@@ -165,7 +170,11 @@ async function runExtend(
   if (before.stage !== 'pending') {
     return invalidTransition(`extend hanya sah saat pending (stage: ${before.stage})`);
   }
-  await deps.appendEvent(ctx.memberId, extendWithdrawalWindow(deps.now(), reason, before.dueAt ?? undefined));
+  await deps.appendEvent(
+    ctx.memberId,
+    extendWithdrawalWindow(deps.now(), reason, before.dueAt ?? undefined),
+    ctx.userId,
+  );
   const after = await replay(deps, ctx.memberId);
   return { status: 200, code: 'write', payload: after };
 }
@@ -180,7 +189,7 @@ async function runRefuse(
   if (before.stage !== 'pending') {
     return invalidTransition(`refuse hanya sah saat pending (stage: ${before.stage})`);
   }
-  await deps.appendEvent(ctx.memberId, recordWithdrawalRefusal(reason, complaintInfo));
+  await deps.appendEvent(ctx.memberId, recordWithdrawalRefusal(reason, complaintInfo), ctx.userId);
   const after = await replay(deps, ctx.memberId);
   return { status: 200, code: 'write', payload: after };
 }
@@ -193,7 +202,7 @@ async function runResolve(ctx: WithdrawalRouteContext, deps: WithdrawalRouterDep
   if (before.stage === 'resolved') {
     return toConflict('withdrawal sudah resolved');
   }
-  await deps.appendEvent(ctx.memberId, resolveWithdrawal(deps.now()));
+  await deps.appendEvent(ctx.memberId, resolveWithdrawal(deps.now()), ctx.userId);
   const after = await replay(deps, ctx.memberId);
   return { status: 200, code: 'write', payload: after };
 }

@@ -20,10 +20,14 @@ import jwt from 'jsonwebtoken';
 
 const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
-  familyTree: { findUnique: vi.fn() },
+  familyTree: { findUnique: vi.fn(), findMany: vi.fn(async () => [] as unknown[]) },
   treeMember: { findUnique: vi.fn() },
   familyMember: { findUnique: vi.fn(), findMany: vi.fn() },
   familyRelationship: { findMany: vi.fn() },
+  // getActiveFamilyPrivacySettings() di server menanyakan baris pengaturan
+  // per keluarga; nil = default pure (kontrak v445). Tanpa stub ini route
+  // melempar TypeError lalu 500, bukan keputusan privasi yang diuji.
+  familyPrivacySettings: { findUnique: vi.fn(async () => null) },
 }));
 
 vi.mock('../../server/db', () => ({ prisma: prismaMock }));

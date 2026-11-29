@@ -152,9 +152,11 @@ describe('computeMigrationFlows', () => {
   });
 
   it('kasus 16: birthPlace number throw', () => {
+    // Payload rusak sengaja: uji validasi runtime, jadi tipe dilebarkan
+    // lewat unknown (pola sama dengan kasus 'bukan array' di bawah).
     const records = [
       { id: 'p1', birthPlace: 42, deathPlace: 'b' },
-    ];
+    ] as unknown as MigrationRecord[];
     expect(() => computeMigrationFlows(records, { topLinks: 5 })).toThrow(
       'migration-flows: record index 0',
     );

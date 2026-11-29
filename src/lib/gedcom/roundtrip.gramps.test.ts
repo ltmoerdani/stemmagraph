@@ -22,15 +22,9 @@ const EXP_SAMPLE = readFileSync(join(FIXTURE_DIR, 'gramps-exp-sample.ged'), 'utf
 const IMP_CUSTOM = readFileSync(join(FIXTURE_DIR, 'gramps-imp-custom-tags.ged'), 'utf8');
 
 // Daftar pengecualian sah (tidak dianggap kehilangan data material saat
-// round-trip; didokumentasikan di docs/gedcom/roundtrip-compat.md, AC2).
-const _PENGECUALIAN_SAHIH = [
-  '_UID',
-  'CHAN/CHANGE_DATE',
-  'custom tag berawalan underscore',
-  'REFN + TYPE',
-  'RIN vs EXID',
-  'header SUBM/DEST/COPR',
-] as const;
+// round-trip; didokumentasikan di docs/gedcom/roundtrip-compat.md, AC2):
+// _UID, CHAN/CHANGE_DATE, custom tag berawalan underscore, REFN + TYPE,
+// RIN vs EXID, header SUBM/DEST/COPR.
 
 describe('round-trip Gramps: impor tahap pertama', () => {
   it('gramps-exp-sample.ged menghasilkan 52 INDI dan 16 FAM', () => {

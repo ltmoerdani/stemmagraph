@@ -85,10 +85,11 @@ export const MemberPhotoControls: React.FC<Props> = ({ memberId, hasPhoto, onUpd
       setPendingBlob(null);
       onUpdated(result.photoUrl);
     } catch (e) {
+      // Error dari adapter membawa properti code (AdapterError/NotFoundError);
+      // bentuk Error standar tidak mendeklarasikannya, jadi dipersempit lokal.
+      const codedError = e as Error & { code?: string };
       const code =
-        e instanceof Error && typeof (e as { code?: string }).code === 'string'
-          ? (e as { code: string }).code
-          : clientErrorCode(e);
+        typeof codedError.code === 'string' ? codedError.code : clientErrorCode(e);
       setError(t(`memberPhoto.${code === 'NOT_FOUND' || code === 'UNAUTHORIZED' ? 'API_ERROR' : code}`));
     } finally {
       setBusy(false);

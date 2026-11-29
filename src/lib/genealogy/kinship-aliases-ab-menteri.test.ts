@@ -47,7 +47,7 @@ describe('kinship-aliases anak beru menteri Karo (v235-i, komposit anak beru fas
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('pernikahan')
     expect(r?.depth).toBe(1)
-    expect(r?.note.startsWith('anak beru Karo')).toBe(true)
+    expect(r?.note?.startsWith('anak beru Karo')).toBe(true)
   })
 
   it('negatif: anak beru singukuri nihil, single-source DITAHAN belum boleh jadi key', () => {

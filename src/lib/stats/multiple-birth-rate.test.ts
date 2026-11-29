@@ -44,7 +44,9 @@ describe('parseFamilyBirthGroups', () => {
   })
 
   it('field tanggal bukan number/null: lempar Error dengan indeks ganda', () => {
-    const payload = [groupOf('F1', [[2000, 1, 1]]), groupOf('F2', [[2000, 'x', 1]])]
+    // Payload rusak sengaja (month 'x'): uji validasi runtime parser, jadi
+    // tuple dilebarkan lewat unknown, bukan dihapus kasusnya.
+    const payload = [groupOf('F1', [[2000, 1, 1]]), groupOf('F2', [[2000, 'x', 1] as unknown as Ymd])]
     expect(() => parseFamilyBirthGroups(payload)).toThrow(
       /family\[1\]\.births\[0\]\.birthMonth/,
     )

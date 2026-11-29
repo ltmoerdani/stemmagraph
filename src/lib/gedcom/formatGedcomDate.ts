@@ -111,7 +111,9 @@ export function formatGedcomDateValue(parsed: ParsedEventDate): string | null {
  */
 function formatPeriodSide(c: EventDateComponents | null): string | undefined {
   if (c === null) return undefined
-  return formatComponents(c)
+  // formatComponents mengembalikan null untuk komponen tak sah; sisi itu
+  // diperlakukan sebagai "tidak ada" agar periode jatuh ke FROM saja.
+  return formatComponents(c) ?? undefined
 }
 
 /**
@@ -144,6 +146,11 @@ export function formatGedcomDateValueExt(parsed: ParsedEventDateExt): string | n
       const epoch = parsed.epoch !== undefined ? ` ${parsed.epoch}` : ''
       return `${parsed.prefixVerbatim} ${parsed.body}${epoch}`
     }
+
+    case 'PHRASE':
+      // Phrase (INT) tidak punya komponen tanggal; payload aslinya dipakai
+      // apa adanya, mengikuti konvensi exporter raw v459b.
+      return parsed.originalDateString
 
     default:
       return formatGedcomDateValue(parsed)

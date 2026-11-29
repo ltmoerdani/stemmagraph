@@ -99,7 +99,7 @@ beforeAll(async () => {
   proto.listen = function (this: unknown, ...a: unknown[]) {
     serverHandle = origListen.apply(this, a);
     return serverHandle;
-  } as typeof express.application.listen;
+  } as typeof proto.listen;
   await import('../../server/index');
   proto.listen = origListen;
   await new Promise((resolve) => setTimeout(resolve, 150));

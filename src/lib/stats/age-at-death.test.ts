@@ -14,7 +14,7 @@ import {
   type AgeAtDeathMember,
 } from './age-at-death'
 
-function deceased(birthDate: string, deathDate: string): AgeAtDeathMember {
+function deceased(birthDate: string, deathDate: string | null): AgeAtDeathMember {
   return { birthDate, deathDate, isAlive: false }
 }
 

@@ -15,7 +15,8 @@ import { UnifiedMemberModal } from '../UnifiedMemberModal';
 
 const mocks = vi.hoisted(() => ({
   language: 'id' as 'id' | 'en',
-  suggestMargaValues: vi.fn<[], string[]>(),
+  // Vitest 4: vi.fn hanya menerima satu type argumen (tipe fungsinya).
+  suggestMargaValues: vi.fn<() => string[]>(),
   addMember: vi.fn(),
   updateMember: vi.fn(),
   addMemberWithRelationship: vi.fn(),

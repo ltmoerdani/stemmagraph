@@ -32,6 +32,12 @@ export const useAuthStore = create<AuthState>()(
        * Initialize auth state on app start.
        * Tries to restore session from the configured adapter.
        * Call this once in App.tsx on mount.
+       *
+       * `isAuthenticated` ikut dipersist, jadi reload bisa menampilkan shell
+       * login padahal token sudah mati. Hanya sesi yang PASTI tidak valid
+       * (adapter menjawab null) yang menghapus identitas cache; error
+       * transport (server tidak terjangkau) mempertahankan identitas agar
+       * gangguan jaringan tidak memaksa logout.
        */
       initialize: async () => {
         if (get().isInitialized) return;
@@ -47,10 +53,19 @@ export const useAuthStore = create<AuthState>()(
               isInitialized: true,
             });
           } else {
-            set({ isLoading: false, isInitialized: true });
+            // Sesi pasti tidak ada: buang identitas persist supaya reload
+            // berikutnya tidak mengulang shell login palsu.
+            set({
+              user: null,
+              isAuthenticated: false,
+              isLoading: false,
+              isInitialized: true,
+            });
           }
         } catch {
-          // Session restore failed — user stays logged out
+          // Gangguan transport: pertahankan identitas cache. IsInitialized
+          // tetap diset agar initialize tidak berulang tanpa henti; login
+          // atau reload berikutnya yang menentukan hasil validasi.
           set({ isLoading: false, isInitialized: true });
         }
       },

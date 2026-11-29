@@ -196,7 +196,8 @@ function countByKey(items: string[]): Record<string, number> {
   }
   const sorted: Record<string, number> = {}
   for (const key of [...counts.keys()].sort()) {
-    sorted[key] = counts.get(key)
+    const total = counts.get(key)
+    if (total !== undefined) sorted[key] = total
   }
   return sorted
 }

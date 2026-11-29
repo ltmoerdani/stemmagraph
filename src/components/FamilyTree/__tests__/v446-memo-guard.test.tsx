@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import React, { memo, useCallback } from 'react';
+import { memo, useCallback, type JSX } from 'react';
 import { render, cleanup } from '@testing-library/react';
 
 const DIR = join(__dirname, '..');
@@ -55,7 +55,7 @@ const GuardNode = memo(function GuardNode({ label }: { label: string }) {
 });
 
 // 3. Guard callback stability via komponen probe (handler dicatat tiap render)
-function CallbackProbe({ onRender }: { onRender: (h: () => void) => void }): JSX.Element {
+function CallbackProbe({ onRender }: { onRender: (h: () => void) => void }): JSX.Element | null {
   const handler = useCallback(() => {
     /* stabil, dep kosong */
   }, []);

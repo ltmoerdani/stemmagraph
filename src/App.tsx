@@ -17,7 +17,7 @@ import { subscribeReconnectRefresh } from './lib/offline/reconnect';
 import { countOutbox, listOutbox, clearBatch, deleteEntriesByIds, setEntryStatus } from './lib/offline/outbox';
 import { flushOutbox } from './lib/offline/flush';
 import { createBatchSender } from './lib/offline/batchAdapter';
-import { getTree, listTreeIds } from './lib/offline/idb';
+import { deleteTree, getTree, listTreeIds } from './lib/offline/idb';
 import { getAdapter } from './lib/adapters';
 import { OutboxConfirmDialog } from './components/FamilyTree/OutboxConfirmDialog';
 
@@ -99,6 +99,16 @@ function App() {
         const s = useFamilyStore.getState();
         s.setOutboxPendingCount(count);
         s.setOutboxConfirmOpen(true);
+      },
+      // Snapshot offline untuk pohon yang sudah dihapus di server membuat
+      // setiap siklus reconnect menembak GET /trees/<id> dan menerima 404
+      // berulang. Buang snapshot yatim itu, tetapi HANYA bila tidak ada
+      // pekerjaan belum terkirim sama sekali: OutboxEntry tidak membawa
+      // treeId sehingga kita tidak bisa memilah per pohon.
+      onTreeMissing: async (treeId) => {
+        const pending = await countOutbox();
+        if (pending > 0) return;
+        await deleteTree(treeId);
       },
     });
     return () => unsub();

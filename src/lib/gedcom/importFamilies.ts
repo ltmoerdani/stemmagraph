@@ -116,6 +116,7 @@ function pointerOf(struct: GEDCStruct | undefined): string | undefined {
  */
 function dateOf(event: GEDCStruct | undefined): ParsedEventDateExt | undefined {
   const dateStruct = subWithTag(event, 'DATE')
+  if (dateStruct === undefined) return undefined
   const raw = payloadOf(dateStruct)
   if (raw === undefined) return undefined
   const hasTime = dateStruct.sub.some((s) => s.tag === 'TIME')

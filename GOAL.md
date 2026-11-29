@@ -1,5 +1,7 @@
 # GOAL.md - Stemmagraph v418: Apply+Undo Import GEDCOM (VISION gap 2 penutup, Pilar 1 Permanensi)
 
+> **Banner:** the live execution board is [`BOARD-stemmagraph.md`](BOARD-stemmagraph.md). This file records the v418 goal (28 Oct 2026) and is historical; it is not the current plan.
+
 - **Item Aktif:** Stemmagraph v418 Apply+Undo Import GEDCOM: route apply yang menjalankan pipeline penuh (parse + gate + plan + privacy) lalu applyImportPlan dalam SATU transaksi atomik, plus route undo berbasis snapshot DB yang memulihkan state pra-apply. Menutup siklus import: preview (v417 closed merge 4dd55ca) lalu commit + undo (v418).
 - **Tujuan:** VISION-stemmagraph gap 2 GEDCOM import + round-trip 100%. v417 membuka pintu API dry-run; v418 menutup siklus tulis data dengan jaminan atomik dan pemulihan.
 - **Koreksi PM atas draft Sena (wake-182):** v417 bersifat STATELESS (respons JSON ringkasan + plan, tanpa jobId, tanpa penyimpanan file). Karena itu AC1 v418 tidak memakai jobId: apply menerima file GEDCOM/GEDZIP yang sama (multipart, batas 10 MB) dan menjalankan ulang pipeline penuh lalu langsung apply. Prinsip: validasi ulang saat apply, bukan percaya preview.

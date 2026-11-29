@@ -223,3 +223,52 @@ describe('reviewAutoAccept (narrow policy)', () => {
     }
   });
 });
+
+// Regresi editor-proposal 400: UnifiedMemberModal menaruh marga di afterJson,
+// tetapi MEMBER_PROPOSAL_FIELDS tidak memuatnya sehingga setiap usulan yang
+// membawa marga ditolak CHANGE_PAYLOAD_INVALID. Kontrak tetap tertutup:
+// key asing dan privacyStatus masih ditolak.
+describe('member proposal contract: marga (regresi editor 400)', () => {
+  /** Bentuk afterJson persis seperti yang dibangun UnifiedMemberModal. */
+  const modalAfterJson = {
+    name: 'Opung Sitompul',
+    nickname: null,
+    marga: 'Sitompul',
+    gender: 'male',
+    birthDate: '1950-01-01',
+    birthPlace: 'Tarutung',
+    isAlive: false,
+    deathDate: '2020-05-10',
+    haulOverrideDate: '2026-11-15',
+  };
+
+  it('lists marga in the contract and accepts it', () => {
+    expect(MEMBER_PROPOSAL_FIELDS).toContain('marga');
+    expect(validateTargetSnapshot('member', { name: 'Siti', marga: 'Simanjuntak' })).toEqual({ ok: true });
+  });
+
+  it('accepts the full afterJson the modal builds', () => {
+    expect(validateTargetSnapshot('member', modalAfterJson)).toEqual({ ok: true });
+  });
+
+  it('still refuses an unknown key next to marga', () => {
+    expect(validateTargetSnapshot('member', { ...modalAfterJson, secondPersonPhone: '0812' })).toEqual({
+      ok: false,
+      reason: 'field "secondPersonPhone" is not part of the member proposal contract',
+    });
+  });
+
+  it('still refuses privacyStatus: consent is never part of a proposal', () => {
+    expect(validateTargetSnapshot('member', { ...modalAfterJson, privacyStatus: 'shared' })).toEqual({
+      ok: false,
+      reason: 'field "privacyStatus" is not part of the member proposal contract',
+    });
+  });
+
+  it('still refuses non-scalar values (scalar-only validation kept)', () => {
+    expect(validateTargetSnapshot('member', { marga: { nested: true } })).toEqual({
+      ok: false,
+      reason: 'field "marga" must be a string, number, boolean, or null',
+    });
+  });
+});

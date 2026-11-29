@@ -13,10 +13,24 @@
 //   VITE_SUPABASE_URL=https://xxx.supabase.co
 //   VITE_SUPABASE_ANON_KEY=eyJhbGciOi...
 
-import { DataAdapter, AccountAdminApi, InvitationAdminApi, ShareLinkAdminApi, ActivityFeedApi, GrowthMetricsApi, DigestApi, ChangeReviewApi, ConsentApi, CitationApi, StatsApi, DuplicateCheckApi, MergeApi, CalendarFeedApi, GedcomImportApi } from './types';
+import { DataAdapter, AccountAdminApi, InvitationAdminApi, ShareLinkAdminApi, ActivityFeedApi, GrowthMetricsApi, DigestApi, ChangeReviewApi, ConsentApi, ConsentSelfApi, ErasureSelfApi, CitationApi, StatsApi, DuplicateCheckApi, MergeApi, CalendarFeedApi, MemberPhotoApi, CommentApi, GedcomImportApi, PrivacySettingsApi } from './types';
 import { MockAdapter } from './mock.adapter';
 import { RestAdapter } from './rest.adapter';
 import { SupabaseAdapter } from './supabase.adapter';
+
+/**
+ * Capability detection for optional API surfaces.
+ *
+ * Sengaja bukan `instanceof RestAdapter`: adapter pihak ketiga yang
+ * di-inject lewat setAdapter() dan mengimplementasikan metode yang sama
+ * harus ikut terekspos. Semua metode wajib ada dan berupa fungsi; bila
+ * ada yang hilang hasilnya null supaya UI memilih state tidak tersedia.
+ */
+function pickApi<T>(adapter: DataAdapter, ...methods: string[]): T | null {
+  const target = adapter as unknown as Record<string, unknown>;
+  const hasAll = methods.every((method) => typeof target[method] === 'function');
+  return hasAll ? (adapter as unknown as T) : null;
+}
 
 /**
  * Returns the duplicate-check surface of the active adapter (v388), or
@@ -24,8 +38,7 @@ import { SupabaseAdapter } from './supabase.adapter';
  * skips the warning lookup for null and behaves exactly as before v388.
  */
 export function getDuplicateCheckApi(): DuplicateCheckApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<DuplicateCheckApi>(getAdapter(), 'checkDuplicateCandidates');
 }
 
 /**
@@ -34,28 +47,36 @@ export function getDuplicateCheckApi(): DuplicateCheckApi | null {
  * hides the merge action for null and behaves exactly as before v390.
  */
 export function getMergeApi(): MergeApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<MergeApi>(
+    getAdapter(),
+    'mergeMember',
+    'unmergeMember',
+    'listMergeApprovals',
+    'decideMergeApproval',
+  );
 }
 
 /**
- * Calendar feed token surface (v394 AC5): only the REST adapter can talk
- * to the server; mock/supabase adapters return null and the panel hides
- * itself, mirroring getMergeApi.
+ * Calendar feed token surface (v394 AC5): only adapters with a server
+ * backend implement it; mock/supabase adapters return null and the panel
+ * hides itself, mirroring getMergeApi.
  */
 export function getCalendarFeedApi(): CalendarFeedApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<CalendarFeedApi>(getAdapter(), 'rotateCalendarToken', 'revokeCalendarToken');
 }
 
 /**
- * Member photo surface (v398): only the REST adapter can talk to the
- * server; mock/supabase adapters return null and the UI hides upload
- * actions, mirroring getMergeApi.
+ * Member photo surface (v398): only adapters with a server backend
+ * implement it; mock/supabase adapters return null and the UI hides
+ * upload actions, mirroring getMergeApi.
  */
 export function getMemberPhotoApi(): MemberPhotoApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<MemberPhotoApi>(
+    getAdapter(),
+    'uploadMemberPhoto',
+    'deleteMemberPhoto',
+    'fetchMemberPhoto',
+  );
 }
 
 /**
@@ -65,19 +86,26 @@ export function getMemberPhotoApi(): MemberPhotoApi | null {
  * null instead of crashing (same shape as getConsentSelfApi).
  */
 export function getCommentApi(): CommentApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<CommentApi>(getAdapter(), 'listComments', 'postComment', 'deleteComment');
 }
 
 /**
- * GEDCOM import server surface (v461): only the REST adapter can talk
- * to the /trees/:treeId/gedcom routes; mock/supabase adapters return
- * null and the import wizard hides the server flow, mirroring
- * getMergeApi.
+ * GEDCOM import server surface (v461): only adapters with a server
+ * backend implement it; mock/supabase adapters return null and the
+ * import wizard hides the server flow, mirroring getMergeApi.
  */
 export function getGedcomImportApi(): GedcomImportApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<GedcomImportApi>(getAdapter(), 'gedcomPreview', 'gedcomApply', 'gedcomUndo');
+}
+
+/**
+ * Relationship privacy settings surface (v445 fase 2): only adapters
+ * with a server backend implement it; mock/supabase adapters return null
+ * and the panel renders an honest "not available" state instead of a
+ * permanent fetch error.
+ */
+export function getPrivacySettingsApi(): PrivacySettingsApi | null {
+  return pickApi<PrivacySettingsApi>(getAdapter(), 'getPrivacySettings', 'updatePrivacySettings');
 }
 
 // ─── Singleton ────────────────────────────────────────────
@@ -103,7 +131,22 @@ export function getAdapter(): DataAdapter {
         return _adapter;
       }
       console.info(`[Adapter] Using REST adapter → ${baseUrl}`);
-      _adapter = new RestAdapter({ baseUrl });
+      // Token persist bisa kedaluwarsa: pada 401 adapter meminta refresh,
+      // lalu kita validasi sesi sekali lewat getSession(). GET /auth/session
+      // tidak menerbitkan token baru, jadi sesi yang masih valid cukup
+      // mengembalikan token yang sedang dipakai. Guard rekursi (request di
+      // dalam refresh tidak memicu refresh lagi) ada di dalam adapter.
+      _adapter = new RestAdapter({
+        baseUrl,
+        onTokenRefresh: async () => {
+          const adapter = _adapter;
+          if (!(adapter instanceof RestAdapter)) return null;
+          const current = adapter.getAuthToken();
+          if (!current) return null;
+          const session = await adapter.getSession();
+          return session ? current : null;
+        },
+      });
       return _adapter;
     }
 
@@ -143,8 +186,14 @@ export function resetAdapter(): void {
  * notification menu and admin panel for null instead of crashing.
  */
 export function getAccountAdminApi(): AccountAdminApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<AccountAdminApi>(
+    getAdapter(),
+    'listNotifications',
+    'markNotificationRead',
+    'markAllNotificationsRead',
+    'listAccounts',
+    'setAccountStatus',
+  );
 }
 
 // ─── Invitations and tree membership (P2-3) ───────────────
@@ -155,8 +204,16 @@ export function getAccountAdminApi(): AccountAdminApi | null {
  * hides the invitations panel for null instead of crashing.
  */
 export function getInvitationAdminApi(): InvitationAdminApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<InvitationAdminApi>(
+    getAdapter(),
+    'getInvitationInfo',
+    'listInvitations',
+    'createInvitation',
+    'revokeInvitation',
+    'listTreeMembership',
+    'updateTreeMembershipRole',
+    'removeTreeMembership',
+  );
 }
 
 // ─── Share link management (S-05, ADR 0010) ───────────────
@@ -167,8 +224,12 @@ export function getInvitationAdminApi(): InvitationAdminApi | null {
  * links panel for null instead of crashing.
  */
 export function getShareLinkAdminApi(): ShareLinkAdminApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<ShareLinkAdminApi>(
+    getAdapter(),
+    'listShareLinks',
+    'revokeShareLink',
+    'createShareLink',
+  );
 }
 
 // ─── Activity feed (P2-6) ─────────────────────────────────
@@ -179,8 +240,7 @@ export function getShareLinkAdminApi(): ShareLinkAdminApi | null {
  * server event store. The UI shows an honest unavailable state for null.
  */
 export function getActivityFeedApi(): ActivityFeedApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<ActivityFeedApi>(getAdapter(), 'fetchActivityFeed');
 }
 
 // ─── Change review (P2-5) ─────────────────────────────────
@@ -192,8 +252,14 @@ export function getActivityFeedApi(): ActivityFeedApi | null {
  * null; the server refuses viewers with 403 on its own.
  */
 export function getChangeReviewApi(): ChangeReviewApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<ChangeReviewApi>(
+    getAdapter(),
+    'listChangeProposals',
+    'createChangeProposal',
+    'acceptChangeProposal',
+    'rejectChangeProposal',
+    'distinctChangeProposal',
+  );
 }
 
 // ─── Growth metrics (P2-8) ────────────────────────────────
@@ -204,8 +270,7 @@ export function getChangeReviewApi(): ChangeReviewApi | null {
  * server event store. The UI shows an honest unavailable state for null.
  */
 export function getGrowthMetricsApi(): GrowthMetricsApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<GrowthMetricsApi>(getAdapter(), 'fetchGrowthMetrics');
 }
 
 // ─── Weekly digest (P2-7) ─────────────────────────────────
@@ -217,8 +282,7 @@ export function getGrowthMetricsApi(): GrowthMetricsApi | null {
  * state for null instead of a dead toggle.
  */
 export function getDigestApi(): DigestApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<DigestApi>(getAdapter(), 'fetchWeeklyDigestPreview', 'updateDigestPreferences');
 }
 
 // ─── Member consent ledger (S-06c) ────────────────────────
@@ -230,8 +294,7 @@ export function getDigestApi(): DigestApi | null {
  * consent section for null instead of crashing.
  */
 export function getConsentApi(): ConsentApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<ConsentApi>(getAdapter(), 'getConsent', 'postConsent');
 }
 
 /**
@@ -240,8 +303,13 @@ export function getConsentApi(): ConsentApi | null {
  * hides for null instead of crashing (same shape as getConsentApi).
  */
 export function getConsentSelfApi(): ConsentSelfApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<ConsentSelfApi>(
+    getAdapter(),
+    'listSelfConsent',
+    'getSelfConsent',
+    'getSelfConsentEvents',
+    'postSelfConsent',
+  );
 }
 
 /**
@@ -250,8 +318,7 @@ export function getConsentSelfApi(): ConsentSelfApi | null {
  * section hides for null instead of crashing (same shape as getConsentSelfApi).
  */
 export function getErasureApi(): ErasureSelfApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<ErasureSelfApi>(getAdapter(), 'getErasure', 'requestErasure', 'cancelErasure');
 }
 
 /**
@@ -270,8 +337,7 @@ export function setAdapter(adapter: DataAdapter): void {
  * for null instead of crashing.
  */
 export function getCitationApi(): CitationApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<CitationApi>(getAdapter(), 'upsertSource', 'upsertCitation', 'upsertLifeEvent');
 }
 
 // ─── Server stats (v277 fase ii) ──────────────────────────
@@ -284,8 +350,15 @@ export function getCitationApi(): CitationApi | null {
  * from the client store.
  */
 export function getStatsApi(): StatsApi | null {
-  const adapter = getAdapter();
-  return adapter instanceof RestAdapter ? adapter : null;
+  return pickApi<StatsApi>(
+    getAdapter(),
+    'listUpcomingAnniversaries',
+    'getGenerationsCount',
+    'getFamilySizeStats',
+    'getOldestLiving',
+    'getPlaceDistribution',
+    'getFamilyDistribution',
+  );
 }
 
 // ─── Re-export Types ──────────────────────────────────────
@@ -334,9 +407,12 @@ export type {
   ConsentSelfApi,
   ErasureSelfApi,
   SelfConsentOverview,
+  SelfConsentEntry,
   ConsentRecordView,
   ConsentStateView,
   ConsentMutationResult,
+  ErasureStatusView,
+  ErasureMutationResult,
   ShareLinkAdminApi,
   ShareLinkRecord,
   CitationApi,
@@ -347,9 +423,14 @@ export type {
   FamilyDistributionDto,
   FamilyDistributionCountryDto,
   FamilyDistributionRegionDto,
+  FamilySizeStatsDto,
+  OldestLivingEntryDto,
+  MergeApprovalRecord,
+  MergeRiskReasonView,
   MemberPhotoApi,
   MemberPhotoUploadResult,
   CommentApi,
+  PrivacySettingsApi,
 } from './types';
 
 export {

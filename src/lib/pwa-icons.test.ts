@@ -18,9 +18,13 @@ const ICON_FILES = [
   { file: 'pwa-maskable-512.png', size: 512 },
 ] as const;
 
+// Spesifier non-literal: @resvg/resvg-js adalah optionalDependency tanpa
+// deklarasi tipe di repo ini, jadi import statis akan gagal typecheck.
+const RESVG_MODULE = '@resvg/resvg-js';
+
 async function hasResvgBinding(): Promise<boolean> {
   try {
-    await import('@resvg/resvg-js');
+    await import(/* @vite-ignore */ RESVG_MODULE);
     return true;
   } catch {
     return false;
@@ -55,7 +59,7 @@ describe('ikon PWA committed', () => {
   });
 
   it.skipIf(!HAS_BINDING)('binding resvg merender favicon.svg ke PNG 192 konsisten aset', async () => {
-    const mod = (await import(/* @vite-ignore */ '@resvg/resvg-js')) as {
+    const mod = (await import(/* @vite-ignore */ RESVG_MODULE)) as {
       Resvg: new (svg: string, options?: { fitTo?: { mode: 'width'; value: number } }) => {
         render(): { asPng(): Uint8Array }
       }

@@ -10,6 +10,7 @@ import { PlaceDistributionMap } from './PlaceDistributionMap';
 import type { UpcomingAnniversaryDto } from '../../lib/adapters';
 import type { FamilyDistributionDto } from '../../lib/adapters';
 import type { FamilySizeStatsDto } from '../../lib/adapters';
+import type { OldestLivingEntryDto } from '../../lib/adapters';
 
 /** Format YYYY-MM-DD ke tanggal pendek locale via Intl UTC (bebas geser hari zona). */
 function formatYmdLocale(ymd: string, locale: string): string {
@@ -37,7 +38,7 @@ export const StatsSidebar: React.FC = () => {
     () =>
       computeLivingStats(
         members.map((member) => ({
-          birthDate: member.birthDate,
+          birthDate: member.birthDate ?? '',
           deathDate: member.deathDate ?? null,
           isAlive: member.isAlive,
           generation: member.generation,
@@ -50,7 +51,7 @@ export const StatsSidebar: React.FC = () => {
     () =>
       computeAgeGroupsPBB(
         members.map((member) => ({
-          birthDate: member.birthDate,
+          birthDate: member.birthDate ?? '',
           isAlive: member.isAlive,
         })),
       ),
@@ -65,7 +66,7 @@ export const StatsSidebar: React.FC = () => {
           .map((member) => ({
             personId: member.id,
             displayName: member.name,
-            birthDate: member.birthDate,
+            birthDate: member.birthDate ?? '',
           })),
         new Date(),
         30,
@@ -422,7 +423,7 @@ export const StatsSidebar: React.FC = () => {
           <div className="space-y-1">
             {familyDistribution.dto.countries.map((country) => (
               <details key={country.country} data-testid="family-distribution-country">
-                <summary className="flex min-h-[24px] cursor-pointer list-none items-center justify-between rounded px-1 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between rounded px-1 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <span className="text-sm text-gray-600">{country.country}</span>
                   <span className="font-semibold">{country.count}</span>
                 </summary>

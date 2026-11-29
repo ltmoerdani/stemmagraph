@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import { KINSHIP_ALIASES, resolveAlias, aliasKinds } from './kinship-aliases'
+import type { AliasEntry } from './kinship-aliases'
+
+/**
+ * Kode qualifier sebagai string lebar.
+ *
+ * Uji negasi di bawah sengaja membandingkan di ruang string penuh: kode
+ * ljp/btm/kxd/min/bts bukan anggota union AliasEntry.qualifier, dan justru
+ * itu yang ingin dibuktikan tidak pernah masuk ke map.
+ */
+function qualifierCode(entry: AliasEntry): string | undefined {
+  return entry.qualifier
+}
 
 /**
  * v253xl gelombang 22: konsolidasi key uda jadi entri GLOBAL dual-source kind
@@ -49,20 +61,20 @@ describe('kinship-aliases uda (v253xl, sibling depth 1, entri global dual-source
 
   it('4. negasi blok ljp Lampung (adik perempuan) BUKAN blok bahasa Indonesia, nihil pemetakan', () => {
     expect(resolveAlias('adik perempuan')).toBeNull()
-    expect(Object.values(KINSHIP_ALIASES).some((e) => e.qualifier === 'ljp')).toBe(false)
+    expect(Object.values(KINSHIP_ALIASES).some((e) => qualifierCode(e) === 'ljp')).toBe(false)
   })
 
   it('5. negasi blok btm Batak Toba BUKAN blok bahasa Indonesia, nihil pemetakan', () => {
-    expect(Object.values(KINSHIP_ALIASES).some((e) => e.qualifier === 'btm')).toBe(false)
+    expect(Object.values(KINSHIP_ALIASES).some((e) => qualifierCode(e) === 'btm')).toBe(false)
   })
 
   it('6. negasi blok kxd Kelabit (urutan kelima di halaman Wiktionary) BUKAN blok bahasa Indonesia', () => {
-    expect(Object.values(KINSHIP_ALIASES).some((e) => e.qualifier === 'kxd')).toBe(false)
+    expect(Object.values(KINSHIP_ALIASES).some((e) => qualifierCode(e) === 'kxd')).toBe(false)
   })
 
   it('7. negasi blok min Minangkabau dan bts Simalungun di halaman sama, nihil pemetakan', () => {
-    expect(Object.values(KINSHIP_ALIASES).some((e) => e.qualifier === 'min')).toBe(false)
-    expect(Object.values(KINSHIP_ALIASES).some((e) => e.qualifier === 'bts')).toBe(false)
+    expect(Object.values(KINSHIP_ALIASES).some((e) => qualifierCode(e) === 'min')).toBe(false)
+    expect(Object.values(KINSHIP_ALIASES).some((e) => qualifierCode(e) === 'bts')).toBe(false)
   })
 
   it('8. negasi sinonim: bang mas key global, abang key global DUAL-SOURCE independen sejak v255 gel28 (bukan difusi dari uda, guard sinonim note tetap sah), abang Simalungun tetap regional', () => {

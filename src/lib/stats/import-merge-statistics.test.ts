@@ -5,6 +5,7 @@ import {
   type ImportStatsPlan,
   type ImportStatsReport,
 } from './import-merge-statistics'
+import type { ImportApplyReport } from '../gedcom/applyImportPlan'
 
 /** Fixture dasar plan kosong, dipakai ulang tiap kasus. */
 function emptyPlan(): ImportStatsPlan {
@@ -262,14 +263,19 @@ describe('computeImportMergeStatistics', () => {
   })
 
   it('kasus 12: memberWarnings total dan byWarning terurut', () => {
+    // Peringatan nyata dari applyImportPlan membawa xref; ImportStatsReport
+    // mendeklarasikan bentuk lebih sempit ({ warning } saja). Array bertipe
+    // konkret dipakai supaya penugasan struktural (bukan excess-property
+    // check pada literal) yang berlaku, tanpa menghapus field xref.
+    const warnings: ImportApplyReport['memberWarnings'] = [
+      { xref: 'I1', warning: 'duplicate-xref' },
+      { xref: 'I2', warning: 'no-xref' },
+      { xref: 'I1', warning: 'duplicate-xref' },
+    ]
     const result = computeImportMergeStatistics(
       basePayload({
         report: {
-          memberWarnings: [
-            { xref: 'I1', warning: 'duplicate-xref' },
-            { xref: 'I2', warning: 'no-xref' },
-            { xref: 'I1', warning: 'duplicate-xref' },
-          ],
+          memberWarnings: warnings,
         },
       }),
     )

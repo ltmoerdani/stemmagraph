@@ -1,8 +1,9 @@
 # 🌳 Stemmagraph Product Vision
 
-> **Status**: 🟢 Active
+> **⚠️ Historical document — read this first.** Status: historical strategy document, last revised 2026-08-16. It is kept as written so the reasoning behind the Pure Core → SaaS-Overlay strategy stays traceable. The "current state" sections (§2.1, §2.2) were corrected on 2026-11-29 for facts that had since changed; everything else is the August 2026 text. For the current state of the repository, see [README.md](README.md); for decisions made after August 2026, see [decisions/README.md](decisions/README.md).
+>
 > **Topic**: Product vision, market-fit strategy, pure-core architecture, differentiation & feature roadmap
-> **Updated**: 2026-08-16 (rev. 3 — full English rewrite for the international open-source audience; rev. 2 — synthesis of global market + pain-point research, Pure Core → SaaS-Overlay strategy)
+> **Updated**: 2026-08-16 (rev. 3 — full English rewrite for the international open-source audience; rev. 2 — synthesis of global market + pain-point research, Pure Core → SaaS-Overlay strategy). §2.1 and §2.2 corrected 2026-11-29.
 > **Tags**: vision, strategy, market-fit, competitor-analysis, roadmap, architecture
 > **Research basis**: `docs/research/01-global-market-research.md`, `docs/research/02-pain-points-and-feature-needs.md`
 > **Supersedes**: — (first vision document)
@@ -74,29 +75,35 @@ Evidence-based from the codebase (not assumptions):
 | 4 view modes (canvas / grid / table / list) | `FamilyTreeView.tsx`, `CardView.tsx`, `FamilyTable.tsx`, `ListView.tsx` | Browsing parity above the local average |
 | Rich member profiles (birth/death dates, places, profession, education, photos, contacts, notes) | `prisma/schema.prisma` → `FamilyMember` | A genealogical data foundation ready to extend |
 | 3 relationship types: parent-child, marriage, sibling (+ custom edges) | `FamilyRelationship`, `edges/MarriageEdge.tsx`, `ParentChildEdge.tsx`, `SiblingEdge.tsx` | Needs extension (see gaps) |
-| PDF & PNG export | `controls/ExportControls.tsx`, deps `jspdf`, `html2canvas` | Basic parity; no HD posters/GEDCOM yet |
+| PDF & PNG export | `controls/ExportControls.tsx`, deps `jspdf`, `html2canvas` | Parity; as of 2026-11 this control also exports GEDCOM 7 (`.ged`) and GEDZIP (`.gdzip`) |
 | JWT auth + bcrypt | `server/index.ts`, deps `jsonwebtoken`, `bcryptjs` | Production-ready with hardening |
-| Full REST API (trees/members/relationships CRUD) | `server/index.ts` (17 endpoints) | Functional backend |
+| Full REST API (trees/members/relationships CRUD) | `server/index.ts` (98 route registrations as of 2026-11-29: 51 GET, 32 POST, 8 PUT, 7 DELETE) | Functional backend |
 | Adapter architecture (mock / rest / supabase / prisma) | `src/lib/adapters/` | **The local-first + offline direction is built on this** — the most strategic architectural asset |
 | No-signup demo on GitHub Pages | Live demo, mock adapter + seeded Wijaya family | **A zero-friction onboarding funnel — no competitor has this** |
 | Dual licensing AGPL-3.0 + Commercial | `LICENSE`, `COMMERCIAL_LICENSE.md` | Legal moat for institutional needs — a licensing agreement, never touching the core |
 | Open-source readiness (CI, CONTRIBUTING, SECURITY, branding) | `.github/`, README | Credibility & discoverability via GitHub |
 | Validated market & pain-point research corpus (global + Indonesia) | `docs/research/01-…md`, `02-…md` | Evidence-based product decisions, not assumptions |
 
-### 2.2 Critical Gaps (why we're not yet a "serious player") ❌
+### 2.2 Critical Gaps (as assessed in August 2026) — status on 2026-11-29 ✅
 
-1. **No GEDCOM** — the international genealogy standard. TRAHku's is still "coming soon" on its top tier; Naoto & Galur already export. Without GEDCOM we're isolated from the ecosystem and can't onboard MyHeritage/Gramps users looking to switch.
-2. **No multi-user collaboration** — the #1 feature extended families seek (TRAHku, Galur, and Naoto all sell it). The schema has no role/invitation concept yet.
-3. **No photo upload & storage** — yet "archiving old photos" is the category's strongest emotional hook.
-4. **No sharing links** (public/protected) — the WhatsApp distribution loop doesn't exist yet.
-5. **No i18n** — the UI mixes languages (random EN/ID in the legacy upgrade page). Local competitors are fully Bahasa Indonesia.
-6. **No family distribution map** — TRAHku's flagship feature.
-7. **The data model isn't genealogy-grade yet**: `birthDate`/`deathDate` as member strings (not events), gender only male/female (GEDCOM needs "unknown"), no explicit multi-spouse, no relationship status (divorce), no step/adopted children, no place entity, no sources/citations.
-8. **No mobile app / PWA** — local competitors have Android/iOS or at least a solid PWA.
-9. **No real monetization — and none may exist in the core** — the remaining mock premium/payment pages are classified as **strategic debt** (see §2.3).
-10. **The 15-member free tier is too stingy** — TRAHku gives 100 free members; an early paywall kills the extended-family viral loop.
-11. **No consent management or living-person privacy** — legal research confirms this is **mandatory** (Indonesia's PDP Law No. 27/2022: children's & genetic data are "specific data"; administrative fines up to 2% of annual revenue, Art. 57(3); aligned with GDPR for the global market). Living-vs-deceased privacy doesn't exist at all yet.
-12. **No merge/dedup engine** — the biggest lesson from WikiTree (a dedicated "Arborists" merge project) & FamilySearch (1.74 billion names; duplicates are a structural problem). Collaboration without a merge engine = duplicate chaos.
+The twelve gaps below are the reason this document called Stemmagraph "not yet a serious player". Every one of them has since been addressed in code or explicitly closed as a decision. The original list is preserved as the August 2026 baseline; the third column records what changed.
+
+| Gap recorded 2026-08 | Status on 2026-11-29 | Evidence |
+|---|---|---|
+| 1. No GEDCOM | Closed: import and export of GEDCOM 7, plus media-inclusive GEDZIP | `src/lib/gedcom/`, `src/components/FamilyTree/controls/ImportControls.tsx`, `ExportControls.tsx` |
+| 2. No multi-user collaboration | Closed: per-tree roles, invitations, change review | ADR 0002, ADR 0004, ADR 0009; `TreeMember` and `Invitation` in `prisma/schema.prisma` |
+| 3. No photo upload & storage | Closed: per-member photo upload | `src/lib/photo/`, `src/components/Sidebar/MemberPhotoControls.tsx` |
+| 4. No sharing links | Closed: token-gated read-only share links with consent redaction | ADR 0010; `share/:token` routes in `server/index.ts` |
+| 5. No i18n | Closed: Bahasa Indonesia (default) and English | `src/lib/i18n/` (`locales/id`, `locales/en`) |
+| 6. No family distribution map | Closed | `src/lib/places/`, `src/components/Sidebar/PlaceDistributionMap.tsx` |
+| 7. Data model not genealogy-grade | Mostly closed: `Event`, `Place`, `Source`, and `Citation` models exist; the record is still Proposed | ADR 0011 (Proposed), `prisma/schema.prisma` |
+| 8. No mobile app / PWA | Closed: installable PWA with a service worker and offline audit tests | `vite-plugin-pwa` in `vite.config.ts`, `src/lib/pwa-*.test.ts` |
+| 9. Mock monetisation in the core | Closed: all constructs dismantled, and a build-time guard blocks their return | ADR 0001, ADR 0016, `scripts/guard-pure-core.mjs`, `.github/workflows/pure-core.yml` |
+| 10. 15-member free tier | Closed: no member cap exists | ADR 0001 |
+| 11. No consent management or living-person privacy | Mostly closed: consent ledger and withdrawal semantics ship; the erasure record is still Proposed | ADR 0012, ADR 0015, ADR 0013 (Proposed), `src/lib/consent/`, `src/lib/privacy/` |
+| 12. No merge/dedup engine | Closed: duplicate detection, merge proposals, and an approval workflow | `src/lib/dedup/`, `src/lib/genealogy/build-merge-proposal.ts`, merge endpoints in `server/index.ts` |
+
+What still remains open is narrower than the list above: the two ADRs that are still **Proposed** (0011, the genealogy-grade model cutover, and 0013, erasure flow phase I). The feature matrix in §3.3 keeps its "Stemmagraph today" column as the August 2026 snapshot; treat that column as history, not as a status report.
 
 ### 2.3 Strategic Debt: SaaS Constructs Inside the Core (must be dismantled) ⚠️
 

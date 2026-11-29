@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { computePlaceDispersionSummary } from './place-dispersion-summary'
 
 const entry = (personId: string, places: string[]) => ({ personId, places })
+/** Entri sengaja rusak: uji validasi runtime, jadi komponen dilebarkan. */
+const brokenEntry = (personId: unknown, places: unknown) => ({ personId, places })
 
 describe('computePlaceDispersionSummary', () => {
   it('kasus 1: multi orang, average dan totalPlaces akurat', () => {
@@ -135,13 +137,13 @@ describe('computePlaceDispersionSummary', () => {
   it('kasus 15: throw entri bukan objek dan personId tidak sah', () => {
     expect(() => computePlaceDispersionSummary([42])).toThrowError(/index 0 harus objek/)
     expect(() => computePlaceDispersionSummary([entry('p1', ['a']), 'x'])).toThrowError(/index 1 harus objek/)
-    expect(() => computePlaceDispersionSummary([entry(42, ['a'])])).toThrowError(/personId harus string/)
+    expect(() => computePlaceDispersionSummary([brokenEntry(42, ['a'])])).toThrowError(/personId harus string/)
     expect(() => computePlaceDispersionSummary([entry('', ['a'])])).toThrowError(/personId tidak boleh string kosong/)
   })
 
   it('kasus 16: throw places dan elemen places tidak sah', () => {
-    expect(() => computePlaceDispersionSummary([entry('p1', 'bukan')])).toThrowError(/places harus array/)
-    expect(() => computePlaceDispersionSummary([entry('p1', ['a', 7])])).toThrowError(
+    expect(() => computePlaceDispersionSummary([brokenEntry('p1', 'bukan')])).toThrowError(/places harus array/)
+    expect(() => computePlaceDispersionSummary([brokenEntry('p1', ['a', 7])])).toThrowError(
       /elemen places index 1 harus string/,
     )
   })

@@ -77,6 +77,7 @@ describe('resolveLeksikonAlias', () => {
     const kembar: LeksikonEntry = { ...kaliLumut, lemma: 'Lumut', alias: ['Eik Simawangon'] };
     const hit = resolveLeksikonAlias('Eik Simawangon', [kaliLumut, kembar]);
     expect(hit).not.toBeNull();
+    if (hit === null) throw new Error('hasil resolve wajib non-null untuk kasus ambigu');
     expect('error' in hit && hit.error).toBe('AMBIGUOUS');
     if ('error' in hit) {
       expect(hit.candidates).toHaveLength(2);

@@ -802,7 +802,9 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
     // SEX, the other gets the remaining slot (works for mixed-sex and
     // same-sex couples alike; see the official same-sex-marriage.ged).
     const [p1, p2] = plan.participants
-    const slot1 = sexPayload(memberById.get(p1)!.gender) === 'F' ? 'WIFE' : 'HUSB'
+    // sexPayload kini menerima pasangan gender+sexGed (SEX verbatim dari
+    // GEDCOM diutamakan); objek member penuh memenuhi kontrak itu.
+    const slot1 = sexPayload(memberById.get(p1)!) === 'F' ? 'WIFE' : 'HUSB'
     if (p2 !== undefined) {
       const slot2 = slot1 === 'HUSB' ? 'WIFE' : 'HUSB'
       new GEDCStruct(slot1, fam, xrefOf.get(p1))

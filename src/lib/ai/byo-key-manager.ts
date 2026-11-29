@@ -11,10 +11,10 @@
  */
 
 import {
-  ByoKeyError,
   apiKeyError,
 } from './byo-key-mask'
 import {
+  ByoKeyError,
   loadApiKey,
   removeApiKey,
   saveApiKey,

@@ -7,9 +7,10 @@ generator client {
   provider = "prisma-client-js"
 }
 
+// Prisma 7: properti `url` tidak lagi sah di berkas skema; koneksi diambil
+// dari prisma.config.ts. Datasource di sini hanya mendeklarasikan provider.
 datasource db {
   provider = "sqlite"
-  url      = env("DATABASE_URL")
 }
 
 enum Gender {
@@ -46,7 +47,7 @@ enum LifeEventType {
 
 // Tanggal bertipe: presisi tidak pernah lebih tegas daripada sumber.
 // RANGE memakai *End; EXACT/ABOUT/BEFORE/AFTER memakai *Start saja.
-draft model PartialDate {
+model PartialDate {
   id                String   @id @default(uuid())
   dateKind          DateKind
   yearStart         Int?
@@ -57,6 +58,8 @@ draft model PartialDate {
   dayEnd            Int?
   originalDateString String
   createdAt         DateTime @default(now())
+
+  lifeEvents LifeEvent[]
 }
 
 model Place {
@@ -119,25 +122,32 @@ model LifeEvent {
   dateId          String?
   placeId         String?
   citationId      String?
+  // Kaitan opsional ke PersonDraft (model anggota fase 2). Selama fase 1
+  // kolom `memberId` lama tetap dipakai; `personDraftId` hanya jalur tambahan.
+  personDraftId   String?
   detail          String?
   notes           String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  date     PartialDate? @relation(fields: [dateId], references: [id])
-  place    Place?       @relation(fields: [placeId], references: [id])
-  citation Citation?    @relation(fields: [citationId], references: [id])
+  date        PartialDate?  @relation(fields: [dateId], references: [id])
+  place       Place?        @relation(fields: [placeId], references: [id])
+  citation    Citation?     @relation(fields: [citationId], references: [id])
+  personDraft PersonDraft?  @relation("PersonDraftLifeEvents", fields: [personDraftId], references: [id])
 
   @@index([treeId, memberId])
   @@index([eventType])
 }
-ntoh pemetaan anggota ke arah enum Gender (fase 2; kolom existing
+
+// Catatan pemetaan anggota ke arah enum Gender (fase 2; kolom existing
 // `gender String @default("male")` dipertahankan sampai cutover).
 // Nilai "male" -> MALE, "female" -> FEMALE, selain itu -> UNKNOWN.
-draft model PersonDraft {
+model PersonDraft {
   id     String @id @default(uuid())
   treeId String
   gender Gender @default(UNKNOWN)
 
   lifeEvents LifeEvent[] @relation("PersonDraftLifeEvents")
+
+  @@index([treeId])
 }

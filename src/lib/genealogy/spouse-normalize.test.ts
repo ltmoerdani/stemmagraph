@@ -1,7 +1,21 @@
 import { describe, it, expect } from 'vitest'
 import { deriveSpouseFields, normalizeSpouseIds } from './spouse-normalize'
+import type { SpouseFields } from './spouse-normalize'
 import { hydrateMembers } from '../../store/familyStore'
-import type { FamilyMemberRecord, MemberRelationship } from '../lib/adapters'
+import type { FamilyMemberRecord, MemberRelationship } from '../adapters'
+
+/**
+ * Fixture pembawa field pasangan.
+ *
+ * `normalizeSpouseIds<T extends SpouseCarrier>(member: T): T` mengembalikan
+ * T apa adanya, sehingga objek literal tanpa field opsional membuat TS
+ * mengira hasilnya tidak punya `spouseIds`/`spouseId` padahal fungsi itu
+ * justru menambahkannya. Helper ini memakai kontrak penuh SpouseFields
+ * tanpa mengubah nilai runtime sedikit pun.
+ */
+function spouseCarrier<T extends { id: string }>(member: T & SpouseFields): T & SpouseFields {
+  return member
+}
 
 // Test unit GOAL v419 AC3: normalisasi on-read relasi pasangan.
 // Menguji helper murni spouse-normalize: deriveSpouseFields dan
@@ -38,25 +52,25 @@ describe('deriveSpouseFields: multi-pasangan', () => {
 
 describe('normalizeSpouseIds: data lama spouseId tunggal', () => {
   it('data lama tanpa spouseIds membentuk spouseIds tunggal dari spouseId legacy', () => {
-    const out = normalizeSpouseIds({ id: 'm1', spouseId: 'm2' })
+    const out = normalizeSpouseIds(spouseCarrier({ id: 'm1', spouseId: 'm2' }))
     expect(out.spouseIds).toStrictEqual(['m2'])
     expect(out.spouseId).toBe('m2')
   })
 
   it('spouseId legacy tetap elemen pertama spouseIds (sumber backward-compat)', () => {
-    const out = normalizeSpouseIds({ id: 'm1', spouseIds: ['m2', 'm3'] })
+    const out = normalizeSpouseIds(spouseCarrier({ id: 'm1', spouseIds: ['m2', 'm3'] }))
     expect(out.spouseId).toBe('m2')
     expect(out.spouseIds).toStrictEqual(['m2', 'm3'])
   })
 
   it('spouseId legacy diabaikan bila spouseIds sudah terisi', () => {
-    const out = normalizeSpouseIds({ id: 'm1', spouseIds: ['m2'], spouseId: 'm9' })
+    const out = normalizeSpouseIds(spouseCarrier({ id: 'm1', spouseIds: ['m2'], spouseId: 'm9' }))
     expect(out.spouseIds).toStrictEqual(['m2'])
     expect(out.spouseId).toBe('m2')
   })
 
   it('self-loop dan id kosong dibuang dari spouseIds', () => {
-    const out = normalizeSpouseIds({ id: 'm1', spouseIds: ['m1', '', 'm3'] })
+    const out = normalizeSpouseIds(spouseCarrier({ id: 'm1', spouseIds: ['m1', '', 'm3'] }))
     expect(out.spouseIds).toStrictEqual(['m3'])
     expect(out.spouseId).toBe('m3')
   })
@@ -69,7 +83,7 @@ describe('normalizeSpouseIds: data lama spouseId tunggal', () => {
 
 describe('normalizeSpouseIds: snapshot asli tidak termutasi (on-read)', () => {
   it('data lama: keluaran objek baru, snapshot masukan tetap utuh', () => {
-    const snapshot = { id: 'm1', spouseId: 'm2', name: 'Budi' }
+    const snapshot = spouseCarrier({ id: 'm1', spouseId: 'm2', name: 'Budi' })
     const out = normalizeSpouseIds(snapshot)
     expect(out).not.toBe(snapshot)
     expect(snapshot).toStrictEqual({ id: 'm1', spouseId: 'm2', name: 'Budi' })
@@ -78,7 +92,11 @@ describe('normalizeSpouseIds: snapshot asli tidak termutasi (on-read)', () => {
   })
 
   it('pemetaan kumpulan snapshot: hasil ternormalisasi, array sumber tak tersentuh', () => {
-    const snapshots = [{ id: 'm1', spouseId: 'm2' }, { id: 'm2', spouseId: 'm1' }, { id: 'm3' }]
+    const snapshots = [
+      spouseCarrier({ id: 'm1', spouseId: 'm2' }),
+      spouseCarrier({ id: 'm2', spouseId: 'm1' }),
+      spouseCarrier({ id: 'm3' }),
+    ]
     const members = snapshots.map(normalizeSpouseIds)
     expect(members[0].spouseIds).toStrictEqual(['m2'])
     expect(members[1].spouseIds).toStrictEqual(['m1'])
@@ -101,20 +119,22 @@ describe('normalizeSpouseIds: snapshot asli tidak termutasi (on-read)', () => {
 
 describe('normalizeSpouseIds: idempoten', () => {
   it('normalisasi dua kali menghasilkan nilai sama (data legacy)', () => {
-    const once = normalizeSpouseIds({ id: 'm1', spouseId: 'm2' })
+    const once = normalizeSpouseIds(spouseCarrier({ id: 'm1', spouseId: 'm2' }))
     const twice = normalizeSpouseIds(once)
     expect(twice).toStrictEqual(once)
     expect(twice.spouseIds).toStrictEqual(['m2'])
   })
 
   it('normalisasi dua kali menghasilkan nilai sama (data rusak multi field)', () => {
-    const once = normalizeSpouseIds({ id: 'm1', spouseIds: ['m2', 'm1', 'm3'], spouseId: 'm9' })
+    const once = normalizeSpouseIds(
+      spouseCarrier({ id: 'm1', spouseIds: ['m2', 'm1', 'm3'], spouseId: 'm9' }),
+    )
     const twice = normalizeSpouseIds(once)
     expect(twice).toStrictEqual(once)
   })
 
   it('titik tetap: aplikasi kedua menghasilkan nilai sama', () => {
-    const once = normalizeSpouseIds({ id: 'm1', spouseId: 'm2' })
+    const once = normalizeSpouseIds(spouseCarrier({ id: 'm1', spouseId: 'm2' }))
     const twice = normalizeSpouseIds(once)
     expect(twice).toStrictEqual(once)
     expect(twice.spouseIds).toStrictEqual(['m2'])
@@ -134,7 +154,7 @@ describe('hydrateMembers on-read: derivasi pasangan dari relasi', () => {
       isAlive: true,
       generation: 2,
       maritalStatus: 'single',
-    } as FamilyMemberRecord
+    }
   }
 
   function rel(id: string, memberId: string, relatedId: string): MemberRelationship {

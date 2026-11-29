@@ -8,7 +8,7 @@ import { applyImportPlan } from './applyImportPlan'
 import type { ImportApplyIO } from './applyImportPlan'
 import type { ImportPlan, PlannedMember } from './importPlan'
 import { applyCitationPlan } from './citationApply'
-import type { CitationApplyIO } from './citationApply'
+import type { CitationApplyIO, EventCitationLinkSpec } from './citationApply'
 import type { CitationPlanEntry } from './citationPlan'
 
 /** Member plan minimal; field opsional dibiarkan kosong. */
@@ -77,12 +77,20 @@ interface CitationCall {
   }
 }
 
+/** Satu panggilan upsertEventCitationLink yang tercatat oleh adapter palsu. */
+interface EventLinkCall {
+  treeId: string
+  spec: EventCitationLinkSpec
+}
+
 interface FakeCiteIO {
   io: CitationApplyIO | undefined
   /** Log gabungan fase: 'source:@S1@:src-1' lalu 'citation:@S1@:BIRTH:db-m1:cit-1'. */
   log: string[]
   sourceCalls: SourceCall[]
   citationCalls: CitationCall[]
+  /** v381 AC2: panggilan link join LifeEventCitation, urut pemanggilan. */
+  linkCalls: EventLinkCall[]
 }
 
 /**

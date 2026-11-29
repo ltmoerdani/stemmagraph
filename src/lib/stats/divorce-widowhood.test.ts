@@ -5,6 +5,8 @@ import {
   parseFamilyUnions,
   type DivorceWidowhoodPayload,
   type FamilyUnionInput,
+  type FamilyUnionSpouse,
+  type StdDate,
 } from './divorce-widowhood'
 
 function exact(y: number, m: number, d: number) {
@@ -25,7 +27,11 @@ function union(partial: Partial<FamilyUnionInput>): FamilyUnionInput {
   }
 }
 
-function spouse(id: string, sex: 'M' | 'F', death: unknown = null) {
+function spouse(
+  id: string,
+  sex: FamilyUnionSpouse['sex'],
+  death: StdDate | null = null,
+): FamilyUnionSpouse {
   return { id, sex, deathDate: death }
 }
 

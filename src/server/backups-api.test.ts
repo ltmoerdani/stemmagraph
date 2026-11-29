@@ -22,7 +22,13 @@ const prismaMock = vi.hoisted(() => ({
 const runBackupMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../server/db', () => ({ prisma: prismaMock }));
-vi.mock('../../src/server/backup/backupRunner', () => ({ runBackup: runBackupMock }));
+vi.mock('../../src/server/backup/backupRunner', () => ({
+  runBackup: runBackupMock,
+  // GET /api/v1/backups membaca resolveBackupDir() dari modul yang sama;
+  // mock wajib menyediakannya dengan kontrak identik (BACKUP_DIR env →
+  // default 'data/backups') agar route tidak 500 karena export nihil.
+  resolveBackupDir: () => process.env.BACKUP_DIR ?? 'data/backups',
+}));
 
 const JWT_SECRET = 'dev-only-insecure-secret-change-me';
 

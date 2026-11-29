@@ -17,7 +17,10 @@ const MemberCardImpl: React.FC<MemberCardProps> = ({
   showConnections = true,
   size = 'medium'
 }) => {
-  const { setSelectedMember, selectedMember } = useFamilyStore();
+  // Id anggota terpilih dari store dipakai untuk sorotan kartu; aksi
+  // pemilihan tetap lewat setSelectedMember.
+  const selectedMemberId = useFamilyStore((s) => s.selectedMember?.id ?? null);
+  const setSelectedMember = useFamilyStore((s) => s.setSelectedMember);
 
   const handleClick = () => {
     setSelectedMember(member);
@@ -31,7 +34,7 @@ const MemberCardImpl: React.FC<MemberCardProps> = ({
   };
 
   const getBirthYear = () => {
-    return new Date(member.birthDate).getFullYear();
+    return new Date(member.birthDate ?? '').getFullYear();
   };
 
   const getDeathYear = () => {

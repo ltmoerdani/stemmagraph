@@ -12,19 +12,37 @@ import { SelfConsentPanel } from './SelfConsentPanel';
 import { DedupReviewMount } from '../FamilyTree/DedupReviewMount';
 import { TemplatePicker } from '../Onboarding/TemplatePicker';
 import type { SeedTemplate } from '../../lib/onboarding/seedTemplates';
+import { applySeedTemplate, type SeedAdapter } from '../../lib/onboarding/applySeedTemplate';
 import { DigestSettingsPanel } from '../DigestSettingsPanel';
 import { RelationshipPrivacyPanel } from './RelationshipPrivacyPanel';
 import { useAuthStore } from '../../store/authStore';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { navigate } from '../../utils/routing';
 import { buildMergeProposal } from '../../lib/genealogy/build-merge-proposal';
-import { getMergeApi } from '../../lib/adapters';
+import { getAdapter, getMergeApi, type DataAdapter, type FamilyTreeRecord } from '../../lib/adapters';
 import { useTranslation } from 'react-i18next';
 import { formatDate as formatDateWithLocale } from '../../lib/i18n';
 
+/**
+ * Ambil adapter aktif sebagai permukaan seed, atau null bila adapter tidak
+ * menyediakan createMember/createRelationship/listMembers (capability null).
+ */
+function resolveSeedAdapter(): SeedAdapter | null {
+  const adapter = getAdapter() as Partial<DataAdapter> | null | undefined;
+  if (
+    !adapter ||
+    typeof adapter.listMembers !== 'function' ||
+    typeof adapter.createMember !== 'function' ||
+    typeof adapter.createRelationship !== 'function'
+  ) {
+    return null;
+  }
+  return adapter as SeedAdapter;
+}
+
 export const Dashboard: React.FC = () => {
   const { user } = useAuthStore();
-  const { familyTrees, viewMode, setViewMode, createFamilyTree } = useDashboardStore();
+  const { familyTrees, isStale, viewMode, setViewMode, createFamilyTree, fetchTrees } = useDashboardStore();
   const { t, i18n } = useTranslation();
   const [showCreateModal, setShowCreateModal] = useState(false);
   // Tree whose invitations/membership panel is open (P2-3 AC-6).
@@ -50,6 +68,10 @@ export const Dashboard: React.FC = () => {
   useEffect(() => {
     const mergeApi = getMergeApi();
     if (!mergeApi) return;
+    // Cache basi (offline fallback) tidak boleh memicu request per tree:
+    // dulu daftar lama di localStorage membuat dashboard menembak
+    // merge-approvals untuk pohon yang sudah dihapus (banjir 404).
+    if (isStale) return;
     let cancelled = false;
     (async () => {
       const decidable = familyTrees.filter((tree) => tree.role === 'owner' || tree.role === 'editor');
@@ -68,7 +90,7 @@ export const Dashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [familyTrees]);
+  }, [familyTrees, isStale]);
 
   const currentMemberCount = familyTrees.reduce((total, tree) => total + tree.memberCount, 0);
 
@@ -76,25 +98,71 @@ export const Dashboard: React.FC = () => {
     setShowCreateModal(true);
   };
 
-  // Onboarding seed wiring (v154-iii): pilih template di empty state lalu buat
-  // pohon dengan nama template. Data anggota seed belum dikonsumsi fase ini
-  // (design v154: konsumsi sample tree menyusul goal terpisah).
+  // Onboarding seed wiring (v154-iii lanjutan): buat pohon dengan nama template
+  // lalu konsumsi data anggota seed lewat adapter (applySeedTemplate) supaya
+  // pohon tidak kosong padahal UI menjanjikan contoh 4-9 orang. Kegagalan
+  // sebagian cukup dilaporkan sebagai banner; pohon setengah terisi tetap bisa
+  // dibuka pengguna.
   const [seedPicking, setSeedPicking] = useState(false);
+  const [seedError, setSeedError] = useState<string | null>(null);
+
   const handleSelectSeedTemplate = async (template: SeedTemplate) => {
     if (seedPicking) return;
+    setSeedPicking(true);
+    setSeedError(null);
     try {
-      setSeedPicking(true);
-      await createFamilyTree(template.nama);
+      const tree = await createFamilyTree(template.nama);
+
+      const seedAdapter = resolveSeedAdapter();
+      if (!seedAdapter) {
+        setSeedError(
+          t('dashboard.seedTemplateUnavailable', {
+            defaultValue: 'Template data unavailable: penyimpanan ini tidak mendukung pengisian contoh.',
+          }),
+        );
+        await fetchTrees();
+        return;
+      }
+
+      const summary = await applySeedTemplate({
+        adapter: seedAdapter,
+        treeId: tree.id,
+        template,
+      });
+
+      if (summary.failures.length > 0) {
+        setSeedError(
+          t('dashboard.seedPartialFailure', {
+            count: summary.failures.length,
+            defaultValue:
+              'Sebagian data contoh gagal dibuat ({{count}} masalah); sisa pohon tetap bisa dipakai.',
+          }),
+        );
+      }
+
+      // Segarkan daftar agar memberCount/generationCount hasil seed ikut tampil.
+      await fetchTrees();
     } catch {
-      // Kegagalan seed tidak boleh crash Dashboard; pengguna tetap di empty state.
+      // Kegagalan createTree tidak boleh crash Dashboard; pengguna tetap di
+      // empty state dan melihat pesan singkat di banner.
+      setSeedError(
+        t('dashboard.seedFailed', {
+          defaultValue: 'Gagal membuat pohon dari template. Coba lagi.',
+        }),
+      );
     } finally {
       setSeedPicking(false);
     }
   };
 
   const renderOnboardingPicker = () => (
-    <div className="text-left" data-testid="onboarding-template-picker">
+    <div className="text-left" data-testid="onboarding-template-picker" aria-busy={seedPicking}>
       <TemplatePicker onSelect={handleSelectSeedTemplate} />
+      {seedPicking && (
+        <p className="mt-3 text-sm text-gray-500" data-testid="onboarding-seed-busy">
+          {t('dashboard.seedPickBusy', { defaultValue: 'Menyiapkan contoh silsilah…' })}
+        </p>
+      )}
     </div>
   );
 
@@ -249,6 +317,18 @@ export const Dashboard: React.FC = () => {
           <span className="text-blue-700">{t('dashboard.memberCount', { count: currentMemberCount })}</span>
         </div>
       </div>
+
+      {/* Banner kegagalan seed template (v154-iii lanjutan): dipasang di atas
+          konten agar tetap terlihat setelah pohon hasil seed muncul di daftar. */}
+      {seedError && (
+        <div
+          className="px-6 py-3 border-b bg-red-50 border-red-200 text-sm text-red-800"
+          role="alert"
+          data-testid="onboarding-seed-error"
+        >
+          {seedError}
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="p-6">
@@ -516,7 +596,10 @@ export const Dashboard: React.FC = () => {
               render untuk tree dengan role owner/editor (guard juga di
               dalam panel, test UI non-admin menguji bentuk ini). */}
           {familyTrees
-            .filter((tree) => tree.role === 'owner' || tree.role === 'editor')
+            .filter(
+              (tree): tree is FamilyTreeRecord & { role: 'owner' | 'editor' } =>
+                tree.role === 'owner' || tree.role === 'editor',
+            )
             .map((tree) => (
               <RelationshipPrivacyPanel key={tree.id} treeId={tree.id} treeRole={tree.role} />
             ))}

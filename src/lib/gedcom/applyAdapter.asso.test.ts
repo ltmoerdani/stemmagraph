@@ -11,7 +11,6 @@
 // untuk INDI ber-ASSO ber-ROLE (xref null = @VOID@, role case-sensitive).
 
 import { describe, expect, it } from 'vitest'
-import type { Prisma } from '../../generated/prisma/client'
 import { createPrismaApplyAdapter } from './applyAdapter'
 import { applyImportPlan } from './applyImportPlan'
 import type { ImportApplyReport } from './applyImportPlan'
@@ -21,6 +20,13 @@ import { exportGedcom70 } from './exportGedcom70'
 import { resolveAssoRole } from './assoRole'
 import type { ParsedAssociation } from './assoRole'
 import type { FamilyMemberRecord } from '../adapters/types'
+
+/**
+ * Tipe client transaksi diturunkan dari tanda tangan adapter produksi,
+ * bukan diimpor langsung dari generated/prisma/client (artefak generate
+ * Prisma, di luar program tsconfig.app dan sering belum ada di checkout).
+ */
+type TransactionClient = Parameters<typeof createPrismaApplyAdapter>[0]
 
 const HEAD = ['0 HEAD', '1 GEDC', '2 VERS 7.0']
 const EXPORTED_AT = new Date('2026-11-26T00:00:00Z')
@@ -43,7 +49,7 @@ interface CapturedMemberData {
 function makeFakeTx(
   captured: CapturedMemberData[],
   relations: Record<string, string>[],
-): Prisma.TransactionClient {
+): TransactionClient {
   return {
     familyMember: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -57,7 +63,7 @@ function makeFakeTx(
         return { id: `rel-${relations.length}` }
       },
     },
-  } as unknown as Prisma.TransactionClient
+  } as unknown as TransactionClient
 }
 
 /**
@@ -275,5 +281,45 @@ describe('applyAdapter ASSO wiring (v466)', () => {
     expect(captured[1].associations).toEqual([
       { xref: 'I1', role: 'FRIEND', roleResolved: resolveAssoRole('FRIEND') },
     ])
+  })
+})
+
+// BUG 2 & BUG 3: SEX dan RESN verbatim harus benar-benar tertulis ke
+// kolom FamilyMember (sexGed, resnVerbatim), bukan NULL yang di-hardcode.
+// Alur penuh: GEDCOM -> importIndividuals -> buildImportPlan ->
+// applyImportPlan -> createPrismaApplyAdapter (fake tx in-memory).
+describe('applyAdapter SEX + RESN verbatim wiring (BUG 2 & BUG 3)', () => {
+  it('SEX U diteruskan verbatim ke kolom sexGed, bukan null', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Anak /U/', '1 SEX U'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBe('U')
+  })
+
+  it('SEX F tertulis verbatim', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Ibu', '1 SEX F'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBe('F')
+  })
+
+  it('record tanpa SEX menulis sexGed null (bukan string)', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Tanpa Sex'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBeNull()
+  })
+
+  it('RESN multi-nilai ditulis verbatim ke kolom resnVerbatim', async () => {
+    const gedcom = gedcomOf([
+      '0 @I1@ INDI',
+      '1 NAME Rahasia',
+      '1 RESN CONFIDENTIAL, LOCKED',
+    ])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].resnVerbatim).toBe('CONFIDENTIAL, LOCKED')
+  })
+
+  it('record tanpa RESN menulis resnVerbatim null', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Biasa'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].resnVerbatim).toBeNull()
   })
 })

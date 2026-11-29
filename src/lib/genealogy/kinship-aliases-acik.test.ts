@@ -4,7 +4,19 @@ import {
   resolveAlias,
   aliasKinds,
 } from './kinship-aliases'
+import type { AliasEntry } from './kinship-aliases'
 import { kinshipAliasPhrase } from './kinship-alias-phrase'
+
+/**
+ * Kode qualifier sebagai string lebar.
+ *
+ * Uji negasi membandingkan di ruang string penuh: kode ljp/ms bukan anggota
+ * union AliasEntry.qualifier, dan justru itu yang ingin dibuktikan tidak
+ * pernah masuk ke map.
+ */
+function qualifierCode(entry: AliasEntry): string | undefined {
+  return entry.qualifier
+}
 
 /**
  * v253xxviii gelombang 20: acik (Indonesia umum register ark, kind sibling
@@ -54,12 +66,12 @@ describe('kinship-aliases acik (v253xxviii, sibling depth 1, register ark Indone
   })
 
   it('4. guard blok ljp Lampung (adik perempuan) BUKAN blok bahasa Indonesia, nihil pemetakan', () => {
-    expect(Object.values(KINSHIP_ALIASES).some((e) => e.qualifier === 'ljp')).toBe(false)
+    expect(Object.values(KINSHIP_ALIASES).some((e) => qualifierCode(e) === 'ljp')).toBe(false)
     expect(resolveAlias('adik perempuan')).toBeNull()
   })
 
   it('5. guard blok ms Rokan Hilir (saudara perempuan dari ayah) BUKAN blok bahasa Indonesia, nihil pemetakan', () => {
-    expect(Object.values(KINSHIP_ALIASES).some((e) => e.qualifier === 'ms')).toBe(false)
+    expect(Object.values(KINSHIP_ALIASES).some((e) => qualifierCode(e) === 'ms')).toBe(false)
   })
 
   it('6. guard turunan aci-acikan TIDAK dibuat key, nihil resolve', () => {

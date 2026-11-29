@@ -20,7 +20,7 @@
 //     case-sensitive, phrase bila ada). Pola cast dari
 //     src/lib/adapters/prisma.adapter.ts (as never).
 
-import type { Prisma } from '../../generated/prisma/client';
+import type { Prisma } from '../../../generated/prisma/client';
 import type {
   CreateMemberInput,
   ImportApplyIO,
@@ -43,11 +43,14 @@ export function createPrismaApplyAdapter(
           treeId,
           name: input.name ?? '(tanpa nama)',
           gender: input.gender,
-          sexGed: null,
+          // v262 SEX verbatim dari plan; undefined tetap NULL.
+          sexGed: input.sexGed ?? null,
           birthDate: input.birthDate ?? '',
           deathDate: input.deathDate ?? null,
           birthPlace: input.birthPlace ?? null,
           privacyStatus: input.privacyStatus ?? 'private',
+          // GOAL v423 AC2 RESN verbatim (ADR 0014): undefined tetap NULL.
+          resnVerbatim: input.resnVerbatim ?? null,
           // v466 ASSO wiring: verbatim dari plan, undefined tetap NULL.
           associations: input.associations as never,
         },

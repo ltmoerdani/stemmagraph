@@ -27,7 +27,8 @@ function makeEntry(overrides: Partial<OutboxEntry> = {}): OutboxEntry {
   };
 }
 
-const fetchMock = vi.fn<[], Promise<Response>>();
+// Vitest 4: vi.fn hanya menerima satu type argumen (tipe fungsinya).
+const fetchMock = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>();
 
 function jsonResponse(status: number): Response {
   return new Response('{}', { status, headers: { 'Content-Type': 'application/json' } });

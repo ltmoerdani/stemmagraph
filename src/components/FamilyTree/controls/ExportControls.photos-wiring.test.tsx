@@ -22,7 +22,7 @@ import { ExportControls } from './ExportControls';
 const mocks = vi.hoisted(() => ({
   currentFamilyTreeId: 'tree-1' as string | null,
   fetchMock: vi.fn(),
-  createObjectURL: vi.fn(() => 'blob:mock-url'),
+  createObjectURL: vi.fn((_blob: Blob) => 'blob:mock-url'),
   revokeObjectURL: vi.fn(),
   anchorClick: vi.fn(),
   adapter: {
@@ -180,7 +180,7 @@ describe('ExportControls photo ZIP wiring (v403)', () => {
     await waitFor(() => {
       expect(mocks.createObjectURL).toHaveBeenCalledTimes(1);
     });
-    const blob = mocks.createObjectURL.mock.calls[0][0] as Blob;
+    const blob = mocks.createObjectURL.mock.calls[0][0];
     expect(blob.type).toContain('application/zip');
     const anchor = mocks.anchorClick.mock
       .instances[0] as HTMLAnchorElement;

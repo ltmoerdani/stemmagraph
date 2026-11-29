@@ -22,21 +22,37 @@ const mocks = vi.hoisted(() => ({
   hookMember: null as FamilyMember | null,
   storeMember: null as FamilyMember | null,
   setSelectedMember: vi.fn(),
+  updateMember: vi.fn(),
+  members: [] as FamilyMember[],
 }));
 
+// Harness: sidebar merender anak komponen yang memakai `t` (MemberPhotoControls,
+// CommentsSection); `i18n.language` tetap disediakan karena
+// MemberDetailSidebarKinship memilih frasa lewat bahasa aktif.
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ i18n: { language: mocks.language } }),
+  useTranslation: () => ({
+    i18n: { language: mocks.language },
+    t: (key: string) => key,
+  }),
 }));
 
 vi.mock('../../hooks/useKinshipGraph', () => ({
   useKinshipGraph: () => ({ graph: mocks.graph, selectedMember: mocks.hookMember }),
 }));
 
+// Harness: MemberDetailSidebar memakai store tanpa selector sedangkan
+// AssociationEditor memakai selector `s.members`; mock harus menghormati
+// kedua bentuk agar state yang dibaca anak komponen konsisten.
 vi.mock('../../store/familyStore', () => ({
-  useFamilyStore: () => ({
-    selectedMember: mocks.storeMember,
-    setSelectedMember: mocks.setSelectedMember,
-  }),
+  useFamilyStore: (selector?: (s: unknown) => unknown) => {
+    const state = {
+      selectedMember: mocks.storeMember,
+      setSelectedMember: mocks.setSelectedMember,
+      updateMember: mocks.updateMember,
+      members: mocks.members,
+    };
+    return selector === undefined ? state : selector(state);
+  },
 }));
 
 vi.mock('../Forms/UnifiedMemberModal', () => ({

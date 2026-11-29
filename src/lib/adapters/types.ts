@@ -3,6 +3,7 @@
 // Current adapters: mock (in-memory), rest (generic API), supabase
 
 import type { FeedItem } from '../feed';
+import type { FamilyPrivacySettingsValue } from '../privacy/family-privacy-settings';
 
 // ─── Auth Types ───────────────────────────────────────────
 
@@ -312,6 +313,25 @@ export interface ShareLinkAdminApi {
   ): Promise<ShareLinkRecord & { token: string }>;
 }
 
+// ─── Family relationship privacy settings (v445 fase 2) ──
+
+/**
+ * Server-backed surface for the per-tree relationship privacy settings.
+ * Only adapters that talk to the server implement it: the values live in
+ * the FamilyPrivacySettings table behind the API. Mock and supabase
+ * adapters get null from getPrivacySettingsApi so the panel renders an
+ * honest unavailable state instead of a permanent fetch error.
+ *
+ * Nilai memakai tipe pure yang sama dengan validasi server
+ * (FamilyPrivacySettingsValue) sehingga rentang dan mode tidak diduplikasi.
+ */
+export interface PrivacySettingsApi {
+  /** GET /trees/:treeId/privacy-settings: effective settings for the tree. */
+  getPrivacySettings(treeId: string): Promise<FamilyPrivacySettingsValue>;
+  /** PUT /trees/:treeId/privacy-settings: upsert; 422 carries { errors: string[] }. */
+  updatePrivacySettings(treeId: string, value: FamilyPrivacySettingsValue): Promise<FamilyPrivacySettingsValue>;
+}
+
 // ─── Activity feed (P2-6, ADR 0006) ──────────────────────
 
 /** One page of the activity feed plus the cursor for the next page. */
@@ -559,6 +579,12 @@ export class AdapterError extends Error {
     message: string,
     public readonly code: string,
     public readonly statusCode?: number,
+    /**
+     * Daftar error per field dari respons 422 { errors: string[] }
+     * (pola route privacy-settings v445). Opsional: sebagian besar route
+     * hanya mengirim code + message.
+     */
+    public readonly serverErrors?: string[],
   ) {
     super(message);
     this.name = 'AdapterError';
@@ -669,6 +695,17 @@ export interface FamilySizeStatsDto {
   };
   familyCount: number;
   excludedCount: number;
+}
+
+/**
+ * Satu baris peringkat anggota hidup tertua (v302). Non-PII: hanya id dan
+ * umur penuh tahun; nama dan tanggal lahir tidak pernah dikirim server.
+ */
+export interface OldestLivingEntryDto {
+  /** Id anggota, eksplisit diizinkan untuk join sisi klien berotorisasi. */
+  id: string;
+  /** Umur penuh tahun pada tanggal query (anniversary-aware). */
+  ageYears: number;
 }
 
 /**

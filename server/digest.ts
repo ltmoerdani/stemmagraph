@@ -25,10 +25,32 @@ import {
 import { shouldSendDigest, weeklyWindow, type WeeklyWindow } from '../src/lib/digest/window';
 import { mailerDisabled, sendDigestEmail } from '../src/lib/digest/mailer';
 import { buildDigestSentNotification } from '../src/lib/notifications/digestNotification';
-import { computeNextAnniversaries, type NextAnniversaryInput } from '../src/lib/anniversaries/nextAnniversaries';
+import {
+  computeNextAnniversaries,
+  type NextAnniversaryEntry,
+  type NextAnniversaryInput,
+} from '../src/lib/anniversaries/nextAnniversaries';
 import type { DigestReminder } from '../src/lib/digest/builder';
 
 const HOUR_MS = 3_600_000;
+
+/**
+ * Prisma menyimpan birthDate sebagai DateTime; modul pure aniversari
+ * memakai 'YYYY-MM-DD'. Konversi di batas server, bukan di modul pure.
+ * Defensif terhadap double test yang menyuntik string.
+ */
+function isoDateOnly(value: Date | string): string {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+}
+
+/**
+ * Digest hanya merender ulang tahun dan hari jadi nikah; haul sengaja
+ * tidak masuk email mingguan (kontrak DigestReminder). Input di sini
+ * hanya birthday/wedding, jadi filter ini tidak membuang apa pun.
+ */
+function isDigestReminderKind(entry: NextAnniversaryEntry): entry is NextAnniversaryEntry & { kind: DigestReminder['kind'] } {
+  return entry.kind === 'birthday' || entry.kind === 'wedding';
+}
 
 export interface DigestRunSummary {
   /** Recipients whose digest was actually built (guard passed). */
@@ -103,7 +125,9 @@ export async function loadUpcomingReminders(
   if (treeIds.length === 0) return [];
   const [members, events] = await Promise.all([
     prisma.familyMember.findMany({
-      where: { treeId: { in: [...treeIds] }, isAlive: true, birthDate: { not: '' } },
+      // birthDate non-nullable DateTime; filter string lama `not: ''`
+      // membuat Prisma melempar error, jadi dihapus.
+      where: { treeId: { in: [...treeIds] }, isAlive: true },
       select: { id: true, name: true, birthDate: true },
     }),
     prisma.lifeEvent.findMany({
@@ -124,7 +148,7 @@ export async function loadUpcomingReminders(
     kind: 'birthday' as const,
     refId: m.id,
     displayName: m.name,
-    date: m.birthDate,
+    date: isoDateOnly(m.birthDate),
   }));
   const seenPairs = new Set<string>();
   for (const ev of events) {
@@ -146,7 +170,7 @@ export async function loadUpcomingReminders(
       date: `${String(date.yearStart).padStart(4, '0')}-${String(date.monthStart).padStart(2, '0')}-${String(date.dayStart).padStart(2, '0')}`,
     });
   }
-  return computeNextAnniversaries(items, now, REMINDER_DAYS).map((entry) => ({
+  return computeNextAnniversaries(items, now, REMINDER_DAYS).filter(isDigestReminderKind).map((entry) => ({
     kind: entry.kind,
     displayName: entry.displayName,
     nextDate: entry.nextDate,
