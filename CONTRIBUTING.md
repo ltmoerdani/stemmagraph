@@ -53,8 +53,9 @@ chore: upgrade dependencies
 ### Before Submitting a PR
 
 - [ ] Run `npm run lint` — must pass with 0 errors
-- [ ] Run `npx tsc --noEmit` — must pass with 0 errors
-- [ ] Run `npm run build` — must succeed
+- [ ] Run `npx tsc -p tsconfig.app.json --noEmit` and `npx tsc -p tsconfig.node.json --noEmit` — both must pass with 0 errors
+- [ ] Run `npm test` — the Vitest suite must pass
+- [ ] Run `npm run build` — must succeed (it runs the pure-core guard first)
 - [ ] Test your changes in the browser
 - [ ] Update documentation if needed
 
@@ -76,11 +77,27 @@ chore: upgrade dependencies
 
 ## 🧪 Testing
 
-Currently the project has no automated tests. If you add a feature, consider adding tests (Vitest for units, Playwright for E2E). We're happy to help scope this — just ask in [Discussions](https://github.com/ltmoerdani/stemmagraph/discussions).
+Every change runs through the same gates that [CI](.github/workflows/ci.yml) runs:
+
+```bash
+npm run lint                                   # ESLint, 0 errors
+npx tsc -p tsconfig.app.json --noEmit          # app and test code
+npx tsc -p tsconfig.node.json --noEmit         # server, scripts, config
+npm test                                       # Vitest suite
+npm run verify                                 # 7 verification harnesses
+npm run build                                  # builds, and runs the pure-core guard first
+```
+
+- `npm test` runs Vitest over `src/**/*.test.ts` and `src/**/*.test.tsx`. The PWA audit tests (`src/lib/pwa-*.test.ts`) read built artifacts (`dist/sw.js`, `dist/manifest.webmanifest`), so run `npm run build` before `npm test` on a clean checkout.
+- `npm run verify` runs seven standalone harnesses: GEDCOM 7.0, GEDZIP 7.0, privacy export, canvas scale, poster PDF, S14 repro, and S14 roundtrip. It needs neither a database nor a browser.
+- `npm run build` triggers `prebuild`, which runs `npm run guard:pure-core`. The guard fails the build if commercial patterns (`isPremium`, `paywall`, `billing`, `subscription`) appear in `src/` or `server/` ([ADR 0016](docs/decisions/0016-pure-core-architecture.md)).
+- Browser performance tests are separate: `npm run test:perf:setup` once, then `npm run test:perf:browser` (Playwright).
+
+New behaviour should come with a test. Unit tests live next to the module they cover (`foo.ts` → `foo.test.ts`); API tests follow the same rule (`src/server/*-api.ts` → `src/server/*-api.test.ts`). If you are unsure how to scope a test, ask in [Discussions](https://github.com/ltmoerdani/stemmagraph/discussions).
 
 ## 📁 Project Structure
 
-See the [README](README.md#-architecture) for the architecture overview.
+See the [README](README.md) for the architecture overview and [docs/README.md](docs/README.md) for the documentation index.
 
 ## ❓ Questions?
 
