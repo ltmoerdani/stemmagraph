@@ -250,4 +250,53 @@ describe('subscribeReconnectRefresh', () => {
     expect(onStatus).toHaveBeenCalledWith('kept', 'active');
     unsub();
   });
+
+  it('(k) server tidak punya pohon: onTreeMissing dipanggil, snapshot boleh dibuang', async () => {
+    const getLocalTree = vi.fn().mockResolvedValue({ savedAt: 200 });
+    const getServerTree = vi.fn().mockResolvedValue(null);
+    const refreshMembers = vi.fn();
+    const onStatus = vi.fn();
+    const onTreeMissing = vi.fn().mockResolvedValue(undefined);
+
+    const unsub = subscribeReconnectRefresh({
+      getLocalTree,
+      getServerTree,
+      refreshMembers,
+      onStatus,
+      onTreeMissing,
+    });
+
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(onTreeMissing).toHaveBeenCalledWith('active');
+    expect(onStatus).toHaveBeenCalledWith('kept', 'active');
+    expect(refreshMembers).not.toHaveBeenCalled();
+    unsub();
+  });
+
+  it('(l) kegagalan onTreeMissing tidak menggagalkan siklus refresh', async () => {
+    const getLocalTree = vi.fn().mockResolvedValue({ savedAt: 200 });
+    const getServerTree = vi.fn().mockResolvedValue(null);
+    const refreshMembers = vi.fn();
+    const onStatus = vi.fn();
+    const onServerReachable = vi.fn().mockResolvedValue(undefined);
+    const onTreeMissing = vi.fn().mockRejectedValue(new Error('idb rusak'));
+
+    const unsub = subscribeReconnectRefresh({
+      getLocalTree,
+      getServerTree,
+      refreshMembers,
+      onStatus,
+      onServerReachable,
+      onTreeMissing,
+    });
+
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(onStatus).toHaveBeenCalledWith('kept', 'active');
+    expect(onServerReachable).toHaveBeenCalledTimes(1);
+    unsub();
+  });
 });

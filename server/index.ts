@@ -4199,13 +4199,22 @@ function pickWritable<T extends string>(body: unknown, allowed: readonly T[]): P
 
 /**
  * birthDate bertipe DateTime wajib (default now()). Klien lama/seed bisa
- * mengirim string kosong; Prisma menolaknya dengan error sehingga route
- * membalas 500. Key kosong dibuang: create memakai default, update tidak
- * menyentuh kolom.
+ * mengirim string kosong atau tanggal saja ("1940-01-01"); Prisma menolak
+ * keduanya ("premature end of input. Expected ISO-8601 DateTime") sehingga
+ * route membalas 500. Key kosong dibuang (create memakai default, update
+ * tidak menyentuh kolom), dan tanggal saja dinormalkan ke ISO datetime UTC.
  */
-function dropEmptyBirthDate(fields: Partial<Record<string, unknown>>): void {
+function normalizeBirthDateField(fields: Partial<Record<string, unknown>>): void {
   const value = fields['birthDate'];
-  if (value === '' || value === null) delete fields['birthDate'];
+  if (value === '' || value === null) {
+    delete fields['birthDate'];
+    return;
+  }
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [y, m, d] = value.split('-').map(Number);
+    const parsed = new Date(Date.UTC(y, m - 1, d));
+    if (!Number.isNaN(parsed.getTime())) fields['birthDate'] = parsed.toISOString();
+  }
 }
 
 app.post('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
@@ -4217,7 +4226,7 @@ app.post('/api/v1/trees/:treeId/members', requireAuth, async (req: Authenticated
       return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'name is required' });
     }
     const writable = pickWritable(req.body, MEMBER_WRITABLE_FIELDS);
-    dropEmptyBirthDate(writable);
+    normalizeBirthDateField(writable);
     const data = {
       ...(writable as Record<string, unknown>),
       name,
@@ -4370,7 +4379,7 @@ app.put('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
       // birthDate kosong dibuang agar tidak menjadi 500 (kolom DateTime).
       data: (() => {
         const writable = pickWritable(req.body, MEMBER_WRITABLE_FIELDS);
-        dropEmptyBirthDate(writable);
+        normalizeBirthDateField(writable);
         return writable as unknown as Prisma.FamilyMemberUncheckedUpdateInput;
       })(),
     });

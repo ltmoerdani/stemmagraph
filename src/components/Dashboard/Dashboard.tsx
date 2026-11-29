@@ -42,7 +42,7 @@ function resolveSeedAdapter(): SeedAdapter | null {
 
 export const Dashboard: React.FC = () => {
   const { user } = useAuthStore();
-  const { familyTrees, viewMode, setViewMode, createFamilyTree, fetchTrees } = useDashboardStore();
+  const { familyTrees, isStale, viewMode, setViewMode, createFamilyTree, fetchTrees } = useDashboardStore();
   const { t, i18n } = useTranslation();
   const [showCreateModal, setShowCreateModal] = useState(false);
   // Tree whose invitations/membership panel is open (P2-3 AC-6).
@@ -68,6 +68,10 @@ export const Dashboard: React.FC = () => {
   useEffect(() => {
     const mergeApi = getMergeApi();
     if (!mergeApi) return;
+    // Cache basi (offline fallback) tidak boleh memicu request per tree:
+    // dulu daftar lama di localStorage membuat dashboard menembak
+    // merge-approvals untuk pohon yang sudah dihapus (banjir 404).
+    if (isStale) return;
     let cancelled = false;
     (async () => {
       const decidable = familyTrees.filter((tree) => tree.role === 'owner' || tree.role === 'editor');
@@ -86,7 +90,7 @@ export const Dashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [familyTrees]);
+  }, [familyTrees, isStale]);
 
   const currentMemberCount = familyTrees.reduce((total, tree) => total + tree.memberCount, 0);
 

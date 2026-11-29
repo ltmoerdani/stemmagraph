@@ -35,10 +35,17 @@ export interface ReconnectRefreshDeps {
   listTreeNames?: () => Promise<string[]>;
   /** v112 slice 3: dipanggil sekali per siklus refreshAll bila minimal satu pohon terkonfirmasi reachable. */
   onServerReachable?: () => Promise<void>;
+  /**
+   * Dipanggil saat server menjawab bahwa pohon tidak ada (getServerTree
+   * null sementara lokal ada). Pemanggil boleh membuang snapshot offline
+   * yang sudah yatim; modul ini tidak menghapus apa pun sendiri karena
+   * tidak memiliki akses IndexedDB maupun outbox.
+   */
+  onTreeMissing?: (treeName: string) => Promise<void>;
 }
 
 export function subscribeReconnectRefresh(deps: ReconnectRefreshDeps): () => void {
-  const { getLocalTree, getServerTree, refreshMembers, onStatus, listTreeNames, onServerReachable } = deps;
+  const { getLocalTree, getServerTree, refreshMembers, onStatus, listTreeNames, onServerReachable, onTreeMissing } = deps;
 
   let disposed = false;
   let inFlight = false;
@@ -89,9 +96,21 @@ export function subscribeReconnectRefresh(deps: ReconnectRefreshDeps): () => voi
         }
 
         // Server tak punya record untuk pohon ini: anggap tidak lebih
-        // baru, data lokal dipertahankan.
+        // baru, data lokal dipertahankan, dan beri kesempatan pemanggil
+        // membuang snapshot yatim (pohon sudah dihapus di server).
         if (server === null) {
           serverReachable = true;
+          if (onTreeMissing) {
+            try {
+              await onTreeMissing(name);
+            } catch {
+              // Pembersihan bersifat best-effort: kegagalan tidak boleh
+              // menghentikan siklus refresh pohon lain.
+            }
+            if (disposed) {
+              return;
+            }
+          }
           onStatus?.('kept', name);
           continue;
         }
