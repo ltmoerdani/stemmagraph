@@ -423,7 +423,7 @@ export const StatsSidebar: React.FC = () => {
           <div className="space-y-1">
             {familyDistribution.dto.countries.map((country) => (
               <details key={country.country} data-testid="family-distribution-country">
-                <summary className="flex min-h-[24px] cursor-pointer list-none items-center justify-between rounded px-1 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between rounded px-1 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <span className="text-sm text-gray-600">{country.country}</span>
                   <span className="font-semibold">{country.count}</span>
                 </summary>
