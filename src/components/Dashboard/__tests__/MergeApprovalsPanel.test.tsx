@@ -9,10 +9,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import idCommon from '../../../lib/i18n/locales/id/common.json';
+import type { MergeApprovalRecord } from '../../../lib/adapters';
 import { MergeApprovalsPanel } from '../MergeApprovalsPanel';
 
 const mocks = vi.hoisted(() => ({
-  listMergeApprovals: vi.fn(async () => []),
+  // Tipe balikan eksplisit: `async () => []` saja akan menyimpulkan never[]
+  // sehingga mockResolvedValue([PENDING]) ditolak.
+  listMergeApprovals: vi.fn(
+    async (_treeId: string, _params?: { status?: string }): Promise<MergeApprovalRecord[]> => [],
+  ),
   decideMergeApproval: vi.fn(async () => ({ approvalId: 'apr-1', status: 'EXECUTED' as const, deciderId: 'u-2', decidedAt: '2026-10-25T00:00:00Z' })),
 }));
 

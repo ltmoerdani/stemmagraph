@@ -42,7 +42,7 @@ export const GridMemberCard: React.FC<GridMemberCardProps> = ({
   };
 
   const calculateAge = () => {
-    const birthYear = new Date(member.birthDate).getFullYear();
+    const birthYear = new Date(member.birthDate ?? '').getFullYear();
     const getCurrentYear = () => {
       if (member.isAlive) {
         return new Date().getFullYear();
@@ -54,7 +54,7 @@ export const GridMemberCard: React.FC<GridMemberCardProps> = ({
   };
 
   const getYearDisplay = () => {
-    const birthYear = new Date(member.birthDate).getFullYear();
+    const birthYear = new Date(member.birthDate ?? '').getFullYear();
     const deathYear = member.deathDate ? new Date(member.deathDate).getFullYear() : null;
     
     if (deathYear) {

@@ -40,7 +40,7 @@ export const FamilyMemberNode = memo(({ data, selected }: NodeProps<FamilyMember
   const [showContextMenu, setShowContextMenu] = useState(false);
 
   const calculateAge = () => {
-    const birthYear = new Date(member.birthDate).getFullYear();
+    const birthYear = new Date(member.birthDate ?? '').getFullYear();
     const getCurrentYear = () => {
       if (member.isAlive) {
         return new Date().getFullYear();
@@ -52,7 +52,7 @@ export const FamilyMemberNode = memo(({ data, selected }: NodeProps<FamilyMember
   };
 
   const getYearDisplay = () => {
-    const birthYear = new Date(member.birthDate).getFullYear();
+    const birthYear = new Date(member.birthDate ?? '').getFullYear();
     const deathYear = member.deathDate ? new Date(member.deathDate).getFullYear() : null;
     
     if (deathYear) {

@@ -39,6 +39,10 @@ export interface CalendarDate {
  * place: Location verbatim (for round-trip GEDCOM compatibility)
  * calendar: Optional calendar system override (defaults to GREGORIAN)
  * dualDate: Optional secondary date from different calendar (for dual dating)
+ *
+ * @deprecated Duplikat ketiga dari GenealogicalEvent. Modul kanonik adalah
+ * src/lib/genealogy/genealogical-event.ts; berkas ini tetap menjadi sumber
+ * tunggal untuk CalendarSystem/CalendarDate saja.
  */
 export interface GenealogicalEvent {
   type: string
@@ -103,9 +107,14 @@ export function makeGenealogicalEvent(
     ? normalizeCalendarDate(date, calendar) 
     : (date || null)
   
-  const dualCalendarDate = typeof dualDate === 'string' 
-    ? normalizeCalendarDate(dualDate, calendar || 'GREGORIAN')
-    : (dualDate ? normalizeCalendarDate(dualDate, calendar || 'GREGORIAN') : null)
+// dualDate bisa berupa string (diparse) atau CalendarDate yang sudah
+  // terstruktur; objek terstruktur diteruskan apa adanya. Versi sebelumnya
+  // menormalkan objek lewat jalur string sehingga hasilnya selalu nilai
+  // fallback {year:0,month:1,day:1} (bug perilaku, bukan sekadar tipe).
+  const dualCalendarDate =
+    typeof dualDate === 'string'
+      ? normalizeCalendarDate(dualDate, calendar || 'GREGORIAN')
+      : dualDate || null
   
   return {
     type,

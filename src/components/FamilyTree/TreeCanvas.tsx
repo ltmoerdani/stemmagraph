@@ -5,6 +5,7 @@ import { EditableMemberCard } from './EditableMemberCard';
 import { MemberCard } from './MemberCard';
 import { FamilyTreeConnections } from './FamilyTreeConnections.tsx';
 import { useFamilyStore } from '../../store/familyStore';
+import { useShallow } from 'zustand/react/shallow';
 import type { FamilyMember } from '../../types/family';
 
 /**

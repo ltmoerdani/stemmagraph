@@ -156,7 +156,10 @@ export function computeSurvivalCurve(
       continue
     }
     const survivorsAtAges: SurvivalPoint[] = SURVIVAL_AGES.map(age => {
-      const aliveCount = cohort.reduce(
+      // Elemen cohort bertipe number | null sehingga TS memilih overload
+      // reduce dengan akumulator number | null; generik eksplisit memaksa
+      // akumulator number (penghitung selalu mulai dari 0).
+      const aliveCount = cohort.reduce<number>(
         (count, ageAtDeath) =>
           ageAtDeath === null || ageAtDeath >= age ? count + 1 : count,
         0,

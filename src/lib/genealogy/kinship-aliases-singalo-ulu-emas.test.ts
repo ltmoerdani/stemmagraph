@@ -19,7 +19,7 @@ describe('kinship-aliases kalimbubu singalo ulu emas Karo (v236-i, komposit kali
 
   it('note memuat makna sierkimbang bapa, tiga DOI, dan variasi ejaan', () => {
     const note = KINSHIP_ALIASES_REGIONAL.Karo['kalimbubu singalo ulu emas'].note
-    expect(note.startsWith('kalimbubu singalo ulu emas Karo')).toBe(true)
+    expect(note?.startsWith('kalimbubu singalo ulu emas Karo')).toBe(true)
     expect(note).toContain('sierkimbang bapa si empo')
     expect(note).toContain('10.31227/osf.io/mz6kh_v1')
     expect(note).toContain('10.57235/jamparing.v3i1.4771')

@@ -1,20 +1,43 @@
+import type {
+  CalendarSystem,
+  GenealogicalEvent,
+} from '../lib/genealogy/genealogical-event';
+
+/**
+ * Bentuk anggota keluarga yang dikonsumsi UI (legacy shape, hasil hidrasi
+ * adapter oleh familyStore.hydrateMembers).
+ *
+ * Catatan kontrak gender: FamilyMemberRecord (src/lib/adapters/types.ts)
+ * dan CreateMemberInput memakai union domain aplikasi
+ * 'male' | 'female' | 'other'. Itu nilai yang benar-benar ditulis UI
+ * (UnifiedMemberModal, seed template) dan hasil mapGender impor GEDCOM.
+ * Payload SEX GEDCOM 7 verbatim (M/F/X/U) membawa nilai aslinya lewat
+ * sexGed, bukan lewat gender, jadi union gender di sini mengikuti adapter.
+ * Tanggal lahir/mati adalah string ISO (dipakai `new Date(...)` di kartu
+ * dan parser statistik); entitas event lengkap ada di birthEvent /
+ * deathEvent / marriageEvent.
+ */
 export interface FamilyMember {
   id: string;
   name: string;
   nickname?: string;
   marga?: string;
-  birthDate?: GenealogicalEvent;
-  deathDate?: GenealogicalEvent;
+  /** Tanggal lahir ISO (YYYY-MM-DD) dari FamilyMemberRecord.birthDate. */
+  birthDate?: string;
+  /** Tanggal wafat ISO (YYYY-MM-DD) dari FamilyMemberRecord.deathDate. */
+  deathDate?: string;
   /** v393: tanggal haul keluarga (override), NULL atau kosong = fallback deathDate. */
   haulOverrideDate?: string | null;
-  /** Gap 0.6: birth place as entity reference (Place ID). */
-  birthPlaceId?: string;
-  /** Gap 0.6: current location as entity reference (Place ID). */
-  currentLocationId?: string;
+  /** Tempat lahir verbatim (FamilyMemberRecord.birthPlace). */
+  birthPlace?: string;
+  /** Domisili saat ini verbatim (FamilyMemberRecord.currentLocation). */
+  currentLocation?: string;
   profession?: string;
   education?: string;
-  /** Gap 0.6: gender with unknown option (U). */
-  gender: 'M' | 'F' | 'X' | 'U';
+  /** Gender domain aplikasi: 'male' | 'female' | 'other' (kontrak adapter). */
+  gender: 'male' | 'female' | 'other';
+  /** GEDCOM 7 SEX payload verbatim (M/F/X/U atau nilai non-enum dari sumber). */
+  sexGed?: string;
   photoUrl?: string;
   spouseId?: string;
   /** QA put-1 Temuan-3: semua pasangan dari rel spouse adapter; spouseId legacy = elemen pertama. */
@@ -41,6 +64,13 @@ export interface FamilyMember {
   privacyStatus?: 'shared' | 'private';
   /** v468: asosiasi ASSO GEDCOM 7 hasil capture import (ParsedAssociation verbatim, kolom associations Json?). */
   associations?: unknown[];
+  /**
+   * v390 merge terpandu: id anggota primary bila baris ini sudah di-merge.
+   * Kolom DB ada, tetapi belum dipetakan hydrateMembers karena
+   * FamilyMemberRecord (kontrak adapter) belum mengeksposnya; UI Un-merge
+   * membaca nilainya saat nanti tersedia.
+   */
+  mergedIntoId?: string | null;
   created_at?: string;
   updated_at?: string;
 }

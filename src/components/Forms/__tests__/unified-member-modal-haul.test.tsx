@@ -11,12 +11,15 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import idCommon from '../../../lib/i18n/locales/id/common.json';
 import enCommon from '../../../lib/i18n/locales/en/common.json';
 import { UnifiedMemberModal } from '../UnifiedMemberModal';
+import type { CreateMemberInput } from '../../../lib/adapters';
 import type { FamilyMember } from '../../../types/family';
 
 const mocks = vi.hoisted(() => ({
   language: 'id' as 'id' | 'en',
-  suggestMargaValues: vi.fn<[], string[]>(),
-  addMember: vi.fn(async () => 'new-1'),
+  // Vitest 4: vi.fn hanya menerima satu type argumen (tipe fungsinya).
+  suggestMargaValues: vi.fn<() => string[]>(),
+  // addMember diberi tipe argumen nyata supaya mock.calls[i][0] bukan tuple kosong.
+  addMember: vi.fn(async (_input: CreateMemberInput & { haulOverrideDate?: string | null }) => 'new-1'),
   updateMember: vi.fn(),
   addMemberWithRelationship: vi.fn(),
   createChangeProposal: vi.fn(),
@@ -161,7 +164,8 @@ describe('UnifiedMemberModal input haul manual v393', () => {
     await waitFor(() => {
       expect(mocks.addMember).toHaveBeenCalled();
     });
-    const payload = mocks.addMember.mock.calls[0]?.[0] as { haulOverrideDate?: string; isAlive: boolean };
+    const payload = mocks.addMember.mock.calls[0]?.[0];
+    if (payload === undefined) throw new Error('addMember tidak dipanggil dengan payload');
     expect(payload.isAlive).toBe(false);
     expect(payload.haulOverrideDate).toBe('2026-12-01');
   });

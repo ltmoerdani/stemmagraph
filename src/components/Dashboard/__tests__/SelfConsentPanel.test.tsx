@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import idCommon from '../../../lib/i18n/locales/id/common.json';
+import type { ErasureMutationResult, ErasureStatusView } from '../../../lib/adapters';
 import { SelfConsentPanel } from '../SelfConsentPanel';
 
 const mocks = vi.hoisted(() => ({
@@ -18,9 +19,23 @@ const mocks = vi.hoisted(() => ({
   getSelfConsent: vi.fn(async () => ({ records: [], granted: false })),
   getSelfConsentEvents: vi.fn(async () => ({ records: [] as Array<Record<string, unknown>> })),
   postSelfConsent: vi.fn(async () => ({ record: { action: 'grant' }, granted: true, privacyStatus: 'shared' })),
-  getErasure: vi.fn(async () => ({ status: 'none', requestedAt: null, completedAt: null })),
-  requestErasure: vi.fn(async () => ({ view: { status: 'pending', requestedAt: '2026-10-01', completedAt: null }, statusCode: 201 })),
-  cancelErasure: vi.fn(async () => ({ view: { status: 'none', requestedAt: null, completedAt: null }, statusCode: 200 })),
+  // Tipe DTO nyata: tanpa itu `requestedAt: null` menyimpulkan null saja
+  // sehingga fixture timestamp string di test ditolak.
+  getErasure: vi.fn(
+    async (_memberId: string): Promise<ErasureStatusView> => ({ status: 'none', requestedAt: null, completedAt: null }),
+  ),
+  requestErasure: vi.fn(
+    async (_memberId: string): Promise<ErasureMutationResult> => ({
+      view: { status: 'pending', requestedAt: '2026-10-01', completedAt: null },
+      statusCode: 201,
+    }),
+  ),
+  cancelErasure: vi.fn(
+    async (_memberId: string): Promise<ErasureMutationResult> => ({
+      view: { status: 'none', requestedAt: null, completedAt: null },
+      statusCode: 200,
+    }),
+  ),
 }));
 
 function ambilTeks(kamus: unknown, key: string): string {

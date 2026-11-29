@@ -21,7 +21,7 @@ const buildInitialFormData = (editingMember?: FamilyMember): FormData => {
     name: editingMember.name ?? '',
     nickname: editingMember.nickname ?? '',
     marga: editingMember.marga ?? '',
-    gender: (editingMember.gender ?? 'male') as FormData['gender'],
+    gender: editingMember.gender ?? 'male',
     birthDate: editingMember.birthDate ?? '',
     birthPlace: editingMember.birthPlace ?? '',
     isAlive: editingMember.isAlive ?? true,
@@ -51,7 +51,8 @@ interface FormData {
   name: string;
   nickname: string;
   marga: string;
-  gender: 'male' | 'female';
+  /** Radio form hanya male/female; 'other' bisa datang dari data impor. */
+  gender: 'male' | 'female' | 'other';
   birthDate: string;
   birthPlace: string;
   isAlive: boolean;

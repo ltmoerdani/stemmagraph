@@ -38,7 +38,10 @@ export interface NameOnlyMember {
 
 export type RedactedMember = NameOnlyMember | null;
 
-export function redactMember(member: RedactableMember, visibility: 'full' | 'name-only' | 'hidden'): NameOnlyMember | RedactableMember | null {
+export function redactMember<T extends RedactableMember>(
+  member: T,
+  visibility: 'full' | 'name-only' | 'hidden',
+): NameOnlyMember | T | null {
   if (visibility === 'hidden') return null;
   if (visibility === 'name-only') {
     return {

@@ -19,7 +19,7 @@ type SortOption = 'name' | 'age' | 'location' | 'generation';
 type SortDirection = 'asc' | 'desc';
 
 export const MemberCardGrid: React.FC = () => {
-  const { members, viewMode, searchQuery, selectedMember } = useFamilyStore();
+  const { members, viewMode, searchQuery, selectedMember, setSelectedMember } = useFamilyStore();
   const { i18n, t } = useTranslation(['canvas', 'common']);
   const locale: 'id' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'id';
   const [sortBy, setSortBy] = useState<SortOption>('name');
@@ -227,7 +227,7 @@ export const MemberCardGrid: React.FC = () => {
                   gender={(member as { gender?: string | null }).gender ?? null}
                   onSelect={(id) => {
                     const rec = members.find((m) => m.id === id);
-                    if (rec) setSelectedMemberFromStore(rec);
+                    if (rec) setSelectedMember(rec);
                   }}
                 />
               ) : (

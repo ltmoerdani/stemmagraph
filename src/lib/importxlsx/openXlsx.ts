@@ -152,19 +152,22 @@ function parseWorkbook(xml: string): SheetRef {
 
 /** Reads workbook.xml.rels mapping rId to the worksheet part path. */
 function parseWorkbookRels(xml: string, rid: string): string {
-  let target: string | null = null;
+  // Nilai dipegang lewat objek: callback parseMiniXml menetapkan properti,
+  // dan assignment di dalam closure tidak dilacak control-flow TS pada
+  // variabel lokal (target lokal menyempit ke `null`, lalu `never`).
+  const found: { target: string | null } = { target: null };
   parseMiniXml(xml, {
     onStartTag(name, attrs) {
       if (localName(name) === 'Relationship' && attrs.Id === rid) {
-        target = attrs.Target ?? '';
+        found.target = attrs.Target ?? '';
       }
     },
     onText() {},
     onEndTag() {},
   });
-  if (target === null) throw new XlsxReadError(`relasi ${rid} tidak ditemukan`);
+  if (found.target === null) throw new XlsxReadError(`relasi ${rid} tidak ditemukan`);
   // Relative targets are against xl/; strip a leading slash or ../xl/ noise.
-  let t = target.replace(/^\//, '');
+  let t = found.target.replace(/^\//, '');
   if (!t.startsWith('xl/')) t = `xl/${t}`;
   return t;
 }

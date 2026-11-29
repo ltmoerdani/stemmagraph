@@ -153,6 +153,14 @@ export function computeSiblingAgeGap(
           `${ERROR_PREFIX}: keluarga index ${familyIndex} anak index ${childIndex} id harus string`,
         )
       }
+      // Guard eksplisit: parseStrictIsoDateYear juga memvalidasi, tapi
+      // narrowing-nya tidak terbawa ke objek hasil sehingga perbandingan
+      // string pada sort di bawah tidak bisa dijamin tanpa cek ini.
+      if (typeof entry.birthDate !== 'string') {
+        throw new Error(
+          `${ERROR_PREFIX}: keluarga index ${familyIndex} anak index ${childIndex} birthDate harus string`,
+        )
+      }
       return {
         id: entry.id,
         birthDate: entry.birthDate,

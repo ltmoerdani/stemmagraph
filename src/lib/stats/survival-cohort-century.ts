@@ -161,7 +161,9 @@ export function computeSurvivalCohortCentury(
     const topAge = Math.floor(maxAgeAtDeath / AGE_STEP) * AGE_STEP
     const survivorsAtAges: SurvivalCenturyPoint[] = []
     for (let age = 0; age <= topAge; age += AGE_STEP) {
-      const aliveCount = cohort.reduce(
+      // Generik eksplisit: elemen cohort number | null membuat overload
+      // reduce memilih akumulator number | null tanpa anotasi ini.
+      const aliveCount = cohort.reduce<number>(
         (count, ageAtDeath) =>
           ageAtDeath === null || ageAtDeath >= age ? count + 1 : count,
         0,

@@ -11,7 +11,6 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import React from 'react';
 
 const uploadMemberPhoto = vi.hoisted(() => vi.fn());
 const deleteMemberPhoto = vi.hoisted(() => vi.fn());

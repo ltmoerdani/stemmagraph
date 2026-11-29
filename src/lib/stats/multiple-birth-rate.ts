@@ -108,10 +108,13 @@ function groupMultipleBirths(births: FamilyBirth[]): number[][] {
 
   const days = births.map(exactUtcDays)
   for (let i = 0; i < n; i += 1) {
-    if (days[i] === null) continue
+    // Salin ke lokal: indexed access tidak dinarrow oleh pengecekan elemen.
+    const daysI = days[i]
+    if (daysI === null) continue
     for (let j = i + 1; j < n; j += 1) {
-      if (days[j] === null) continue
-      if (Math.abs(days[i] - days[j]) <= 1) union(i, j)
+      const daysJ = days[j]
+      if (daysJ === null) continue
+      if (Math.abs(daysI - daysJ) <= 1) union(i, j)
     }
   }
 
@@ -144,7 +147,11 @@ export function computeMultipleBirthRate(
       totalBirths += 1
       if (!isDated(birth)) continue
       datedBirths += 1
-      const centuryStart = centuryStartFor(birth.birthYear)
+      // isDated menyempitkan isi objek, bukan variabel birthYear yang
+      // dibaca ulang di sini; salin ke lokal agar tipenya number.
+      const birthYear = birth.birthYear
+      if (birthYear === null) continue
+      const centuryStart = centuryStartFor(birthYear)
       datedPerCentury.set(centuryStart, (datedPerCentury.get(centuryStart) ?? 0) + 1)
     }
 

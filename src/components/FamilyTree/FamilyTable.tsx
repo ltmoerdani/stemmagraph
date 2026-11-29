@@ -111,7 +111,7 @@ const TableRow: React.FC<TableRowProps> = ({
   highlightText
 }) => {
   const { t, i18n } = useTranslation(['canvas', 'common']);
-  const age = calculateAge(member.birthDate, member.deathDate);
+  const age = calculateAge(member.birthDate ?? '', member.deathDate);
 
   return (
     <tr
@@ -198,7 +198,7 @@ const TableRow: React.FC<TableRowProps> = ({
       {visibleColumns.birth && (
         <td className="px-4 py-3">
           <div className="text-sm text-gray-700">
-            {formatDateWithLocale(member.birthDate, i18n.language)}
+            {formatDateWithLocale(member.birthDate ?? '', i18n.language)}
           </div>
         </td>
       )}

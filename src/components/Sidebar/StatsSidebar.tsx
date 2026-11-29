@@ -10,6 +10,7 @@ import { PlaceDistributionMap } from './PlaceDistributionMap';
 import type { UpcomingAnniversaryDto } from '../../lib/adapters';
 import type { FamilyDistributionDto } from '../../lib/adapters';
 import type { FamilySizeStatsDto } from '../../lib/adapters';
+import type { OldestLivingEntryDto } from '../../lib/adapters';
 
 /** Format YYYY-MM-DD ke tanggal pendek locale via Intl UTC (bebas geser hari zona). */
 function formatYmdLocale(ymd: string, locale: string): string {
@@ -37,7 +38,7 @@ export const StatsSidebar: React.FC = () => {
     () =>
       computeLivingStats(
         members.map((member) => ({
-          birthDate: member.birthDate,
+          birthDate: member.birthDate ?? '',
           deathDate: member.deathDate ?? null,
           isAlive: member.isAlive,
           generation: member.generation,
@@ -50,7 +51,7 @@ export const StatsSidebar: React.FC = () => {
     () =>
       computeAgeGroupsPBB(
         members.map((member) => ({
-          birthDate: member.birthDate,
+          birthDate: member.birthDate ?? '',
           isAlive: member.isAlive,
         })),
       ),
@@ -65,7 +66,7 @@ export const StatsSidebar: React.FC = () => {
           .map((member) => ({
             personId: member.id,
             displayName: member.name,
-            birthDate: member.birthDate,
+            birthDate: member.birthDate ?? '',
           })),
         new Date(),
         30,

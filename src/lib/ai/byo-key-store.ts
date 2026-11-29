@@ -259,10 +259,13 @@ export async function decryptWithKey(
   try {
     const iv = fromB64(record.ivB64);
     const ct = fromB64(record.ctB64);
+    // BufferSource WebCrypto mensyaratkan ArrayBuffer-backed view; hasil
+    // fromB64 bisa bertipe Uint8Array<ArrayBufferLike> sehingga disalin ke
+    // ArrayBuffer eksplisit (ukuran kecil, sekali per operasi).
     const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
+      { name: 'AES-GCM', iv: new Uint8Array(iv) },
       wrapKey,
-      ct,
+      new Uint8Array(ct),
     );
     return new TextDecoder().decode(plain);
   } catch {

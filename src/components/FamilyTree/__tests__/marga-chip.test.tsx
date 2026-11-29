@@ -92,8 +92,11 @@ describe('marga chip v252-iv', () => {
     expect(screen.queryByTestId('marga-chip-a')).toBeNull();
   });
 
-  it('kasus 4: chip TIDAK tampil bila marga null meski nama cocok', () => {
-    mockState.members = [member({ id: 'a', name: 'Budi', marga: null })];
+  it('kasus 4: chip TIDAK tampil bila marga kosong meski nama cocok', () => {
+    // FamilyMember.marga bertipe string | undefined; null DB sudah
+    // dinormalisasi jadi undefined saat hidrasi, jadi fixture memakai
+    // bentuk kontrak (tanpa marga), bukan null.
+    mockState.members = [member({ id: 'a', name: 'Budi' })];
     mockState.searchQuery = 'budi';
     render(<FamilyTable />);
     expect(screen.queryByTestId('marga-chip-a')).toBeNull();
@@ -129,7 +132,7 @@ describe('marga chip v252-iv', () => {
   it('kasus 8: kombinasi match marga dan nama tampil lengkap, chip hanya pada baris marga', () => {
     mockState.members = [
       member({ id: 'c', name: 'Candra', marga: 'Ginting' }),
-      member({ id: 'a', name: 'Andi Ginting', marga: null }),
+      member({ id: 'a', name: 'Andi Ginting' }),
       member({ id: 'b', name: 'Budi', marga: 'Sembiring Meliala' }),
     ];
     mockState.searchQuery = 'ginting';

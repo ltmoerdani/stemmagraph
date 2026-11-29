@@ -19,7 +19,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { navigate } from '../../utils/routing';
 import { buildMergeProposal } from '../../lib/genealogy/build-merge-proposal';
-import { getAdapter, getMergeApi, type DataAdapter } from '../../lib/adapters';
+import { getAdapter, getMergeApi, type DataAdapter, type FamilyTreeRecord } from '../../lib/adapters';
 import { useTranslation } from 'react-i18next';
 import { formatDate as formatDateWithLocale } from '../../lib/i18n';
 
@@ -592,7 +592,10 @@ export const Dashboard: React.FC = () => {
               render untuk tree dengan role owner/editor (guard juga di
               dalam panel, test UI non-admin menguji bentuk ini). */}
           {familyTrees
-            .filter((tree) => tree.role === 'owner' || tree.role === 'editor')
+            .filter(
+              (tree): tree is FamilyTreeRecord & { role: 'owner' | 'editor' } =>
+                tree.role === 'owner' || tree.role === 'editor',
+            )
             .map((tree) => (
               <RelationshipPrivacyPanel key={tree.id} treeId={tree.id} treeRole={tree.role} />
             ))}

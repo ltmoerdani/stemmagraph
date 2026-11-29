@@ -94,7 +94,7 @@ const EditableMemberCardImpl = ({
   };
 
   const getBirthYear = () => {
-    return new Date(member.birthDate).getFullYear();
+    return new Date(member.birthDate ?? '').getFullYear();
   };
 
   const getDeathYear = () => {
@@ -112,7 +112,7 @@ const EditableMemberCardImpl = ({
   };
 
   const calculateAge = () => {
-    const birthDate = new Date(member.birthDate);
+    const birthDate = new Date(member.birthDate ?? '');
     const today = new Date();
     let age = today.getFullYear() - birthDate.getFullYear();
     const m = today.getMonth() - birthDate.getMonth();

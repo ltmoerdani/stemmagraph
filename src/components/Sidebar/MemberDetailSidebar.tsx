@@ -85,7 +85,7 @@ export const MemberDetailSidebar: React.FC = () => {
             <div>
               <p className="text-sm text-gray-600">Birth Date</p>
               <p className="font-medium">
-                {new Date(selectedMember.birthDate).toLocaleDateString('en-US', {
+                {new Date(selectedMember.birthDate ?? '').toLocaleDateString('en-US', {
                   day: 'numeric',
                   month: 'long',
                   year: 'numeric'
@@ -99,7 +99,7 @@ export const MemberDetailSidebar: React.FC = () => {
             <div>
               <p className="text-sm text-gray-600">Age</p>
               <p className="font-medium">
-                {calculateAge(selectedMember.birthDate, selectedMember.deathDate)} years
+                {calculateAge(selectedMember.birthDate ?? '', selectedMember.deathDate)} years
                 {!selectedMember.isAlive && ' (dec.)'}
               </p>
             </div>

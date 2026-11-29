@@ -22,7 +22,7 @@ function makeMember(id: string): FamilyMember {
   return {
     id,
     name: `Anggota ${id}`,
-    gender: 'M',
+    gender: 'male',
     isAlive: true,
     generation: 2,
     maritalStatus: 'married',

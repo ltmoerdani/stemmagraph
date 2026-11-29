@@ -115,7 +115,7 @@ describe('FamilyTable bulk actions v479-bulk', () => {
 
   it('kasus 3: ekspor mengunduh CSV berisi anggota terpilih', () => {
     mockState.members = [
-      member({ id: 'b', name: 'Ani Sitompul', marga: 'Sitompul', gender: 'F', isAlive: false }),
+      member({ id: 'b', name: 'Ani Sitompul', marga: 'Sitompul', gender: 'female', isAlive: false }),
       member({ id: 'a', name: 'Budi Siregar', marga: 'Siregar' }),
       member({ id: 'c', name: 'Cici', marga: 'Ginting' }),
     ];

@@ -29,7 +29,7 @@ function xmlEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-export function buildXlsx(cells: FixtureCell[], rowsCount: number, opts: FixtureOptions = {}): Uint8Array {
+export function buildXlsx(cells: FixtureCell[], _rowsCount: number, opts: FixtureOptions = {}): Uint8Array {
   const ns = opts.namespaced === true ? 'x:' : '';
   const shared = opts.includeSharedStrings === true ? cells.filter((c) => c.kind === 'shared').map((c) => c.value) : [];
   const sharedIdx = new Map<string, number>();

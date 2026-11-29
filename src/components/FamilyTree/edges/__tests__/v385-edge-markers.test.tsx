@@ -50,14 +50,20 @@ describe('v385 edge markers arah relasi', () => {
     expect(markerAttr).toContain('url(#');
   });
 
-  it('ParentChildEdge dengan objek EdgeMarker: komponen meneruskan apa adanya (kontrak v12)', () => {
+  it('ParentChildEdge meneruskan markerEnd hasil resolusi React Flow apa adanya', () => {
+    // Kontrak @xyflow/react v12: EdgeProps.markerEnd bertipe string. Objek
+    // EdgeMarker dari parentChildMarkerEnd() diresolusi framework menjadi
+    // url(#markerId) SEBELUM sampai ke custom edge, jadi yang diuji di sini
+    // adalah penerusan string hasil resolusi itu tanpa perubahan.
+    const marker = parentChildMarkerEnd();
+    expect(marker.type).toBe(MarkerType.ArrowClosed);
+    const resolved = 'url(#v385-resolved-marker)';
     const { container } = render(
-      <ParentChildEdge {...baseProps} markerEnd={parentChildMarkerEnd()} />,
+      <ParentChildEdge {...baseProps} markerEnd={resolved} />,
     );
     const path = container.querySelector('path.react-flow__edge-path');
     expect(path).not.toBeNull();
-    // Penerusan apa adanya; konversi url(#id) adalah tanggung jawab React Flow.
-    expect(path?.getAttribute('marker-end')).toBeTruthy();
+    expect(path?.getAttribute('marker-end')).toBe(resolved);
   });
 
   it('MarriageEdge tanpa markerEnd: path tidak ber-atribut marker-end', () => {

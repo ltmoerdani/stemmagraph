@@ -78,35 +78,38 @@ export function hydrateMembers(
     // kosong). Keduanya diperlakukan sebagai detail identitas, jadi ikut
     // disembunyikan pada payload redaksi.
     const redacted = isNameOnlyMember(r);
-    // Satu kali cast lokal: haulOverrideDate belum ada di FamilyMemberRecord
-    // dan marga dibaca lewat record yang sama agar tidak menambah asumsi tipe.
+    // FamilyMemberRecord sudah memenuhi bentuk NameOnlyMember secara
+    // struktural, jadi cabang "bukan redaksi" dipersempit TypeScript
+    // menjadi never dan akses field penuh ditolak. Alias record (satu cast
+    // lokal yang memang sudah dipakai di sini) dipakai untuk membaca bentuk
+    // penuh; pada payload name-only cabang bersangkutan tidak dievaluasi.
     const record = r as MemberRecordWithHaulOverride;
     return {
-      id: r.id,
-      name: r.name,
-      nickname: redacted ? undefined : r.nickname,
+      id: record.id,
+      name: record.name,
+      nickname: redacted ? undefined : record.nickname,
       marga: redacted ? undefined : record.marga,
-      birthDate: redacted ? '' : r.birthDate,
-      deathDate: redacted ? undefined : r.deathDate,
+      birthDate: redacted ? '' : record.birthDate,
+      deathDate: redacted ? undefined : record.deathDate,
       haulOverrideDate: redacted ? undefined : record.haulOverrideDate,
-      birthPlace: redacted ? undefined : r.birthPlace,
-      currentLocation: redacted ? undefined : r.currentLocation,
-      profession: redacted ? undefined : r.profession,
-      education: redacted ? undefined : r.education,
-      gender: (redacted ? 'other' : r.gender) as 'male' | 'female' | 'unknown',
-      photoUrl: redacted ? undefined : r.photoUrl,
+      birthPlace: redacted ? undefined : record.birthPlace,
+      currentLocation: redacted ? undefined : record.currentLocation,
+      profession: redacted ? undefined : record.profession,
+      education: redacted ? undefined : record.education,
+      gender: redacted ? 'other' : record.gender,
+      photoUrl: redacted ? undefined : record.photoUrl,
       spouseId: spouseId,
       spouseIds: spouseIds,
       parentIds: parentIds.length ? parentIds : undefined,
       childrenIds: childrenIds.length ? childrenIds : undefined,
       siblingIds: siblingIds.length ? siblingIds : undefined,
-      email: redacted ? undefined : r.email,
-      phone: redacted ? undefined : r.phone,
-      isAlive: r.isAlive,
-      generation: redacted ? (r.generation ?? 0) : r.generation,
-      maritalStatus: redacted ? 'single' : r.maritalStatus,
-      created_at: redacted ? undefined : r.createdAt,
-      updated_at: redacted ? undefined : r.updatedAt,
+      email: redacted ? undefined : record.email,
+      phone: redacted ? undefined : record.phone,
+      isAlive: record.isAlive,
+      generation: redacted ? (record.generation ?? 0) : record.generation,
+      maritalStatus: redacted ? 'single' : record.maritalStatus,
+      created_at: redacted ? undefined : record.createdAt,
+      updated_at: redacted ? undefined : record.updatedAt,
     };
   });
 }
@@ -321,7 +324,7 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
 
     members.forEach((member: FamilyMember) => {
       const calculateAge = (m: FamilyMember): number => {
-        const birthYear = new Date(m.birthDate).getFullYear();
+        const birthYear = new Date(m.birthDate ?? '').getFullYear();
         if (m.isAlive) return currentYear - birthYear;
         return m.deathDate ? new Date(m.deathDate).getFullYear() - birthYear : 0;
       };
@@ -353,12 +356,14 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
     // marga & haulOverrideDate wajib ikut: keduanya dikumpulkan modal, dan
     // daftar field eksplisit di sini adalah satu-satunya jalan nilainya
     // mencapai adapter.
+    // birthDate wajib di CreateMemberInput; string kosong setara undefined
+    // karena server membuang nilai kosong (dropEmptyBirthDate -> default DB).
     const createPayload: CreateMemberWithHaulOverride = {
       name: newMember.name,
       nickname: newMember.nickname,
       marga: newMember.marga,
-      gender: (newMember.gender as 'male' | 'female' | 'unknown' | 'other') || 'male',
-      birthDate: newMember.birthDate,
+      gender: newMember.gender,
+      birthDate: newMember.birthDate ?? '',
       birthPlace: newMember.birthPlace,
       isAlive: newMember.isAlive ?? true,
       deathDate: newMember.deathDate,
@@ -391,7 +396,7 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
       currentLocation: updates.currentLocation,
       profession: updates.profession,
       education: updates.education,
-      gender: updates.gender as 'male' | 'female' | 'unknown' | 'other',
+      gender: updates.gender,
       photoUrl: updates.photoUrl,
       email: updates.email,
       phone: updates.phone,
@@ -463,8 +468,8 @@ export const useFamilyStore = create<FamilyStore>((set, get) => ({
       name: member.name,
       nickname: member.nickname,
       marga: member.marga,
-      gender: (member.gender as 'male' | 'female' | 'other') || 'male',
-      birthDate: member.birthDate,
+      gender: member.gender,
+      birthDate: member.birthDate ?? '',
       birthPlace: member.birthPlace,
       isAlive: member.isAlive ?? true,
       deathDate: member.deathDate,

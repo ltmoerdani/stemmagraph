@@ -14,6 +14,7 @@ import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import type { ReactNode } from 'react';
 import type { FamilyMember, FamilyStats } from '../../../types/family';
+import type { StatsApi, UpcomingAnniversaryDto } from '../../../lib/adapters';
 import { StatsSidebar } from '../StatsSidebar';
 import idCommon from '../../../lib/i18n/locales/id/common.json';
 import enCommon from '../../../lib/i18n/locales/en/common.json';
@@ -22,28 +23,13 @@ const { mockMembers, mockStats, mockTreeId, mockEntries, mockApi } = vi.hoisted(
   mockMembers: { list: [] as FamilyMember[] },
   mockStats: { value: null as FamilyStats | null },
   mockTreeId: { value: 'tree-1' as string | null },
-  mockEntries: { value: [] as AnniversaryRow[] },
+  mockEntries: { value: [] as UpcomingAnniversaryDto[] },
+  // Permukaan API asli (StatsApi): stub yang tidak relevan tetap harus
+  // bertipe balikan nyata, bukan `never` yang tak mungkin dipenuhi.
   mockApi: {
-    value: null as {
-      listUpcomingAnniversaries: (
-        treeId: string,
-        days?: number,
-      ) => Promise<AnniversaryRow[]>;
-      getGenerationsCount: (treeId: string) => Promise<{ generationCount: number }>;
-      getOldestLiving: (treeId: string) => Promise<never[]>;
-      getFamilySizeStats: (treeId: string) => Promise<never>;
-    } | null,
+    value: null as StatsApi | null,
   },
 }));
-
-interface AnniversaryRow {
-  pairId: string;
-  partnerNames: [string, string];
-  marriageDate: string;
-  nextAnniversary: string;
-  daysUntil: number;
-  yearsMarried: number;
-}
 
 vi.mock('../../../store/familyStore', () => ({
   useFamilyStore: (selector?: (s: unknown) => unknown) => {
@@ -95,7 +81,7 @@ function baseStats(): FamilyStats {
   } as FamilyStats;
 }
 
-function row(partial: Partial<AnniversaryRow> & { pairId: string }): AnniversaryRow {
+function row(partial: Partial<UpcomingAnniversaryDto> & { pairId: string }): UpcomingAnniversaryDto {
   return {
     partnerNames: ['Pasangan A', 'Pasangan B'],
     marriageDate: '2000-06-15',
@@ -177,7 +163,7 @@ afterEach(() => {
  * a21 daysUntil 21 (jadi 35)
  * a30 daysUntil 30 (masuk jendela, jadi 12)
  * a31 daysUntil 31 (GUGUR) */
-const FIXTURE: AnniversaryRow[] = [
+const FIXTURE: UpcomingAnniversaryDto[] = [
   row({ pairId: 'a21', partnerNames: ['Candra Dua Puluh Satu', 'Dewi 21'], daysUntil: 21, yearsMarried: 35, nextAnniversary: '2026-07-06' }),
   row({ pairId: 'a0', partnerNames: ['Budi Nol', 'Ani Nol'], daysUntil: 0, yearsMarried: 26 }),
   row({ pairId: 'a30', partnerNames: ['Sinta Tiga Puluh', 'Rudi 30'], daysUntil: 30, yearsMarried: 12, nextAnniversary: '2026-07-15' }),

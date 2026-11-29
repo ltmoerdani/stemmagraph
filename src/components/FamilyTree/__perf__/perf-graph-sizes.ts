@@ -37,7 +37,7 @@ export const buildPerfFamily = (target: number): PerfFamilyGraph => {
       id,
       name: `Perf Member ${id}`,
       birthDate: '1990-01-01',
-      gender: id.endsWith('1') ? 'F' : 'M',
+      gender: id.endsWith('1') ? 'female' : 'male',
       isAlive: true,
       generation,
       maritalStatus: spouseIds ? 'married' : 'single',
