@@ -20,6 +20,8 @@
 //   GET    /trees/:id/relationships
 //   POST   /trees/:id/relationships
 //   DELETE /relationships/:id
+//   GET    /trees/:id/privacy-settings
+//   PUT    /trees/:id/privacy-settings
 
 import {
   DataAdapter,
@@ -58,6 +60,7 @@ import {
   CreateChangeProposalInput,
   ConsentApi,
   ConsentSelfApi,
+  ConsentRecordView,
   ConsentStateView,
   ConsentMutationResult,
   SelfConsentOverview,
@@ -71,6 +74,7 @@ import {
   UpcomingAnniversaryDto,
   GenerationsCountDto,
   FamilySizeStatsDto,
+  OldestLivingEntryDto,
   PlaceDistributionDto,
   FamilyDistributionDto,
   MergeApi,
@@ -90,14 +94,23 @@ import {
   GedcomApplyResult,
   GedcomUndoResult,
 } from './types';
-import type { DuplicateCandidateDto } from './types';
+import type { DuplicateCandidateDto, DuplicateCheckApi, PrivacySettingsApi } from './types';
 import type { FeedItem } from '../feed';
+import type { FamilyPrivacySettingsValue } from '../privacy/family-privacy-settings';
 
 /**
  * P2-1 (ADR 0002): server error codes that describe an unusable account
  * state rather than bad credentials. Login surfaces them as AuthError.
  */
 const ACCOUNT_STATE_ERROR_CODES = new Set(['ACCOUNT_PENDING', 'ACCOUNT_DISABLED']);
+
+/**
+ * Kunci localStorage khusus token sesi REST. Terpisah dari `auth-storage`
+ * zustand: flag isAuthenticated dipersist, dan token yang ikut hilang saat
+ * reload membuat shell tampak login padahal setiap panggilan API 401.
+ * Kunci khusus ini juga memudahkan logout pembersihan.
+ */
+const AUTH_TOKEN_STORAGE_KEY = 'stemmagraph.auth-token';
 
 interface RestAdapterOptions {
   baseUrl: string;
@@ -106,12 +119,14 @@ interface RestAdapterOptions {
   onTokenRefresh?: () => Promise<string | null>;
 }
 
-export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdminApi, ActivityFeedApi, GrowthMetricsApi, DigestApi, ChangeReviewApi, ConsentApi, ConsentSelfApi, ErasureSelfApi, CitationApi, StatsApi, DuplicateCheckApi, MergeApi, CalendarFeedApi, MemberPhotoApi, CommentApi, GedcomImportApi {
+export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdminApi, ActivityFeedApi, GrowthMetricsApi, DigestApi, ChangeReviewApi, ConsentApi, ConsentSelfApi, ErasureSelfApi, CitationApi, StatsApi, DuplicateCheckApi, MergeApi, CalendarFeedApi, MemberPhotoApi, CommentApi, GedcomImportApi, PrivacySettingsApi {
   readonly name = 'rest';
   readonly version = '1.0.0';
   readonly description = 'Generic REST API adapter (MySQL / PostgreSQL / etc.)';
 
   private token: string | null = null;
+  /** Guard rekursi: request di dalam onTokenRefresh tidak memicu refresh lagi. */
+  private refreshing = false;
   private options: RestAdapterOptions;
 
   constructor(options: RestAdapterOptions) {
@@ -119,6 +134,38 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
       headers: { 'Content-Type': 'application/json' },
       ...options,
     };
+    // Pulihkan token persist supaya reload tidak kehilangan sesi.
+    this.token = this.readStoredToken();
+  }
+
+  /** Token yang sedang dipakai (dipulihkan dari localStorage saat constructor). */
+  getAuthToken(): string | null {
+    return this.token;
+  }
+
+  // ── Token persistence ───────────────────────────────────
+  // localStorage bisa tidak ada (test node, SSR): semua akses dibuat
+  // defensif dan gagal diam-diam ke memori saja.
+
+  private readStoredToken(): string | null {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Set/hapus token di memori dan localStorage; null menghapus keduanya. */
+  private setToken(token: string | null): void {
+    this.token = token;
+    try {
+      if (typeof localStorage === 'undefined') return;
+      if (token === null) localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      else localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } catch {
+      // Mode privat / kuota penuh: token tetap hidup di memori.
+    }
   }
 
   // ── HTTP Helpers ────────────────────────────────────────
@@ -141,28 +188,45 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
       body: body ? JSON.stringify(body) : undefined,
     });
 
-    // Auto-refresh token on 401
-    if (res.status === 401 && this.options.onTokenRefresh) {
-      const newToken = await this.options.onTokenRefresh();
+    // Auto-refresh token on 401, sekali saja. Guard `refreshing` menahan
+    // rekursi saat onTokenRefresh sendiri memvalidasi lewat getSession().
+    if (res.status === 401) {
+      const newToken = this.refreshing ? null : await this.runTokenRefresh();
       if (newToken) {
-        this.token = newToken;
+        this.setToken(newToken);
         headers['Authorization'] = `Bearer ${newToken}`;
         const retry = await fetch(url, {
           method,
           headers,
           body: body ? JSON.stringify(body) : undefined,
         });
+        // Retry yang masih 401 berarti sesi benar-benar mati: buang token
+        // agar reload berikutnya tidak menampilkan shell login palsu.
+        if (retry.status === 401) this.setToken(null);
         if (!retry.ok) {
           const err = await retry.json().catch(() => ({}));
-          throw new AdapterError(err.message || retry.statusText, err.code || 'API_ERROR', retry.status);
+          throw new AdapterError(
+            err.message || retry.statusText,
+            err.code || 'API_ERROR',
+            retry.status,
+            Array.isArray(err.errors) ? err.errors : undefined,
+          );
         }
+        if (retry.status === 204) return undefined as T;
         return retry.json();
       }
+      // Tidak ada refresher atau refresh gagal: token lama tidak layak pakai.
+      this.setToken(null);
     }
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new AdapterError(err.message || res.statusText, err.code || 'API_ERROR', res.status);
+      throw new AdapterError(
+        err.message || res.statusText,
+        err.code || 'API_ERROR',
+        res.status,
+        Array.isArray(err.errors) ? err.errors : undefined,
+      );
     }
 
     // Handle 204 No Content
@@ -170,12 +234,28 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     return res.json();
   }
 
+  /**
+   * Jalankan onTokenRefresh sekali, tanpa melempar: kegagalan refresh
+   * diperlakukan sebagai "tidak ada token baru" oleh request().
+   */
+  private async runTokenRefresh(): Promise<string | null> {
+    if (!this.options.onTokenRefresh) return null;
+    this.refreshing = true;
+    try {
+      return await this.options.onTokenRefresh();
+    } catch {
+      return null;
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
   // ── Auth ────────────────────────────────────────────────
 
   async login(credentials: AuthCredentials): Promise<AuthSession> {
     try {
       const session = await this.request<AuthSession>('POST', '/auth/login', credentials);
-      this.token = session.token ?? null;
+      this.setToken(session.token ?? null);
       return session;
     } catch (e) {
       // P2-1: a pending or disabled account is a typed auth state, not a
@@ -201,28 +281,40 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
         202,
       );
     }
-    this.token = body.token ?? null;
+    this.setToken(body.token ?? null);
     return body;
   }
 
   async logout(): Promise<void> {
-    await this.request<void>('POST', '/auth/logout');
-    this.token = null;
+    try {
+      await this.request<void>('POST', '/auth/logout');
+    } finally {
+      // Logout lokal selalu berhasil: token tidak boleh tertinggal di
+      // localStorage meski server menjawab error.
+      this.setToken(null);
+    }
   }
 
   async getSession(): Promise<AuthSession | null> {
     try {
       return await this.request<AuthSession>('GET', '/auth/session');
-    } catch {
-      return null;
+    } catch (e) {
+      // 401/403/404 = sesi pasti tidak valid; null adalah jawaban jujur.
+      // Error transport (fetch reject, 5xx, jaringan putus) tetap dilempar
+      // supaya authStore bisa membedakan "sesi mati" dari "server tak
+      // terjangkau" dan tidak menghapus identitas cache karena gangguan.
+      if (e instanceof AdapterError && (e.statusCode === 401 || e.statusCode === 403 || e.statusCode === 404)) {
+        return null;
+      }
+      throw e;
     }
   }
 
   async refreshSession(): Promise<AuthSession | null> {
     if (this.options.onTokenRefresh) {
-      const newToken = await this.options.onTokenRefresh();
+      const newToken = await this.runTokenRefresh();
       if (newToken) {
-        this.token = newToken;
+        this.setToken(newToken);
         return this.getSession();
       }
     }
@@ -436,6 +528,30 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
 
   async removeTreeMembership(treeId: string, membershipId: string): Promise<void> {
     await this.request<void>('DELETE', `/trees/${treeId}/membership/${membershipId}`);
+  }
+
+  // ── Family relationship privacy settings (v445 fase 2) ──
+  // Pure routing: GET boleh dibaca seluruh anggota tree, PUT dijaga
+  // server untuk owner/editor. Validasi rentang dan mode tetap di modul
+  // pure server; 422 { code, errors: string[] } naik sebagai AdapterError
+  // dengan `serverErrors` sehingga panel bisa memetakan per field.
+
+  async getPrivacySettings(treeId: string): Promise<FamilyPrivacySettingsValue> {
+    return this.request<FamilyPrivacySettingsValue>(
+      'GET',
+      `/trees/${encodeURIComponent(treeId)}/privacy-settings`,
+    );
+  }
+
+  async updatePrivacySettings(
+    treeId: string,
+    value: FamilyPrivacySettingsValue,
+  ): Promise<FamilyPrivacySettingsValue> {
+    return this.request<FamilyPrivacySettingsValue>(
+      'PUT',
+      `/trees/${encodeURIComponent(treeId)}/privacy-settings`,
+      value,
+    );
   }
 
   // ── Activity feed (P2-6, ADR 0006) ─────────────────────
@@ -721,13 +837,14 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     const headers: Record<string, string> = {};
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
     let res = await fetch(url, { method: 'POST', headers, body: form });
-    if (res.status === 401 && this.options.onTokenRefresh) {
-      const newToken = await this.options.onTokenRefresh();
+    if (res.status === 401) {
+      const newToken = this.refreshing ? null : await this.runTokenRefresh();
       if (newToken) {
-        this.token = newToken;
+        this.setToken(newToken);
         headers['Authorization'] = `Bearer ${newToken}`;
         res = await fetch(url, { method: 'POST', headers, body: form });
       }
+      if (res.status === 401) this.setToken(null);
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -748,13 +865,14 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     const headers: Record<string, string> = {};
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
     let res = await fetch(url, { method: 'GET', headers });
-    if (res.status === 401 && this.options.onTokenRefresh) {
-      const newToken = await this.options.onTokenRefresh();
+    if (res.status === 401) {
+      const newToken = this.refreshing ? null : await this.runTokenRefresh();
       if (newToken) {
-        this.token = newToken;
+        this.setToken(newToken);
         headers['Authorization'] = `Bearer ${newToken}`;
         res = await fetch(url, { method: 'GET', headers });
       }
+      if (res.status === 401) this.setToken(null);
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -959,13 +1077,14 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     const headers: Record<string, string> = {};
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
     let res = await fetch(url, { method: 'POST', headers, body: form });
-    if (res.status === 401 && this.options.onTokenRefresh) {
-      const newToken = await this.options.onTokenRefresh();
+    if (res.status === 401) {
+      const newToken = this.refreshing ? null : await this.runTokenRefresh();
       if (newToken) {
-        this.token = newToken;
+        this.setToken(newToken);
         headers['Authorization'] = `Bearer ${newToken}`;
         res = await fetch(url, { method: 'POST', headers, body: form });
       }
+      if (res.status === 401) this.setToken(null);
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
