@@ -9,7 +9,10 @@ import path from 'node:path';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import type { ChangeProposal, FamilyTree, FamilyMember, FamilyRelationship, User, Notification, Event, Invitation, TreeMember, Prisma } from '../generated/prisma/client';
+import type { ChangeProposal, FamilyTree, FamilyMember, FamilyRelationship, User, Notification, Event, Invitation, TreeMember } from '../generated/prisma/client';
+// Prisma dibutuhkan sebagai NILAI (Prisma.DbNull untuk kolom Json) di
+// samping namespace tipe (Prisma.InputJsonValue), jadi diimpor terpisah.
+import { Prisma } from '../generated/prisma/client';
 import { prisma } from './db';
 import {
   bootstrapAccountState,
@@ -111,17 +114,17 @@ import {
   computeDeathsByCenturyFromEvents,
   computeDivorcesByCenturyFromEvents,
   computeWeddingsByCenturyFromEvents,
-  type EntityEventInput,
 } from '../src/lib/stats/event-entity-reads';
 import { computeBirthsByCentury } from '../src/lib/stats/births-by-century';
 import { computeDeathsByCentury } from '../src/lib/stats/deaths-by-century';
 import { computeWeddingsByCentury } from '../src/lib/stats/weddings-by-century';
 import { computeDivorcesByCentury } from '../src/lib/stats/divorces-by-century';
-import { isoDateFromPartial } from '../src/lib/stats/event-entity-parity';
+import { isoDateFromPartial, type EntityEventInput } from '../src/lib/stats/event-entity-parity';
 import { resolveReadSource } from '../src/lib/stats/read-source';
 import { computeChildrenPerFamilyDistribution } from '../src/lib/stats/children-per-family';
 import { computeGenerationDepth, computePedigreeCompleteness } from '../src/lib/genealogy/tree-health';
 import type { FamilyGraph, ParentEdge } from '../src/lib/genealogy/family-graph';
+import type { FamilyMemberRecord } from '../src/lib/adapters/types';
 import { createErasureExpressAdapter } from '../src/server/consent/erasure-express-adapter';
 import { createWithdrawalExpressAdapter } from '../src/server/consent/withdrawal-express-adapter';
 import { createErasurePurgeScheduler } from '../src/server/consent/erasure-purge-scheduler-wiring';
@@ -269,6 +272,66 @@ function toPublicUser(user: User): PublicUser {
   };
 }
 
+// ─── Prisma row -> domain mapping ────────────────────────
+//
+// Modul pure (stats, dedup, portability, share) menerima tanggal sebagai
+// string, bukan Date: bentuk kanonik `FamilyMemberRecord` memakai
+// 'YYYY-MM-DD' (lihat src/lib/adapters/prisma.adapter.ts). Karena itu
+// konversi dilakukan SEKALI di batas server, bukan dengan melebarkan
+// signature modul pure.
+//
+// Defensif terhadap double test yang menyuntik string mentah (pola
+// `m.createdAt?.toISOString?.()` di formatMember): test src/server
+// memakai baris prisma tiruan dengan birthDate berupa string.
+
+/** birthDate Prisma (DateTime) atau string double test -> 'YYYY-MM-DD'. */
+function isoDateOnly(value: Date | string): string {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+}
+
+/**
+ * Baris `FamilyMember` Prisma -> `FamilyMemberRecord` (src/lib/adapters/types).
+ * Pemetaan setara prisma.adapter.ts: NULL menjadi undefined, birthDate
+ * DateTime menjadi 'YYYY-MM-DD', dan nilai kolom bebas (gender,
+ * maritalStatus, privacyStatus, associations) dinormalkan ke union
+ * kontrak. Cast sempit hanya pada tiga kolom yang di Prisma bertipe
+ * string/Json bebas, bukan union domain.
+ */
+function toFamilyMemberRecord(m: FamilyMember): FamilyMemberRecord {
+  return {
+    id: m.id,
+    treeId: m.treeId,
+    name: m.name,
+    nickname: m.nickname ?? undefined,
+    marga: m.marga ?? undefined,
+    birthDate: isoDateOnly(m.birthDate),
+    deathDate: m.deathDate ?? undefined,
+    birthDateGed: m.birthDateGed ?? undefined,
+    deathDateGed: m.deathDateGed ?? undefined,
+    birthPlace: m.birthPlace ?? undefined,
+    currentLocation: m.currentLocation ?? undefined,
+    profession: m.profession ?? undefined,
+    education: m.education ?? undefined,
+    // Nilai di luar tiga gender lazim jatuh ke 'other' (perilaku route
+    // export sebelum pengetatan tipe, dipertahankan apa adanya).
+    gender: (['male', 'female', 'other'].includes(m.gender ?? '') ? m.gender : 'other') as FamilyMemberRecord['gender'],
+    sexGed: m.sexGed ?? undefined,
+    associations: (m.associations ?? undefined) as unknown[] | undefined,
+    photoUrl: m.photoUrl ?? undefined,
+    email: m.email ?? undefined,
+    phone: m.phone ?? undefined,
+    isAlive: m.isAlive,
+    privacyStatus: (m.privacyStatus ?? undefined) as FamilyMemberRecord['privacyStatus'],
+    generation: m.generation,
+    maritalStatus: (
+      ['single', 'married', 'divorced', 'widowed'].includes(m.maritalStatus) ? m.maritalStatus : 'single'
+    ) as FamilyMemberRecord['maritalStatus'],
+    notes: m.notes ?? undefined,
+    createdAt: m.createdAt?.toISOString?.(),
+    updatedAt: m.updatedAt?.toISOString?.(),
+  };
+}
+
 /**
  * Express middleware — verifies JWT from Authorization header.
  * Attaches `userId` to request on success.
@@ -366,11 +429,14 @@ async function getActiveFamilyPrivacySettings(treeId: string): Promise<FamilyPri
   });
   // Baris DB rusak (nilai di luar rentang, mis. dari import manual):
   // field invalid jatuh ke default per field, sisanya tetap dipakai.
+  // `value` dideklarasikan opsional di modul pure walau implementasinya
+  // selalu mengisinya, jadi fallback objek kosong menjaga tipe jujur.
+  const normalized = norm.value ?? {};
   const def = defaultFamilyPrivacySettings();
   return {
-    relationshipSteps: norm.value.relationshipSteps ?? def.relationshipSteps,
-    relationshipMode: norm.value.relationshipMode ?? def.relationshipMode,
-    posthumousYears: norm.value.posthumousYears ?? def.posthumousYears,
+    relationshipSteps: normalized.relationshipSteps ?? def.relationshipSteps,
+    relationshipMode: normalized.relationshipMode ?? def.relationshipMode,
+    posthumousYears: normalized.posthumousYears ?? def.posthumousYears,
   };
 }
 
@@ -2081,7 +2147,16 @@ app.get('/api/v1/trees/:treeId/members/duplicates', requireAuthStatsLiving, asyn
     });
     const candidates = findDuplicateCandidates(
       { name: rawName, birthDate: rawBirthDate ?? null, marga: rawMarga ?? null },
-      members,
+      members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        nickname: m.nickname,
+        marga: m.marga,
+        // Prisma DateTime -> 'YYYY-MM-DD'; modul dedup memakai
+        // birthDate.match() sehingga Date mentah akan melempar.
+        birthDate: isoDateOnly(m.birthDate),
+        gender: m.gender,
+      })),
     );
     res.json({ candidates });
   } catch (e) {
@@ -2135,7 +2210,9 @@ app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving
     }
     const rels = await prisma.familyRelationship.findMany({
       where: { treeId: req.params.treeId },
-      select: { id: true, memberId: true, relatedId: true, type: true },
+      // treeId ikut dipilih karena jurnal merge menyimpan snapshot baris
+      // relasi lengkap (v391) untuk recreate saat un-merge.
+      select: { id: true, memberId: true, relatedId: true, type: true, treeId: true },
     });
     if (isParentChildConnected(primary.id, duplicate.id, rels)) {
       return res.status(422).json({ code: 'MERGE_CYCLE', message: 'Merge would create a parent-child cycle' });
@@ -2334,7 +2411,10 @@ app.post('/api/v1/trees/:treeId/members/:memberId/unmerge', requireAuthStatsLivi
         }
         return prisma.familyMember.update({
           where: { id: op.duplicateId },
-          data: { mergedIntoId: null, mergedAt: null, mergeJournal: null },
+          // Kolom Json nullable: null JS bukan nilai JSON yang sah untuk
+          // Prisma, jadi pakai DbNull (SQL NULL) agar baris kembali ke
+          // keadaan pra-merge dan pemeriksaan NO_MERGE_JOURNAL tetap benar.
+          data: { mergedIntoId: null, mergedAt: null, mergeJournal: Prisma.DbNull },
         });
       }),
     ]);
@@ -2641,31 +2721,11 @@ app.get('/api/v1/trees/:treeId/export/json', requireAuth, async (req: Authentica
     ]);
     if (!tree) return res.status(404).json({ code: 'NOT_FOUND', message: 'Tree not found' });
     const doc = buildTreeJsonExport({
-      members: members.map((m) => ({
-        ...m,
-        privacyStatus: m.privacyStatus ?? undefined,
-        gender: (['male', 'female', 'other'].includes(m.gender) ? m.gender : 'other') as 'male' | 'female' | 'other',
-        maritalStatus: (['single', 'married', 'divorced', 'widowed'].includes(m.maritalStatus)
-          ? m.maritalStatus
-          : 'single') as 'single' | 'married' | 'divorced' | 'widowed',
-        birthDateGed: m.birthDateGed ?? undefined,
-        deathDateGed: m.deathDateGed ?? undefined,
-        nickname: m.nickname ?? undefined,
-        marga: m.marga ?? undefined,
-        deathDate: m.deathDate ?? undefined,
-        haulOverrideDate: m.haulOverrideDate ?? undefined,
-        birthPlace: m.birthPlace ?? undefined,
-        currentLocation: m.currentLocation ?? undefined,
-        profession: m.profession ?? undefined,
-        education: m.education ?? undefined,
-        sexGed: m.sexGed ?? undefined,
-        photoUrl: m.photoUrl ?? undefined,
-        email: m.email ?? undefined,
-        phone: m.phone ?? undefined,
-        notes: m.notes ?? undefined,
-        createdAt: m.createdAt?.toISOString?.() ?? undefined,
-        updatedAt: m.updatedAt?.toISOString?.() ?? undefined,
-      })),
+      // Baris Prisma disebar apa adanya (kolom tambahan tetap ikut ke
+      // dokumen seperti sebelumnya), lalu ditimpa pemetaan kanonik
+      // FamilyMemberRecord supaya birthDate menjadi 'YYYY-MM-DD' dan
+      // kolom nullable menjadi undefined sesuai kontrak adapters/types.
+      members: members.map((m) => Object.assign({}, m, toFamilyMemberRecord(m))),
       relationships: relationships.map((r) => ({
         id: r.id,
         treeId: r.treeId,
@@ -2741,12 +2801,9 @@ app.get('/api/v1/trees/:treeId/export/photos', requireAuth, async (req: Authenti
     // archive. Missing files are skipped here and recorded honestly in
     // the manifest as file_not_found entries.
     const photos = new Map<string, Uint8Array>();
-    const memberAdapterRows = members.map((m) => ({
-      ...m,
-      privacyStatus: m.privacyStatus ?? undefined,
-      deathDate: m.deathDate ?? undefined,
-      photoUrl: m.photoUrl ?? undefined,
-    }));
+    // Modul portability memakai FamilyMemberRecord: birthDate 'YYYY-MM-DD'
+    // dan kolom nullable menjadi undefined, bukan baris prisma mentah.
+    const memberAdapterRows = members.map(toFamilyMemberRecord);
     for (const m of memberAdapterRows) {
       const filePath = photoFilePath(m);
       if (filePath === null) continue;
@@ -2801,7 +2858,12 @@ app.get('/api/v1/trees/:treeId/stats/living', requireAuthStatsLiving, async (req
       select: { birthDate: true, deathDate: true, isAlive: true, generation: true },
     });
     const stats = computeLivingStats(
-      members.map((m) => ({ birthDate: m.birthDate, deathDate: m.deathDate, isAlive: m.isAlive, generation: m.generation })),
+      members.map((m) => ({
+        birthDate: isoDateOnly(m.birthDate),
+        deathDate: m.deathDate,
+        isAlive: m.isAlive,
+        generation: m.generation,
+      })),
     );
     const rawLang = req.query['lang'];
     const lang = (typeof rawLang === 'string' && rawLang.length > 0 ? rawLang : (req.headers['accept-language'] ?? '')).toLowerCase();
@@ -2883,7 +2945,7 @@ app.get('/api/v1/trees/:treeId/stats/birthdays/upcoming', requireAuthStatsLiving
       select: { id: true, name: true, birthDate: true },
     });
     const entries = computeUpcomingBirthdays(
-      members.map((m) => ({ personId: m.id, displayName: m.name, birthDate: m.birthDate })),
+      members.map((m) => ({ personId: m.id, displayName: m.name, birthDate: isoDateOnly(m.birthDate) })),
       new Date(),
       days,
     );
@@ -3031,7 +3093,7 @@ app.get('/api/v1/trees/:treeId/reminders/upcoming', requireAuthStatsLiving, asyn
     const byId = new Map(involved.map((m) => [m.id, m]));
     const items: Parameters<typeof computeNextAnniversaries>[0] = [];
     for (const m of members) {
-      items.push({ kind: 'birthday' as const, refId: m.id, displayName: m.name, date: m.birthDate });
+      items.push({ kind: 'birthday' as const, refId: m.id, displayName: m.name, date: isoDateOnly(m.birthDate) });
     }
     for (const m of deceased) {
       // v393: tanggal haul efektif = override keluarga bila terisi, fallback deathDate.
@@ -3148,7 +3210,7 @@ app.get('/api/v1/trees/:treeId/calendar.ics', async (req: express.Request<{ tree
     const byId = new Map(involved.map((m) => [m.id, m]));
     const items: Parameters<typeof computeNextAnniversaries>[0] = [];
     for (const m of members) {
-      items.push({ kind: 'birthday' as const, refId: m.id, displayName: m.name, date: m.birthDate });
+      items.push({ kind: 'birthday' as const, refId: m.id, displayName: m.name, date: isoDateOnly(m.birthDate) });
     }
     for (const m of deceased) {
       const haulDate = effectiveHaulDate(m.deathDate, m.haulOverrideDate);
@@ -3368,7 +3430,9 @@ app.get('/api/v1/trees/:treeId/stats/generations', requireAuthStatsLiving, async
 // tanpa field individu. Cache private dengan revalidasi 304, ETag
 // STRONG dari hash body, 304 mengulang ETag dan Cache-Control per
 // addendum RFC 9111 (pola v281 v284).
-function buildFamilyUnits(rels: { memberId: string; relatedId: string; type: string }[]): { childIds: string[] }[] {
+function buildFamilyUnits(
+  rels: { memberId: string; relatedId: string; type: string }[],
+): { familyId: string; childIds: string[] }[] {
   // childToParents: anak ke set ortu ternormalisasi (dedupe, lalu sorted
   // saat membentuk key).
   const childToParents = new Map<string, Set<string>>();
@@ -3392,7 +3456,11 @@ function buildFamilyUnits(rels: { memberId: string; relatedId: string; type: str
     if (bucket) bucket.push(childId);
     else familyA.set(key, [childId]);
   }
-  const units: { childIds: string[] }[] = [...familyA.values()].map((childIds) => ({ childIds }));
+  // familyId = kunci keluarga yang sudah dipakai untuk grouping, sehingga
+  // tiap unit punya identitas stabil tanpa mengarang urutan indeks. Field
+  // ini tidak dibaca computeFamilySizeStats; computeChildrenPerFamily*
+  // Distribution mensyaratkannya di tipe input.
+  const units: { familyId: string; childIds: string[] }[] = [...familyA.entries()].map(([familyId, childIds]) => ({ familyId, childIds }));
   // Family key B: pasangan spouse sorted pair yang tidak sama dengan
   // key A manapun, childIds kosong. Key yang sudah dipakai (A maupun B)
   // dicatat supaya baris spouse ganda tidak menciptakan unit kembar.
@@ -3402,7 +3470,7 @@ function buildFamilyUnits(rels: { memberId: string; relatedId: string; type: str
     const pair = [r.memberId, r.relatedId].sort().join('|');
     if (!seenKeys.has(pair)) {
       seenKeys.add(pair);
-      units.push({ childIds: [] });
+      units.push({ familyId: pair, childIds: [] });
     }
   }
   return units;
@@ -3479,7 +3547,7 @@ app.get('/api/v1/trees/:treeId/stats/oldest-living', requireAuthStatsLiving, asy
     });
     const kandidat = members
       .filter((m) => m.isAlive && m.privacyStatus !== 'private')
-      .map((m) => ({ id: m.id, birthDate: m.birthDate, isAlive: m.isAlive }));
+      .map((m) => ({ id: m.id, birthDate: isoDateOnly(m.birthDate), isAlive: m.isAlive }));
     const results = computeOldestLiving(kandidat, topN);
     const body = JSON.stringify({ results });
     const etagHex = createHash('sha256').update(body).digest('hex');
@@ -4054,7 +4122,11 @@ app.put('/api/v1/trees/:treeId/privacy-settings', requireAuth, async (req: Authe
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'edit_member');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    const { value, errors } = normalizeFamilyPrivacySettings(req.body);
+    const normalized = normalizeFamilyPrivacySettings(req.body);
+    const { errors } = normalized;
+    // `value` opsional di tipe hasil modul pure; implementasinya selalu
+    // memberi objek, jadi fallback kosong tidak mengubah perilaku.
+    const value = normalized.value ?? {};
     if (errors.length > 0) {
       return res.status(422).json({ code: 'INVALID_PRIVACY_SETTINGS', errors });
     }
@@ -5176,7 +5248,14 @@ async function loadShareContext(token: string): Promise<
     where: { treeId: access.link.treeId },
     select: { memberId: true, relatedId: true, type: true },
   });
-  return { link: access.link as ShareLinkRow, tree: access.tree, members, relationships };
+  return {
+    link: access.link as ShareLinkRow,
+    tree: access.tree,
+    // ShareSourceMember (src/lib/share/public-tree) memakai birthDate
+    // string; kolom Prisma DateTime dikonversi di batas ini.
+    members: members.map((m) => ({ ...m, birthDate: isoDateOnly(m.birthDate) })),
+    relationships,
+  };
 }
 
 function shareFailureResponse(res: express.Response, failure: ShareFailure): express.Response {

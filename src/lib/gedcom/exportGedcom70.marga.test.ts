@@ -161,9 +161,13 @@ describe('exportGedcom70 SURN marga export (v252-vii)', () => {
     // Marga tidak menyusup ke payload NAME (tidak terduplikasi),
     // jalur import tak berubah: struktur terbaca utuh.
     for (const individual of individuals) {
-      expect(individual.name).not.toContain('Galingging')
-      expect(individual.name).not.toContain('Sigalingging')
-      expect((individual.name.match(/SURN/g) ?? []).length).toBe(0)
+      // ImportedIndividual.name opsional di kontrak parser; di sini wajib
+      // terisi (sudah dibuktikan dua asersi di atas) sehingga disempitkan.
+      const name = individual.name
+      if (name === undefined) throw new Error('NAME wajib ada pada hasil impor')
+      expect(name).not.toContain('Galingging')
+      expect(name).not.toContain('Sigalingging')
+      expect((name.match(/SURN/g) ?? []).length).toBe(0)
     }
     expect(individuals[0]?.sex).toBe('M')
     expect(individuals[1]?.sex).toBe('F')

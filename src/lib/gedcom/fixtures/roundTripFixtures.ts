@@ -143,6 +143,8 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
 ]
 
 /** Additional fixtures for GOAL v119: GEDZIP and extended validation */
+export const GEDZIP_ENTRY_NAME = 'gedcom.ged'
+
 export const GEDZIP_FIXTURES: readonly RoundTripFixture[] = [
   {
     id: 'gedzip-minimal',
@@ -173,8 +175,8 @@ export const GEDZIP_FIXTURES: readonly RoundTripFixture[] = [
   },
 ]
 
-// Export the entry name constant for GEDZIP guard testing
-export const GEDZIP_ENTRY_NAME = 'gedcom.ged'
+// GEDZIP_ENTRY_NAME dideklarasikan di atas GEDZIP_FIXTURES (dipakai sebagai
+// invariant) supaya tidak ada akses sebelum deklarasi.
 
 /** Total jumlah kelas kasus wajib 11 sesuai evidence riset tercatat. */
 export const JUMLAH_KELAS_KASUS = 11

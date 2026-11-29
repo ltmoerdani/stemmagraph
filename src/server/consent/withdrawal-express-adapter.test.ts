@@ -22,9 +22,11 @@ const T0 = '2026-09-17T00:00:00.000Z';
 const T1 = '2026-09-18T00:00:00.000Z';
 const WITHDRAWAL_PATH = '/api/v1/members/:memberId/withdrawal';
 
-/** Req palsu: cukup params, user, dan body untuk mapping adapter. */
+/** Req palsu: cukup params, userId/user, dan body untuk mapping adapter. */
 interface FakeRequest {
   params: Record<string, string>;
+  /** Diisi requireAuth server (jalur utama). */
+  userId?: string;
   user?: { id?: string };
   body?: unknown;
 }
@@ -96,10 +98,12 @@ function createMockHost() {
 
 type FindManyArgs = Parameters<WithdrawalPrismaClient['event']['findMany']>[0];
 type LedgerRow = { type: string; payloadJson: string; createdAt: Date };
+type CreateData = Parameters<WithdrawalPrismaClient['event']['create']>[0]['data'];
 
 /** Prisma in-memory: filter type in saja (tanpa contains), urut createdAt. */
 function createMockPrisma(seed: LedgerRow[] = [], treeId: string | null = null) {
   const rows: LedgerRow[] = [...seed];
+  const createArgs: CreateData[] = [];
   const findManyArgs: FindManyArgs[] = [];
   const prisma: WithdrawalPrismaClient = {
     familyMember: {
@@ -114,12 +118,13 @@ function createMockPrisma(seed: LedgerRow[] = [], treeId: string | null = null) 
           .map((row) => ({ type: row.type, payloadJson: row.payloadJson }));
       },
       create: async (args) => {
+        createArgs.push(args.data);
         rows.push({ type: args.data.type, payloadJson: args.data.payloadJson, createdAt: new Date() });
         return args.data;
       },
     },
   };
-  return { prisma, rows, findManyArgs };
+  return { prisma, rows, createArgs, findManyArgs };
 }
 
 /** Baris ledger dari event tracking, memberId ditanam di payload. */
@@ -287,6 +292,32 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(resolveWithdrawal(T1).type).toBe('resolve');
     expect(recordWithdrawalRefusal('alasan', 'info').complaintInfo).toBe('info');
   });
+
+  it('actorUserId: userId penulis event diambil dari ctx (req.user.id) dan tersimpan di ledger', async () => {
+    const box = buildAdapter();
+    const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-2', { body: { action: 'request' } }));
+    expect(res.statusCode).toBe(201);
+    expect(box.createArgs).toHaveLength(1);
+    expect(box.createArgs[0]?.actorUserId).toBe('u-9');
+  });
+
+  it('actorUserId: jalur requireAuth memakai req.userId', async () => {
+    const box = buildAdapter();
+    const res = await box.invoke('post', WITHDRAWAL_PATH, {
+      params: { memberId: 'm-2' },
+      userId: 'u-req',
+      body: { action: 'request' },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(box.createArgs[0]?.actorUserId).toBe('u-req');
+  });
+
+  it('actorUserId: request tanpa identitas pengguna menyimpan null, bukan string kosong', async () => {
+    const box = buildAdapter();
+    const res = await box.invoke('post', WITHDRAWAL_PATH, { params: { memberId: 'm-2' }, body: {} });
+    expect(res.statusCode).toBe(201);
+    expect(box.createArgs[0]?.actorUserId).toBeNull();
+  });
 });
 
 describe('createWithdrawalExpressAdapter crypto wiring', () => {
@@ -317,6 +348,8 @@ describe('createWithdrawalExpressAdapter crypto wiring', () => {
     expect(bodyOf(res).stage).toBe('pending');
     expect(box.rows).toHaveLength(1);
     expect(box.rows[0]?.payloadJson.startsWith('v1:')).toBe(true);
+    // Aktor tetap dicatat walau payload terenkripsi.
+    expect(box.createArgs[0]?.actorUserId).toBe('u-9');
 
     const get = await box.invoke('get', WITHDRAWAL_PATH, reqOf('m-2'));
     expect(get.statusCode).toBe(200);

@@ -118,6 +118,19 @@ export interface CitationApplyReport {
     memberId: string
     error: string
   }[]
+  /**
+   * v381 AC2: jumlah baris join LifeEventCitation yang berhasil ditautkan
+   * (satu event bisa punya banyak sitasi, jadi angka ini bisa melebihi
+   * jumlah citation yang dibuat). Field ini sudah ditulis oleh apply plan
+   * sejak awal tetapi sempat luput dari deklarasi interface.
+   */
+  linkedEventCitations: number
+  /** Penautan join yang gagal, satu baris per event yang gagal. */
+  failedEventCitationLinks: {
+    eventType: CitationLifeEventSpec['eventType']
+    memberId: string
+    error: string
+  }[]
 }
 
 /** Teks error apapun bentuknya (Error, non-Error) tanpa kehilangan info. */

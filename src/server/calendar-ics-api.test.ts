@@ -285,13 +285,13 @@ describe('Manajemen token feed (v394 AC4)', () => {
     mockMembership(OWNER.id, 'owner');
     mockTreeExists(true);
     const OLD = 'tok-lama';
-    let current = OLD;
+    let current: string | null = OLD;
     prismaMock.familyTree.update.mockImplementation(async (args: { data: { icsFeedToken: string | null } }) => {
       current = args.data.icsFeedToken;
       return { id: 'tree-1' };
     });
     prismaMock.familyTree.findFirst.mockImplementation(async (args: { where: { id: string; icsFeedToken: string } }) =>
-      args.where.id === 'tree-1' && args.where.icsFeedToken === current ? { id: 'tree-1', name: 'Keluarga Uji' } : null,
+      current !== null && args.where.id === 'tree-1' && args.where.icsFeedToken === current ? { id: 'tree-1', name: 'Keluarga Uji' } : null,
     );
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);

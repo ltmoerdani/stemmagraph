@@ -54,10 +54,14 @@ describe('v465-C2 phrase DATE', () => {
     ])
     const imported = importIndividuals(doc)
     const stored = imported[0].birthDate as { originalDateString: string }
+    // ImportedIndividual.name opsional di kontrak parser; record anggota
+    // mewajibkan string, jadi sempitkan dulu (gagal keras bila hilang).
+    const importedName = imported[0].name
+    if (importedName === undefined) throw new Error('NAME hasil impor wajib terisi')
     const m: FamilyMemberRecord = {
       id: 'm1',
       treeId: 'tree-1',
-      name: imported[0].name,
+      name: importedName,
       birthDate: stored.originalDateString,
       gender: 'male',
       isAlive: true,

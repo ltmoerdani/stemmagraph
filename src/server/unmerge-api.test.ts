@@ -14,6 +14,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
+// Prisma.DbNull adalah satu-satunya nilai sah untuk mengosongkan kolom
+// Json nullable; null JS biasa ditolak client saat runtime.
+import { Prisma } from '../../generated/prisma/client';
 
 const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
@@ -223,7 +226,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
     expect(prismaMock.lifeEvent.update).toHaveBeenCalledWith({ where: { id: 'le-1' }, data: { memberId: 'dup-1' } });
     expect(prismaMock.familyMember.update).toHaveBeenCalledWith({
       where: { id: 'dup-1' },
-      data: { mergedIntoId: null, mergedAt: null, mergeJournal: null },
+      data: { mergedIntoId: null, mergedAt: null, mergeJournal: Prisma.DbNull },
     });
   });
 });

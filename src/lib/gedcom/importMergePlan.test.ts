@@ -159,8 +159,11 @@ describe('prioritas pencocokan durable', () => {
       [{ source: 'INDI', xref: 'I1', uid: 'UID-SAMA' }],
       existingIndex({ byUid: { 'UID-SAMA': 'internal-77' } }),
     )
-    const statuses = new Set(plan.entries.map((e) => e.status))
+    const statuses = new Set<string>(plan.entries.map((e) => e.status))
     expect(statuses.has('MATCH_CANDIDATE')).toBe(true)
+    // Uji negasi: 'MERGED' bukan anggota union MergeEntryStatus, dan justru
+    // itu yang dibuktikan tidak pernah muncul. Set dilebarkan ke string
+    // supaya asersi negatif ini sah secara tipe.
     expect(statuses.has('MERGED')).toBe(false)
   })
 
@@ -322,9 +325,11 @@ describe('firstPreferred', () => {
 
 describe('determinisme', () => {
   it('buildMergePlan dipanggil ulang dengan input sama hasil identik', () => {
-    const incoming: IncomingRecord[] = [
+    const incoming: Array<IncomingRecord | null> = [
       { source: 'INDI', xref: 'I1', uid: 'U1', exids: [{ type: 't', value: 'V' }] },
       { source: 'FAM', xref: 'F1', refn: 'R1' },
+      // Baris rusak sengaja disisipkan: buildMergePlan(incoming: unknown)
+      // wajib menoleransinya tanpa melempar.
       null,
       { source: 'INDI', xref: 'I2', unknownTags: ['_X'] },
     ]

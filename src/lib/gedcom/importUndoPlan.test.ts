@@ -15,6 +15,15 @@ function emptyReport(): ImportApplyReport {
   }
 }
 
+/**
+ * Anggota hasil apply tanpa GEDCOM xref (mis. dibuat manual lewat API).
+ * `xref` wajib ada di kontrak ImportApplyReport, jadi di sini diisi
+ * `undefined` — bukan dihilangkan.
+ */
+function created(id: string): ImportApplyReport['createdMembers'][number] {
+  return { xref: undefined, id }
+}
+
 function payload(
   overrides?: Partial<{ report: Partial<ImportApplyReport>; existingIds: string[] }>,
 ): UndoPlanPayload {
@@ -71,7 +80,7 @@ describe('buildUndoPlan', () => {
 
   it('kasus 4: safe true tanpa konflik', () => {
     const result = buildUndoPlan(
-      payload({ report: { createdMembers: [{ id: 'm1' }] }, existingIds: ['old1'] }),
+      payload({ report: { createdMembers: [created('m1')] }, existingIds: ['old1'] }),
     )
     expect(result.safe).toBe(true)
     expect(result.conflicts).toEqual([])
@@ -101,7 +110,7 @@ describe('buildUndoPlan', () => {
     const result = buildUndoPlan(
       payload({
         report: {
-          createdMembers: [{ id: 'm1' }],
+          createdMembers: [created('m1')],
           failedMembers: [{ xref: 'I9', error: 'db-write-failed' }],
         },
       }),
@@ -115,7 +124,7 @@ describe('buildUndoPlan', () => {
     const result = buildUndoPlan(
       payload({
         report: {
-          createdMembers: [{ id: 'm1' }],
+          createdMembers: [created('m1')],
           skippedRelations: [{ memberXref: 'I1', relatedXref: 'I2', reason: 'unknown-xref' }],
         },
       }),
@@ -128,7 +137,7 @@ describe('buildUndoPlan', () => {
     const result = buildUndoPlan(
       payload({
         report: {
-          createdMembers: [{ id: 'm1' }],
+          createdMembers: [created('m1')],
           duplicateXrefs: ['I1', 'I1'],
         },
       }),
@@ -139,7 +148,7 @@ describe('buildUndoPlan', () => {
 
   it('kasus 10: createdMembers tanpa xref tetap diproses lewat id', () => {
     const result = buildUndoPlan(
-      payload({ report: { createdMembers: [{ id: 'm1' }, { id: 'm2' }] } }),
+      payload({ report: { createdMembers: [created('m1'), created('m2')] } }),
     )
     expect(result.memberIdsToDelete).toEqual(['m1', 'm2'])
     expect(result.safe).toBe(true)
@@ -147,7 +156,7 @@ describe('buildUndoPlan', () => {
 
   it('kasus 11: existingIds kosong berarti semua created masuk delete', () => {
     const result = buildUndoPlan(
-      payload({ report: { createdMembers: [{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }] } }),
+      payload({ report: { createdMembers: [created('m1'), created('m2'), created('m3')] } }),
     )
     expect(result.memberIdsToDelete).toEqual(['m1', 'm2', 'm3'])
     expect(result.safe).toBe(true)
@@ -183,13 +192,13 @@ describe('buildUndoPlan', () => {
   it('kasus 14: urutan delete list deterministik lintas urutan input existingIds', () => {
     const a = buildUndoPlan(
       payload({
-        report: { createdMembers: [{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }] },
+        report: { createdMembers: [created('m1'), created('m2'), created('m3')] },
         existingIds: ['z9', 'a9'],
       }),
     )
     const b = buildUndoPlan(
       payload({
-        report: { createdMembers: [{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }] },
+        report: { createdMembers: [created('m1'), created('m2'), created('m3')] },
         existingIds: ['a9', 'z9'],
       }),
     )
@@ -224,10 +233,10 @@ describe('buildUndoPlan', () => {
       payload({
         report: {
           createdMembers: [
-            { id: 'm1' },
+            created('m1'),
             null as never,
-            { id: 42 as never },
-            { id: 'm2' },
+            { xref: undefined, id: 42 as never },
+            created('m2'),
           ],
         },
       }),

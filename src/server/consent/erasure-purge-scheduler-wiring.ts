@@ -19,15 +19,28 @@ import {
   resolveTreeIdForMember,
   listMemberEventRows,
   encryptEventForWrite,
+  type ErasureCryptoPrismaClient,
 } from './erasure-crypto-wiring';
 import {
   emitErasureOwnerNotifications,
   erasureMemberIdFromPayload,
+  type ErasureNotificationPrismaClient,
 } from './erasure-notify-wiring';
 
-/** Bentuk prisma minimal untuk scheduler purge: familyMember dan event ledger. */
-export interface ErasurePurgeSchedulerPrismaClient {
-  familyMember: {
+/**
+ * Bentuk prisma minimal untuk scheduler purge: familyMember (daftar id +
+ * findUnique untuk resolve treeId), event ledger, plus treeMember dan
+ * notification yang dibutuhkan emisi notifikasi owner.
+ *
+ * Dua irisan dari helper konsen lain dipakai apa adanya supaya tipe
+ * struktural ini tidak menyimpang dari yang benar-benar dipanggil:
+ * resolveTreeIdForMember memanggil familyMember.findUnique, dan
+ * emitErasureOwnerNotifications memanggil treeMember + notification.
+ */
+export interface ErasurePurgeSchedulerPrismaClient
+  extends ErasureCryptoPrismaClient,
+    ErasureNotificationPrismaClient {
+  familyMember: ErasureCryptoPrismaClient['familyMember'] & {
     findMany(args?: {
       select?: { id?: boolean };
       where?: { id: string };

@@ -150,7 +150,9 @@ function multipartOf(
 
 function upload(body: Buffer, contentType: string): RequestInit {
   return {
-    body,
+    // Buffer<ArrayBufferLike> tidak memenuhi BodyInit (butuh view atas
+    // ArrayBuffer konkret); salin ke Uint8Array agar tipe jujur, isi sama.
+    body: new Uint8Array(body),
     headers: { 'content-type': contentType },
   };
 }

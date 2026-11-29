@@ -20,7 +20,7 @@
 //     case-sensitive, phrase bila ada). Pola cast dari
 //     src/lib/adapters/prisma.adapter.ts (as never).
 
-import type { Prisma } from '../../generated/prisma/client';
+import type { Prisma } from '../../../generated/prisma/client';
 import type {
   CreateMemberInput,
   ImportApplyIO,

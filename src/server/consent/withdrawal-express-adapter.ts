@@ -33,10 +33,13 @@ export interface WithdrawalExpressHost {
 /**
  * Bentuk prisma minimal untuk ledger Event. Struktural, jadi client
  * prisma apa pun yang punya event.findMany dan event.create diterima.
- * familyMember opsional agar resolveTreeIdForMember bisa dipanggil.
+ * `familyMember` WAJIB (bukan opsional): resolveTreeIdForMember selalu
+ * memanggil findUnique, jadi klien tanpa familyMember akan gagal saat
+ * runtime. Sebelumnya kolom ini opsional dan menghasilkan type error
+ * struktural pada dua pemanggilan resolveTreeIdForMember.
  */
 export interface WithdrawalPrismaClient {
-  familyMember?: ErasureCryptoPrismaClient['familyMember'];
+  familyMember: ErasureCryptoPrismaClient['familyMember'];
   event: {
     findMany(args: {
       where: {
@@ -109,6 +112,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Normalisasi aktor: string kosong (ctx.userId default saat requireAuth tidak
+ * terpasang) tidak boleh masuk kolom FK actorUserId, jadi dipetakan ke null.
+ */
+function normalizeActorUserId(actorUserId: string | undefined): string | null {
+  if (typeof actorUserId !== 'string') return null;
+  const trimmed = actorUserId.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+/**
  * Urai payloadJson ledger menjadi WithdrawalEvent. memberId disimpan
  * di dalam payload untuk filter contains, lalu dicopot saat dibaca.
  */
@@ -156,7 +169,7 @@ export function createWithdrawalExpressAdapter(options: WithdrawalExpressAdapter
         treeId ? resolveDekForKeyId(treeId) : undefined,
       ).map((row) => parseLedgerEvent(row.type, row.payloadJson));
     },
-    appendEvent: async (memberId, event) => {
+    appendEvent: async (memberId, event, actorUserId) => {
       // Enkripsi fail-open terkontrol: bila treeId member tidak ada atau
       // resolve DEK gagal, payload diteruskan plaintext apa adanya; bila
       // treeId tersedia, payloadJson disimpan sebagai envelope terenkripsi.
@@ -178,8 +191,15 @@ export function createWithdrawalExpressAdapter(options: WithdrawalExpressAdapter
           payloadJson = JSON.stringify(payloadObject);
         }
       }
+      // actorUserId diteruskan dari WithdrawalRouteContext.userId supaya
+      // ledger withdrawal punya jejak aktor (bukan anonim) untuk audit.
       await prisma.event.create({
-        data: { type: event.type, payloadJson, familyTreeId: treeId },
+        data: {
+          type: event.type,
+          payloadJson,
+          familyTreeId: treeId,
+          actorUserId: normalizeActorUserId(actorUserId),
+        },
       });
     },
     now: () => new Date().toISOString(),
