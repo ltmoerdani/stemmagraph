@@ -429,6 +429,8 @@ model Place {
   latitude       Float?
   longitude      Float?
   notes          String?
+  // language tag BCP 47 dari LANG {0:1} sub PLAC menurut spek GEDCOM 7.
+  lang           String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -450,6 +452,11 @@ model Source {
   repositoryRef String?
   url           String?
   notes         String?
+  // REFN payload verbatim; refnType nilai sub TYPE. Keduanya nullable additive;
+  // spek REFN {0:M} pada record-SOUR, jadi satu baris menyimpan satu REFN terpilih
+  // dan pengulangan penuh di luar scope item ini.
+  refn          String?
+  refnType      String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
