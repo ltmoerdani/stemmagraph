@@ -1,12 +1,12 @@
 /**
  * Gate charset byte-level untuk import GEDCOM 7 (STG v464 unit 1a).
  *
- * Spec GEDCOM 7.0 menetapkan satu byte berkas identik dengan satu
- * karakter: 0x09, 0x0A, 0x0D, dan 0x20 sampai 0x7E. C0 di luar tiga
- * EOL itu, DEL 0x7F, dan C1 0x80-0x9F terlarang. U+FFFE dan U+FFFF
- * adalah noncharacter yang juga ditolak. Gate ini fail-closed: satu
- * pelanggaran saja membuat berkas ditolak lewat daftar error
- * terstruktur yang menyebut offset byte pelanggaran.
+ * Spec GEDCOM 7.0 mewajibkan berkas ber-encoding UTF-8, sehingga seluruh
+ * karakter Unicode printable sah. Yang terlarang hanya C0 di luar tiga
+ * EOL (09/0A/0D), DEL 0x7F, C1 0x80-0x9F, dan noncharacter U+FFFE/U+FFFF.
+ * ASCII bukan batas atas: huruf ber-diakritik maupun CJK lolos. Gate ini
+ * fail-closed: satu pelanggaran saja membuat berkas ditolak lewat daftar
+ * error terstruktur yang menyebut offset byte pelanggaran.
  *
  * BOM U+FEFF di awal berkas di-strip sebelum pemeriksaan karena
  * sifatnya opsional: penanda encoding, bukan data. Tag HEAD.CHAR
@@ -25,8 +25,7 @@ export type CharsetGateErrorCode =
   | 'c0_control'
   | 'del'
   | 'c1_control'
-  | 'noncharacter'
-  | 'non_ascii';
+  | 'noncharacter';
 
 /** Satu pelanggaran charset: lokasi byte, kategori, dan pesan siap tampil. */
 export interface CharsetGateError {
@@ -63,12 +62,21 @@ function utf8Width(cp: number): number {
   return 4;
 }
 
-function classifyForbidden(cp: number): CharsetGateErrorCode {
+const ALLOWED_CONTROL_BYTES = new Set([0x09, 0x0a, 0x0d]);
+
+/**
+ * Klasifikasi satu code point; null berarti lolos gate. GEDCOM 7
+ * mewajibkan UTF-8 sehingga seluruh karakter Unicode printable sah:
+ * ASCII bukan batas atas. Hanya C0 di luar 09/0A/0D, DEL 0x7F, C1
+ * 0x80-0x9F, dan noncharacter U+FFFE/U+FFFF yang terlarang.
+ */
+function classifyForbidden(cp: number): CharsetGateErrorCode | null {
+  if (ALLOWED_CONTROL_BYTES.has(cp)) return null;
   if (cp >= 0x80 && cp <= 0x9f) return 'c1_control';
   if (cp === 0x7f) return 'del';
   if (cp === 0xfffe || cp === 0xffff) return 'noncharacter';
   if (cp < 0x20) return 'c0_control';
-  return 'non_ascii';
+  return null;
 }
 
 function categoryLabel(code: CharsetGateErrorCode): string {
@@ -81,15 +89,7 @@ function categoryLabel(code: CharsetGateErrorCode): string {
       return 'control C1 0x80-0x9F';
     case 'noncharacter':
       return 'noncharacter U+FFFE/U+FFFF';
-    case 'non_ascii':
-      return 'byte di luar rentang ASCII spec';
   }
-}
-
-const ALLOWED_CONTROL_BYTES = new Set([0x09, 0x0a, 0x0d]);
-
-function isAllowed(cp: number): boolean {
-  return ALLOWED_CONTROL_BYTES.has(cp) || (cp >= 0x20 && cp <= 0x7e);
 }
 
 /**
@@ -102,8 +102,8 @@ export function runCharsetGate(payload: string): CharsetGateResult {
   let byteOffset = 0;
   for (const ch of withoutBom) {
     const cp = ch.codePointAt(0) as number;
-    if (!isAllowed(cp)) {
-      const code = classifyForbidden(cp);
+    const code = classifyForbidden(cp);
+    if (code !== null) {
       errors.push({
         code,
         byteOffset,

@@ -36,11 +36,15 @@ import type { ParsedEventDateExt } from './parseEventDateExt'
 export interface CreateMemberInput {
   name: string | undefined
   gender: 'male' | 'female' | 'other'
+  /** SEX verbatim dari GEDCOM (M/F/X/U atau non-enum); undefined bila record nihil SEX. */
+  sexGed?: string | null
   birthDate?: string
   deathDate?: string
   birthPlace?: string
   /** Status privasi awal hasil RESN + living gate; wiring layer boleh memetakan ke kolom privacyStatus. */
   privacyStatus?: 'shared' | 'private'
+  /** RESN verbatim ADR 0014; undefined bila record nihil RESN. */
+  resnVerbatim?: string | null
   /** ASSO asosiasi verbatim (v405); undefined bila nihil, wiring adapter yang menentukan penyimpanan. */
   associations?: unknown[]
 }
@@ -83,6 +87,8 @@ function memberInput(member: PlannedMember): CreateMemberInput {
     gender: member.gender,
     // SEX verbatim diteruskan ke createMember (v262).
     sexGed: member.sexGed,
+    // RESN verbatim diteruskan untuk enforcement ADR 0014 (v423 AC2).
+    resnVerbatim: member.resnVerbatim,
     birthDate: dateString(member.birthDate),
     deathDate: dateString(member.deathDate),
     birthPlace: member.birthPlace,
