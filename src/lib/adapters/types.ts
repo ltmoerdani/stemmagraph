@@ -608,6 +608,7 @@ export interface CitationSpec {
 export interface CitationApi {
   /** Upsert satu sumber dan kembalikan id-nya; pointer diteruskan verbatim. */
   upsertSource(treeId: string, pointer: string): Promise<string>;
+  upsertPlace(treeId: string, displayName: string, lang?: string): Promise<string>;
   /** Upsert satu sitasi; id dikembalikan, void saat server melewatkannya. */
   upsertCitation(treeId: string, spec: CitationSpec): Promise<string | void>;
   /** Upsert LifeEvent minimal agar sitasi punya event pemilik. */

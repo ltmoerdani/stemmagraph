@@ -887,6 +887,18 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     }
   }
 
+  async upsertPlace(treeId: string, displayName: string, lang?: string): Promise<string> {
+    try {
+      const body = await this.request<{ id: string }>('PUT', `/trees/${treeId}/places/upsert`, {
+        displayName,
+        ...(lang === undefined ? {} : { lang }),
+      });
+      return typeof body?.id === 'string' ? body.id : '';
+    } catch {
+      return '';
+    }
+  }
+
   async upsertCitation(treeId: string, spec: CitationSpec): Promise<string | void> {
     try {
       const body = await this.request<{ id?: string }>('PUT', `/trees/${treeId}/citations/upsert`, spec);

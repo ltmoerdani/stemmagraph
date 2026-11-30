@@ -164,6 +164,7 @@ import { buildPreviewSummary } from '../src/lib/gedcom/previewSummary';
 import { applyImportPlan } from '../src/lib/gedcom/applyImportPlan';
 import { createPrismaApplyAdapter } from '../src/lib/gedcom/applyAdapter';
 import Database from 'better-sqlite3';
+import { normalizePlaceName } from '../src/lib/gedcom/placeBackfillPlan';
 import { buildSnapshotPath, parseDatabaseUrl } from '../src/lib/gedcom/undoSnapshot';
 import { buildUndoPayload, parseRegistryFile, isExpired } from '../src/lib/gedcom/undoRegistry';
 
@@ -5609,6 +5610,70 @@ function invalidBody(res: express.Response, message: string): express.Response {
 }
 
 app.put(
+  '/api/v1/trees/:treeId/places/upsert',
+  requireAuth,
+  async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
+    try {
+      const guard = await guardTreeAction(req.userId!, req.params.treeId, 'manage_membership');
+      if (!guard.ok) {
+        return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
+      }
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const displayName = typeof b.displayName === 'string' ? b.displayName.trim() : '';
+      if (displayName.length === 0) {
+        return invalidBody(res, 'displayName is required');
+      }
+      if (b.lang !== undefined && !isNonEmptyString(b.lang)) {
+        return invalidBody(res, 'lang must be a non-empty string');
+      }
+      if (b.latitude !== undefined && (typeof b.latitude !== 'number' || !Number.isFinite(b.latitude))) {
+        return invalidBody(res, 'latitude must be a number');
+      }
+      if (b.longitude !== undefined && (typeof b.longitude !== 'number' || !Number.isFinite(b.longitude))) {
+        return invalidBody(res, 'longitude must be a number');
+      }
+      if (b.notes !== undefined && typeof b.notes !== 'string') {
+        return invalidBody(res, 'notes must be a string');
+      }
+      // Kunci dedupe sama dengan @@unique([treeId, normalizedName]); logika
+      // normalisasi dipinjam dari modul pure placeBackfillPlan, tidak
+      // diduplikasi di route.
+      const normalizedName = normalizePlaceName(displayName);
+      const existing = await prisma.place.findFirst({
+        where: { treeId: req.params.treeId, normalizedName },
+      });
+      if (existing) {
+        // Idempoten dan tidak merusak data pengguna: hanya kolom yang
+        // masih null yang diisi payload berikutnya.
+        const patch: Record<string, unknown> = {};
+        if (typeof b.lang === 'string' && existing.lang == null) patch.lang = b.lang;
+        if (typeof b.latitude === 'number' && existing.latitude == null) patch.latitude = b.latitude;
+        if (typeof b.longitude === 'number' && existing.longitude == null) patch.longitude = b.longitude;
+        if (typeof b.notes === 'string' && existing.notes == null) patch.notes = b.notes;
+        if (Object.keys(patch).length > 0) {
+          await prisma.place.update({ where: { id: existing.id }, data: patch });
+        }
+        return res.json({ id: existing.id });
+      }
+      const created = await prisma.place.create({
+        data: {
+          treeId: req.params.treeId,
+          displayName,
+          normalizedName,
+          ...(typeof b.lang === 'string' ? { lang: b.lang } : {}),
+          ...(typeof b.latitude === 'number' ? { latitude: b.latitude } : {}),
+          ...(typeof b.longitude === 'number' ? { longitude: b.longitude } : {}),
+          ...(typeof b.notes === 'string' ? { notes: b.notes } : {}),
+        },
+      });
+      return res.json({ id: created.id });
+    } catch {
+      res.status(500).json({ code: 'PLACE_UPSERT_FAILED', message: 'Failed to upsert place' });
+    }
+  },
+);
+
+app.put(
   '/api/v1/trees/:treeId/sources/upsert',
   requireAuth,
   async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
@@ -5621,12 +5686,40 @@ app.put(
       if (!isNonEmptyString(pointer)) {
         return invalidBody(res, 'pointer is required');
       }
+      // v471 AC2: refn dan refnType opsional. Keduanya string non-kosong
+      // bila dikirim; tipe lain ditolak 400 agar payload rusak tidak
+      // tersimpan diam-diam ke kolom nullable.
+      const rawRefn = req.body?.refn;
+      if (rawRefn !== undefined && !isNonEmptyString(rawRefn)) {
+        return invalidBody(res, 'refn must be a non-empty string');
+      }
+      const rawRefnType = req.body?.refnType;
+      if (rawRefnType !== undefined && !isNonEmptyString(rawRefnType)) {
+        return invalidBody(res, 'refnType must be a non-empty string');
+      }
+      const refn = typeof rawRefn === 'string' ? rawRefn : null;
+      const refnType = typeof rawRefnType === 'string' ? rawRefnType : null;
       const existing = await prisma.source.findFirst({
         where: { treeId: req.params.treeId, title: pointer },
       });
-      if (existing) return res.json({ id: existing.id });
+      if (existing) {
+        // Idempoten: hanya isi kolom yang masih null. Nilai yang sudah
+        // tercatat tidak pernah ditimpa oleh payload berikutnya.
+        const patch: { refn?: string; refnType?: string } = {};
+        if (refn !== null && existing.refn == null) patch.refn = refn;
+        if (refnType !== null && existing.refnType == null) patch.refnType = refnType;
+        if (Object.keys(patch).length > 0) {
+          await prisma.source.update({ where: { id: existing.id }, data: patch });
+        }
+        return res.json({ id: existing.id });
+      }
       const created = await prisma.source.create({
-        data: { treeId: req.params.treeId, title: pointer },
+        data: {
+          treeId: req.params.treeId,
+          title: pointer,
+          ...(refn === null ? {} : { refn }),
+          ...(refnType === null ? {} : { refnType }),
+        },
       });
       return res.json({ id: created.id });
     } catch {
