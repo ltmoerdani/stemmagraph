@@ -656,7 +656,7 @@ export const Dashboard: React.FC = () => {
         />
       )}
 
-      {/* Calendar feed panel (v394 AC5): family calendar ICS subscription */}
+      {/* Calendar feed panel (v394 AC5): family calendar ICS feed */}
       {calendarFeedTreeId !== null && (
         <CalendarFeedPanel
           treeId={calendarFeedTreeId}

@@ -5,7 +5,7 @@ import { serializeAndStore } from './familyStoreAdapter';
 const AUTOSAVE_DEBOUNCE_MS = 1500;
 
 /**
- * v109: offline autosave subscription for the family tree.
+ * v109: offline autosave listener for the family tree.
  *
  * Every state change that passes the guard (not currently loading and
  * currentFamilyTreeId filled) is scheduled for saving to IndexedDB through a

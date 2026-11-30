@@ -3138,7 +3138,7 @@ app.get('/api/v1/trees/:treeId/reminders/upcoming', requireAuthStatsLiving, asyn
 
 // ─── Family calendar ICS feed (v394, phase 1) ───────────
 //
-// GET /api/v1/trees/:treeId/calendar.ics returns the calendar subscription
+// GET /api/v1/trees/:treeId/calendar.ics returns the calendar feed
 // (RFC 5545) of one tree: birthdays of living members, wedding anniversaries
 // of living couples, and haul (death) anniversaries of deceased members
 // (effective date: haulOverrideDate falling back to deathDate), a full
@@ -3257,7 +3257,7 @@ app.get('/api/v1/trees/:treeId/calendar.ics', async (req: express.Request<{ tree
 // POST /api/v1/trees/:treeId/calendar-token/rotate: a new CSPRNG token
 // (the generateInvitationToken pattern, ADR 0004). Since v400 the previous
 // active token drops to icsFeedTokenPrev with icsFeedRotatedAt = now so the old
-// subscription URL stays alive during the 7 day grace (see the feed handler),
+// feed URL stays alive during the 7 day grace (see the feed handler),
 // then dies on its own without intervention. The 90 day automatic rotation
 // scheduler uses exactly the same mechanism.
 // DELETE /api/v1/trees/:treeId/calendar-token: revoke clears the active token

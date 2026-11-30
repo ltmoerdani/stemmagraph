@@ -308,7 +308,7 @@ export function startDigestScheduler(): NodeJS.Timeout | null {
 
 // ─── v400: automatic ICS feed token rotation ─────────────────
 //
-// A calendar subscription URL is equivalent to a credential
+// A calendar feed URL is equivalent to a credential
 // (docs/ics-feed-security.md); periodic rotation hygiene is now automatic:
 // a tree with an active token older than 90 days since the last
 // icsFeedRotatedAt (falling back to createdAt when null) is rotated

@@ -1,5 +1,5 @@
 /**
- * CalendarFeedPanel (v394 AC5): family calendar subscription panel via ICS
+ * CalendarFeedPanel (v394 AC5): family calendar feed panel via ICS
  * in the Dashboard. Only an owner/editor tree has the entry button (server
  * contract: viewer 403). Contents: create/rotate the feed token (the full token is shown
  * exactly once on rotate, following the invitation + Stripe precedent), copy the

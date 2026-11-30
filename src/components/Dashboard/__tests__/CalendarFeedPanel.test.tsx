@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Calendar subscription panel wiring test (v394 AC5): the entry button renders
+ * Calendar feed panel wiring test (v394 AC5): the entry button renders
  * only for owner/editor, the panel mounts from the button, rotate shows the
  * token and URL once, copy is called, revoke hides the URL,
  * viewer without the button.

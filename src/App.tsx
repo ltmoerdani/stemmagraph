@@ -37,13 +37,13 @@ function App() {
     fetchTrees();
   }, [initialize, fetchTrees]);
 
-  // v109: offline autosave, a single subscription for the whole app lifecycle.
+  // v109: offline autosave, a single listener for the whole app lifecycle.
   useEffect(() => {
     const unsub = subscribeAutoSave();
     return () => unsub();
   }, []);
 
-  // v111 slice 2: reconnect refresh, a single subscription for the whole app
+  // v111 slice 2: reconnect refresh, a single listener for the whole app
   // lifecycle, same pattern as the autosave above. Data sources are injected
   // through deps so the reconnect module stays independently testable.
   useEffect(() => {
