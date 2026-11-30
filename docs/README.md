@@ -39,7 +39,7 @@ Feature contracts describe a shipped increment and are ratified documents, unlik
 
 | Document | What it covers |
 |---|---|
-| [contracts/](contracts/) | Seven contracts (v352-v356, v365, v366): births by decade, childless families, family status, age at divorce, partnership reach, deaths by decade, deaths by century. |
+| [contracts/](contracts/) | Thirteen contracts (v312-v315, v352-v358, v365, v366): death seasonality, surname marriage matrix, mortality anomalies, sibling death clusters, births by decade, childless families, family status, age at divorce, partnership reach, descendant depth, family islands, deaths by decade, deaths by century. |
 | [kontrak-stg-v347-divorces-by-century-2026-10-22.md](kontrak-stg-v347-divorces-by-century-2026-10-22.md) | Divorces by century. |
 | [kontrak-stg-v348-occupation-inheritance-2026-10-22.md](kontrak-stg-v348-occupation-inheritance-2026-10-22.md) | Occupation inheritance across generations. |
 | [kontrak-stg-v363-top-surnames-2026-10-22.md](kontrak-stg-v363-top-surnames-2026-10-22.md) | Top surnames by frequency. |
@@ -47,7 +47,7 @@ Feature contracts describe a shipped increment and are ratified documents, unlik
 | [kontrak-stg-v370-divorce-rate-cohort-2026-10-23.md](kontrak-stg-v370-divorce-rate-cohort-2026-10-23.md) | Divorce rate by marriage cohort. |
 | [kontrak-stg-v371-avg-family-size-century-2026-10-23.md](kontrak-stg-v371-avg-family-size-century-2026-10-23.md) | Average family size by century. |
 
-More contracts sit at the repository root (`kontrak-stg-v313.md`, `kontrak-stg-v314.md`, `kontrak-stg-v315.md`, `kontrak-stg-v357-descendant-depth.md`, `kontrak-stg-v358-family-islands.md`, `kontrak-v312-death-seasonality.md`) and in [../drafts/](../drafts/). Those copies are kept for traceability; the table above lists what lives inside `docs/`.
+Older ratified contracts (v312-v315, v357, v358) were moved into [contracts/](contracts/) on 2026-11-30; working drafts remain in [../drafts/](../drafts/). The table above lists the contracts indexed here.
 
 ## GEDCOM
 
