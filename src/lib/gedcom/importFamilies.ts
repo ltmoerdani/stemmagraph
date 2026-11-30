@@ -11,7 +11,8 @@
 // Scope (S1F5-B, deliberately narrow):
 //   - FAM records only: xref, HUSB, WIFE, CHIL (array, in file order),
 //     MARR DATE via parseEventDate, MARR PLAC via placePayload, DIV DATE
-//     via parseEventDate.
+//     via parseEventDate, RESN payload verbatim (no enum normalization,
+//     no mapping; same discipline as importIndividuals.ts).
 //   - FAMS/FSEM/FAMC pointers are ignored here on purpose: they are
 //     derivable from the INDI/FAM record pairs themselves, so keeping
 //     them would duplicate state.
@@ -29,9 +30,15 @@
 //     undefined; dates go through parseEventDate which also never throws.
 
 import { GEDCStruct, g7ConfGEDC } from './vendor/gedcstruct.js'
-import { parseEventDate } from './parseEventDate'
-import type { ParsedEventDate } from './parseEventDate'
+import { parseEventDateExt, dateSubstructureViolation } from './parseEventDateExt'
+import type { ParsedEventDateExt } from './parseEventDateExt'
 import { placePayload } from './placePayload'
+import { parseNoLines } from './no-assertion'
+import type { ParsedNoAssertion } from './no-assertion'
+import { citationsOf } from './citation'
+import type { ParsedCitation } from './citation'
+import { resolvePedi, resolveAdop } from './relationship-enum'
+import type { EnumResolution, Pedi, AdopValue } from './relationship-enum'
 
 /** One parsed FAM record: raw payloads plus structured event dates. */
 export interface ImportedFamily {
@@ -44,11 +51,36 @@ export interface ImportedFamily {
   /** CHIL pointer payloads in file order, no dedup, no fabrication. */
   children: string[]
   /** MARR.DATE through parseEventDate, or undefined when absent/empty. */
-  marriageDate: ParsedEventDate | undefined
+  marriageDate: ParsedEventDateExt | undefined
   /** MARR.PLAC through placePayload, or undefined when absent/empty. */
   marriagePlace: string | undefined
   /** DIV.DATE through parseEventDate, or undefined when absent/empty. */
-  divorceDate: ParsedEventDate | undefined
+  divorceDate: ParsedEventDateExt | undefined
+  /** RESN verbatim as-is (may be multi-value like 'CONFIDENTIAL, LOCKED'), undefined when the FAM has no RESN. */
+  resn?: string
+  /** FAM record-level NO assertions via parseNoLines (raw payload passed through, no normalization), empty when the record has no NO. */
+  noAssertions?: ParsedNoAssertion[]
+  /** Event-level SOUR citations verbatim (MARR/DIV), no payload normalization; empty when the event has no SOUR. */
+  citations?: ParsedCitation[]
+  /**
+   * PEDI and ADOP-FAMC wiring per CHIL (v159 phase iii-b): one entry per
+   * CHIL structure in-order. fam = FAM record xref without @. pedi from
+   * the PEDI substructure (verbatim via resolvePedi; PHRASE overrides the
+   * phrase field when present). adop from the ADOP enum on ADOP.FAMC when present
+   * (resolveAdop). Entries without PEDI/ADOP are still created; children keep
+   * the old array pointer pattern.
+   */
+  childLinks?: ChildLink[]
+}
+
+/** One CHIL wiring entry: family pointer plus optional PEDI/ADOP resolution. */
+export interface ChildLink {
+  /** FAM xref (without @) of the family where this CHIL is registered. */
+  fam: string
+  /** Verbatim PEDI resolution (resolvePedi), undefined when PEDI is absent. */
+  pedi?: EnumResolution<Pedi>
+  /** ADOP.FAMC enum resolution (resolveAdop), undefined when absent. */
+  adop?: EnumResolution<AdopValue>
 }
 
 /** First direct substructure with the given tag, or undefined. */
@@ -76,16 +108,70 @@ function pointerOf(struct: GEDCStruct | undefined): string | undefined {
   return p instanceof GEDCStruct ? (p.xref_id ?? undefined) : undefined
 }
 
-/** Event date of an MARR/DIV structure through parseEventDate (never throws). */
-function dateOf(event: GEDCStruct | undefined): ParsedEventDate | undefined {
-  const raw = payloadOf(subWithTag(event, 'DATE'))
-  return raw === undefined ? undefined : parseEventDate(raw)
+/**
+ * Event date of an MARR/DIV structure (v459b): through parseEventDateExt
+ * (never throws), capturing FROM/TO period, INT phrase, and calendar.
+ * A TIME sub-structure on DatePeriod is rejected fail-closed per the
+ * type-Date spec: the dateOf result becomes undefined, no crash.
+ */
+function dateOf(event: GEDCStruct | undefined): ParsedEventDateExt | undefined {
+  const dateStruct = subWithTag(event, 'DATE')
+  if (dateStruct === undefined) return undefined
+  const raw = payloadOf(dateStruct)
+  if (raw === undefined) return undefined
+  const hasTime = dateStruct.sub.some((s) => s.tag === 'TIME')
+  const parsed = parseEventDateExt(raw)
+  if (dateSubstructureViolation(parsed, hasTime) !== null) {
+    return undefined
+  }
+  return parsed
 }
 
 /** Place payload of an MARR structure through placePayload (sanitized). */
 function placeOf(event: GEDCStruct | undefined): string | undefined {
   const raw = payloadOf(subWithTag(event, 'PLAC'))
   return raw === undefined ? undefined : placePayload(raw)
+}
+
+/**
+ * PEDI/ADOP-FAMC wiring for one CHIL (v159 phase iii-b): the raw payload is
+ * kept verbatim then passed through resolvePedi/resolveAdop (case-sensitive,
+ * no normalization; unknown values become an intact phrase, never throws).
+ * A PHRASE under PEDI overrides the phrase field when present. The ADOP enum
+ * is read from the FAMC sub-structure under an ADOP event; ADOP without
+ * FAMC/enum is ignored.
+ */
+function childLinkOf(child: GEDCStruct, famXref: string): ChildLink {
+  const link: ChildLink = { fam: famXref }
+  const pedi = subWithTag(child, 'PEDI')
+  if (pedi) {
+    const res = resolvePedi(payloadOf(pedi) ?? '')
+    const phrase = payloadOf(subWithTag(pedi, 'PHRASE'))
+    link.pedi = phrase === undefined ? res : { ...res, phrase }
+  }
+  const adopEvent = subWithTag(child, 'ADOP')
+  const famc = subWithTag(adopEvent, 'FAMC')
+  const adopRaw = payloadOf(subWithTag(famc, 'ADOP'))
+  if (adopRaw !== undefined) link.adop = resolveAdop(adopRaw)
+  return link
+}
+
+/**
+ * Serializes one NO subtree back to depth-tagged lines so parseNoLines
+ * can do its job on the exact payloads as written. Payloads are passed
+ * through verbatim: no normalization, same discipline as RESN.
+ */
+function noLinesOf(no: GEDCStruct, depth: number): string[] {
+  const line = `${depth} ${no.tag}${typeof no.payload === 'string' && no.payload !== '' ? ` ${no.payload}` : ''}`
+  return [line, ...no.sub.flatMap((s) => noLinesOf(s, depth + 1))]
+}
+
+/** NO assertions of a FAM record via parseNoLines (pure, never throws). */
+function noAssertionsOf(record: GEDCStruct): ParsedNoAssertion[] {
+  const lines = record.sub
+    .filter((s) => s.tag === 'NO')
+    .flatMap((s) => noLinesOf(s, 1))
+  return lines.length === 0 ? [] : parseNoLines(lines).assertions
 }
 
 /**
@@ -107,20 +193,29 @@ export function importFamilies(
       logger?.('skip FAM record without xref')
       continue
     }
+    // Const so the xref_id type narrowing survives inside the map callback.
+    const famXref: string = record.xref_id
     const marr = subWithTag(record, 'MARR')
     const div = subWithTag(record, 'DIV')
-    const children = record.sub
-      .filter((s) => s.tag === 'CHIL')
+    const childStructs = record.sub.filter((s) => s.tag === 'CHIL')
+    const children = childStructs
       .map((s) => pointerOf(s))
       .filter((p): p is string => p !== undefined)
+    const childLinks = childStructs
+      .map((s) => childLinkOf(s, famXref))
+      .filter((l) => l.pedi !== undefined || l.adop !== undefined)
     out.push({
       xref: record.xref_id,
       husband: pointerOf(subWithTag(record, 'HUSB')),
       wife: pointerOf(subWithTag(record, 'WIFE')),
       children,
+      childLinks,
       marriageDate: dateOf(marr),
       marriagePlace: placeOf(marr),
       divorceDate: dateOf(div),
+      resn: payloadOf(subWithTag(record, 'RESN')),
+      noAssertions: noAssertionsOf(record),
+      citations: [...citationsOf(marr), ...citationsOf(div)],
     })
   }
   return out

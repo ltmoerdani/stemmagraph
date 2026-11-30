@@ -1,6 +1,6 @@
-// Test wiring BIRT PLAC (S1F4-C): exportGedcom70 memanggil placePayload
-// untuk birthPlace, dan birthPlace kosong berarti tanpa baris PLAC.
-// Kasus sengaja minimal; sanitasi lib sudah diuji di placePayload.test.ts.
+// BIRT PLAC wiring test (S1F4-C): exportGedcom70 calls placePayload
+// for birthPlace, and an empty birthPlace means no PLAC line.
+// Cases are deliberately minimal; lib sanitization is already tested in placePayload.test.ts.
 
 import { describe, expect, it } from 'vitest'
 import { exportGedcom70 } from './exportGedcom70'

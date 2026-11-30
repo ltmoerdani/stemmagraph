@@ -1,30 +1,30 @@
-// Pemeta nilai gender lama ke nilai kanonik proyek (ADR 0011 fase 2, S1F2-B).
+// Maps legacy gender values to the project canonical values (ADR 0011 phase 2, S1F2-B).
 //
-// Field FamilyMember.gender bertipe String bebas di skema; data lama berisi
-// campuran Inggris, singkatan, dan Bahasa Indonesia. Nilai yang SUDAH dipakai
-// proyek (src/types/family.ts: gender 'male' | 'female'; dipakai oleh
+// The FamilyMember.gender field is a free-form String in the schema; legacy data holds
+// a mix of English, abbreviations, and Indonesian. Values ALREADY used by
+// the project (src/types/family.ts: gender 'male' | 'female'; used by
 // UnifiedMemberModal, EditableMemberCard, MiniMap, ReactFlowFamilyTree,
-// CanvasControls, FamilyMemberNode) adalah 'male' dan 'female'.
+// CanvasControls, FamilyMemberNode) are 'male' and 'female'.
 //
-// Tabel pemetaan eksplisit (kunci lowercase, spasi tepi dan spasi ganda
-// dilipat, case-insensitive):
+// Explicit mapping table (lowercase keys, leading/trailing and double spaces
+// folded, case-insensitive):
 //   male   : "male", "m", "man", "boy", "laki-laki", "laki laki", "laki",
 //            "lelaki", "pria"
 //   female : "female", "f", "woman", "girl", "perempuan", "wanita", "cewek"
-//   unknown: seluruh nilai lain, termasuk string kosong, whitespace saja,
-//            null, dan undefined
+//   unknown: every other value, including the empty string, whitespace only,
+//            null, and undefined
 //
-// Aturan tanpa memihak: input kosong/null/tak dikenal WAJIB mengembalikan
-// 'unknown' (nilai eksplisit netral). Fungsi ini TIDAK PERNAH memfallback
-// ke 'male' atau 'female'; menebak gender bukan bagian dari pemetaan data.
-// Fungsi murni: tanpa efek samping, tanpa state, tanpa import.
+// Unbiased rule: empty/null/unknown input MUST return 'unknown' (an explicit
+// neutral value). This function NEVER falls back to 'male' or 'female';
+// guessing gender is not part of data mapping.
+// Pure function: no side effects, no state, no imports.
 
-/** Nilai gender kanonik hasil pemetaan. */
+/** Canonical gender value produced by the mapping. */
 export type CanonicalGender = 'male' | 'female' | 'unknown'
 
-/** Tabel pemetaan eksplisit; kunci sudah lowercase dan whitespace dilipat. */
+/** Explicit mapping table; keys are already lowercase with whitespace folded. */
 const GENDER_MAP: Readonly<Record<string, CanonicalGender>> = {
-  // Inggris penuh dan singkatan.
+  // Full English words and abbreviations.
   male: 'male',
   m: 'male',
   man: 'male',
@@ -33,7 +33,7 @@ const GENDER_MAP: Readonly<Record<string, CanonicalGender>> = {
   f: 'female',
   woman: 'female',
   girl: 'female',
-  // Bahasa Indonesia; "laki laki" dengan spasi juga diterima.
+  // Indonesian; "laki laki" with a space is accepted too.
   'laki-laki': 'male',
   'laki laki': 'male',
   laki: 'male',
@@ -45,9 +45,9 @@ const GENDER_MAP: Readonly<Record<string, CanonicalGender>> = {
 }
 
 /**
- * Petakan string gender lama ke 'male' | 'female' | 'unknown'.
- * Tidak pernah melempar error dan tidak pernah mengarang jawaban:
- * nilai di luar tabel pemetaan kembali sebagai 'unknown'.
+ * Maps a legacy gender string to 'male' | 'female' | 'unknown'.
+ * Never throws and never invents an answer: a value outside the mapping table
+ * comes back as 'unknown'.
  */
 export function mapGender(input: string | null | undefined): CanonicalGender {
   if (input === null || input === undefined) return 'unknown'

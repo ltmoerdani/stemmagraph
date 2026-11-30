@@ -4,6 +4,18 @@ import type { FamilyMember } from '../../types/family';
 import { useTranslation } from 'react-i18next';
 import { formatDate as formatDateWithLocale } from '../../lib/i18n';
 import { compareNames } from '../../utils/collator';
+import {
+  filterAndSort,
+  matchesMargaTolerant,
+  type FilterSortOptions,
+  type SearchMember,
+  type SearchSortBy,
+} from '../../lib/genealogy/search-filter';
+import { suggestMargaValues } from '../../lib/genealogy/leksikon-bank';
+import { searchMembersWithLeksikon } from '../../lib/genealogy/leksikon-search-bridge';
+import { aliasDisplay } from '../../lib/genealogy/kinship-alias-note';
+import { csvFileName, downloadCsv, toCsv } from './bulk-actions';
+import type { CsvRowInput } from './bulk-actions';
 import { 
   ChevronUp, 
   ChevronDown, 
@@ -14,7 +26,6 @@ import {
   Users,
   Filter,
   Download,
-  MessageSquare,
   Trash2,
   Settings,
   Search
@@ -100,7 +111,7 @@ const TableRow: React.FC<TableRowProps> = ({
   highlightText
 }) => {
   const { t, i18n } = useTranslation(['canvas', 'common']);
-  const age = calculateAge(member.birthDate, member.deathDate);
+  const age = calculateAge(member.birthDate ?? '', member.deathDate);
 
   return (
     <tr
@@ -159,6 +170,16 @@ const TableRow: React.FC<TableRowProps> = ({
                 "{highlightText(member.nickname, searchQuery)}"
               </div>
             )}
+            {searchQuery && matchesMargaTolerant(member.marga, searchQuery) && (
+              <div className="mt-1">
+                <span
+                  data-testid={`marga-chip-${member.id}`}
+                  className="inline-block px-2 py-0.5 text-xs bg-blue-50 text-blue-700 border border-blue-200 rounded"
+                >
+                  {t('table.margaChipPrefix', { marga: member.marga })}
+                </span>
+              </div>
+            )}
           </div>
         </td>
       )}
@@ -177,7 +198,7 @@ const TableRow: React.FC<TableRowProps> = ({
       {visibleColumns.birth && (
         <td className="px-4 py-3">
           <div className="text-sm text-gray-700">
-            {formatDateWithLocale(member.birthDate, i18n.language)}
+            {formatDateWithLocale(member.birthDate ?? '', i18n.language)}
           </div>
         </td>
       )}
@@ -266,15 +287,22 @@ export const FamilyTable: React.FC = () => {
     viewMode, 
     searchQuery, 
     selectedMember, 
-    setSelectedMember 
+    setSelectedMember,
+    deleteMember,
   } = useFamilyStore();
-  const { t } = useTranslation('canvas');
+  const { t, i18n } = useTranslation(['canvas', 'common']);
+  const locale: 'id' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'id';
 
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
   const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'name', direction: 'asc' });
   const [itemsPerPage, setItemsPerPage] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
+  // v479-bulk: bulk action status renders as an inline banner, not an alert.
+  const [bulkStatus, setBulkStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
+  // Local marga filter (v252-v): a single dimension, empty value means all.
+  const [margaFilter, setMargaFilter] = useState('');
   const [showColumnSettings, setShowColumnSettings] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState({
     photo: true,
@@ -289,36 +317,68 @@ export const FamilyTable: React.FC = () => {
 
   const tableRef = useRef<HTMLDivElement>(null);
 
-  // Helper functions to reduce cognitive complexity
-  // Filter and search members
-  const filteredMembers = useMemo(() => {
-    const applyViewModeFilters = (member: FamilyMember): boolean => {
-      if (!viewMode.showAlive && member.isAlive) return false;
-      if (!viewMode.showDeceased && !member.isAlive) return false;
-      if (viewMode.selectedGeneration && member.generation !== viewMode.selectedGeneration) return false;
-      return true;
-    };
+  // Alias note for search results (v179-ii): extra info above the standard
+  // label when the query is recognised by aliasDisplay. Homonym guard: null
+  // when unrecognised, leaving the result row untouched.
+  const searchAlias = useMemo(
+    () => aliasDisplay(searchQuery ?? '', locale),
+    [searchQuery, locale],
+  );
+  const searchAliasNote = searchAlias
+    ? searchAlias.note ?? searchAlias.region ?? searchAlias.register
+    : null;
 
-    const applyGlobalSearchFilter = (member: FamilyMember): boolean => {
-      if (!searchQuery) return true;
-      
-      const query = searchQuery.toLowerCase();
-      return (
-        member.name.toLowerCase().includes(query) ||
-        (member.profession?.toLowerCase().includes(query) ?? false) ||
-        (member.currentLocation?.toLowerCase().includes(query) ?? false) ||
-        (member.nickname?.toLowerCase().includes(query) ?? false)
-      );
-    };
+  // Marga suggestions from the lexicon bank (v252-v): tolerant dedup of
+  // suggestMargaValues, deterministic (localeCompare sort inside the bank).
+  // Empty values are impossible.
+  const margaOptions = useMemo(() => suggestMargaValues(), []);
+
+  // Lexicon-aware search (v249-i) hoisted into a memo (v252-v) so the marga
+  // filter layer can sit on top of it: the original query candidates plus the
+  // lemma and alias of the lexicon bank when the query resolves to one entry,
+  // deduplicated by id.
+  const searched = useMemo(
+    () => searchMembersWithLeksikon(members as unknown as SearchMember[], searchQuery ?? ''),
+    [members, searchQuery],
+  );
+
+  // Marga filter layer (v252-v): applied to the search results before sorting,
+  // consistent for both display paths (all and engine). The homonym guard
+  // stays alive: the filter only touches the member marga field.
+  const margaFiltered = useMemo(() => {
+    if (margaFilter.trim() === '') {
+      return searched;
+    }
+    return searched.filter((member) =>
+      matchesMargaTolerant(member.marga, margaFilter),
+    );
+  }, [searched, margaFilter]);
+
+  // Filter, search, and sort through the phase i engine (search-filter.ts).
+  // Column filters (columnFilters) stay local because the engine does not
+  // carry that feature.
+  const filteredMembers = useMemo(() => {
+    // Adapter: FamilyMember is compatible with SearchMember for table needs.
+    // Search (searched) and marga filter (margaFiltered) are now hoisted memos
+    // from v252-v; this block uses margaFiltered as its single input.
+    const searched = margaFiltered;
+
+    // Map the table sortBy onto the engine sortBy.
+    const engineSortBy: SearchSortBy =
+      sortConfig.field === 'age'
+        ? 'birthDate'
+        : sortConfig.field === 'location'
+          ? 'currentLocation'
+          : sortConfig.field;
 
     const applyColumnFilters = (member: FamilyMember): boolean => {
       for (const [column, filter] of Object.entries(columnFilters)) {
         if (!filter) continue;
         const filterLower = filter.toLowerCase();
-        
+
         switch (column) {
           case 'name':
-            if (!member.name.toLowerCase().includes(filterLower) && 
+            if (!member.name.toLowerCase().includes(filterLower) &&
                 !(member.nickname?.toLowerCase().includes(filterLower) ?? false)) return false;
             break;
           case 'location':
@@ -332,45 +392,70 @@ export const FamilyTable: React.FC = () => {
       return true;
     };
 
-    const filtered = members.filter((member: FamilyMember) => {
-      return applyViewModeFilters(member) && 
-             applyGlobalSearchFilter(member) && 
-             applyColumnFilters(member);
-    });
+    // Show all: both statuses active and no generation selected.
+    // The viewMode filter is not called; sorting is manual with the table
+    // comparator.
+    if (viewMode.showAlive && viewMode.showDeceased && !viewMode.selectedGeneration) {
+      const filtered = searched.filter(
+        (member) => applyColumnFilters(member as unknown as FamilyMember),
+      );
 
-    // Sort members
-    filtered.sort((a: FamilyMember, b: FamilyMember) => {
-      let comparison = 0;
-      
-      switch (sortConfig.field) {
-        case 'name':
-          comparison = compareNames(a.name, b.name);
-          break;
-        case 'age': {
-          const ageA = calculateAge(a.birthDate, a.deathDate);
-          const ageB = calculateAge(b.birthDate, b.deathDate);
-          comparison = ageA - ageB;
-          break;
+      const ageOf = (member: SearchMember): number => {
+        const birth = new Date(member.birthDate ?? '');
+        const end = member.deathDate ? new Date(member.deathDate) : new Date();
+        return end.getFullYear() - birth.getFullYear();
+      };
+
+      filtered.sort((a, b) => {
+        let comparison = 0;
+
+        switch (sortConfig.field) {
+          case 'name':
+            comparison = compareNames(a.name, b.name);
+            break;
+          case 'age':
+            comparison = ageOf(a) - ageOf(b);
+            break;
+          case 'generation':
+            comparison = a.generation - b.generation;
+            break;
+          case 'location':
+            comparison = compareNames(a.currentLocation ?? '', b.currentLocation ?? '');
+            break;
+          case 'birthDate':
+            comparison = new Date(a.birthDate ?? '').getTime() - new Date(b.birthDate ?? '').getTime();
+            break;
+          case 'profession':
+            comparison = compareNames(a.profession ?? '', b.profession ?? '');
+            break;
         }
-        case 'generation':
-          comparison = a.generation - b.generation;
-          break;
-        case 'location':
-          comparison = compareNames(a.currentLocation ?? '', b.currentLocation ?? '');
-          break;
-        case 'birthDate':
-          comparison = new Date(a.birthDate).getTime() - new Date(b.birthDate).getTime();
-          break;
-        case 'profession':
-          comparison = compareNames(a.profession ?? '', b.profession ?? '');
-          break;
-      }
-      
-      return sortConfig.direction === 'asc' ? comparison : -comparison;
-    });
 
-    return filtered;
-  }, [members, viewMode, searchQuery, columnFilters, sortConfig]);
+        return sortConfig.direction === 'asc' ? comparison : -comparison;
+      });
+
+      return filtered;
+    }
+
+    const engineOptions: FilterSortOptions = viewMode.selectedGeneration
+      ? {
+          viewMode: 'selectedGeneration',
+          sortBy: engineSortBy,
+          sortDirection: sortConfig.direction,
+          generation: viewMode.selectedGeneration,
+        }
+      : {
+          viewMode: viewMode.showAlive ? 'showAlive' : 'showDeceased',
+          sortBy: engineSortBy,
+          sortDirection: sortConfig.direction,
+        };
+
+    const engineResult = filterAndSort(searched, engineOptions);
+    return engineResult.filter(
+      (member) => applyColumnFilters(member as unknown as FamilyMember),
+    );
+    // Restore the FamilyMember shape: result elements are still the original
+    // members objects, only their type is widened back for TableRow.
+  }, [margaFiltered, viewMode, columnFilters, sortConfig]) as unknown as FamilyMember[];
 
   // Pagination
   const totalPages = Math.ceil(filteredMembers.length / itemsPerPage);
@@ -409,6 +494,8 @@ export const FamilyTable: React.FC = () => {
       newSelected.add(memberId);
     }
     setSelectedRows(newSelected);
+    // The previous action report goes stale as soon as the selection changes.
+    setBulkStatus(null);
   };
 
   const handleSelectAll = () => {
@@ -417,6 +504,80 @@ export const FamilyTable: React.FC = () => {
     } else {
       setSelectedRows(new Set(currentMembers.map((m: FamilyMember) => m.id)));
     }
+    setBulkStatus(null);
+  };
+
+  // Selected rows are mapped to the original member objects (order follows
+  // members) for export consumption. One local cast: birthPlace really exists
+  // on the hydrateMembers result object even though it is not declared on the
+  // FamilyMember type.
+  const selectedRowsData = useMemo(
+    () => members.filter((member) => selectedRows.has(member.id)) as unknown as CsvRowInput[],
+    [members, selectedRows],
+  );
+
+  // Client-side CSV export (v479-bulk): the button is disabled with no
+  // selection, and a Blob creation failure is reported inline.
+  const handleExportSelected = () => {
+    if (selectedRowsData.length === 0) return;
+    try {
+      downloadCsv(toCsv(selectedRowsData), csvFileName());
+      setBulkStatus({
+        kind: 'success',
+        message: t('familyTable.exportDone', {
+          total: selectedRowsData.length,
+          defaultValue: 'Export complete: {{total}} members downloaded as CSV.',
+        }),
+      });
+    } catch {
+      setBulkStatus({
+        kind: 'error',
+        message: t('familyTable.exportFailed', {
+          defaultValue: 'Export failed: the CSV file could not be created in this browser.',
+        }),
+      });
+    }
+  };
+
+  // Bulk delete (v479-bulk): confirm first, then delete sequentially and
+  // collect the failures. The selection is always cleared in finally so rows
+  // that were already deleted do not linger as a stale selection.
+  const handleDeleteSelected = async () => {
+    const ids = Array.from(selectedRows);
+    if (ids.length === 0 || bulkBusy) return;
+
+    const confirmed = window.confirm(
+      t('familyTable.deleteConfirm', {
+        total: ids.length,
+        defaultValue: 'Delete {{total}} selected members? This action cannot be undone.',
+      }),
+    );
+    if (!confirmed) return;
+
+    setBulkBusy(true);
+    let deleted = 0;
+    let failed = 0;
+    try {
+      for (const id of ids) {
+        try {
+          await deleteMember(id);
+          deleted += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+    } finally {
+      setSelectedRows(new Set());
+      setBulkBusy(false);
+    }
+    setBulkStatus({
+      kind: failed > 0 ? 'error' : 'success',
+      message: t('familyTable.deleteResult', {
+        deleted,
+        failed,
+        defaultValue: '{{deleted}} deleted, {{failed}} failed.',
+      }),
+    });
   };
 
   const handleRowClick = (member: FamilyMember) => {
@@ -438,7 +599,7 @@ export const FamilyTable: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, columnFilters, viewMode]);
+  }, [searchQuery, columnFilters, viewMode, margaFilter]);
 
   return (
     <div className="flex-1 flex flex-col">
@@ -448,34 +609,69 @@ export const FamilyTable: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <span className="text-sm font-medium text-blue-900">
-                {selectedRows.size} anggota dipilih
+                {t('table.selected', { count: selectedRows.size })}
               </span>
               <div className="flex items-center space-x-2">
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors">
+                <button
+                  type="button"
+                  onClick={handleExportSelected}
+                  disabled={selectedRows.size === 0}
+                  aria-disabled={selectedRows.size === 0}
+                  data-testid="family-table-bulk-export"
+                  className="flex items-center space-x-1 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <Download className="w-4 h-4" />
-                  <span>Export</span>
+                  <span>{t('table.export')}</span>
                 </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-green-600 text-white text-sm rounded-md hover:bg-green-700 transition-colors">
-                  <MessageSquare className="w-4 h-4" />
-                  <span>Kirim Pesan</span>
-                </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-gray-600 text-white text-sm rounded-md hover:bg-gray-700 transition-colors">
-                  <Users className="w-4 h-4" />
-                  <span>Grup</span>
-                </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 transition-colors">
+                <button
+                  type="button"
+                  onClick={handleDeleteSelected}
+                  disabled={selectedRows.size === 0 || bulkBusy}
+                  aria-disabled={selectedRows.size === 0 || bulkBusy}
+                  aria-busy={bulkBusy}
+                  data-testid="family-table-bulk-delete"
+                  className="flex items-center space-x-1 px-3 py-1.5 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <Trash2 className="w-4 h-4" />
-                  <span>Delete</span>
+                  <span>{t('table.delete')}</span>
                 </button>
               </div>
             </div>
-            <button 
-              onClick={() => setSelectedRows(new Set())}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRows(new Set());
+                setBulkStatus(null);
+              }}
+              data-testid="family-table-bulk-clear"
               className="text-sm text-blue-600 hover:text-blue-800"
             >
-              Batal Pilih
+              {t('table.clearSelection')}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Bulk action report (v479-bulk): stays visible after the selection is cleared */}
+      {bulkStatus && (
+        <div
+          role="status"
+          data-testid="family-table-bulk-status"
+          className={`flex items-center justify-between px-6 py-2 border-b text-sm ${
+            bulkStatus.kind === 'success'
+              ? 'bg-green-50 border-green-200 text-green-800'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <span>{bulkStatus.message}</span>
+          <button
+            type="button"
+            onClick={() => setBulkStatus(null)}
+            aria-label={t('familyTable.dismissStatus', 'Dismiss status report')}
+            className="ml-4 text-xs underline hover:no-underline"
+          >
+            {t('common.close', 'Close')}
+          </button>
         </div>
       )}
 
@@ -489,11 +685,36 @@ export const FamilyTable: React.FC = () => {
             {searchQuery && (
               <div className="text-sm text-gray-600">
                 {t('table.searchResultsFor', { query: searchQuery })}
+                {searchAlias && searchAliasNote !== null && (
+                  <span
+                    data-testid="family-table-search-alias-note"
+                    className="ml-2 italic text-gray-500"
+                  >
+                    ({searchAlias.label}: {searchAliasNote})
+                  </span>
+                )}
               </div>
             )}
           </div>
 
           <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2">
+              <span className="text-sm text-gray-600">{t('table.filterMarga')}</span>
+              <select
+                data-testid="family-table-marga-filter"
+                value={margaFilter}
+                onChange={(e) => setMargaFilter(e.target.value)}
+                className="px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">{t('table.all')}</option>
+                {margaOptions.map((marga) => (
+                  <option key={marga} value={marga}>
+                    {marga}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="flex items-center space-x-2">
               <span className="text-sm text-gray-600">{t('table.show')}</span>
               <select
@@ -557,7 +778,7 @@ export const FamilyTable: React.FC = () => {
               
               {visibleColumns.photo && (
                 <th className="px-4 py-3 w-16 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Foto
+                  {t('table.columns.photo')}
                 </th>
               )}
               
@@ -568,13 +789,13 @@ export const FamilyTable: React.FC = () => {
                   sortConfig={sortConfig}
                   onSort={handleSort}
                 >
-                  Nama
+                  {t('table.columns.name')}
                 </SortableHeader>
               )}
               
               {visibleColumns.relationship && (
                 <th className="px-4 py-3 w-40 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Hubungan
+                  {t('table.columns.relationship')}
                 </th>
               )}
               
@@ -585,7 +806,7 @@ export const FamilyTable: React.FC = () => {
                   sortConfig={sortConfig}
                   onSort={handleSort}
                 >
-                  Lahir
+                  {t('table.columns.birth')}
                 </SortableHeader>
               )}
               
@@ -596,13 +817,13 @@ export const FamilyTable: React.FC = () => {
                   sortConfig={sortConfig}
                   onSort={handleSort}
                 >
-                  Age
+                  {t('table.columns.age')}
                 </SortableHeader>
               )}
               
               {visibleColumns.status && (
                 <th className="px-4 py-3 w-24 text-center text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Status
+                  {t('table.columns.status')}
                 </th>
               )}
               
@@ -613,13 +834,13 @@ export const FamilyTable: React.FC = () => {
                   sortConfig={sortConfig}
                   onSort={handleSort}
                 >
-                  Lokasi
+                  {t('table.columns.location')}
                 </SortableHeader>
               )}
               
               {visibleColumns.contact && (
                 <th className="px-4 py-3 w-28 text-center text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Kontak
+                  {t('table.columns.contact')}
                 </th>
               )}
             </tr>
@@ -712,7 +933,11 @@ export const FamilyTable: React.FC = () => {
         <div className="bg-white border-t border-gray-200 px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="text-sm text-gray-700">
-              Showing {startIndex + 1}-{Math.min(endIndex, filteredMembers.length)} of {filteredMembers.length} members
+              {t('table.showing', {
+                from: startIndex + 1,
+                to: Math.min(endIndex, filteredMembers.length),
+                total: filteredMembers.length,
+              })}
             </div>
             
             <div className="flex items-center space-x-2">
@@ -721,7 +946,7 @@ export const FamilyTable: React.FC = () => {
                 disabled={currentPage === 1}
                 className="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Previous
+                {t('table.previous')}
               </button>
               
               <div className="flex items-center space-x-1">
@@ -748,7 +973,7 @@ export const FamilyTable: React.FC = () => {
                 disabled={currentPage === totalPages}
                 className="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Next
+                {t('table.next')}
               </button>
             </div>
           </div>

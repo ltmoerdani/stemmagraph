@@ -1,7 +1,7 @@
-// Unit test perencana backfill place murni (S1F2-C): normalisasi nama,
-// dedupe antar ejaan per tree, displayName verbatim hasil rapikan whitespace,
-// skip already-linked dan empty-place, null safety, idempotensi pemanggilan
-// dua kali, serta pemisahan rencana antar tree. Tanpa DB sama sekali.
+// Unit test for the pure place backfill planner (S1F2-C): name normalization,
+// dedupe across spellings per tree, displayName verbatim after whitespace tidying,
+// skip already-linked and empty-place, null safety, call idempotency
+// twice, plus plan separation between trees. No DB at all.
 
 import { describe, expect, it } from 'vitest'
 import { buildPlaceBackfillPlan, normalizePlaceName } from './placeBackfillPlan'
@@ -20,11 +20,11 @@ function event(overrides: Partial<PlaceBackfillEventInput> = {}): PlaceBackfillE
 }
 
 describe('normalizePlaceName', () => {
-  it('trim, collapse whitespace beruntun menjadi satu spasi, lalu lowercase', () => {
+  it('trims, collapses consecutive whitespace into a single space, then lowercases', () => {
     expect(normalizePlaceName('  Bukittinggi\t\n Sumatera   Barat  ')).toBe('bukittinggi sumatera barat')
   })
 
-  it('null, undefined, dan teks kosong menghasilkan string kosong tanpa melempar', () => {
+  it('null, undefined, and empty text yield an empty string without throwing', () => {
     expect(normalizePlaceName(null)).toBe('')
     expect(normalizePlaceName(undefined)).toBe('')
     expect(normalizePlaceName('   ')).toBe('')
@@ -32,7 +32,7 @@ describe('normalizePlaceName', () => {
 })
 
 describe('buildPlaceBackfillPlan - aksi', () => {
-  it('event polos: satu place dibuat dengan displayName rapikan whitespace, kapital asli dipertahankan', () => {
+  it('plain event: one place is created with displayName whitespace tidied, original capitalization kept', () => {
     const plan = buildPlaceBackfillPlan([event({ placeText: '  Bandung,   Jawa Barat ' })])
     expect(plan.createPlaces).toHaveLength(1)
     expect(plan.createPlaces[0]?.displayName).toBe('Bandung, Jawa Barat')
@@ -43,20 +43,20 @@ describe('buildPlaceBackfillPlan - aksi', () => {
     expect(plan.linkEvents[0]?.eventId).toBe('e1')
   })
 
-  it('dedupe antar ejaan beda kapital dan spasi dalam satu tree: satu create, dua link', () => {
+  it('dedupe across spellings differing in capitalization and spacing within one tree: one create, two links', () => {
     const plan = buildPlaceBackfillPlan([
       event({ eventId: 'e1', placeText: 'Solo  Jawa Tengah' }),
       event({ eventId: 'e2', memberId: 'm2', placeText: 'solo jawa tengah' }),
     ])
     expect(plan.createPlaces).toHaveLength(1)
-    // Ejaan pertama yang menyumbang displayName.
+    // The first spelling that contributes a displayName.
     expect(plan.createPlaces[0]?.displayName).toBe('Solo Jawa Tengah')
     expect(plan.linkEvents).toHaveLength(2)
     expect(plan.linkEvents.map((l) => l.eventId)).toEqual(['e1', 'e2'])
     expect(plan.linkEvents.every((l) => l.normalizedName === 'solo jawa tengah')).toBe(true)
   })
 
-  it('nama yang sudah ada di existingPlaces tidak dibuat ulang: needsCreate false', () => {
+  it('a name already in existingPlaces is not created again: needsCreate false', () => {
     const plan = buildPlaceBackfillPlan(
       [event({ placeText: 'Bandung, Jawa Barat' })],
       [{ treeId: 't1', normalizedName: 'bandung, jawa barat', displayName: 'Bandung, Jawa Barat' }],
@@ -64,13 +64,13 @@ describe('buildPlaceBackfillPlan - aksi', () => {
     expect(plan.createPlaces).toHaveLength(0)
     expect(plan.linkEvents).toHaveLength(1)
     expect(plan.linkEvents[0]?.needsCreate).toBe(false)
-    // Ejaan kanonikal place existing dipakai untuk laporan.
+    // The canonical spelling of the existing place is used for the report.
     expect(plan.linkEvents[0]?.displayName).toBe('Bandung, Jawa Barat')
   })
 })
 
 describe('buildPlaceBackfillPlan - skip', () => {
-  it('event yang sudah punya placeId di-skip dengan reason already-linked', () => {
+  it('an event that already has a placeId is skipped with reason already-linked', () => {
     const plan = buildPlaceBackfillPlan([
       event({ eventId: 'e1', existingPlaceId: 'place-1' }),
       event({ eventId: 'e2', placeText: 'Solo' }),
@@ -81,7 +81,7 @@ describe('buildPlaceBackfillPlan - skip', () => {
     expect(plan.skips[0]).toMatchObject({ eventId: 'e1', reason: 'already-linked' })
   })
 
-  it('place kosong atau whitespace di-skip dengan reason empty-place', () => {
+  it('an empty or whitespace place is skipped with reason empty-place', () => {
     const plan = buildPlaceBackfillPlan([
       event({ eventId: 'e1', placeText: '' }),
       event({ eventId: 'e2', placeText: '   ' }),
@@ -91,7 +91,7 @@ describe('buildPlaceBackfillPlan - skip', () => {
     expect(plan.skips.map((s) => s.reason)).toEqual(['empty-place', 'empty-place'])
   })
 
-  it('null safety: placeText null/undefined dan existingPlaceId null/undefined tidak melempar', () => {
+  it('null safety: null/undefined placeText and existingPlaceId do not throw', () => {
     const plan = buildPlaceBackfillPlan([
       event({ eventId: 'e1', placeText: null, existingPlaceId: null }),
       event({ eventId: 'e2', placeText: undefined, existingPlaceId: undefined }),
@@ -102,19 +102,19 @@ describe('buildPlaceBackfillPlan - skip', () => {
   })
 })
 
-describe('buildPlaceBackfillPlan - idempotensi dan multi-tree', () => {
-  it('dipanggil dua kali dengan input sama: hasil rencana identik (murni)', () => {
+describe('buildPlaceBackfillPlan - idempotency and multi-tree', () => {
+  it('called twice with the same input: identical plan result (pure)', () => {
     const input = [event(), event({ eventId: 'e2', memberId: 'm2', placeText: 'solo jawa tengah' })]
     const first = buildPlaceBackfillPlan(input)
     const second = buildPlaceBackfillPlan(input)
     expect(second).toEqual(first)
   })
 
-  it('pass kedua setelah link terisi dan place tercatat: nol create, nol link, semua skip', () => {
+  it('second pass after links are filled and places recorded: zero create, zero link, all skip', () => {
     const input = [event({ placeText: 'Bandung, Jawa Barat' })]
     const first = buildPlaceBackfillPlan(input)
 
-    // Simulasi run pertama selesai: place dibuat dan setiap event terlink.
+    // Simulate the first run completing: the place is created and every event linked.
     const created = first.createPlaces.map((p) => ({
       treeId: p.treeId,
       normalizedName: p.normalizedName,
@@ -132,7 +132,7 @@ describe('buildPlaceBackfillPlan - idempotensi dan multi-tree', () => {
     expect(second.skips[0]?.reason).toBe('already-linked')
   })
 
-  it('multi-tree terpisah: nama sama di dua tree menghasilkan dua createPlaces', () => {
+  it('multiple trees kept separate: the same name in two trees yields two createPlaces', () => {
     const plan = buildPlaceBackfillPlan([
       event({ eventId: 'e1', treeId: 't1', placeText: 'Yogyakarta' }),
       event({ eventId: 'e2', treeId: 't2', placeText: 'yogyakarta' }),

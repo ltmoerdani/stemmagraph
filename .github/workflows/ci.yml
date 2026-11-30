@@ -5,7 +5,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
     branches-ignore: [main]
 
@@ -37,8 +37,16 @@ jobs:
           npx tsc -p tsconfig.app.json --noEmit
           npx tsc -p tsconfig.node.json --noEmit
 
+      # Build before the test step: the PWA audit tests
+      # (src/lib/pwa-*.test.ts) read dist/sw.js and
+      # dist/manifest.webmanifest, so running tests on a clean checkout
+      # without a build fails them. Building first also means those audits
+      # verify the real artifact.
       - name: Build (local mode)
         run: npm run build
+
+      - name: Unit tests
+        run: npm test
 
       - name: Verify (7 harness, tanpa DATABASE_URL)
         run: npm run verify

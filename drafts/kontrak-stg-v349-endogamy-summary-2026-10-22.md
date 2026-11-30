@@ -1,0 +1,22 @@
+# GOAL Contract v349-STG-ENDOGAMY-SUMMARY phase i (pure, 22 Oct 2026, PM Ardi)
+
+## Anchor and PM verification status (first-hand, wake-113)
+
+- Anchor: `getEndogamySummary(): ?EndogamyRate` in wt_statistic.php line 743, delegating to `EndogamyRepository::summary()`. Anchor doc comment: endogamy summary = testable-couple count, count sharing >= 1 common ancestor within the default depth, resulting percentage, and the depth used. Null when there is NO testable couple (a tree without parentage links).
+- Anchor comment line 113: cousin-marriage / shared-ancestor rate within FOUR generations (Family tab).
+- Anti-dup CLEAN first-hand: grep endogam: NONE in src/ and server/ on origin/develop 5bf5477, git log --all -- '*endogamy*': NONE, GOAL_HISTORY and drafts: NO v349.
+- Substantively different from v326 consanguinity (merged): v326 computes the minimum generation distance k between the two spouses of ONE union through a common ancestor, outputting degreeCounts k. v349 computes an AGGREGATE SUMMARY across unions with a MAXIMUM DEPTH of 4 generations (the anchor default depth), outputting testable/shared/proportion/depth, WITHOUT degree detail. A comparison < k maxDepth, NOT a k equality.
+- Branch base: origin/develop 5bf5477 (v348 merged wake-112, origin AND github identical, verified by ls-remote).
+
+## AC
+
+1. EXACTLY 2 NEW files: `src/lib/stats/endogamy-summary.ts` and `src/lib/stats/endogamy-summary.test.ts`. Changing other files is FORBIDDEN, touching the lockfile is FORBIDDEN.
+2. PURE module: no imports at all (mirroring the consanguinity.ts pattern, which imports the FamilyGraph type; a type import from ../genealogy/family-graph is allowed). Without I/O, without Date, without random, deterministic, the output order follows the input order.
+3. Module API: `analyzeEndogamy(graph: FamilyGraph, options?: { maxDepth?: number })`. Default maxDepth = 4 (the anchor four generations). A maxDepth that is not an integer >= 1: indexed Error.
+4. Testable union: a union with EXACTLY 2 spouses of different ids (both appear in graph.personIds; an id unknown in personIds still counts as a valid spouse, the v326 pattern does not require personIds membership) and BOTH spouses have a parentage trace in the graph (they appear as a child in parentEdges OR have a reachable parent). A non-testable union: does not enter evaluated, does not throw.
+5. Shared ancestor: the ancestor set of each spouse including itself (BFS upward via parentEdges, self distance = 0, visited per root, v326 pattern); count the pairs (a, b) with a common ancestor c where dist(a,c) + dist(b,c) <= maxDepth. A union is shared when at least one qualifying pair exists.
+6. Output `EndogamySummaryResult`: { testable: number, shared: number, proportionPct: number, maxDepth: number }. proportionPct = 100 * shared / testable rounded to 1 decimal (v325/v326 pattern); testable = 0 -> proportionPct = 0. Empty graph / no union: a zero result WITHOUT throwing (the anchor is null-safe, v326 pattern).
+7. Strict indexed parsing, v344/v346 pattern (prefix endogamy-summary): graph not an object, personIds/unions/parentEdges not an array, union not an object, spouses not an array, spouse id not a string, empty spouse id string, parentEdge not an object, child not a string, parents not an array or an element not a string: THROWN as an indexed Error, NOT silently filtered.
+8. Vitest, at least 16 cases, covering: empty graph; union without 2 spouses; a 2-spouse union without parentage (not testable); first cousins k=2, pair distance 1+1 through a grandparent (shared within depth 4); cousins with a total distance of 6 > 4 (not shared); siblings k=2, pair 1+1 (shared); an explicit maxDepth of 2 removing the distance-3 pair; maxDepth 0 and -1 and 1.5 and '4' throw; union input order; proportionPct rounded to 1 decimal; testable 0 -> pct 0; parentEdges cycle safe; a child edge with multiple parents deduped in BFS; a union with the same spouse id (skipped); every wrong-shape throw.
+9. Gates: npx vitest run endogamy-summary (new file, all passing), npx vitest run src/lib/genealogy (baseline not regressed), npm run build rc 0, npx tsc --noEmit rc 0, npx eslint src/lib/stats/endogamy-summary.ts src/lib/stats/endogamy-summary.test.ts rc 0, em dash 0 in both files.
+10. Granular commits on branch `improve/stg-v349-endogamy-summary`, the first commit before minute 10, push origin after each commit. Self-merging into develop is FORBIDDEN, touching main/staging is FORBIDDEN, QA R1 by PM once the push is stable.

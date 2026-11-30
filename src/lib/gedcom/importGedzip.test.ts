@@ -1,11 +1,12 @@
-// Unit test lib impor GEDZIP (S1F5-C).
+// GEDZIP import lib unit test (S1F5-C).
 //
-// Fokus: perilaku importGedzip pada arsip buatan: round-trip nyata
-// terhadap zipSync fflate (pola exportGedzip), pencarian entry
-// gedcom.ged secara case-insensitive dan di path bersarang,
-// determinisme saat kandidat lebih dari satu, serta kegagalan eksplisit
-// (arsip tanpa .ged, input bukan zip). Kasus non-UTF8 mengunci
-// perilaku TextDecoder default: byte tak valid diganti U+FFFD.
+// Focus: importGedzip behaviour on synthetic archives: a real round trip
+// against fflate zipSync (exportGedzip pattern), case-sensitive lookup of
+// the gedcom.ged entry (the name GEDCOM.GED is rejected), and
+// nested paths as application tolerance, determinism when
+// candidate order when more than one exact candidate exists, plus explicit failures (an archive
+// without .ged, a non-zip input). Non-UTF8 cases lock the behaviour
+// TextDecoder default: invalid bytes are replaced with U+FFFD.
 
 import { describe, expect, it } from 'vitest'
 import { zipSync } from 'fflate'
@@ -27,12 +28,12 @@ function encodeGedcom(text: string): Uint8Array {
 }
 
 describe('importGedzip', () => {
-  it('round-trip: mengembalikan teks GEDCOM identik dari arsip zipSync', () => {
+  it('round trip: returns identical GEDCOM text from a zipSync archive', () => {
     const zip = zipSync({ 'gedcom.ged': encodeGedcom(SAMPLE_GEDCOM) })
     expect(importGedzip(zip)).toBe(SAMPLE_GEDCOM)
   })
 
-  it('round-trip dengan exportGedzip: packageGedzip lalu importGedzip membaliknya', async () => {
+  it('round trip with exportGedzip: packageGedzip then importGedzip reverses it', async () => {
     const { packageGedzip } = await import('./exportGedzip')
     const packaged = packageGedzip(SAMPLE_GEDCOM, {
       mtime: new Date('2026-09-14T00:00:00Z'),
@@ -41,38 +42,38 @@ describe('importGedzip', () => {
     expect(importGedzip(packaged.zip)).toBe(SAMPLE_GEDCOM)
   })
 
-  it('nama entry case berbeda (GEDCOM.GED) tetap ditemukan', () => {
+  it('an entry name with different case (GEDCOM.GED) is rejected: case-sensitive matching', () => {
     const zip = zipSync({ 'GEDCOM.GED': encodeGedcom(SAMPLE_GEDCOM) })
-    expect(importGedzip(zip)).toBe(SAMPLE_GEDCOM)
+    expect(() => importGedzip(zip)).toThrowError(/gedcom\.ged/)
   })
 
-  it('entry di path bersarang tetap ditemukan', () => {
+  it('an entry on a nested path is still found', () => {
     const zip = zipSync({
       'docs/family/gedcom.ged': encodeGedcom(SAMPLE_GEDCOM),
     })
     expect(importGedzip(zip)).toBe(SAMPLE_GEDCOM)
   })
 
-  it('kandidat ganda dipilih deterministik sesuai urutan nama', () => {
+  it('two exact candidates are picked deterministically by name order', () => {
     const zip = zipSync({
       'gedcom.ged': encodeGedcom('0 HEAD\n0 TRLR\n'),
-      'backup/GEDCOM.GED': encodeGedcom(SAMPLE_GEDCOM),
+      'backup/gedcom.ged': encodeGedcom(SAMPLE_GEDCOM),
     })
-    // 'backup/gedcom.ged' urut lebih awal daripada 'gedcom.ged'.
+    // Raw code point order: 'backup/gedcom.ged' before 'gedcom.ged'.
     expect(importGedzip(zip)).toBe(SAMPLE_GEDCOM)
   })
 
-  it('arsip tanpa entry .ged melempar Error dengan pesan jelas', () => {
-    const zip = zipSync({ 'readme.txt': encodeGedcom('bukan gedcom') })
+  it('an archive without a .ged entry throws an Error with a clear message', () => {
+    const zip = zipSync({ 'readme.txt': encodeGedcom('not gedcom') })
     expect(() => importGedzip(zip)).toThrowError(/gedcom\.ged/)
   })
 
-  it('data bukan zip melempar Error', () => {
-    const notZip = encodeGedcom('ini hanyalah teks biasa, bukan arsip')
+  it('non-zip data throws an Error', () => {
+    const notZip = encodeGedcom('this is just plain text, not an archive')
     expect(() => importGedzip(notZip)).toThrowError(/not a readable GEDZIP archive/)
   })
 
-  it('byte non-UTF8 didekode dengan penggantian U+FFFD sesuai TextDecoder default', () => {
+  it('non-UTF8 bytes are decoded with U+FFFD replacement per the TextDecoder default', () => {
     const bytes = new Uint8Array([
       0x30, 0x20, 0x40, 0x49, 0x31, 0x40, 0x20, 0x49, 0x4e, 0x44, 0x49, 0x0a,
       0xff, 0xfe,

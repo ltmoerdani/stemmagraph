@@ -2,6 +2,124 @@
   "app": {
     "brand": "FamilyTree"
   },
+  "common": {
+    "close": "Tutup",
+    "done": "Selesai"
+  },
+  "offline": {
+    "banner": "Data dimuat dari perangkat karena koneksi terputus",
+    "reconnect": {
+      "refreshed": "Data pohon dimuat ulang dari server, koneksi kembali",
+      "kept": "Data lokal lebih baru, tidak ditimpa server"
+    },
+    "outbox": {
+      "pending": "Perubahan lokal menunggu: {{count}}",
+      "send": "Kirim ke server",
+      "confirm": "Kirim {{count}} perubahan lokal ke server?",
+      "flushed": "Perubahan lokal terkirim ke server",
+      "failed": "Pengiriman perubahan lokal gagal, dicoba lagi nanti",
+      "cancel": "Batal",
+      "confirm_desc": "Perubahan lokal akan dikirim ke server dan dihapus dari perangkat setelah berhasil."
+    }
+  },
+  "stats": {
+    "ageGroups": {
+      "title": "Kelompok Umur PBB",
+      "children": "Anak-anak (0-14)",
+      "adults": "Dewasa (15-64)",
+      "seniors": "Lansia (65+)"
+    },
+    "upcomingBirthdays": {
+      "title": "Ulang Tahun Terdekat",
+      "today": "Hari ini",
+      "tomorrow": "Besok",
+      "inDays_one": "{{count}} hari lagi",
+      "inDays_other": "{{count}} hari lagi",
+      "turningAge_ordinal_one": "Ulang tahun ke-{{count}}",
+      "turningAge_ordinal_two": "Ulang tahun ke-{{count}}",
+      "turningAge_ordinal_few": "Ulang tahun ke-{{count}}",
+      "turningAge_ordinal_other": "Ulang tahun ke-{{count}}"
+    },
+    "upcomingAnniversaries": {
+      "title": "Peringatan Pernikahan Terdekat",
+      "today": "Hari ini",
+      "tomorrow": "Besok",
+      "inDays_one": "{{count}} hari lagi",
+      "inDays_other": "{{count}} hari lagi",
+      "anniversaryYear_ordinal_one": "Peringatan {{count}} tahun",
+      "anniversaryYear_ordinal_two": "Peringatan {{count}} tahun",
+      "anniversaryYear_ordinal_few": "Peringatan {{count}} tahun",
+      "anniversaryYear_ordinal_other": "Peringatan {{count}} tahun"
+    },
+    "generations": {
+      "title": "Generasi",
+      "count_one": "{{count}} generasi",
+      "count_other": "{{count}} generasi"
+    },
+    "familySize": {
+      "title": "Ukuran Keluarga",
+      "average": "Rata-rata anak per keluarga",
+      "median": "Median anak per keluarga",
+      "terbesar": "Keluarga terbesar",
+      "jumlah": "Jumlah keluarga",
+      "bucket": {
+        "zero": "Tanpa anak",
+        "oneToTwo": "1 sampai 2 anak",
+        "threeToFour": "3 sampai 4 anak",
+        "fivePlus": "5 anak atau lebih"
+      }
+    },
+    "oldestLiving": {
+      "title": "Anggota hidup tertua",
+      "rank": "Peringkat {{rank}}"
+    },
+    "citationQuality": {
+      "quay3": "Bukti primer langsung",
+      "quay2": "Bukti sekunder",
+      "quay1": "Bukti diragukan",
+      "quay0": "Tidak andal",
+      "missing": "Tanpa penilaian",
+      "invalid": "Nilai tidak sah",
+      "withNote": "Dengan catatan",
+      "withoutNote": "Tanpa catatan",
+      "avgNotesPerCitation": "Rata-rata catatan per sitasi",
+      "totalNotes": "Total catatan"
+    },
+    "sourceRecordStats": {
+      "bucketZero": "Tanpa sitasi",
+      "bucketOne": "Satu sitasi",
+      "bucketTwoToFour": "Dua sampai empat sitasi",
+      "bucketFiveToNine": "Lima sampai sembilan sitasi",
+      "bucketTenPlus": "Sepuluh sitasi atau lebih",
+      "orphanSources": "Sumber tanpa pemanfaat",
+      "danglingCitations": "Sitasi menuju sumber tak dikenal",
+      "withNote": "Dengan catatan",
+      "withoutNote": "Tanpa catatan",
+      "totalNotes": "Total catatan",
+      "bucketZeroPercent": "Persentase tanpa sitasi",
+      "bucketOnePercent": "Persentase satu sitasi",
+      "bucketTwoToFourPercent": "Persentase dua sampai empat sitasi",
+      "bucketFiveToNinePercent": "Persentase lima sampai sembilan sitasi",
+      "bucketTenPlusPercent": "Persentase sepuluh sitasi atau lebih",
+      "percentWithNote": "Persentase dengan catatan",
+      "avgNotesPerSource": "Rata-rata catatan per sumber"
+    },
+    "datasetOverview": {
+      "title": "Ringkasan Dataset",
+      "description": "Ringkasan agregat lintas modul statistik: inventaris rekaman, ukuran keluarga, populasi hidup, sumber, kualitas sitasi, dan catatan"
+    },
+    "familyDistribution": {
+      "title": "Sebaran Keluarga",
+      "summary": "{{total}} anggota dengan data lokasi, {{excluded}} tanpa lokasi"
+    },
+    "placeDistribution": {
+      "title": "Peta sebaran anggota",
+      "empty": "Belum ada tempat berkooordinat pada pohon ini",
+      "legend": "Ukuran lingkaran = jumlah tempat yang bulat ke sel 2 desimal",
+      "markerTitle_one": "{{count}} tempat di area ini",
+      "markerTitle_other": "{{count}} tempat di area ini"
+    }
+  },
   "header": {
     "language": "Bahasa",
     "nav": {
@@ -25,6 +143,10 @@
     "share": "Bagikan"
   },
   "export": {
+    "jsonButton": "Export JSON ber-schema",
+    "jsonError": "Export JSON gagal",
+    "photosButton": "Export Foto ZIP",
+    "photosError": "Export foto gagal",
     "privacy": {
       "title": "Privasi Ekspor",
       "modeClean": "Privat bersih (siap dibagikan)",
@@ -48,11 +170,114 @@
       "skipped": "{{count}} relasi dilewati (rujukan tak dikenal)",
       "failed": "{{count}} anggota gagal disimpan"
     },
+    "undo": {
+      "button": "Batalkan impor terakhir",
+      "busy": "Membatalkan impor...",
+      "done": "Impor dibatalkan: {{members}} anggota dan {{relations}} relasi dihapus",
+      "unsafe": "Impor tidak dapat dibatalkan otomatis: {{count}} id bertabrakan dengan data pohon yang sudah ada",
+      "failed": "Sebagian atau seluruh pembatalan gagal. Data mungkin belum kembali seperti semula"
+    },
     "errors": {
       "noTree": "Tidak ada pohon keluarga aktif. Buka atau buat pohon dulu.",
       "unreadable": "File tidak dapat dibaca sebagai GEDCOM atau GEDZIP.",
       "empty": "Tidak ada data individu pada file ini.",
       "generic": "Impor gagal. Periksa file lalu coba lagi."
+    },
+    "csv": {
+      "title": "Impor CSV (anggota)",
+      "template": "Unduh template CSV",
+      "choose": "Pilih file .csv atau .xlsx",
+      "confirm": "Impor baris valid",
+      "cancel": "Batal",
+      "busy": "Mengimpor...",
+      "preview": {
+        "title": "Pratinjau: {{file}}",
+        "valid": "{{count}} baris valid",
+        "invalid": "{{count}} baris tidak valid:",
+        "rowItem": "Baris {{row}}: {{reason}}"
+      },
+      "summary": "Impor CSV selesai: {{ok}} anggota dibuat, {{fail}} gagal",
+      "errors": {
+        "unreadable": "File tidak dapat dibaca sebagai teks.",
+        "generic": "Impor CSV gagal. Periksa file lalu coba lagi.",
+        "xlsxUnreadable": "File Excel tidak dapat dibaca sebagai .xlsx yang sah."
+      }
+    },
+    "gedcom": {
+      "title": "Impor GEDCOM Silsilah (.ged / .gdz)",
+      "dropTitle": "Seret & letakkan file GEDCOM di sini",
+      "dropSubtitle": "Mendukung format file .ged dan arsip terkompresi .gdz (maks 15MB)",
+      "fileInput": "Pilih file GEDCOM",
+      "browse": "Pilih dari Komputer",
+      "chooseAnother": "Ganti File",
+      "applyButton": "Terapkan Impor ke Pohon",
+      "cancel": "Batal",
+      "successTitle": "Impor Silsilah Berhasil!",
+      "successSubtitle": "Data silsilah telah berhasil dimasukkan ke dalam basis data pohon aktif.",
+      "createdMembers": "Individu Dibuat:",
+      "createdRelations": "Relasi Dibuat:",
+      "problemsTitle": "Peringatan Struktur Baris",
+      "problemLine": "Baris {{line}}",
+      "stats": {
+        "individuals": "Individu",
+        "families": "Famili",
+        "notes": "Catatan",
+        "problems": "Baris Bermasalah"
+      },
+      "progress": {
+        "parsing": "Menyiapkan plan impor...",
+        "writing": "Menerapkan data ke database pohon...",
+        "done": "Impor selesai dengan sukses!"
+      },
+      "errors": {
+        "invalidExtension": "Ekstensi file harus .ged atau .gdz",
+        "tooLarge": "Ukuran file melebihi batas maksimal 15MB",
+        "archiveUnreadable": "Gagal membaca arsip GEDCOM/GEDZIP",
+        "parseFailed": "Gagal mem-parsing isi file GEDCOM",
+        "readFailed": "Gagal membaca file",
+        "empty": "Tidak ada individu valid ditemukan dalam file GEDCOM",
+        "applyFailed": "Terjadi kesalahan saat menerapkan impor",
+        "problemLineStructure": "Struktur baris tidak lengkap (level tanpa tag)"
+      },
+      "server": {
+        "apply": "Terapkan impor ke server",
+        "applySummary": "{{members}} anggota dan {{relations}} relasi dibuat, {{skipped}} relasi dilewati, {{failed}} anggota gagal.",
+        "applyTitle": "Impor server selesai",
+        "applying": "Menerapkan impor...",
+        "errors": {
+          "unknown": "Terjadi kesalahan yang tidak diketahui saat impor server.",
+          "unavailable": "Layanan impor GEDCOM tidak tersedia di mode ini.",
+          "GEDCOM_BAD_REQUEST": "Permintaan impor tidak sah. Muat ulang halaman lalu coba lagi.",
+          "GEDCOM_NO_FILE": "File GEDCOM tidak ditemukan pada permintaan.",
+          "GEDCOM_NO_FILENAME": "Berkas unggahan tidak membawa nama file.",
+          "GEDCOM_BAD_EXTENSION": "Ekstensi file harus .ged atau .gdz.",
+          "GEDCOM_TOO_LARGE": "Ukuran file melebihi batas 10 MB.",
+          "GEDCOM_INVALID_ARCHIVE": "Arsip bukan file GEDZIP yang sah.",
+          "GEDCOM_MALFORMED": "File bukan dokumen GEDCOM yang valid.",
+          "GEDCOM_PREVIEW_ERROR": "Server gagal menyiapkan pratinjau. Coba lagi.",
+          "INVALID_GEDCOM": "File bukan dokumen GEDCOM yang valid.",
+          "GEDCOM_APPLY_ERROR": "Server gagal menerapkan impor. Coba lagi.",
+          "NO_PENDING_UNDO": "Tidak ada impor yang bisa dibatalkan.",
+          "UNDO_EXPIRED": "Jangka waktu pembatalan sudah lewat.",
+          "UNDO_TOKEN_MISMATCH": "Token pembatalan tidak cocok.",
+          "UNDO_RESTORE_FAILED": "Server gagal memulihkan snapshot."
+        },
+        "gateRejectItem": "Baris {{line}}: {{reason}}",
+        "gateRejects": "{{count}} baris ditolak gate skema:",
+        "parseWarnings": "{{count}} peringatan parse ditemukan.",
+        "planInfo": "Menampilkan {{shown}} dari {{total}} rencana perubahan.",
+        "planTruncated": "Rencana perubahan dipotong, sebagian entri tidak ditampilkan.",
+        "previewDone": "Pratinjau server selesai.",
+        "previewTitle": "Pratinjau impor server: {{file}}",
+        "previewing": "Memeriksa file di server...",
+        "summary": "Total {{total}} entri: {{newCount}} baru, {{matches}} kandidat cocok, {{skipped}} dilewati, {{living}} menyentuh data hidup.",
+        "undo": "Batalkan impor ini",
+        "undoConfirm": "Batalkan impor ini dan kembalikan pohon seperti semula?",
+        "undoDoneTitle": "Pembatalan impor selesai",
+        "undoSummary": "{{restored}} anggota dikembalikan dari snapshot.",
+        "undoUntil": "Impor dapat dibatalkan sampai {{until}}.",
+        "undoing": "Membatalkan impor..."
+      }
     }
   },
   "toolbar": {
@@ -105,7 +330,13 @@
     "created": "Dibuat {{date}}",
     "emptyTitle": "Belum Ada Silsilah",
     "emptyDesc": "Mulai dengan membuat silsilah pertama Anda",
-    "createFirst": "Buat Silsilah Pertama"
+    "createFirst": "Buat Silsilah Pertama",
+    "seedTemplateUnavailable": "Template data tidak tersedia: penyimpanan ini tidak mendukung pengisian contoh.",
+    "seedPartialFailure_one": "Sebagian data contoh gagal dibuat ({{count}} masalah); sisa pohon tetap bisa dipakai",
+    "seedPartialFailure_other": "Sebagian data contoh gagal dibuat ({{count}} masalah); sisa pohon tetap bisa dipakai",
+    "seedFailed": "Gagal membuat pohon dari template. Coba lagi.",
+    "seedPickBusy": "Menyiapkan contoh silsilah...",
+    "dedupMergeReason": "Merge duplikat hasil review: pasangan {{pairId}} diterima reviewer (ACCEPT)"
   },
   "createModal": {
     "title": "Buat Silsilah Keluarga Baru",
@@ -175,7 +406,10 @@
     "items": {
       "pendingCreated": "{{name}} ({{email}}) mendaftar dan menunggu aktivasi.",
       "activated": "Akun Anda sudah diaktifkan. Selamat menyusun silsilah.",
-      "unknown": "Notifikasi baru: {{type}}"
+      "unknown": "Notifikasi baru: {{type}}",
+      "erasureRequested": "Permintaan penghapusan data ({{action}}) tercatat untuk anggota keluarga. Referensi: {{evidence}}.",
+      "erasureCancelled": "Permintaan penghapusan data untuk anggota keluarga dibatalkan ({{action}}). Referensi: {{evidence}}.",
+      "erasurePurged": "Data anggota keluarga sudah dihapus permanen ({{action}}). Referensi: {{evidence}}."
     }
   },
   "admin": {
@@ -417,9 +651,323 @@
     "proposeSent": "Usulan terkirim dan menunggu keputusan pemilik.",
     "proposeFailed": "Gagal mengirim usulan."
   },
+  "dedupReview": {
+    "open": "Cek Duplikat",
+    "score": "skor",
+    "decision": {
+      "accept": "Terima",
+      "reject": "Bukan orang sama",
+      "skip": "Ragu"
+    },
+    "reason": {
+      "sameFirstName": "nama depan sama",
+      "sameLastName": "nama belakang sama",
+      "sameBirthYear": "tahun lahir sama"
+    },
+    "section": {
+      "strong": "Kemiripan kuat",
+      "review": "Perlu ditinjau"
+    },
+    "empty": {
+      "strong": "tidak ada kandidat kemiripan kuat",
+      "review": "tidak ada kandidat yang perlu ditinjau"
+    },
+    "summary": {
+      "strong": "kuat",
+      "review": "tinjau"
+    }
+  },
+  "dedup": {
+    "entry": {
+      "warningTitle": "Anggota dengan nama serupa sudah ada di tree ini. Periksa sebelum menyimpan.",
+      "scoreLabel": "Skor",
+      "reasonsLabel": "Alasan",
+      "proceed": "Lanjut",
+      "cancel": "Batal",
+      "reason": {
+        "EXACT_NAME": "Nama sama persis",
+        "NORMALIZED_NAME": "Nama sama setelah penyeragaman",
+        "FUZZY_NAME": "Nama mirip",
+        "SAME_MARGA": "Marga sama",
+        "SAME_BIRTH_YEAR": "Tahun lahir sama",
+        "BIRTH_YEAR_OVERLAP": "Tahun lahir berdekatan",
+        "SAME_GENDER": "Gender sama",
+        "SAME_NICKNAME": "Nama panggilan sama"
+      }
+    },
+    "merge": {
+      "title": "Gabung anggota duplikat",
+      "subtitle": "Tinjau dua anggota sebelum digabung",
+      "duplicateSide": "Entri baru (akan ditandai merged)",
+      "primarySide": "Anggota existing (dipertahankan)",
+      "birthDate": "Tanggal lahir",
+      "marga": "Marga",
+      "relationCount": "Jumlah relasi",
+      "explain": "Relasi dan catatan peristiwa entri baru dipindah ke anggota existing, entri baru ditandai merged tanpa menghapus data. Tindakan ini tidak dapat dibatalkan.",
+      "confirmLabel": "Ketik nama anggota existing ({{name}}) untuk mengaktifkan tombol gabung",
+      "execute": "Gabungkan",
+      "merging": "Menggabungkan...",
+      "cancel": "Batal",
+      "success": "Anggota berhasil digabung. Data tree sudah diperbarui.",
+      "failed": "Gagal menggabungkan anggota. Coba lagi."
+    },
+    "unmerge": {
+      "title": "Un-merge anggota",
+      "subtitle": "Balikkan merge untuk {{name}}",
+      "consequence": "Relasi dan facts yang pindah saat merge akan dikembalikan ke record lama persis dari jurnal merge. Data berubah sejak merge membuat undo ditolak demi keamanan.",
+      "confirmLabel": "Ketik nama {{name}} untuk mengaktifkan tombol",
+      "execute": "Un-merge",
+      "success": "Merge berhasil dibalikkan. Relasi dan facts kembali ke record lama.",
+      "failed": "Un-merge gagal",
+      "cancel": "Batal",
+      "close": "Tutup",
+      "mergedBadge": "Merged",
+      "openUnmerge": "Un-merge",
+      "errNotMerged": "Anggota ini tidak sedang merged",
+      "errNoJournal": "Merge lama tanpa jurnal tidak bisa di-undo",
+      "errPrimaryMerged": "Anggota primary sendiri sedang merged; selesaikan merge itu dulu",
+      "errJournalMismatch": "Data sekarang tidak cocok dengan jurnal merge; undo ditolak demi keamanan"
+    }
+  },
+  "memberPhoto": {
+    "upload": "Unggah foto",
+    "change": "Ganti foto",
+    "remove": "Hapus foto",
+    "confirmTitle": "Konfirmasi foto anggota",
+    "confirmApply": "Terapkan",
+    "confirmCancel": "Batal",
+    "removing": "Menghapus...",
+    "uploading": "Mengunggah...",
+    "TOO_LARGE": "Ukuran foto melebihi 10 MB.",
+    "TOO_SMALL": "Dimensi foto terlalu kecil (minimum 16 piksel).",
+    "NOT_AN_IMAGE": "File bukan gambar JPEG, PNG, atau WebP yang sah.",
+    "EMPTY_FILE": "File kosong.",
+    "FORBIDDEN_TREE": "Peran Anda pada pohon ini tidak mengizinkan mengubah foto anggota.",
+    "API_ERROR": "Gagal memproses foto. Coba lagi.",
+    "loadFailed": "Gagal memuat foto."
+  },
+  "mergeApproval": {
+    "status": {
+      "PENDING": "Menunggu persetujuan",
+      "APPROVED": "Disetujui",
+      "REJECTED": "Ditolak",
+      "EXECUTED": "Dieksekusi",
+      "EXPIRED": "Kedaluwarsa"
+    },
+    "reason": {
+      "RELATION_REWIRE": "Relasi yang diarahkan ulang: {{actual}} (batas {{threshold}})",
+      "RELATION_DELETE": "Relasi internal yang terhapus: {{actual}} (batas {{threshold}})",
+      "FACTS_MOVED": "Facts yang dipindah: {{actual}} (batas {{threshold}})",
+      "GENERATION_BOTH_CONNECTED": "Kedua anggota sama-sama terhubung di graf generasi"
+    },
+    "dialog": {
+      "approveTitle": "Setujui merge berisiko",
+      "rejectTitle": "Tolak merge berisiko",
+      "approveConfirm": "Setujui",
+      "rejectConfirm": "Tolak",
+      "cancel": "Batal",
+      "reasonsLabel": "Alasan merge masuk antrian",
+      "expiresLabel": "Batas waktu keputusan"
+    },
+    "pending": {
+      "success": "Merge berisiko masuk antrian persetujuan. Anggota belum digabung sampai owner atau editor lain menyetujui.",
+      "queueEmpty": "Tidak ada permintaan persetujuan merge",
+      "requestedBy": "Diminta oleh",
+      "decidedBy": "Diputuskan oleh"
+    },
+    "panel": {
+      "open": "Lihat antrian persetujuan merge",
+      "title": "Persetujuan merge: {{name}}",
+      "loading": "Memuat antrian persetujuan...",
+      "loadFailed": "Gagal memuat antrian persetujuan."
+    },
+    "error": {
+      "CANNOT_APPROVE_OWN_REQUEST": "Pemohon merge tidak boleh memutuskan sendiri; minta owner atau editor lain",
+      "ALREADY_DECIDED": "Permintaan ini sudah diputuskan",
+      "EXPIRED": "Permintaan persetujuan sudah kedaluwarsa; ajukan merge lagi",
+      "PLAN_MISMATCH": "Data sekarang tidak cocok dengan rencana yang disetujui; ajukan merge lagi"
+    }
+  },
+  "calendarFeed": {
+    "open": "Langganan kalender",
+    "panel": {
+      "title": "Langganan kalender: {{name}}",
+      "inactive": "Feed kalender belum aktif untuk pohon ini. Buat token untuk mendapatkan URL langganan ICS.",
+      "urlLabel": "URL langganan (rahasia: jangan dibagikan ke luar keluarga):",
+      "copy": "Salin URL",
+      "copied": "Tersalin",
+      "hintGoogle": "Google Calendar: Setelan, Tambahkan kalender, From URL, tempel URL di atas.",
+      "hintApple": "Apple Calendar: ikuti URL feed lewat menu File (kalender baru dari URL). Outlook: Add Calendar, subscribe from web.",
+      "create": "Buat token",
+      "rotate": "Rotate token",
+      "revoke": "Cabut akses"
+    }
+  },
   "memberEdit": {
     "privacyStatus": "Status Privasi",
     "privacyShared": "Dibagikan, sertakan dalam ekspor silsilah publik",
-    "privacyPrivate": "Privat, samarkan dalam ekspor silsilah publik"
+    "privacyPrivate": "Privat, samarkan dalam ekspor silsilah publik",
+    "dedup": {
+      "title": "Kemungkinan data duplikat terdeteksi",
+      "closeAria": "Tutup peringatan duplikat",
+      "score": "skor",
+      "ack": "Saya sudah memeriksa, data ini memang berbeda",
+      "nonBlocking": "Simpan tetap dapat dilanjutkan, dengan atau tanpa centang di atas.",
+      "reason": {
+        "SAME_FIRST_NAME": "Nama depan sama",
+        "SAME_LAST_NAME": "Nama belakang sama",
+        "SAME_BIRTH_YEAR": "Tahun lahir sama"
+      }
+    }
+  },
+  "consent": {
+    "title": "Persetujuan",
+    "loading": "Memuat riwayat persetujuan...",
+    "empty": "Belum ada persetujuan yang tercatat untuk member ini.",
+    "grantedNow": "Persetujuan saat ini diberikan.",
+    "revokedNow": "Persetujuan saat ini tidak diberikan.",
+    "scopeLabel": "Cakupan",
+    "scopePlaceholder": "cth. ekspor foto",
+    "noteLabel": "Catatan",
+    "notePlaceholder": "Catatan opsional untuk entri ini",
+    "grantAction": "Berikan",
+    "revokeAction": "Cabut",
+    "regrantAction": "Berikan Lagi",
+    "loadFailed": "Gagal memuat riwayat persetujuan."
+  },
+  "consentSelf": {
+    "title": "Persetujuan Data Pribadi Anda",
+    "close": "Tutup",
+    "statusGranted": "Persetujuan diberikan",
+    "statusRevoked": "Persetujuan tidak diberikan",
+    "lastAction": "Aksi terakhir",
+    "noHistory": "Belum ada catatan persetujuan.",
+    "manage": "Kelola Persetujuan",
+    "scopeLabel": "Cakupan",
+    "scopePlaceholder": "cth. ekspor foto",
+    "noteLabel": "Catatan",
+    "notePlaceholder": "Catatan opsional untuk entri ini",
+    "scopeRequired": "Cakupan wajib diisi.",
+    "grantAction": "Berikan",
+    "revokeAction": "Cabut",
+    "regrantAction": "Berikan Lagi",
+    "cancel": "Batal",
+    "confirmRevoke": "Cabut persetujuan untuk {{name}}? Tindakan ini tercatat di riwayat persetujuan.",
+    "confirmRegrant": "Berikan lagi persetujuan untuk {{name}}? Tindakan ini tercatat di riwayat persetujuan.",
+    "historyTitle": "Riwayat Persetujuan",
+    "historyLoading": "Memuat riwayat..."
+  },
+  "erasureSelf": {
+    "sectionTitle": "Pengajuan Penghapusan Data",
+    "loading": "Memuat status penghapusan...",
+    "loadFailed": "Gagal memuat status penghapusan.",
+    "pendingSince": "Pengajuan penghapusan menunggu sejak {{date}}.",
+    "requestAction": "Ajukan Penghapusan Data",
+    "cancelAction": "Batalkan Pengajuan",
+    "requestFailed": "Pengajuan gagal. Coba lagi.",
+    "cancelFailed": "Pembatalan gagal. Coba lagi.",
+    "confirmTitle": "Ajukan penghapusan data permanen?",
+    "confirmBody": "Seluruh data pribadi (nama kontak, foto, lokasi, catatan) akan dianonymisasi secara permanen. Tindakan ini tidak dapat dibatalkan.",
+    "confirmNote": "Struktur keluarga (relasi orang tua, pasangan, anak) tetap dipertahankan agar pohon keluarga tetap utuh.",
+    "confirmStay": "Kembali",
+    "confirmAccept": "Ya, Hapus Data Saya"
+  },
+  "sharePanel": {
+    "open": "Kelola tautan bagikan",
+    "title": "Tautan bagikan: {{treeName}}",
+    "listTitle": "Tautan bagikan publik",
+    "listHint": "Hanya Anda sebagai pemilik pohon yang bisa melihat daftar ini. Token tampil ter-mask; token penuh hanya muncul sekali saat tautan dibuat.",
+    "loading": "Memuat tautan bagikan...",
+    "loadFailed": "Gagal memuat tautan bagikan.",
+    "empty": "Belum ada tautan bagikan yang dibuat untuk pohon ini.",
+    "refresh": "Muat ulang",
+    "close": "Tutup",
+    "state.active": "Aktif",
+    "state.revoked": "Dicabut",
+    "mode.public": "Publik",
+    "mode.password": "Kata sandi",
+    "created": "Dibuat {{date}}",
+    "lastUsed": "terakhir dipakai {{date}}",
+    "revokedAt": "dicabut {{date}}",
+    "revoke": "Cabut",
+    "revoking": "Mencabut...",
+    "revokeFailed": "Gagal mencabut tautan bagikan.",
+    "confirmTitle": "Cabut tautan bagikan ini?",
+    "confirmBody": "Tautan {{token}} langsung berhenti bekerja di semua permukaan publik. Tindakan ini tidak bisa dibatalkan.",
+    "confirmAction": "Ya, cabut tautan",
+    "cancel": "Batal",
+    "unavailable": "Kelola tautan bagikan butuh koneksi server dan tidak tersedia di adapter ini.",
+    "createTitle": "Buat tautan bagikan",
+    "createModeLabel": "Mode tautan",
+    "createModePublic": "Publik: siapa pun dengan tautan bisa melihat",
+    "createModePassword": "Kata sandi: pengunjung harus memasukkan kata sandi",
+    "createPasswordLabel": "Kata sandi",
+    "createPasswordHint": "Minimal 8 karakter.",
+    "createPasswordPlaceholder": "Kata sandi tautan",
+    "createAction": "Buat tautan",
+    "creating": "Membuat tautan...",
+    "createFailed": "Gagal membuat tautan bagikan.",
+    "createdTitle": "Tautan bagikan dibuat",
+    "createdTokenLabel": "Salin token ini sekarang. Token penuh tidak akan ditampilkan lagi.",
+    "copyToken": "Salin token",
+    "copied": "Tersalin",
+    "done": "Selesai"
+  },
+  "form": {
+    "margaLabel": "Marga",
+    "margaHelper": "Nama marga sesuai etnis: marga (Toba, Angkola, Mandailing), merga (Karo, Pakpak), morga (Simalungun). Padanan umumnya fam.",
+    "margaSuggestLabel": "Saran:",
+    "margaSuggestAria": "Gunakan saran marga"
+  },
+  "memberForm": {
+    "haulOverrideDate": "Tanggal haul (manual)",
+    "haulOverrideHint": "Kosongkan bila haul jatuh pada tanggal wafat. Isi bila keluarga menetapkan tanggal haul berbeda."
+  },
+  "commentSection": {
+    "title": "Komentar",
+    "placeholder": "Tulis komentar untuk anggota ini",
+    "send": "Kirim",
+    "loadMore": "Muat lebih banyak",
+    "loadingMore": "Memuat",
+    "tanpaNama": "Tanpa nama",
+    "errorInline": "Komentar gagal terkirim. Coba lagi.",
+    "charsLeft": "Sisa {{remaining}} karakter",
+    "deleteAria": "Hapus komentar ini",
+    "deleteTitle": "Hapus komentar ini?",
+    "deleteBody": "Komentar yang dihapus tidak bisa dikembalikan.",
+    "deleteCancel": "Batal",
+    "deleteConfirm": "Hapus",
+    "deleting": "Menghapus",
+    "deleteSukses": "Komentar telah dihapus."
+  },
+  "kinship": {
+    "noOther": "tidak ada hubungan lain"
+  },
+  "relationshipPrivacy": {
+    "title": "Privasi relasi keluarga",
+    "description": "Atur seberapa jauh privasi relasi keluarga berlaku dan bagaimana anggota di luar jangkauan disajikan.",
+    "unavailable": "Pengaturan butuh koneksi server dan tidak tersedia di sini.",
+    "loading": "Memuat pengaturan...",
+    "loadFailed": "Pengaturan gagal dimuat.",
+    "retry": "Coba lagi",
+    "stepsLabel": "Jarak relasi dalam langkah ({{min}}-{{max}})",
+    "stepsHelper": "Anggota dalam rentang langkah ini dapat melihat detail terbatas satu sama lain. Bawaan: 2.",
+    "modeLabel": "Redaksi di luar jangkauan",
+    "modeRedactFull": "Sembunyikan semua detail",
+    "modeNameOnly": "Tampilkan nama saja",
+    "modeHelper": "Berlaku untuk anggota di luar batas langkah di atas. Bawaan: sembunyikan semua detail.",
+    "posthumousLabel": "Tahun pasca-kematian sebelum terbaca penuh ({{min}}-{{max}})",
+    "posthumousHelper": "Anggota meninggal terbaca penuh setelah sekian tahun sejak tanggal kematian tercatat. Tanggal kematian kosong mengikuti aturan living-rule. Bawaan: 30.",
+    "save": "Simpan pengaturan",
+    "saving": "Menyimpan...",
+    "saved": "Pengaturan tersimpan.",
+    "error": {
+      "stepsOutOfRange": "Jarak relasi harus bilangan bulat 1 sampai 12.",
+      "posthumousOutOfRange": "Tahun pasca-kematian harus bilangan bulat 0 sampai 100.",
+      "invalidMode": "Pilih mode redaksi yang valid.",
+      "invalidNumber": "Isi bilangan bulat.",
+      "emptyBody": "Tidak ada perubahan untuk disimpan.",
+      "saveFailed": "Pengaturan gagal disimpan. Coba lagi."
+    }
   }
 }

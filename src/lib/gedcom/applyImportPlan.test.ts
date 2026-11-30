@@ -1,8 +1,8 @@
-// Test applyImportPlan (S1F6-B): adapter palsu in-memory berupa callback
-// sederhana, tanpa DB nyata. Kasus mencakup happy path, ketahanan error
-// (member maupun relasi), guard self loop, unknown xref, duplikat, member
-// tanpa xref, urutan fase, akurasi hitungan, plan kosong, dan representasi
-// tanggal ParsedEventDate ke string.
+// Test applyImportPlan (S1F6-B): fake in-memory adapter made of simple
+// callbacks, with no real DB. Cases cover the happy path, error resilience
+// (members and relations), the self loop guard, unknown xref, duplicates,
+// member without xref, phase order, count accuracy, empty plan, and
+// ParsedEventDate to string representation.
 
 import { describe, expect, it } from 'vitest'
 import { applyImportPlan } from './applyImportPlan'
@@ -10,7 +10,7 @@ import type { CreateMemberInput, ImportApplyIO } from './applyImportPlan'
 import type { ImportPlan, PlannedMember } from './importPlan'
 import type { ParsedEventDate } from './parseEventDate'
 
-/** Member plan minimal; field opsional dibiarkan kosong. */
+/** Minimal plan member; optional fields left empty. */
 function member(xref: string | undefined, name: string | undefined): PlannedMember {
   return {
     xref,
@@ -23,7 +23,7 @@ function member(xref: string | undefined, name: string | undefined): PlannedMemb
   }
 }
 
-/** Plan dengan arrays wajib; skipped tidak dipakai di level apply. */
+/** Plan with the required arrays; skipped is unused at the apply level. */
 function plan(
   members: PlannedMember[],
   relationships: ImportPlan['relationships'] = [],
@@ -40,15 +40,15 @@ interface RelationCall {
 
 interface FakeIO {
   io: ImportApplyIO
-  /** Urutan panggilan: 'member:<name>:<id>' lalu 'relation:<a>-><b>:<t>'. */
+  /** Call order: 'member:<name>:<id>' then 'relation:<a>-><b>:<t>'. */
   log: string[]
   memberInputs: CreateMemberInput[]
   relationCalls: RelationCall[]
 }
 
 /**
- * Adapter palsu in-memory: id berurutan m1, m2, dan seterusnya. Kegagalan
- * dipicu lewat daftar nama member atau pasangan id 'a->b' relasi.
+ * Fake in-memory adapter: sequential ids m1, m2, and so on. Failures are
+ * triggered through the member name list or the relation id pair 'a->b'.
  */
 function makeFakeIO(opts: {
   failMemberNames?: string[]
@@ -63,7 +63,7 @@ function makeFakeIO(opts: {
     treeId: opts.treeId ?? 'tree-1',
     async createMember(input) {
       memberInputs.push(input)
-      if (opts.failMemberNames?.includes(input.name)) {
+      if (opts.failMemberNames?.includes(input.name ?? '')) {
         throw new Error(`boom-member:${input.name}`)
       }
       const id = `m${++seq}`
@@ -82,11 +82,11 @@ function makeFakeIO(opts: {
 }
 
 describe('applyImportPlan', () => {
-  it('happy path: 2 member, 1 spouse, 1 parent, semua tercatat dengan id terpetakan', async () => {
+  it('happy path: 2 members, 1 spouse, 1 parent, everything recorded with mapped ids', async () => {
     const fake = makeFakeIO()
     const report = await applyImportPlan(
       plan(
-        [member('I1', 'Ayah'), member('I2', 'Anak')],
+        [member('I1', 'Father'), member('I2', 'Child')],
         [
           { memberXref: 'I1', relatedXref: 'I2', type: 'spouse' },
           { memberXref: 'I1', relatedXref: 'I2', type: 'parent' },
@@ -109,7 +109,7 @@ describe('applyImportPlan', () => {
     ])
   })
 
-  it('error createMember tidak menghentikan member berikutnya', async () => {
+  it('a createMember error does not stop the next member', async () => {
     const fake = makeFakeIO({ failMemberNames: ['B'] })
     const report = await applyImportPlan(
       plan([member('I1', 'A'), member('I2', 'B'), member('I3', 'C')]),
@@ -122,7 +122,7 @@ describe('applyImportPlan', () => {
     expect(fake.memberInputs).toHaveLength(3)
   })
 
-  it('relasi yang menyentuh member gagal dibuat di-skip unknown-xref tanpa lempar', async () => {
+  it('a relation touching a failed member is skipped as unknown-xref without throwing', async () => {
     const fake = makeFakeIO({ failMemberNames: ['B'] })
     const report = await applyImportPlan(
       plan(
@@ -138,7 +138,7 @@ describe('applyImportPlan', () => {
     expect(fake.relationCalls).toEqual([])
   })
 
-  it('self loop di-skip dengan alasan self-loop meski xref dikenal', async () => {
+  it('self loop is skipped with the self-loop reason even when the xref is known', async () => {
     const fake = makeFakeIO()
     const report = await applyImportPlan(
       plan(
@@ -154,11 +154,11 @@ describe('applyImportPlan', () => {
     expect(fake.relationCalls).toEqual([])
   })
 
-  it('xref duplikat: member dibuat sekali, duplikat warning dan memakai id yang sama', async () => {
+  it('duplicate xref: member created once, repeat gets a warning and reuses the same id', async () => {
     const fake = makeFakeIO()
     const report = await applyImportPlan(
       plan(
-        [member('I1', 'A'), member('I1', 'A-lagi'), member('I2', 'B')],
+        [member('I1', 'A'), member('I1', 'A-again'), member('I2', 'B')],
         [{ memberXref: 'I1', relatedXref: 'I2', type: 'parent' }],
       ),
       fake.io,
@@ -177,7 +177,7 @@ describe('applyImportPlan', () => {
     expect(report.createdRelations).toBe(1)
   })
 
-  it('member tanpa xref tetap dibuat, id tercatat tanpa kunci map, warning no-xref', async () => {
+  it('member without xref is still created, id recorded without a map key, no-xref warning', async () => {
     const fake = makeFakeIO()
     const report = await applyImportPlan(plan([member(undefined, 'TanpaXref')]), fake.io)
     expect(report.createdMembers).toEqual([{ xref: undefined, id: 'm1' }])
@@ -187,7 +187,7 @@ describe('applyImportPlan', () => {
     expect(report.failedMembers).toEqual([])
   })
 
-  it('urutan pemanggilan: semua members dulu, baru relations', async () => {
+  it('call order: all members first, then relations', async () => {
     const fake = makeFakeIO()
     await applyImportPlan(
       plan(
@@ -210,7 +210,7 @@ describe('applyImportPlan', () => {
     expect(fake.log.filter((e) => e.startsWith('member:'))).toHaveLength(3)
   })
 
-  it('laporan createdRelations akurat di tengah campuran skip dan gagal', async () => {
+  it('createdRelations report is accurate amid a mix of skips and failures', async () => {
     const fake = makeFakeIO({
       failMemberNames: ['X-gagal'],
       failRelationPairs: ['m1->m3'],
@@ -237,7 +237,7 @@ describe('applyImportPlan', () => {
     ])
   })
 
-  it('plan kosong menghasilkan report kosong tanpa panggilan adapter', async () => {
+  it('empty plan yields an empty report with no adapter calls', async () => {
     const fake = makeFakeIO()
     const report = await applyImportPlan(plan([], []), fake.io)
     expect(report).toEqual({
@@ -253,7 +253,7 @@ describe('applyImportPlan', () => {
     expect(fake.relationCalls).toEqual([])
   })
 
-  it('createRelation melempar: tercatat di failedRelations, relasi berikutnya tetap jalan', async () => {
+  it('createRelation throws: recorded in failedRelations, the next relation still runs', async () => {
     const fake = makeFakeIO({ failRelationPairs: ['m1->m2'] })
     const report = await applyImportPlan(
       plan(
@@ -272,7 +272,7 @@ describe('applyImportPlan', () => {
     expect(fake.relationCalls).toHaveLength(2)
   })
 
-  it('tanggal ParsedEventDate jadi string via formatter, fallback teks asli bila null', async () => {
+  it('ParsedEventDate becomes a string via the formatter, falling back to the original text when null', async () => {
     const fake = makeFakeIO()
     const exact: ParsedEventDate = {
       dateKind: 'EXACT',
@@ -301,7 +301,7 @@ describe('applyImportPlan', () => {
     })
   })
 
-  it('relasi dengan kedua xref tidak dikenal di-skip unknown-xref sekali jalan', async () => {
+  it('a relation with both xrefs unknown is skipped as unknown-xref in one pass', async () => {
     const fake = makeFakeIO()
     const report = await applyImportPlan(
       plan(

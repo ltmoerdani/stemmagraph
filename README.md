@@ -32,8 +32,8 @@ Open-source, interactive, and free — forever.
 - **🧭 Multiple views** — canvas, grid, table, and list for browsing members however you like
 - **👤 Rich member profiles** — birth/death dates, places, profession, education, photos, contact info
 - **🔗 Relationship types** — parent–child, marriage, and sibling edges with custom rendering
-- **📤 Export anywhere** — download your tree as **PDF** or **PNG image**
-  - The activity feed is an application-layer view of the event store (ADR 0006); it is never included in any export format, including a future GEDCOM export.
+- **📤 Export anywhere** — download your tree as **PDF**, **PNG image**, or **GEDCOM** (`.ged` and media-inclusive `.gdzip`)
+  - The activity feed is an application-layer view of the event store (ADR 0006); it is never included in any export format.
   - Growth metrics and the k-factor dashboard (ADR 0007) are internal owner observations and are never exported either.
 - **📧 Weekly digest email**: opt-in per account with explicit consent (UU PDP), one plain-text summary of last week per tree, no personal data of living persons beyond tree names, event counts, actor account names, and the window (ADR 0008)
 - **✍️ Change review**: an editor's edit waits as a proposal beside the live record; the tree owner accepts it, rejects it with a note, or marks it distinct forever; proposals never enter any export (ADR 0009)
@@ -144,9 +144,23 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 | `npm run build` | Production build (set `GITHUB_PAGES=true` for demo build) |
 | `npm run preview` | Preview production build |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run the Vitest suite (needs `dist/` for the PWA audit tests) |
+| `npm run verify` | Run the seven verification harnesses (GEDCOM 7, GEDZIP, privacy export, canvas, poster, S14 repro/roundtrip) |
+| `npm run guard:pure-core` | Scan `src/` and `server/` for commercial patterns (also runs before every build) |
+| `npm run test:perf:setup` | Install the Playwright Chromium browser |
+| `npm run test:perf:browser` | Run the Playwright browser performance tests |
 | `npm run db:migrate` | Run Prisma migrations |
 | `npm run db:seed` | Seed database with demo data |
+| `npm run db:backup` | Back up the SQLite database |
 | `npm run db:studio` | Open Prisma Studio GUI |
+| `npm run docker:build` | Build the Docker image |
+| `npm run docker:up` | Start the stack with Docker Compose |
+
+## 📚 Documentation
+
+- **[docs/README.md](docs/README.md)** — the documentation index: contracts, GEDCOM notes, operations guides, performance reports, research, and the historical material.
+- **[docs/decisions/README.md](docs/decisions/README.md)** — all 16 architecture decision records, with the rules for adding one.
+- **[docs/vision.md](docs/vision.md)** — the product vision. Historical: last revised 2026-08-16; the gaps it listed have since shipped.
 
 ## 🏗️ Architecture
 
@@ -182,7 +196,7 @@ Contributions of **all sizes** are welcome — bug reports, feature ideas, UI po
 1. ⭐ **Star** the repo to follow along
 2. 🍴 **Fork** & clone your fork
 3. 🔀 **Create a branch**: `feat/my-awesome-idea`
-4. ✅ **Run checks**: `npm run lint && npx tsc --noEmit && npm run build`
+4. ✅ **Run checks**: `npm run lint && npx tsc -p tsconfig.app.json --noEmit && npx tsc -p tsconfig.node.json --noEmit && npm run build && npm test`
 5. 📤 **Open a PR** following the [conventions](CONTRIBUTING.md)
 
 See **[CONTRIBUTING.md](CONTRIBUTING.md)** for the full workflow, branching, and commit conventions.
@@ -193,19 +207,21 @@ New to the codebase? Look for issues labeled [`good first issue`](https://github
 
 ### Roadmap
 
-- [ ] Internationalization (i18n) — share your locale in [Discussions](https://github.com/ltmoerdani/stemmagraph/discussions)
-- [ ] GEDCOM import/export
-- [ ] Collaborative editing
-- [ ] Photo gallery per member
-- [ ] Automated tests (Vitest + Playwright)
+Shipped work, with the code that proves it:
 
-Have an idea? Open a [Discussion](https://github.com/ltmoerdani/stemmagraph/discussions) or an [issue](https://github.com/ltmoerdani/stemmagraph/issues/new).
+- [x] Internationalization (i18n) — Bahasa Indonesia (default) and English under [`src/lib/i18n/`](src/lib/i18n/); help improve translations in [Discussions](https://github.com/ltmoerdani/stemmagraph/discussions)
+- [x] GEDCOM import/export — [`src/lib/gedcom/`](src/lib/gedcom/) (GEDCOM 7 and GEDZIP), surfaced in [`ImportControls.tsx`](src/components/FamilyTree/controls/ImportControls.tsx) and [`ExportControls.tsx`](src/components/FamilyTree/controls/ExportControls.tsx)
+- [x] Collaborative editing — per-tree roles and invitations ([ADR 0002](docs/decisions/0002-roles-and-account-states.md), [ADR 0004](docs/decisions/0004-invitations-and-tree-membership.md)), plus change review ([ADR 0009](docs/decisions/0009-change-review.md))
+- [x] Per-member photo upload — [`src/lib/photo/`](src/lib/photo/) and [`MemberPhotoControls.tsx`](src/components/Sidebar/MemberPhotoControls.tsx)
+- [x] Automated tests — `npm test` (Vitest) runs in [`.github/workflows/ci.yml`](.github/workflows/ci.yml); browser performance tests run with `npm run test:perf:browser` (Playwright)
+
+Next: see the live board in [`BOARD-stemmagraph.md`](BOARD-stemmagraph.md). Have an idea? Open a [Discussion](https://github.com/ltmoerdani/stemmagraph/discussions) or an [issue](https://github.com/ltmoerdani/stemmagraph/issues/new).
 
 ## 🔐 Security
 
 - **Passwords** hashed with bcrypt (12 rounds)
 - **JWT** sessions with 7-day expiry
-- **Auth middleware** protects all API routes except `/auth/login` and `/auth/register`
+- **Auth middleware** guards every `/api/v1` route except a small public set: `auth/register`, `auth/login`, `auth/logout`, invitation lookup by token (`invitations/:token/info`), the per-tree calendar feed (`trees/:treeId/calendar.ics`), and the token-gated public share endpoints (`share/:token`, `share/:token/preview`, `share/:token/og-image`)
 - **Input validation** on every auth endpoint
 
 See **[SECURITY.md](SECURITY.md)** for responsible disclosure.

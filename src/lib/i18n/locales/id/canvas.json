@@ -39,6 +39,8 @@
     "clearSelection": "Batal Pilih",
     "membersTitle_one": "{{count}} Anggota Keluarga",
     "membersTitle_other": "{{count}} Anggota Keluarga",
+    "margaChipPrefix": "Marga: {{marga}}",
+    "filterMarga": "Marga:",
     "searchResultsFor": "Hasil pencarian untuk \"{{query}}\"",
     "show": "Tampilkan:",
     "all": "Semua",
@@ -56,6 +58,31 @@
     "showing": "Menampilkan {{from}}-{{to}} dari {{total}} anggota",
     "previous": "Sebelumnya",
     "next": "Berikutnya"
+  },
+  "familyTable": {
+    "exportDone": "Ekspor selesai: {{total}} anggota diunduh sebagai CSV.",
+    "exportFailed": "Ekspor gagal: berkas CSV tidak bisa dibuat di peramban ini.",
+    "deleteConfirm": "Hapus {{total}} anggota terpilih? Tindakan ini tidak bisa dibatalkan.",
+    "deleteResult": "{{deleted}} dihapus, {{failed}} gagal.",
+    "dismissStatus": "Tutup laporan"
+  },
+  "connect": {
+    "saveFailed": "Gagal menyimpan hubungan. Coba lagi.",
+    "dismiss": "Tutup"
+  },
+  "familyTreeControls": {
+    "layoutControls": "Kontrol Tata Letak",
+    "tierLayout": "Tata Letak Tingkat (generasi tersusun rapi)",
+    "freeLayout": "Tata Letak Bebas (susunan bebas)",
+    "tierModeHint": "Mode tingkat: geser horizontal saja",
+    "gridPattern": "Pola Kisi",
+    "showGrid": "Tampilkan Kisi",
+    "hideGrid": "Sembunyikan Kisi",
+    "dotGrid": "Kisi Titik",
+    "lineGrid": "Kisi Garis",
+    "crossGrid": "Kisi Silang",
+    "autoLayout": "Tata Letak Otomatis",
+    "fitView": "Sesuaikan Tampilan"
   },
   "relationship": {
     "selectType": "Pilih jenis hubungan:",
@@ -138,5 +165,27 @@
     "expandAllWarning": "Seluruh pohon akan dirender penuh ({{count}} individu) dan bisa berat pada perangkat lambat. Lanjutkan?",
     "collapse": "Kembalikan batas generasi",
     "tierIndicator": "{{count}} generasi • Geser horizontal saja"
+  },
+  "a11y": {
+    "node": {
+      "default": "Node anggota keluarga. Tekan Enter untuk memilih.",
+      "keyboardDisabled": "Node ini tidak bisa digerakkan dengan tombol panah karena dinonaktifkan.",
+      "ariaLiveMessage": "Node digeser ke {{direction}} pada posisi x {{x}}, y {{y}}."
+    },
+    "edge": {
+      "default": "Koneksi hubungan keluarga."
+    },
+    "controls": {
+      "ariaLabel": "Kontrol kanvas pohon keluarga",
+      "zoomIn": "Perbesar",
+      "zoomOut": "Perkecil",
+      "fitView": "Sesuaikan tampilan",
+      "interactive": "Alih interaktivitas node"
+    },
+    "minimap": "Peta mini",
+    "handle": "Pegangan koneksi"
+  },
+  "memberRedacted": {
+    "restricted": "Data dibatasi"
   }
 }

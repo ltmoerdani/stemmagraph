@@ -1,12 +1,12 @@
-// Unit test semantik mapper ekspor GEDCOM 7.0 (S-15 AC-4a).
+// Semantic unit test for the GEDCOM 7.0 export mapper (S-15 AC-4a).
 //
-// Fokus: invariant semantik keluaran exportGedcom70 pada data kecil buatan:
-// determinisme, bentuk HEAD/TRLR, penomoran xref, perakitan FAM dari relasi
-// spouse dan parent, redaksi mode clean, serta pemetaan SEX dan DEAT.
-// Ini sengaja TIDAK mengulang uji byte-round-trip fixture resmi
-// minimal70/same-sex-marriage/maximal70 yang sudah dipegang harness
-// scripts/verify-gedcom70.mjs; di sini cukup perilaku mapper dilihat dari
-// string keluarannya.
+// Focus: semantic invariants of exportGedcom70 output on small synthetic data:
+// determinism, HEAD/TRLR shape, xref numbering, FAM assembly from spouse and
+// parent relations, clean-mode redaction, and SEX and DEAT mapping.
+// This deliberately does NOT repeat the official byte-round-trip fixture tests
+// minimal70/same-sex-marriage/maximal70 already covered by the
+// scripts/verify-gedcom70.mjs harness; here the mapper behaviour is seen from
+// its output string.
 
 import { describe, expect, it } from 'vitest'
 import { version as appVersion } from '../../../package.json'
@@ -52,8 +52,8 @@ function coupleWithChild() {
     member({ id: 'b', name: 'Ibu', gender: 'female' }),
     member({ id: 'c', name: 'Anak', generation: 2 }),
   ]
-  // Kedua orang tua tercatat sebagai edge parent: syarat mapper menempatkan
-  // anak pada FAM pasangan (keduanya membentuk pasangan suami istri).
+  // Both parents are recorded as parent edges: this is the mapper's condition
+  // for placing the child in the couple FAM (the two form a married couple).
   const relationships = [
     rel('r1', 'a', 'b', 'spouse'),
     rel('r2', 'a', 'c', 'parent'),
@@ -63,14 +63,14 @@ function coupleWithChild() {
 }
 
 describe('exportGedcom70: invariant semantik', () => {
-  it('deterministik: input sama dengan exportedAt sama menghasilkan byte identik', () => {
+  it('deterministic: identical input and identical exportedAt yield identical bytes', () => {
     const { members, relationships } = coupleWithChild()
     const first = exportGedcom70({ members, relationships, exportedAt: EXPORTED_AT })
     const second = exportGedcom70({ members, relationships, exportedAt: EXPORTED_AT })
     expect(first.gedcom).toBe(second.gedcom)
   })
 
-  it('HEAD memuat identitas produk, versi 7.0, dan tanggal ekspor; ditutup TRLR tanpa BOM', () => {
+  it('HEAD carries product identity, version 7.0, and export date; closed by TRLR with no BOM', () => {
     const { members, relationships } = coupleWithChild()
     const { gedcom } = exportGedcom70({ members, relationships, exportedAt: EXPORTED_AT })
     expect(gedcom.charCodeAt(0)).not.toBe(0xfeff)
@@ -83,7 +83,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom.trimEnd().endsWith('0 TRLR')).toBe(true)
   })
 
-  it('xref INDI diberi nomor urut id anggota dan stats menghitung individu serta keluarga', () => {
+  it('INDI xrefs are numbered by member id order and stats count individuals and families', () => {
     const { members, relationships } = coupleWithChild()
     const { gedcom, stats } = exportGedcom70({ members, relationships, exportedAt: EXPORTED_AT })
     expect(gedcom).toContain('0 @I1@ INDI')
@@ -95,7 +95,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(stats.families).toBe(1)
   })
 
-  it('anak dari pasangan suami istri masuk sebagai CHIL pada satu FAM bersama', () => {
+  it('the child of a married couple enters as CHIL in one shared FAM', () => {
     const { members, relationships } = coupleWithChild()
     const { gedcom } = exportGedcom70({ members, relationships, exportedAt: EXPORTED_AT })
     expect(countMatches(gedcom, /1 CHIL @I3@/g)).toBe(1)
@@ -103,15 +103,15 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(countMatches(gedcom, /1 FAMC @F1@/g)).toBe(1)
   })
 
-  it('anak dengan hanya satu orang tua tercatat tidak dimasukkan ke FAM pasangan orang tuanya', () => {
+  it('a child with only one recorded parent is not placed in the parents couple FAM', () => {
     const members = [
       member({ id: 'a', name: 'Ayah', gender: 'male' }),
       member({ id: 'b', name: 'Ibu', gender: 'female' }),
       member({ id: 'c', name: 'Anak', generation: 2 }),
     ]
-    // a dan b pasangan, tetapi hanya a yang tercatat sebagai orang tua c.
-    // Mapper tidak boleh mengarang orang tua kedua: c masuk FAM single
-    // parent milik a, bukan ke FAM pasangan a dan b.
+    // a and b are partners, but only a is recorded as a parent of c.
+    // The mapper must not invent a second parent: c goes into a single-parent
+    // FAM owned by a, not into the couple FAM of a and b.
     const relationships = [
       rel('r1', 'a', 'b', 'spouse'),
       rel('r2', 'a', 'c', 'parent'),
@@ -122,7 +122,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(countMatches(gedcom, /1 FAMC @F2@/g)).toBe(1)
   })
 
-  it('dua orang tua yang tidak tercatat sebagai pasangan menghasilkan dua FAM single parent berisi anak yang sama', () => {
+  it('two parents not recorded as partners yield two single-parent FAMs holding the same child', () => {
     const members = [
       member({ id: 'a', name: 'Ortu Satu' }),
       member({ id: 'b', name: 'Ortu Dua', gender: 'female' }),
@@ -137,7 +137,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(countMatches(gedcom, /1 CHIL @I3@/g)).toBe(2)
   })
 
-  it('relasi yang menunjuk id tidak dikenal diabaikan dan tidak membentuk FAM baru', () => {
+  it('a relation pointing at an unknown id is ignored and forms no new FAM', () => {
     const members = [member({ id: 'a', name: 'Sendiri' })]
     const relationships = [
       rel('r1', 'a', 'ghost', 'spouse'),
@@ -148,7 +148,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(countMatches(gedcom, /0 @F\d+@ FAM/g)).toBe(0)
   })
 
-  it('mode clean meredam anggota hidup tanpa flag shared: NAME diganti, BIRT hilang, topologi tetap', () => {
+  it('clean mode redacts living members without a shared flag: NAME replaced, BIRT dropped, topology intact', () => {
     const { members, relationships } = coupleWithChild()
     const full = exportGedcom70({
       members, relationships, exportedAt: EXPORTED_AT, privacyMode: 'full',
@@ -156,11 +156,11 @@ describe('exportGedcom70: invariant semantik', () => {
     const clean = exportGedcom70({
       members, relationships, exportedAt: EXPORTED_AT, privacyMode: 'clean',
     })
-    // Ketiganya hidup tanpa privacyStatus: semua teredam di mode clean.
+    // All three are living without privacyStatus: all redacted in clean mode.
     expect(clean.gedcom).toContain('1 NAME [Living]')
     expect(clean.gedcom).not.toContain('1 NAME Anak')
     expect(clean.gedcom).not.toContain('2 DATE 1 JAN 1990')
-    // Topologi FAM tidak berubah oleh redaksi.
+    // FAM topology is unchanged by redaction.
     expect(countMatches(clean.gedcom, /0 @F\d+@ FAM/g)).toBe(
       countMatches(full.gedcom, /0 @F\d+@ FAM/g),
     )
@@ -168,12 +168,12 @@ describe('exportGedcom70: invariant semantik', () => {
       countMatches(full.gedcom, /1 CHIL @\w+@/g),
     )
     expect(clean.stats.families).toBe(full.stats.families)
-    // Mode full tetap memuat nama asli.
+    // Full mode still contains the original name.
     expect(full.gedcom).toContain('1 NAME Anak')
     expect(full.gedcom).not.toContain('[Living]')
   })
 
-  it('kematian: tanggal tercatat menulis DEAT DATE, tanpa tanggal menulis DEAT Y', () => {
+  it('death: a recorded date writes DEAT DATE, no date writes DEAT Y', () => {
     const members = [
       member({ id: 'a', name: 'Punya Tanggal', isAlive: false, deathDate: '5 MAR 2020' }),
       member({ id: 'b', name: 'Tanpa Tanggal', isAlive: false }),
@@ -184,7 +184,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom).toContain('1 DEAT Y')
   })
 
-  it('pemetaan SEX: male M, female F, other X', () => {
+  it('SEX mapping: male M, female F, other X', () => {
     const members = [
       member({ id: 'a', name: 'Laki', gender: 'male' }),
       member({ id: 'b', name: 'Perempuan', gender: 'female' }),
@@ -196,7 +196,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom).toContain('1 SEX X')
   })
 
-  it('photoUrl non http(s) dilewati dan terhitung di stats.skippedPhotos', () => {
+  it('non-http(s) photoUrl is skipped and counted in stats.skippedPhotos', () => {
     const members = [
       member({ id: 'a', name: 'Blob', photoUrl: 'blob:http://localhost/abc' }),
     ]
@@ -205,7 +205,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom).not.toContain('OBJE')
   })
 
-  it('pasangan dengan status divorced menghasilkan MARR Y dan DIV Y dalam satu FAM', () => {
+  it('a couple with divorced status yields MARR Y and DIV Y in one FAM', () => {
     const members = [
       member({ id: 'a', name: 'Mantan Satu', maritalStatus: 'divorced' }),
       member({ id: 'b', name: 'Mantan Dua', gender: 'female', maritalStatus: 'divorced' }),
@@ -216,7 +216,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(countMatches(gedcom, /1 DIV Y/g)).toBe(1)
   })
 
-  it('S1F4-A: birthDate berprefiks ABT/BEF/AFT diekspor sebagai DateValue GEDCOM 7', () => {
+  it('S1F4-A: birthDate prefixed with ABT/BEF/AFT is exported as a GEDCOM 7 DateValue', () => {
     const members = [
       member({ id: 'a', name: 'Lahir Kira', birthDate: 'ABT 1945' }),
       member({ id: 'b', name: 'Lahir Sebelum', gender: 'female', birthDate: 'BEF MAR 1900' }),
@@ -228,7 +228,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom).toContain('2 DATE AFT 12 JAN 1900')
   })
 
-  it('S1F4-A: birthDate rentang BET..AND diekspor utuh dengan kedua sisi terjaga', () => {
+  it('S1F4-A: a BET..AND range birthDate is exported intact with both sides preserved', () => {
     const members = [
       member({ id: 'a', name: 'Lahir Rentang', birthDate: 'BET 1900 AND 1910' }),
       member({ id: 'b', name: 'Lahir Rentang Campur', gender: 'female', birthDate: 'BET 12 MAR 1945 AND JUN 1950' }),
@@ -238,7 +238,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom).toContain('2 DATE BET 12 MAR 1945 AND JUN 1950')
   })
 
-  it('S1F4-A: deathDate berprefiks presisi longgar juga dinormalisasi, DEAT Y tidak ditulis', () => {
+  it('S1F4-A: a loose-precision prefixed deathDate is normalized too, DEAT Y is not written', () => {
     const members = [
       member({ id: 'a', name: 'Wafat Kira', isAlive: false, deathDate: 'ABT 3 JUN 2001' }),
     ]
@@ -248,7 +248,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom).not.toContain('1 DEAT Y')
   })
 
-  it('S1F4-A: birthDate ISO 8601 diekspor dengan nama bulan GEDCOM', () => {
+  it('S1F4-A: an ISO 8601 birthDate is exported with GEDCOM month names', () => {
     const members = [
       member({ id: 'a', name: 'Iso', birthDate: '1945-03-12' }),
     ]
@@ -256,7 +256,7 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom).toContain('2 DATE 12 MAR 1945')
   })
 
-  it('S1F4-A: string tanggal tak terurai tetap tertulis verbatim (fallback raw)', () => {
+  it('S1F4-A: an unparseable date string is still written verbatim (raw fallback)', () => {
     const members = [
       member({ id: 'a', name: 'Kira Kira', birthDate: 'kira-kira 1945', isAlive: false, deathDate: 'sekitar tahun 2000' }),
     ]
@@ -265,3 +265,69 @@ describe('exportGedcom70: invariant semantik', () => {
     expect(gedcom).toContain('2 DATE sekitar tahun 2000')
   })
 })
+
+  it('RESN PRIVACY only in full mode for living members with private consent (v128-ii-c)', () => {
+    const base = {
+      treeId: 'tree-1',
+      birthDate: '1 JAN 1990',
+      gender: 'male' as const,
+      isAlive: true,
+      generation: 1,
+      maritalStatus: 'single' as const,
+    }
+    const mk = (id: string, privacyStatus: 'shared' | 'private' | undefined) =>
+      member({ id, name: `Orang ${id}`, privacyStatus, ...base })
+    const rels = [
+      rel('r1', 'p', 'q', 'spouse'),
+    ]
+
+    // Full mode + living + private: exactly one RESN PRIVACY on that INDI.
+    const fullPrivate = exportGedcom70({
+      members: [mk('p', 'private'), mk('q', 'shared')],
+      relationships: rels,
+      exportedAt: EXPORTED_AT,
+      privacyMode: 'full',
+    })
+    expect(countMatches(fullPrivate.gedcom, /1 RESN PRIVACY/g)).toBe(1)
+
+    // Full mode + shared: no RESN (explicit consent, no restriction).
+    const fullShared = exportGedcom70({
+      members: [mk('p', 'shared'), mk('q', 'shared')],
+      relationships: rels,
+      exportedAt: EXPORTED_AT,
+      privacyMode: 'full',
+    })
+    expect(fullShared.gedcom).not.toContain('1 RESN')
+
+    // Full mode + empty consent: no RESN (the byte-exact fixture stays safe).
+    const fullNoStatus = exportGedcom70({
+      members: [mk('p', undefined), mk('q', undefined)],
+      relationships: rels,
+      exportedAt: EXPORTED_AT,
+      privacyMode: 'full',
+    })
+    expect(fullNoStatus.gedcom).not.toContain('1 RESN')
+
+    // Clean mode + private: no RESN (the member is redacted instead).
+    const cleanPrivate = exportGedcom70({
+      members: [mk('p', 'private'), mk('q', 'shared')],
+      relationships: rels,
+      exportedAt: EXPORTED_AT,
+      privacyMode: 'clean',
+    })
+    expect(cleanPrivate.gedcom).not.toContain('1 RESN')
+
+    // Deceased (deathDate present, isAlive false) + private in full mode: no RESN.
+    const deceased = member({
+      ...base,
+      id: 'd', name: 'Almarhum', privacyStatus: 'private',
+      isAlive: false, deathDate: '2 FEB 2001', birthDate: '1 JAN 1930',
+    })
+    const fullDeceased = exportGedcom70({
+      members: [deceased],
+      relationships: [],
+      exportedAt: EXPORTED_AT,
+      privacyMode: 'full',
+    })
+    expect(fullDeceased.gedcom).not.toContain('1 RESN')
+  })

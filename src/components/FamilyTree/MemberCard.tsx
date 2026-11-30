@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import type { FamilyMember } from '../../types/family';
 import { useFamilyStore } from '../../store/familyStore';
 
@@ -10,14 +10,17 @@ interface MemberCardProps {
   size?: 'small' | 'medium' | 'large';
 }
 
-export const MemberCard: React.FC<MemberCardProps> = ({ 
+const MemberCardImpl: React.FC<MemberCardProps> = ({ 
   member, 
   position, 
   isSelected = false,
   showConnections = true,
   size = 'medium'
 }) => {
-  const { setSelectedMember, selectedMember } = useFamilyStore();
+  // The selected member id from the store is used to highlight the card; the
+  // selection action still goes through setSelectedMember.
+  const selectedMemberId = useFamilyStore((s) => s.selectedMember?.id ?? null);
+  const setSelectedMember = useFamilyStore((s) => s.setSelectedMember);
 
   const handleClick = () => {
     setSelectedMember(member);
@@ -31,7 +34,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
   };
 
   const getBirthYear = () => {
-    return new Date(member.birthDate).getFullYear();
+    return new Date(member.birthDate ?? '').getFullYear();
   };
 
   const getDeathYear = () => {
@@ -70,7 +73,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
 
   const getBorderColor = () => {
     if (!member.isAlive) return 'border-gray-400';
-    if (isSelected || selectedMember?.id === member.id) {
+    if (isSelected || selectedMemberId === member.id) {
       return member.gender === 'male' ? 'border-blue-500' : 'border-pink-500';
     }
     return member.gender === 'male' ? 'border-blue-200' : 'border-pink-200';
@@ -78,7 +81,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
 
   const getBackgroundColor = () => {
     if (!member.isAlive) return 'bg-gray-50';
-    if (isSelected || selectedMember?.id === member.id) {
+    if (isSelected || selectedMemberId === member.id) {
       return member.gender === 'male' ? 'bg-blue-50' : 'bg-pink-50';
     }
     return 'bg-white';
@@ -98,7 +101,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
     return `Family member ${member.name}, ${calculateAge()} years, ${statusText}, generation ${member.generation}${professionText}`;
   };
 
-  const currentlySelected = selectedMember?.id === member.id;
+  const currentlySelected = selectedMemberId === member.id;
 
   return (
     <div
@@ -221,3 +224,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
     </div>
   );
 };
+// v446 M-01: cards are wrapped in memo so a change to one card does not
+// trigger a re-render of every card in the canvas.
+export const MemberCard = memo(MemberCardImpl);
+MemberCard.displayName = 'MemberCard';

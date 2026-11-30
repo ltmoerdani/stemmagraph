@@ -14,17 +14,17 @@ datasource db {
 // ─── User (Auth) ──────────────────────────────────────────
 
 model User {
-  id         String   @id @default(uuid())
-  email      String   @unique
-  password   String
-  name       String
-  familyName String?
-  avatar     String?
+  id               String    @id @default(uuid())
+  email            String    @unique
+  password         String
+  name             String
+  familyName       String?
+  avatar           String?
   // P2-1 account states. Application domain values:
   // status: "pending" | "active" | "disabled" (see src/lib/account-states)
   // role:   "owner" | "member"
-  status     String   @default("pending")
-  role       String   @default("member")
+  status           String    @default("pending")
+  role             String    @default("member")
   // P2-7 weekly digest (ADR 0008). digestOptIn is the explicit consent
   // switch: default false, never assumed, flipped only by the owner of the
   // row through PUT /digest/preferences. digestLastSentAt is the once per
@@ -32,13 +32,14 @@ model User {
   // succeeds. No email content is persisted anywhere.
   digestOptIn      Boolean   @default(false)
   digestLastSentAt DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  notifications Notification[]
-  treeMemberships TreeMember[]
-  createdInvitations Invitation[] @relation("InvitationCreator")
-  proposedChanges ChangeProposal[] @relation("ChangeProposer")
+  notifications      Notification[]
+  treeMemberships    TreeMember[]
+  createdInvitations Invitation[]     @relation("InvitationCreator")
+  proposedChanges    ChangeProposal[] @relation("ChangeProposer")
+  comments           Comment[]
 }
 
 // ─── Notification (in-app, P2-1) ─────────────────────────
@@ -100,42 +101,129 @@ model FamilyTree {
   // Public read links (ADR 0010). Relation side only: no FamilyTree
   // column changes, the FK lives on the TreeShareLink row.
   shareLinks      TreeShareLink[]
+  // v392 risky merge approval workflow (relation side only, the FK lives on
+  // the MergeApproval row). Additive only.
+  mergeApprovals  MergeApproval[]
+  // v445 phase 2: per-family relationship-privacy settings (1:1, additive only).
+  privacySettings FamilyPrivacySettings?
+  // v394 family calendar ICS feed (phase 1): personal tree subscribe token.
+  // Null = feed off (not created yet or already revoked). Filled with a random
+  // base64url token from a CSPRNG, rotated and revoked through a dedicated route.
+  icsFeedToken    String?  @unique
+  // v400 automatic feed token rotation: on rotation, the previous active token
+  // moves here so the old URL stays alive during the 7 day grace period
+  // (calendar subscriber transition) and then dies on its own. icsFeedRotatedAt
+  // records the last rotation moment and anchors the token age gate for
+  // automatic rotation every 90 days (falls back to createdAt when null).
+  // Additive only.
+  icsFeedTokenPrev String?
+  icsFeedRotatedAt DateTime?
 }
 
 // ─── Family Member ────────────────────────────────────────
 
 model FamilyMember {
-  id              String               @id @default(uuid())
+  id              String   @id @default(uuid())
   treeId          String
   name            String
   nickname        String?
-  birthDate       String
+  marga           String?
+  birthDate       DateTime   @default(now())
   deathDate       String?
+  // v393 Manual Haul Date Override, phase 2 reminder, additive only.
+  // The haul date (annual death anniversary) is set by the family; many
+  // haul traditions do not fall exactly on the death date. Format
+  // YYYY-MM-DD. NULL = fallback to deathDate.
+  haulOverrideDate String?
+  // GEDCOM-aligned optional columns (v116-ii). JSON of GenealogicalDate
+  // (src/lib/genealogy/genealogical-date.ts), see migration-map.ts.
+  birthDateGed    String?
+  deathDateGed    String?
   birthPlace      String?
   currentLocation String?
   profession      String?
   education       String?
-  gender          String               @default("male")
+  // gender is free-form: the client writes null (server/index.ts) and GEDCOM
+  // carries values outside the three common ones. The @enum([...]) shape here
+  // is not valid for Prisma 7 and made prisma generate fail since
+  // 3b589cd; the v431 fix restored the nullable shape without changing
+  // the client-generated type (string | null, matching the existing client).
+  gender          String?
+  // GEDCOM 7 SEX verbatim M/F/X/U or a non-enum value, v262
+  sexGed          String?
+  // v405 ASSO associations between individuals, phase 1, additive only. JSON
+  // array of ParsedAssociation captured from GEDCOM import: { xref: string|null
+  // (null = @VOID@), role: string verbatim, roleResolved, phrase? }.
+  // NULL = member without associations. It is a round-trip archive: written
+  // on import, written back on export, no normal UI yet.
+  associations    Json?
   photoUrl        String?
   email           String?
   phone           String?
-  isAlive         Boolean              @default(true)
+  isAlive         Boolean  @default(true)
+  // v390 Guided Member Merge phase 1, additive only. Rows that are already
+  // merged are NOT deleted: mergedIntoId points at the primary member,
+  // mergedAt records the merge time (audit trail). NULL = not merged yet.
+  mergedIntoId    String?
+  mergedAt        DateTime?
+  // v391 Un-Merge via Merge Journal phase 1, additive only. Full snapshot
+  // written ATOMICALLY together with the merge (same transaction):
+  // per-side rewire list, deleted relations with full data,
+  // moved genealogyEvent and lifeEvent ids, primary id and name,
+  // timestamp. NULL = pre-v391 merge (no journal, unmerge rejected).
+  mergeJournal    Json?
   // Per-individual sharing consent (S-06 Wave 1). Application domain
   // values: "shared" | "private". NULL means not yet recorded; the
   // export privacy gate treats NULL living members as redact.
   privacyStatus   String?
-  generation      Int                  @default(1)
-  maritalStatus   String               @default("single")
+  // GOAL v423 AC2: verbatim RESN payload from GEDCOM import (can be multiple
+  // values, e.g. "CONFIDENTIAL, LOCKED"). NULL means no RESN
+  // recorded. Read/mutation enforcement reads this column through the pure module
+  // src/lib/privacy/resn-enforcement; export still goes through the existing gate.
+  resnVerbatim    String?
+  generation      Int      @default(1)
+  maritalStatus   String   @default("single")
   notes           String?
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   tree              FamilyTree           @relation(fields: [treeId], references: [id], onDelete: Cascade)
   relationshipsFrom FamilyRelationship[] @relation("MemberFrom")
   relationshipsTo   FamilyRelationship[] @relation("MemberTo")
+  consentRecords    ConsentRecord[]
+  // v431 Consent Phase 2c audit trail, additive only: append-only trail of
+  // all consent decisions for this member (see the ConsentAuditEvent model).
+  consentAuditEvents ConsentAuditEvent[]
+  // v116-iii-b, additive only: genealogical events and child-parent links
+  // attached to this member.
+  events            GenealogyEvent[]
+  childLinks        FamilyLink[]         @relation("FamilyLinkChild")
+  parentLinks       FamilyLink[]         @relation("FamilyLinkParent")
+  // v415 Profile Comments Phase 1, additive only: family discussion on the
+  // member profile. Comments follow the member when the member is deleted.
+  comments          Comment[]
 
   @@index([treeId])
   @@index([generation])
+}
+
+// ─── Comment (v415, Pillar 2 family collaboration) ─────────
+// Comments on a FamilyMember profile. The author is the tree User
+// (onDelete Cascade follows the account). Body length is capped at 2000
+// characters in the route layer, not in the schema.
+model Comment {
+  id        String   @id @default(uuid())
+  treeId    String
+  memberId  String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+
+  member FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, createdAt])
+  @@index([treeId])
 }
 
 // ─── Family Relationship ─────────────────────────────────
@@ -152,7 +240,7 @@ model FamilyRelationship {
   member  FamilyMember @relation("MemberFrom", fields: [memberId], references: [id], onDelete: Cascade)
   related FamilyMember @relation("MemberTo", fields: [relatedId], references: [id], onDelete: Cascade)
 
-  @@unique([memberId, relatedId, type])
+  @@index([memberId, relatedId, type])
   @@index([treeId])
 }
 
@@ -173,6 +261,35 @@ model TreeMember {
 
   @@unique([treeId, userId])
   @@index([userId])
+}
+
+// ─── Merge Approval (v392, additive only) ────────────────
+// One row = one high-risk merge approval request.
+// Created by the merge route when assessMergeRisk reports NEEDS_APPROVAL;
+// the merge is only executed after another owner/editor role (decider
+// different from the requester) approves. status: PENDING | APPROVED |
+// REJECTED | EXPIRED | EXECUTED. planStats stores the plan counts
+// at request time; a mismatch at execute time means the data changed since
+// approval and the execution is rejected. reasons holds the threshold reason list
+// from assessMergeRisk.
+
+model MergeApproval {
+  id          String    @id @default(uuid())
+  treeId      String
+  primaryId   String
+  duplicateId String
+  reasons     Json
+  planStats   Json
+  status      String    @default("PENDING")
+  requesterId String
+  deciderId   String?
+  createdAt   DateTime  @default(now())
+  decidedAt   DateTime?
+  expiresAt   DateTime
+
+  tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+
+  @@index([treeId, status])
 }
 
 // ─── Invitation (P2-3) ────────────────────────────────────
@@ -261,6 +378,7 @@ model TreeShareLink {
   revokedAt    DateTime?
   lastUsedAt   DateTime?
   createdAt    DateTime  @default(now())
+  expiresAt    DateTime?
 
   tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
 
@@ -317,8 +435,8 @@ model Place {
 
   lifeEvents LifeEvent[]
 
-  @@index([treeId])
   @@unique([treeId, normalizedName])
+  @@index([treeId])
 }
 
 // Source = the document itself (book, archive, certificate,
@@ -353,8 +471,10 @@ model Citation {
   notes         String?
   createdAt     DateTime @default(now())
 
-  source     Source      @relation(fields: [sourceId], references: [id], onDelete: Cascade)
-  lifeEvents LifeEvent[]
+  source             Source              @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  lifeEvents         LifeEvent[]
+  // v380 (ADR 0011 follow-up): multi-value citation join reference from a life event.
+  lifeEventCitations LifeEventCitation[]
 
   @@index([sourceId])
 }
@@ -389,6 +509,138 @@ model LifeEvent {
   place    Place?       @relation(fields: [placeId], references: [id])
   citation Citation?    @relation(fields: [citationId], references: [id])
 
+  // v380 (ADR 0011 follow-up): multi-value citation join table. The single
+  // citationId column above is KEPT as is until
+  // cutover (AC1 v380); both may be filled during the dual-read phase.
+  citations LifeEventCitation[]
+
   @@index([treeId, memberId])
   @@index([eventType])
+}
+
+// LifeEvent <-> Citation join table (v380, ADR 0011 decision 4,
+// dual-read phase). Additive only: one row is one citation
+// reference on one life event; order preserves reference read
+// order (0, 1, 2, ...). Dropping the single citationId column on LifeEvent
+// waits for cutover (AC6 v380), out of scope for this goal.
+model LifeEventCitation {
+  id          String @id @default(uuid())
+  lifeEventId String
+  citationId  String
+  order       Int
+
+  lifeEvent LifeEvent @relation(fields: [lifeEventId], references: [id], onDelete: Cascade)
+  citation  Citation  @relation(fields: [citationId], references: [id], onDelete: Cascade)
+
+  @@index([lifeEventId])
+  @@index([citationId])
+}
+
+// ─── Consent Record ──────────────────────────────────────
+
+// Consent ledger per member (S-06b, additive only). One row is one
+// action on one scope: action mirrors ConsentAction in
+// src/lib/consent/record.ts ("grant" | "revoke" | "regrant").
+// Append-only in the application domain; deletion follows the member.
+model ConsentRecord {
+  id        String   @id
+  memberId  String
+  action    String
+  scope     String
+  note      String?
+  at        DateTime
+  createdAt DateTime @default(now())
+
+  member FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+}
+
+// v431 Consent Phase 2c audit trail, additive only. One row = one
+// consent decision on one member: action (grant | revoke | regrant |
+// scope_change), scope, policy version in force at decision time, write
+// source (ui | api), noop flag for a revoke with no ledger effect (ADR 0015),
+// and the UTC decision time. Append-only in the application domain: writes only
+// through appendAuditEvent in server/events.ts (single write gate, P2-2 AC-3
+// pattern), with NO update or delete helper. Effective consent status
+// is reconstructed from the log alone through the pure function
+// reconstructEffectiveConsent in src/lib/consent/audit.ts, with no mutable
+// column. Basis: GDPR Art 7(1) proof of consent, Art 5(2)
+// accountability, Art 15(3) right to a copy.
+model ConsentAuditEvent {
+  id            String   @id @default(cuid())
+  memberId      String
+  actorUserId   String
+  aksi          String
+  scope         String
+  policyVersion String
+  sumber        String
+  noop          Boolean  @default(false)
+  at            DateTime
+
+  member FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+}
+
+// ─── Genealogy Event (v116-iii-b) ────────────────────────
+
+// One genealogical event (BIRT/DEAT/MARR) on one member, additive only.
+// type is validated at application level via makeEvent
+// (src/lib/genealogy/event-model.ts), not by a Prisma enum. dateGed
+// stores JSON of GenealogicalDate
+// (src/lib/genealogy/genealogical-date.ts), null when unknown.
+model GenealogyEvent {
+  id        String   @id @default(cuid())
+  memberId  String
+  type      String
+  dateGed   String?
+  place     String?
+  createdAt DateTime @default(now())
+
+  member FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+}
+
+// ─── Family Link (v116-iii-b) ────────────────────────────
+
+// Child-to-parent link, additive only. type mirrors RelationshipType
+// in src/lib/genealogy/relationship.ts (BIRTH/ADOPTED/FOSTER/OTHER),
+// mapped from the raw PEDI value via mapPediToRelationship; the
+// constraint stays application-level. The raw value itself belongs to
+// the importing layer, not to this table.
+model FamilyLink {
+  id       String @id @default(cuid())
+  childId  String
+  parentId String
+  type     String
+
+  child  FamilyMember @relation("FamilyLinkChild", fields: [childId], references: [id], onDelete: Cascade)
+  parent FamilyMember @relation("FamilyLinkParent", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([childId])
+  @@index([parentId])
+}
+
+// ─── Relationship Privacy Settings (v445 phase 2, additive only) ───
+// One row per family (1:1 FamilyTree). Stores the per-family
+// relationship-privacy settings: N steps of kinship distance (1..12,
+// default 2) and the redaction mode ("redact-full" = hide all
+// detail outside the reach, OR "name-only" = name only), plus N years
+// post-death (0..100, default 30) that separate deceased members
+// from the living-rule after the year limit since deathDate is passed.
+// No row = all defaults apply (getFamilyPrivacySettings
+// returns the defaults without needing a row). resn-pattern text columns:
+// no DB enum, validation at the application layer (family-privacy-settings.ts).
+model FamilyPrivacySettings {
+  id                    String     @id @default(uuid())
+  treeId                String     @unique
+  relationshipSteps     Int        @default(2)
+  relationshipMode      String     @default("redact-full")
+  posthumousYears       Int        @default(30)
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
 }

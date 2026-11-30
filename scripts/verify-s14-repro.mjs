@@ -1,19 +1,22 @@
 #!/usr/bin/env node
-// S-14 U5 repro harness (AC e): bukti pohon 6+ generasi, bug card tak muncul.
-// Skenario laporan Pak 21 Agu: isi form, simpan, card tidak muncul di canvas.
-// Jalur uji: pure functions S-09 (applyGenerationLimit, expandBranch,
-// countGenerationSpan, collapseToDefaultLimit) dibundle esbuild on-the-fly,
-// pola verify-canvas-scale.mjs. Repro yang diuji:
-//   A) pohon rantai 7 generasi, tambah anak di bawah generasi terdalam yang
-//      terlihat (g5 -> g6): tanpa reveal tersembunyi (bug asli), dengan
-//      expandBranch(parent) sesuai effect U3 => muncul.
-//   A2) tambah anak di generasi terdalam mutlak (g7 -> g8): sama.
-//   B) anggota polos tanpa relasi (generasi akar): langsung terlihat.
-//   C) refresh: daftar member di-rehydrate jadi objek baru, state batas
-//      generasi dipertahankan komponen => semua anggota baru tetap tampil.
-// SMOKE MANUAL (dilengkapi sesi gerbang): npm run dev, bangun pohon 6+
-// generasi lewat UI (atau impor fixture GEDCOM), ulangi A/A2/B, reload.
-// Exit code 0 = semua assertion lulus.
+// S-14 U5 repro harness (AC e): proof for a 6+ generation tree where the card
+// did not appear. Scenario from the report on 21 Aug: fill the form, save, and
+// the card does not show up on the canvas.
+// Test path: S-09 pure functions (applyGenerationLimit, expandBranch,
+// countGenerationSpan, collapseToDefaultLimit) bundled on the fly with esbuild,
+// following the verify-canvas-scale.mjs pattern. Repros under test:
+//   A) 7-generation chain tree, add a child below the deepest visible
+//      generation (g5 -> g6): without the hidden reveal (original bug), the
+//      card stays hidden; with expandBranch(parent) per the U3 effect it shows.
+//   A2) add a child below the absolute deepest generation (g7 -> g8): same.
+//   B) plain member without relations (root generation): visible immediately.
+//   C) refresh: the member list is rehydrated into new objects while the
+//      generation limit state is kept by the component, so all new members
+//      still show.
+// MANUAL SMOKE (completed in the gate session): npm run dev, build a 6+
+// generation tree through the UI (or import the GEDCOM fixture), repeat
+// A/A2/B, reload.
+// Exit code 0 = all assertions passed.
 
 import { mkdirSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -32,13 +35,14 @@ const check = (label, ok, detail = '') => {
 }
 const section = (t) => console.log(`\n== ${t}`)
 
-// Pohon rantai 7 generasi: m1(g1) tanpa ortu, m2(g2) ortu m1, dst sampai m7(g7).
+// Chain tree of 7 generations: m1 (g1) has no parent, m2 (g2) parent is m1, and
+// so on up to m7 (g7).
 const chain = () => {
   const out = []
   for (let g = 1; g <= 7; g++) {
     out.push({
       id: `m${g}`,
-      name: `Anggota rantai g${g}`,
+      name: `Chain member g${g}`,
       nickname: undefined,
       birthDate: '1990-01-01',
       gender: g % 2 === 0 ? 'female' : 'male',
@@ -62,49 +66,49 @@ const main = async () => {
   const { applyGenerationLimit, expandBranch, countGenerationSpan,
     collapseToDefaultLimit, DEFAULT_GENERATION_LIMIT_STATE } = await import(outfile)
 
-  section('Dataset: pohon rantai 7 generasi')
+  section('Dataset: 7-generation chain tree')
   const members = chain()
-  check('span pohon = 7 generasi', countGenerationSpan(members) === 7)
+  check('tree span = 7 generations', countGenerationSpan(members) === 7)
 
   const ids = (arr) => arr.map((m) => m.id).sort()
   const defaultState = { ...DEFAULT_GENERATION_LIMIT_STATE }
 
-  section('A. tambah anak di bawah generasi terdalam yang terlihat (g5 -> g6)')
+  section('A. add a child below the deepest visible generation (g5 -> g6)')
   const base = applyGenerationLimit(members, defaultState)
-  check('jendela default 5 gen: m6 dan m7 tersembunyi', base.visibleMembers.length === 5 && !ids(base.visibleMembers).includes('m6'))
-  const childG6 = { id: 'new-g6', name: 'Anak baru g6', nickname: undefined, birthDate: '2026-01-01', gender: 'male', isAlive: true, generation: 6, maritalStatus: 'single', parentIds: ['m5'] }
+  check('default 5-gen window: m6 and m7 hidden', base.visibleMembers.length === 5 && !ids(base.visibleMembers).includes('m6'))
+  const childG6 = { id: 'new-g6', name: 'New child g6', nickname: undefined, birthDate: '2026-01-01', gender: 'male', isAlive: true, generation: 6, maritalStatus: 'single', parentIds: ['m5'] }
   const withChild = [...members, childG6]
-  check('repro bug: tanpa reveal, anak g6 TIDAK muncul', !ids(applyGenerationLimit(withChild, defaultState).visibleMembers).includes('new-g6'))
+  check('bug repro: without reveal, the g6 child does NOT appear', !ids(applyGenerationLimit(withChild, defaultState).visibleMembers).includes('new-g6'))
   const revealed = applyGenerationLimit(withChild, expandBranch(defaultState, 'm5'))
-  check('reveal expandBranch(parent m5): anak g6 MUNCUL', ids(revealed.visibleMembers).includes('new-g6'))
+  check('reveal expandBranch(parent m5): the g6 child APPEARS', ids(revealed.visibleMembers).includes('new-g6'))
 
-  section('A2. tambah anak di generasi terdalam mutlak (g7 -> g8)')
-  const childG8 = { id: 'new-g8', name: 'Anak baru g8', nickname: undefined, birthDate: '2026-01-01', gender: 'female', isAlive: true, generation: 8, maritalStatus: 'single', parentIds: ['m7'] }
+  section('A2. add a child below the absolute deepest generation (g7 -> g8)')
+  const childG8 = { id: 'new-g8', name: 'New child g8', nickname: undefined, birthDate: '2026-01-01', gender: 'female', isAlive: true, generation: 8, maritalStatus: 'single', parentIds: ['m7'] }
   const withBoth = [...withChild, childG8]
   const stateA = expandBranch(defaultState, 'm5')
-  check('repro: anak g8 tersembunyi sebelum reveal', !ids(applyGenerationLimit(withBoth, defaultState).visibleMembers).includes('new-g8'))
+  check('repro: the g8 child is hidden before reveal', !ids(applyGenerationLimit(withBoth, defaultState).visibleMembers).includes('new-g8'))
   const stateA2 = expandBranch(stateA, 'm7')
-  check('reveal expandBranch(m7): anak g8 MUNCUL', ids(applyGenerationLimit(withBoth, stateA2).visibleMembers).includes('new-g8'))
+  check('reveal expandBranch(m7): the g8 child APPEARS', ids(applyGenerationLimit(withBoth, stateA2).visibleMembers).includes('new-g8'))
 
-  section('B. anggota polos tanpa relasi (generasi akar)')
-  const plain = { id: 'new-plain', name: 'Anggota polos', nickname: undefined, birthDate: '2026-01-01', gender: 'male', isAlive: true, generation: 1, maritalStatus: 'single', parentIds: [] }
+  section('B. plain member without relations (root generation)')
+  const plain = { id: 'new-plain', name: 'Plain member', nickname: undefined, birthDate: '2026-01-01', gender: 'male', isAlive: true, generation: 1, maritalStatus: 'single', parentIds: [] }
   const withPlain = [...withBoth, plain]
-  check('anggota polos langsung terlihat tanpa ekspansi', ids(applyGenerationLimit(withPlain, stateA2).visibleMembers).includes('new-plain'))
+  check('plain member shows immediately without expansion', ids(applyGenerationLimit(withPlain, stateA2).visibleMembers).includes('new-plain'))
 
-  section('C. refresh: rehydrate objek baru, state batas dipertahankan')
+  section('C. refresh: rehydrate new objects, limit state preserved')
   const rehydrated = withPlain.map((m) => ({ ...m, parentIds: [...(m.parentIds ?? [])] }))
   const vis = ids(applyGenerationLimit(rehydrated, stateA2).visibleMembers)
-  check('pasca refresh: anak g6 tetap tampil', vis.includes('new-g6'))
-  check('pasca refresh: anak g8 tetap tampil', vis.includes('new-g8'))
-  check('pasca refresh: anggota polos tetap tampil', vis.includes('new-plain'))
+  check('after refresh: the g6 child still shows', vis.includes('new-g6'))
+  check('after refresh: the g8 child still shows', vis.includes('new-g8'))
+  check('after refresh: the plain member still shows', vis.includes('new-plain'))
 
-  section('Regresi S-09: collapse mengembalikan batas default')
+  section('S-09 regression: collapse restores the default limit')
   const collapsed = applyGenerationLimit(rehydrated, collapseToDefaultLimit(stateA2))
   const col = ids(collapsed.visibleMembers)
-  check('collapse: 6 terlihat (5 rantai + polos), new-g6 dan new-g8 hilang kembali', collapsed.visibleMembers.length === 6 && !col.includes('new-g6') && !col.includes('new-g8'))
+  check('collapse: 6 visible (5 chain + plain), new-g6 and new-g8 hidden again', collapsed.visibleMembers.length === 6 && !col.includes('new-g6') && !col.includes('new-g8'))
 
   rmSync(WORK_DIR, { recursive: true, force: true })
-  console.log(`\nS14-REPRO: ${passedCount} lulus, ${failedCount} gagal`)
+  console.log(`\nS14-REPRO: ${passedCount} passed, ${failedCount} failed`)
   process.exit(failedCount === 0 ? 0 : 1)
 }
 

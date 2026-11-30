@@ -1,10 +1,11 @@
 import * as React from 'react';
-import { useRef, useState, useCallback, useEffect } from 'react';
+import { memo, useRef, useState, useCallback, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { EditableMemberCard } from './EditableMemberCard';
 import { MemberCard } from './MemberCard';
 import { FamilyTreeConnections } from './FamilyTreeConnections.tsx';
 import { useFamilyStore } from '../../store/familyStore';
+import { useShallow } from 'zustand/react/shallow';
 import type { FamilyMember } from '../../types/family';
 
 /**
@@ -56,9 +57,30 @@ const sortMembersByFamilyGroups = (members: FamilyMember[]): FamilyMember[] => {
   return sorted;
 };
 
-export const TreeCanvas: React.FC = () => {
+const TreeCanvasImpl: React.FC = () => {
   const canvasRef = useRef<HTMLDivElement>(null);
-  const { members, viewMode, editMode, setEditMode, setViewMode, selectedMember, setSelectedMember } = useFamilyStore();
+  // v446 T-01: granular per-field selectors plus useShallow, replacing the
+  // full useFamilyStore() destructuring that made the component subscribe
+  // to the whole store and re-render entirely when any slice changed.
+  const {
+    members,
+    viewMode,
+    editMode,
+    setEditMode,
+    setViewMode,
+    selectedMember,
+    setSelectedMember,
+  } = useFamilyStore(
+    useShallow((s) => ({
+      members: s.members,
+      viewMode: s.viewMode,
+      editMode: s.editMode,
+      setEditMode: s.setEditMode,
+      setViewMode: s.setViewMode,
+      selectedMember: s.selectedMember,
+      setSelectedMember: s.setSelectedMember,
+    }))
+  );
   
   // Pan/drag state for canvas navigation
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
@@ -580,3 +602,6 @@ export const TreeCanvas: React.FC = () => {
     </section>
   );
 };
+
+const TreeCanvasMemo = memo(TreeCanvasImpl);
+export const TreeCanvas = TreeCanvasMemo;

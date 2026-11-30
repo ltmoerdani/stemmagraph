@@ -1,68 +1,108 @@
 import React, { useState, useMemo } from 'react';
 import { GridMemberCard } from './GridMemberCard';
+import { RedactedMemberCard } from './RedactedMemberCard';
+import { isNameOnlyMember } from '../../types/redacted';
+import type { FamilyMember } from '../../types/family';
 import { useFamilyStore } from '../../store/familyStore';
+import { useTranslation } from 'react-i18next';
 import { ChevronDown, SortAsc, Filter } from 'lucide-react';
+import {
+  filterAndSort,
+  matchesMargaTolerant,
+  type SearchMember,
+  type SearchSortBy,
+} from '../../lib/genealogy/search-filter';
+import { searchMembersWithLeksikon } from '../../lib/genealogy/leksikon-search-bridge';
+import { aliasDisplay } from '../../lib/genealogy/kinship-alias-note';
 
 type SortOption = 'name' | 'age' | 'location' | 'generation';
 type SortDirection = 'asc' | 'desc';
 
 export const MemberCardGrid: React.FC = () => {
-  const { members, viewMode, searchQuery, selectedMember } = useFamilyStore();
+  const { members, viewMode, searchQuery, selectedMember, setSelectedMember } = useFamilyStore();
+  const { i18n, t } = useTranslation(['canvas', 'common']);
+  const locale: 'id' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'id';
   const [sortBy, setSortBy] = useState<SortOption>('name');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [showSortMenu, setShowSortMenu] = useState(false);
 
-  // Filter and search members
+  // Alias note for search results (v179-ii): extra info above the
+  // standard label when the query is recognized as an aliasDisplay. Homonym guard: null when
+  // not recognized, leaving the result card unchanged.
+  const searchAlias = useMemo(
+    () => aliasDisplay(searchQuery ?? '', locale),
+    [searchQuery, locale],
+  );
+  const searchAliasNote = searchAlias
+    ? searchAlias.note ?? searchAlias.region ?? searchAlias.register
+    : null;
+
+  // Filter, search, and sort via the phase i engine (search-filter.ts).
   const filteredMembers = useMemo(() => {
-    const filtered = members.filter(member => {
-      // Apply view mode filters
-      if (!viewMode.showAlive && member.isAlive) return false;
-      if (!viewMode.showDeceased && !member.isAlive) return false;
-      if (viewMode.selectedGeneration && member.generation !== viewMode.selectedGeneration) return false;
-      
-      // Apply search filter
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase();
-        const searchFields = [
-          member.name.toLowerCase(),
-          member.profession?.toLowerCase() ?? '',
-          member.currentLocation?.toLowerCase() ?? '',
-          member.nickname?.toLowerCase() ?? ''
-        ];
-        
-        return searchFields.some(field => field.includes(query));
-      }
-      
-      return true;
-    });
+    // Adapter: FamilyMember is compatible with SearchMember for this canvas's
+    // needs (the engine only reads gender when the gender option is used).
+    const searchMembers = members as unknown as SearchMember[];
 
-    // Sort members
-    filtered.sort((a, b) => {
-      let comparison = 0;
-      
-      switch (sortBy) {
-        case 'name':
-          comparison = a.name.localeCompare(b.name);
-          break;
-        case 'age': {
-          const ageA = new Date().getFullYear() - new Date(a.birthDate).getFullYear();
-          const ageB = new Date().getFullYear() - new Date(b.birthDate).getFullYear();
-          comparison = ageA - ageB;
-          break;
+    // Lexicon-aware search (v249-i): the original query candidate plus lemma and
+    // lexicon-bank aliases when the query resolves to one entry, deduped by id.
+    const searched = searchMembersWithLeksikon(searchMembers, searchQuery);
+
+    // Mapping of the component sortBy to the engine sortBy.
+    const engineSortBy: SearchSortBy =
+      sortBy === 'age'
+        ? 'birthDate'
+        : sortBy === 'location'
+          ? 'currentLocation'
+          : sortBy;
+
+    // Show all: both active statuses and no generation selected.
+    // The viewMode filter is not called, manual sort with the component comparator.
+    if (viewMode.showAlive && viewMode.showDeceased && !viewMode.selectedGeneration) {
+      const sorted = [...searched];
+      sorted.sort((a, b) => {
+        let comparison = 0;
+
+        switch (sortBy) {
+          case 'name':
+            comparison = a.name.localeCompare(b.name);
+            break;
+          case 'age': {
+            const ageA = new Date().getFullYear() - new Date(a.birthDate ?? '').getFullYear();
+            const ageB = new Date().getFullYear() - new Date(b.birthDate ?? '').getFullYear();
+            comparison = ageA - ageB;
+            break;
+          }
+          case 'location':
+            comparison = (a.currentLocation ?? '').localeCompare(b.currentLocation ?? '');
+            break;
+          case 'generation':
+            comparison = a.generation - b.generation;
+            break;
         }
-        case 'location':
-          comparison = (a.currentLocation ?? '').localeCompare(b.currentLocation ?? '');
-          break;
-        case 'generation':
-          comparison = a.generation - b.generation;
-          break;
-      }
-      
-      return sortDirection === 'asc' ? comparison : -comparison;
-    });
 
-    return filtered;
-  }, [members, viewMode, searchQuery, sortBy, sortDirection]);
+        return sortDirection === 'asc' ? comparison : -comparison;
+      });
+
+      return sorted;
+    }
+
+    if (viewMode.selectedGeneration) {
+      return filterAndSort(searched, {
+        viewMode: 'selectedGeneration',
+        sortBy: engineSortBy,
+        sortDirection,
+        generation: viewMode.selectedGeneration,
+      });
+    }
+
+    return filterAndSort(searched, {
+      viewMode: viewMode.showAlive ? 'showAlive' : 'showDeceased',
+      sortBy: engineSortBy,
+      sortDirection,
+    });
+// Return the FamilyMember shape: result elements stay the original members objects,
+    // only their type is widened back for GridMemberCard consumption.
+    }, [members, viewMode, searchQuery, sortBy, sortDirection]) as unknown as FamilyMember[];
 
   const handleSort = (option: SortOption) => {
     if (sortBy === option) {
@@ -86,9 +126,9 @@ export const MemberCardGrid: React.FC = () => {
 
   const highlightText = (text: string, query: string) => {
     if (!query) return text;
-    
+
     const parts = text.split(new RegExp(`(${query})`, 'gi'));
-    return parts.map((part, index) => 
+    return parts.map((part, index) =>
       part.toLowerCase() === query.toLowerCase() ? (
         <mark key={`highlight-${part}-${index}`} className="bg-yellow-200 px-1 rounded">
           {part}
@@ -105,10 +145,18 @@ export const MemberCardGrid: React.FC = () => {
           <h3 className="text-lg font-semibold text-gray-900">
             {filteredMembers.length} Family Members
           </h3>
-          
+
           {searchQuery && (
             <div className="text-sm text-gray-600">
               Search results for "{searchQuery}"
+              {searchAlias && searchAliasNote !== null && (
+                <span
+                  data-testid="member-card-grid-search-alias-note"
+                  className="ml-2 italic text-gray-500"
+                >
+                  ({searchAlias.label}: {searchAliasNote})
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -167,12 +215,39 @@ export const MemberCardGrid: React.FC = () => {
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 lg:gap-6">
           {filteredMembers.map((member) => (
-            <GridMemberCard
-              key={member.id}
-              member={member}
-              isSelected={selectedMember?.id === member.id}
-              highlightText={(text) => highlightText(text, searchQuery)}
-            />
+            <div key={member.id} className="relative">
+              {/* v261-ii phase ii: name-only payload from server redaction (v261-i)
+                  renders a dedicated read-only card, full-card behavior unchanged. */}
+              {isNameOnlyMember(member as never) ? (
+                <RedactedMemberCard
+                  id={member.id}
+                  name={member.name}
+                  isAlive={member.isAlive}
+                  generation={(member as { generation?: number | null }).generation ?? null}
+                  gender={(member as { gender?: string | null }).gender ?? null}
+                  onSelect={(id) => {
+                    const rec = members.find((m) => m.id === id);
+                    if (rec) setSelectedMember(rec);
+                  }}
+                />
+              ) : (
+              <GridMemberCard
+                member={member}
+                isSelected={selectedMember?.id === member.id}
+                highlightText={(text) => highlightText(text, searchQuery)}
+              />
+              )}
+              {searchQuery && matchesMargaTolerant(member.marga, searchQuery) && (
+                <div className="px-3 pb-2">
+                  <span
+                    data-testid={`marga-chip-${member.id}`}
+                    className="inline-block px-2 py-0.5 text-xs bg-blue-50 text-blue-700 border border-blue-200 rounded"
+                  >
+                    {t('table.margaChipPrefix', { marga: member.marga })}
+                  </span>
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}

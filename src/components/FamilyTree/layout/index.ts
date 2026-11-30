@@ -1,8 +1,8 @@
 /**
- * Modul layout engine (S-09 AC1).
+ * Layout engine module (S-09 AC1).
  *
- * Komponen React memanggil layout lewat interface LayoutEngine dari sini;
- * detail dagre dan perhitungan tier disembunyikan di dalam modul.
+ * React components call the layout through the LayoutEngine interface from here;
+ * dagre details and the tier computation are hidden inside the module.
  */
 export type {
   LayoutDirection,
@@ -18,3 +18,8 @@ export {
   constrainNodeMovement,
   type TierLayout,
 } from './tierLayout';
+export {
+  computeLayoutAsync,
+  type AsyncLayoutResult,
+} from './layoutApply';
+export { layoutService } from './layoutService';

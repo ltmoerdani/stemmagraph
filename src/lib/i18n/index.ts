@@ -2,11 +2,15 @@ import { createInstance } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import resourcesToBackend from 'i18next-resources-to-backend';
 
-// Indonesian is the default language and ships eagerly in the main bundle,
-// so the first paint never waits for a network fetch. English locale files
-// are loaded lazily, one chunk per locale and namespace.
+// Both locales are bundled eagerly: Indonesian is the default language, so the
+// first paint never waits for a network fetch, and English ships in the same
+// bundle so i18n.getFixedT('en') resolves synchronously (deterministic unit
+// tests and instant language swaps). The lazy backend below stays registered
+// for any namespace added later that is not bundled here.
 import idCommon from './locales/id/common.json';
 import idCanvas from './locales/id/canvas.json';
+import enCommon from './locales/en/common.json';
+import enCanvas from './locales/en/canvas.json';
 
 export const LANGUAGE_STORAGE_KEY = 'stemmagraph.language';
 export const SUPPORTED_LANGUAGES = ['id', 'en'] as const;
@@ -49,14 +53,18 @@ void i18n
         common: idCommon,
         canvas: idCanvas,
       },
+      en: {
+        common: enCommon,
+        canvas: enCanvas,
+      },
     },
     interpolation: {
       // React already escapes rendered strings
       escapeValue: false,
     },
     react: {
-      // ID fallback strings are bundled, so t() always resolves synchronously
-      // and the UI swaps in place once a lazy locale chunk arrives.
+      // Both locale bundles are in memory, so t() and getFixedT() always
+      // resolve synchronously and the UI can swap language in place.
       useSuspense: false,
     },
   });

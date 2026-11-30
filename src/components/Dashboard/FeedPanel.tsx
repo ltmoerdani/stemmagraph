@@ -191,7 +191,7 @@ export const FeedPanel: React.FC = () => {
                 {iconFor(item)}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm text-gray-900 break-words">{labelFor(item)}</p>
+                <p className="text-sm text-gray-900 wrap-break-word">{labelFor(item)}</p>
                 <time dateTime={item.createdAt} className="text-xs text-gray-400">
                   {formatDate(item.createdAt, i18n.language)}
                 </time>

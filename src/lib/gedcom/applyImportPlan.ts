@@ -1,58 +1,69 @@
-// Penerapan rencana import GEDCOM ke adapter tulis (S1F6-B).
+// Applying an import plan to a write adapter (S1F6-B).
 //
-// Fase kedua rantai import setelah buildImportPlan (S1F6-A). Rencana
-// (member + relationship + skipped) diterapkan lewat io: sepasang callback
-// tulis. Tugas modul ini mencatat hasil secara jujur; kebijakan (treeId,
-// id asli, generation, maritalStatus) tetap milik wiring layer.
+// Second phase of the import chain after buildImportPlan (S1F6-A). The plan
+// (member + relationship + skipped) is applied through io: a pair of write
+// callbacks. This module's job is to record results honestly; policy
+// (treeId, original id, generation, maritalStatus) stays with the wiring
+// layer.
 //
-// Kontrak:
-//   - Murni terhadap lingkungan: tanpa DB, tanpa env, tanpa jaringan,
-//     tanpa state tersisa antar panggilan (pure core).
-//   - Tidak pernah melempar. Setiap panggilan createMember/createRelation
-//     dibungkus try/catch; error tercatat per entri (xref member atau
-//     pasangan relasi) dan eksekusi lanjut ke entri berikutnya.
-//   - Dua fase: semua member dulu (fase 1 membangun map xref -> id), lalu
-//     semua relasi (fase 2). Relasi hanya dibuat bila KEDUA xref ada di
-//     map hasil fase 1; selain itu di-skip dengan alasan 'unknown-xref'
-//     tanpa lempar. Self loop (memberXref === relatedXref) di-skip
-//     dengan alasan 'self-loop'.
-//   - PlannedMember tanpa xref tetap dibuat; id tercatat di createdMembers
-//     tanpa kunci map, dengan warning 'no-xref' di memberWarnings.
-//   - Xref duplikat: member dibuat sekali (occurrence pertama), duplikat
-//     selanjutnya warning 'duplicate-xref' dan memakai id yang sama.
+// Contract:
+//   - Pure with respect to the environment: no DB, no env, no network, no
+//     state left between calls (pure core).
+//   - Never throws. Every createMember/createRelation call is wrapped in
+//     try/catch; the error is recorded per entry (member xref or relation
+//     pair) and execution continues to the next entry.
+//   - Two phases: all members first (phase 1 builds the xref -> id map),
+//     then all relations (phase 2). A relation is created only when BOTH
+//     xrefs exist in the phase 1 map; otherwise it is skipped with reason
+//     'unknown-xref', without throwing. A self loop (memberXref ===
+//     relatedXref) is skipped with reason 'self-loop'.
+//   - PlannedMember without xref is still created; the id is recorded in
+//     createdMembers without a map key, with a 'no-xref' warning in
+//     memberWarnings.
+//   - Duplicate xref: the member is created once (first occurrence), later
+//     duplicates get a 'duplicate-xref' warning and reuse the same id.
 //
-// Catatan representasi tanggal: CreateMemberInput menetapkan
-// birthDate/deathDate?: string sedangkan rencana membawa ParsedEventDate.
-// Nilai diformat lewat formatGedcomDateValue dengan fallback
-// originalDateString, sehingga presisi sumber tidak pernah diarang
-// (ADR 0011): yang berubah hanya perwakilan, bukan makna.
+// Date representation note: CreateMemberInput declares
+// birthDate/deathDate?: string while the plan carries ParsedEventDate.
+// Values are formatted through formatGedcomDateValue with the
+// originalDateString as fallback, so source precision is never lost
+// (ADR 0011): only the representation changes, not the meaning.
 
 import type { ImportPlan, PlannedMember, PlannedRelationship } from './importPlan'
-import { formatGedcomDateValue } from './formatGedcomDate'
-import type { ParsedEventDate } from './parseEventDate'
+import { formatGedcomDateValueExt } from './formatGedcomDate'
+import { resolveInitialPrivacyStatus } from './living-privacy'
+import type { ParsedEventDateExt } from './parseEventDateExt'
 
-/** Masukan createMember sesuai kontrak io (S1F6-B). */
+/** createMember input per the io contract (S1F6-B). */
 export interface CreateMemberInput {
   name: string | undefined
   gender: 'male' | 'female' | 'other'
+  /** SEX verbatim from GEDCOM (M/F/X/U or non-enum); undefined when the record has no SEX. */
+  sexGed?: string | null
   birthDate?: string
   deathDate?: string
   birthPlace?: string
+  /** Initial privacy status from RESN + living gate; the wiring layer may map it to the privacyStatus column. */
+  privacyStatus?: 'shared' | 'private'
+  /** RESN verbatim ADR 0014; undefined when the record has no RESN. */
+  resnVerbatim?: string | null
+  /** ASSO associations verbatim (v405); undefined when absent, the wiring adapter decides storage. */
+  associations?: unknown[]
 }
 
-/** Laporan jujur hasil penerapan plan; dilempar tidak pernah terjadi. */
+/** Honest report of the plan application; throwing never happens. */
 export interface ImportApplyReport {
   createdMembers: { xref: string | undefined; id: string }[]
-  duplicateXrefs: string[]
+  duplicateXrefs: (string | undefined)[]
   failedMembers: { xref: string | undefined; error: string }[]
   createdRelations: number
   skippedRelations: { memberXref: string; relatedXref: string; reason: string }[]
   failedRelations: { memberXref: string; relatedXref: string; error: string }[]
-  /** Peringatan per member ('duplicate-xref', 'no-xref'); bukan kegagalan. */
+  /** Per-member warnings ('duplicate-xref', 'no-xref'); not failures. */
   memberWarnings: { xref: string | undefined; warning: string }[]
 }
 
-/** io yang dibutuhkan applyImportPlan; wiring layer menyuntikkan adapter nyata. */
+/** io required by applyImportPlan; the wiring layer injects the real adapter. */
 export interface ImportApplyIO {
   treeId: string
   createMember: (input: CreateMemberInput) => Promise<string>
@@ -64,33 +75,45 @@ export interface ImportApplyIO {
   ) => Promise<string | void>
 }
 
-/** Format ParsedEventDate ke string; fallback teks asli bila formatter null. */
-function dateString(parsed: ParsedEventDate | undefined): string | undefined {
+/** Formats ParsedEventDateExt to a string; falls back to the original text when the formatter returns null. */
+function dateString(parsed: ParsedEventDateExt | undefined): string | undefined {
   if (parsed === undefined) return undefined
-  const formatted = formatGedcomDateValue(parsed)
+  const formatted = formatGedcomDateValueExt(parsed)
   return formatted !== null ? formatted : parsed.originalDateString
 }
 
-/** Bentuk masukan createMember dari satu PlannedMember; lossless. */
+/** createMember input shape derived from one PlannedMember; lossless. */
 function memberInput(member: PlannedMember): CreateMemberInput {
   return {
     name: member.name,
     gender: member.gender,
+    // SEX verbatim forwarded to createMember (v262).
+    sexGed: member.sexGed,
+    // RESN verbatim forwarded for ADR 0014 enforcement (v423 AC2).
+    resnVerbatim: member.resnVerbatim,
     birthDate: dateString(member.birthDate),
     deathDate: dateString(member.deathDate),
     birthPlace: member.birthPlace,
+    // v139 living safe default: living without RESN becomes private, an explicit value still wins.
+    privacyStatus: resolveInitialPrivacyStatus({
+      privacyStatus: member.privacyStatus,
+      livingSuggested: member.livingSuggested,
+    }),
+    ...(member.associations !== undefined && member.associations.length > 0
+      ? { associations: member.associations }
+      : {}),
   }
 }
 
-/** Teks error apapun bentuknya (Error, non-Error) tanpa kehilangan info. */
+/** Error text of any shape (Error, non-Error) without losing information. */
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
 /**
- * Menerapkan plan lewat io. Tidak pernah melempar: error adapter
- * terkumpul di report dan eksekusi berlanjut. Urutan panggilan adapter
- * dijamin: semua members dulu, lalu semua relations.
+ * Applies the plan through io. Never throws: adapter errors are collected
+ * in the report and execution continues. Adapter call order is guaranteed:
+ * all members first, then all relations.
  */
 export async function applyImportPlan(
   plan: ImportPlan,
@@ -106,19 +129,20 @@ export async function applyImportPlan(
     : []
 
   const createdMembers: ImportApplyReport['createdMembers'] = []
-  const duplicateXrefs: string[] = []
+  const duplicateXrefs: (string | undefined)[] = []
   const failedMembers: ImportApplyReport['failedMembers'] = []
   const memberWarnings: ImportApplyReport['memberWarnings'] = []
   const ids = new Map<string, string>()
 
-  // Fase 1: semua member. Xref duplikat dibuat sekali; duplikatnya warning
-  // dan tercatat di createdMembers memakai id kemunculan pertama.
+  // Phase 1: all members. Duplicate xrefs are created once; repeats get a
+  // warning and are recorded in createdMembers using the first occurrence id.
   for (const member of safeMembers) {
-    const existingId = member.xref !== undefined ? ids.get(member.xref) : undefined
+    const xref = member.xref
+    const existingId = xref !== undefined ? ids.get(xref) : undefined
     if (existingId !== undefined) {
-      duplicateXrefs.push(member.xref)
-      memberWarnings.push({ xref: member.xref, warning: 'duplicate-xref' })
-      createdMembers.push({ xref: member.xref, id: existingId })
+      duplicateXrefs.push(xref)
+      memberWarnings.push({ xref, warning: 'duplicate-xref' })
+      createdMembers.push({ xref, id: existingId })
       continue
     }
 
@@ -138,7 +162,7 @@ export async function applyImportPlan(
     }
   }
 
-  // Fase 2: relasi. Hanya bila kedua xref berhasil dibuat di fase 1.
+  // Phase 2: relations. Only when both xrefs were created successfully in phase 1.
   let createdRelations = 0
   const skippedRelations: ImportApplyReport['skippedRelations'] = []
   const failedRelations: ImportApplyReport['failedRelations'] = []

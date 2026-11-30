@@ -35,7 +35,9 @@
 
 import type { ImportedIndividual } from './importIndividuals'
 import type { ImportedFamily } from './importFamilies'
-import type { ParsedEventDate } from './parseEventDate'
+import type { ParsedEventDateExt } from './parseEventDateExt'
+import { applyResnToPrivacyStatus } from './resn-import'
+import { assessImportPrivacy } from './importPrivacyGate'
 
 /** Gender as planned for the wiring layer; unknown SEX never becomes male/female. */
 export type PlannedGender = 'male' | 'female' | 'other'
@@ -48,10 +50,28 @@ export interface PlannedMember {
   name: string | undefined
   /** 'M' -> male, 'F' -> female, anything else -> 'other' (no guessing). */
   gender: PlannedGender
-  birthDate: ParsedEventDate | undefined
+  /** SEX payload verbatim from the source (M/F/X/U or non-enum), no normalization; undefined when the record has no SEX. */
+  sexGed?: string | undefined
+  birthDate: ParsedEventDateExt | undefined
   birthPlace: string | undefined
-  deathDate: ParsedEventDate | undefined
+  deathDate: ParsedEventDateExt | undefined
   deathPlace: string | undefined
+  /** assessImportPrivacy result (v138-c): a deathDate means not living; without a deathDate the living safe default applies. */
+  livingSuggested?: boolean
+  /**
+   * Privacy status from mapping multi-value RESN (v130-ii) through
+   * applyResnToPrivacyStatus. Undefined when RESN is absent or unknown:
+   * the decision still belongs to the wiring layer, no value fabrication.
+   */
+  privacyStatus?: 'shared' | 'private'
+  /**
+   * RESN payload verbatim from the source (ADR 0014, v423 AC2), may be
+   * multi-value (e.g. 'CONFIDENTIAL, LOCKED'). Only present when the record
+   * has RESN; the wiring layer writes it to FamilyMember.resnVerbatim.
+   */
+  resnVerbatim?: string | undefined
+  /** ASSO associations captured by the import (v405), verbatim; undefined when the record has no ASSO with ROLE. */
+  associations?: unknown[]
 }
 
 /** One planned relation. parent: memberXref is the parent, relatedXref the child. */
@@ -84,15 +104,41 @@ function plannedGender(sex: string | undefined): PlannedGender {
 
 /** Maps one parsed individual losslessly onto a planned member. */
 function plannedMember(individual: ImportedIndividual): PlannedMember {
-  return {
+  const member: PlannedMember = {
     xref: individual.xref,
     name: individual.name,
     gender: plannedGender(individual.sex),
+    // v262 verbatim SEX: the payload as-is, with no normalization and no
+    // trim; normalization is still the job of resolveSexGed on the export side.
+    sexGed: individual.sex,
     birthDate: individual.birthDate,
     birthPlace: individual.birthPlace,
     deathDate: individual.deathDate,
     deathPlace: individual.deathPlace,
+    // Multi-value RESN: null (absent/unknown) becomes undefined so it stays
+    // backward compatible with members without RESN.
+    privacyStatus: applyResnToPrivacyStatus(individual.resn) ?? undefined,
+    // Import privacy gate (v138-c): living safe-default assessment from
+    // assessImportPrivacy, no side effects, RESN is not touched here.
+    livingSuggested: assessImportPrivacy({
+      id: individual.xref ?? '',
+      birthDate: individual.birthDate,
+      deathDate: individual.deathDate,
+    }).livingSuggested,
   }
+  // v405 ASSO associations: add-only, the key is only present when there are associations
+  // so the output shape for an INDI with no ASSO stays exactly the old behaviour.
+  if (individual.associations !== undefined && individual.associations.length > 0) {
+    member.associations = individual.associations
+  }
+  // RESN verbatim ADR 0014: the raw payload is preserved so enforcement
+  // read/mutate has material; only present when the record has RESN so the old
+  // output shape is unchanged. FAM-level RESN cannot be represented in the plan
+  // model (relationships are only edges), so only INDI is carried.
+  if (individual.resn !== undefined) {
+    member.resnVerbatim = individual.resn
+  }
+  return member
 }
 
 /**
@@ -103,6 +149,11 @@ function plannedMember(individual: ImportedIndividual): PlannedMember {
 export function buildImportPlan(
   individuals: ImportedIndividual[],
   families: ImportedFamily[],
+  /**
+   * Unused; provided for compatibility with old callers that still pass an
+   * empty list as the third argument.
+   */
+  _legacySkipped?: unknown[],
 ): ImportPlan {
   const safeIndividuals = Array.isArray(individuals) ? individuals : []
   const safeFamilies = Array.isArray(families) ? families : []

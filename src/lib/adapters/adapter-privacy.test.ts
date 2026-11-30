@@ -1,6 +1,6 @@
-// S-04: adapter tests untuk privacyStatus pada create/update member.
-// Kasus 1: createMember tanpa privacyStatus => default 'shared'.
-// Kasus 2: persist 'private' tersimpan lewat create lalu update.
+// S-04: adapter tests for privacyStatus on member create/update.
+// Case 1: createMember without privacyStatus => defaults to 'shared'.
+// Case 2: persisted 'private' survives create then update.
 
 import { describe, it, expect } from 'vitest';
 import { MockAdapter } from './mock.adapter';
@@ -14,7 +14,7 @@ const baseInput = {
 };
 
 describe('adapter privacyStatus (S-04)', () => {
-  it("createMember tanpa privacyStatus => default 'shared'", async () => {
+  it("createMember without privacyStatus => defaults to 'shared'", async () => {
     const adapter = new MockAdapter();
     const created = await adapter.createMember(TREE_ID, baseInput);
 
@@ -25,7 +25,7 @@ describe('adapter privacyStatus (S-04)', () => {
     expect(fetched?.privacyStatus).toBe('shared');
   });
 
-  it("createMember privacyStatus 'private' tersimpan, update 'private' persist", async () => {
+  it("createMember privacyStatus 'private' is stored, update 'private' persists", async () => {
     const adapter = new MockAdapter();
 
     const createdPrivate = await adapter.createMember(TREE_ID, {

@@ -2,6 +2,124 @@
   "app": {
     "brand": "FamilyTree"
   },
+  "common": {
+    "close": "Close",
+    "done": "Done"
+  },
+  "offline": {
+    "banner": "Loaded from this device because the connection is offline",
+    "reconnect": {
+      "refreshed": "Tree data reloaded from server, connection is back",
+      "kept": "Local data is newer, not overwritten by server"
+    },
+    "outbox": {
+      "pending": "Changes pending: {{count}}",
+      "send": "Send to server",
+      "confirm": "Send {{count}} local changes to the server?",
+      "flushed": "Local changes sent to server",
+      "failed": "Sending local changes failed, will retry later",
+      "cancel": "Cancel",
+      "confirm_desc": "Local changes will be sent to the server and removed from this device once succeeded."
+    }
+  },
+  "stats": {
+    "ageGroups": {
+      "title": "Age Groups PBB",
+      "children": "Children (0-14)",
+      "adults": "Adults (15-64)",
+      "seniors": "Seniors (65+)"
+    },
+    "upcomingBirthdays": {
+      "title": "Upcoming Birthdays",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "inDays_one": "{{count}} day away",
+      "inDays_other": "{{count}} days away",
+      "turningAge_ordinal_one": "Turning {{count}}",
+      "turningAge_ordinal_two": "Turning {{count}}",
+      "turningAge_ordinal_few": "Turning {{count}}",
+      "turningAge_ordinal_other": "Turning {{count}}"
+    },
+    "upcomingAnniversaries": {
+      "title": "Upcoming Anniversaries",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "inDays_one": "{{count}} day away",
+      "inDays_other": "{{count}} days away",
+      "anniversaryYear_ordinal_one": "{{count}}st anniversary",
+      "anniversaryYear_ordinal_two": "{{count}}nd anniversary",
+      "anniversaryYear_ordinal_few": "{{count}}rd anniversary",
+      "anniversaryYear_ordinal_other": "{{count}}th anniversary"
+    },
+    "generations": {
+      "title": "Generations",
+      "count_one": "{{count}} generation",
+      "count_other": "{{count}} generations"
+    },
+    "familySize": {
+      "title": "Family Size",
+      "average": "Average children per family",
+      "median": "Median children per family",
+      "terbesar": "Largest family",
+      "jumlah": "Families",
+      "bucket": {
+        "zero": "No children",
+        "oneToTwo": "1 to 2 children",
+        "threeToFour": "3 to 4 children",
+        "fivePlus": "5 or more children"
+      }
+    },
+    "oldestLiving": {
+      "title": "Oldest living members",
+      "rank": "Rank {{rank}}"
+    },
+    "citationQuality": {
+      "quay3": "Direct primary evidence",
+      "quay2": "Secondary evidence",
+      "quay1": "Questionable evidence",
+      "quay0": "Unreliable",
+      "missing": "Not assessed",
+      "invalid": "Invalid value",
+      "withNote": "With note",
+      "withoutNote": "Without note",
+      "avgNotesPerCitation": "Average notes per citation",
+      "totalNotes": "Total notes"
+    },
+    "sourceRecordStats": {
+      "bucketZero": "No citations",
+      "bucketOne": "One citation",
+      "bucketTwoToFour": "Two to four citations",
+      "bucketFiveToNine": "Five to nine citations",
+      "bucketTenPlus": "Ten or more citations",
+      "orphanSources": "Unused sources",
+      "danglingCitations": "Citations to unknown sources",
+      "withNote": "With note",
+      "withoutNote": "Without note",
+      "totalNotes": "Total notes",
+      "bucketZeroPercent": "Percentage without citations",
+      "bucketOnePercent": "Percentage with one citation",
+      "bucketTwoToFourPercent": "Percentage with two to four citations",
+      "bucketFiveToNinePercent": "Percentage with five to nine citations",
+      "bucketTenPlusPercent": "Percentage with ten or more citations",
+      "percentWithNote": "Percentage with note",
+      "avgNotesPerSource": "Average notes per source"
+    },
+    "datasetOverview": {
+      "title": "Dataset Overview",
+      "description": "Aggregate summary across statistics modules: record inventory, family size, living population, sources, citation quality, and notes"
+    },
+    "familyDistribution": {
+      "title": "Family distribution",
+      "summary": "{{total}} members with location data, {{excluded}} without location"
+    },
+    "placeDistribution": {
+      "title": "Member distribution map",
+      "empty": "No geocoded places in this tree yet",
+      "legend": "Circle size = number of places rounded to the 2-decimal cell",
+      "markerTitle_one": "{{count}} place in this area",
+      "markerTitle_other": "{{count}} places in this area"
+    }
+  },
   "header": {
     "language": "Language",
     "nav": {
@@ -25,6 +143,10 @@
     "share": "Share"
   },
   "export": {
+    "jsonButton": "Export schema JSON",
+    "jsonError": "JSON export failed",
+    "photosButton": "Export Photo ZIP",
+    "photosError": "Photo export failed",
     "privacy": {
       "title": "Export Privacy",
       "modeClean": "Clean private copy (safe to share)",
@@ -48,11 +170,114 @@
       "skipped": "{{count}} relationships skipped (unknown references)",
       "failed": "{{count}} members failed to save"
     },
+    "undo": {
+      "button": "Undo last import",
+      "busy": "Undoing import...",
+      "done": "Import undone: {{members}} members and {{relations}} relationships removed",
+      "unsafe": "Import cannot be undone automatically: {{count}} ids collide with existing tree data",
+      "failed": "Some or all undo steps failed. Data may not be fully restored"
+    },
     "errors": {
       "noTree": "No active family tree. Open or create a tree first.",
       "unreadable": "The file could not be read as GEDCOM or GEDZIP.",
       "empty": "No individual records were found in this file.",
       "generic": "Import failed. Check the file and try again."
+    },
+    "csv": {
+      "title": "CSV import (members)",
+      "template": "Download CSV template",
+      "choose": "Choose a .csv or .xlsx file",
+      "confirm": "Import valid rows",
+      "cancel": "Cancel",
+      "busy": "Importing...",
+      "preview": {
+        "title": "Preview: {{file}}",
+        "valid": "{{count}} valid rows",
+        "invalid": "{{count}} invalid rows:",
+        "rowItem": "Row {{row}}: {{reason}}"
+      },
+      "summary": "CSV import complete: {{ok}} members created, {{fail}} failed",
+      "errors": {
+        "unreadable": "The file could not be read as text.",
+        "generic": "CSV import failed. Check the file and try again.",
+        "xlsxUnreadable": "The Excel file could not be read as a valid .xlsx."
+      }
+    },
+    "gedcom": {
+      "title": "Import GEDCOM genealogy (.ged / .gdz)",
+      "dropTitle": "Drag and drop the GEDCOM file here",
+      "dropSubtitle": "Supports .ged files and compressed .gdz archives (max 15 MB)",
+      "fileInput": "Choose GEDCOM file",
+      "browse": "Choose from Computer",
+      "chooseAnother": "Choose Another File",
+      "applyButton": "Apply Import to Tree",
+      "cancel": "Cancel",
+      "successTitle": "Genealogy Import Succeeded!",
+      "successSubtitle": "The genealogy data has been written to the database of the active tree.",
+      "createdMembers": "Individuals created:",
+      "createdRelations": "Relationships created:",
+      "problemsTitle": "Line Structure Warnings",
+      "problemLine": "Line {{line}}",
+      "stats": {
+        "individuals": "Individuals",
+        "families": "Families",
+        "notes": "Notes",
+        "problems": "Problem lines"
+      },
+      "progress": {
+        "parsing": "Preparing the import plan...",
+        "writing": "Writing data into the tree database...",
+        "done": "Import finished successfully!"
+      },
+      "errors": {
+        "invalidExtension": "The file extension must be .ged or .gdz",
+        "tooLarge": "The file exceeds the 15 MB limit",
+        "archiveUnreadable": "Failed to read the GEDCOM/GEDZIP archive",
+        "parseFailed": "Failed to parse the GEDCOM file contents",
+        "readFailed": "Failed to read the file",
+        "empty": "No valid individuals were found in the GEDCOM file",
+        "applyFailed": "An error occurred while applying the import",
+        "problemLineStructure": "Incomplete line structure (level without a tag)"
+      },
+      "server": {
+        "apply": "Apply import to server",
+        "applySummary": "{{members}} members and {{relations}} relations created, {{skipped}} relations skipped, {{failed}} members failed.",
+        "applyTitle": "Server import finished",
+        "applying": "Applying import...",
+        "errors": {
+          "unknown": "An unknown error occurred during the server import.",
+          "unavailable": "The GEDCOM import service is unavailable in this mode.",
+          "GEDCOM_BAD_REQUEST": "The import request was invalid. Reload the page and try again.",
+          "GEDCOM_NO_FILE": "No GEDCOM file was found in the request.",
+          "GEDCOM_NO_FILENAME": "The uploaded part does not carry a filename.",
+          "GEDCOM_BAD_EXTENSION": "The file extension must be .ged or .gdz.",
+          "GEDCOM_TOO_LARGE": "The file exceeds the 10 MB limit.",
+          "GEDCOM_INVALID_ARCHIVE": "The archive is not a valid GEDZIP file.",
+          "GEDCOM_MALFORMED": "The file is not a valid GEDCOM document.",
+          "GEDCOM_PREVIEW_ERROR": "The server failed to prepare the preview. Try again.",
+          "INVALID_GEDCOM": "The file is not a valid GEDCOM document.",
+          "GEDCOM_APPLY_ERROR": "The server failed to apply the import. Try again.",
+          "NO_PENDING_UNDO": "There is no import to undo.",
+          "UNDO_EXPIRED": "The undo window has expired.",
+          "UNDO_TOKEN_MISMATCH": "The undo token does not match.",
+          "UNDO_RESTORE_FAILED": "The server failed to restore the snapshot."
+        },
+        "gateRejectItem": "Line {{line}}: {{reason}}",
+        "gateRejects": "{{count}} lines rejected by the schema gate:",
+        "parseWarnings": "{{count}} parse warnings found.",
+        "planInfo": "Showing {{shown}} of {{total}} plan entries.",
+        "planTruncated": "The plan was truncated, some entries are not shown.",
+        "previewDone": "Server preview finished.",
+        "previewTitle": "Server import preview: {{file}}",
+        "previewing": "Checking the file on the server...",
+        "summary": "{{total}} entries total: {{newCount}} new, {{matches}} match candidates, {{skipped}} skipped, {{living}} touching living data.",
+        "undo": "Undo this import",
+        "undoConfirm": "Undo this import and restore the tree to its previous state?",
+        "undoDoneTitle": "Import undo finished",
+        "undoSummary": "{{restored}} members restored from the snapshot.",
+        "undoUntil": "You can undo this import until {{until}}.",
+        "undoing": "Undoing import..."
+      }
     }
   },
   "toolbar": {
@@ -105,7 +330,13 @@
     "created": "Created {{date}}",
     "emptyTitle": "No Family Tree Yet",
     "emptyDesc": "Start by creating your first family tree",
-    "createFirst": "Create First Family Tree"
+    "createFirst": "Create First Family Tree",
+    "seedTemplateUnavailable": "Template data unavailable: this storage does not support seeding sample data.",
+    "seedPartialFailure_one": "Some sample data could not be created ({{count}} problem); the rest of the tree is still usable",
+    "seedPartialFailure_other": "Some sample data could not be created ({{count}} problems); the rest of the tree is still usable",
+    "seedFailed": "Failed to create the tree from the template. Try again.",
+    "seedPickBusy": "Preparing the sample genealogy...",
+    "dedupMergeReason": "Duplicate merge from review: pair {{pairId}} accepted by the reviewer (ACCEPT)"
   },
   "createModal": {
     "title": "Create New Family Tree",
@@ -175,7 +406,10 @@
     "items": {
       "pendingCreated": "{{name}} ({{email}}) registered and is waiting for activation.",
       "activated": "Your account has been activated. Enjoy building your family tree.",
-      "unknown": "New notification: {{type}}"
+      "unknown": "New notification: {{type}}",
+      "erasureRequested": "A data erasure request ({{action}}) was recorded for a family member. Reference: {{evidence}}.",
+      "erasureCancelled": "The data erasure request for a family member was cancelled ({{action}}). Reference: {{evidence}}.",
+      "erasurePurged": "Family member data was permanently erased ({{action}}). Reference: {{evidence}}."
     }
   },
   "admin": {
@@ -417,9 +651,323 @@
     "proposeSent": "Proposal sent and waiting for the owner's decision.",
     "proposeFailed": "Failed to send the proposal."
   },
+  "dedupReview": {
+    "open": "Check duplicates",
+    "score": "score",
+    "decision": {
+      "accept": "Accept",
+      "reject": "Not the same person",
+      "skip": "Unsure"
+    },
+    "reason": {
+      "sameFirstName": "same first name",
+      "sameLastName": "same last name",
+      "sameBirthYear": "same birth year"
+    },
+    "section": {
+      "strong": "Strong similarity",
+      "review": "Needs review"
+    },
+    "empty": {
+      "strong": "no strong similarity candidates",
+      "review": "no candidates need review"
+    },
+    "summary": {
+      "strong": "strong",
+      "review": "review"
+    }
+  },
+  "dedup": {
+    "entry": {
+      "warningTitle": "A member with a similar name already exists in this tree. Check before saving.",
+      "scoreLabel": "Score",
+      "reasonsLabel": "Reasons",
+      "proceed": "Proceed",
+      "cancel": "Cancel",
+      "reason": {
+        "EXACT_NAME": "Exact same name",
+        "NORMALIZED_NAME": "Same name after normalization",
+        "FUZZY_NAME": "Similar name",
+        "SAME_MARGA": "Same clan name",
+        "SAME_BIRTH_YEAR": "Same birth year",
+        "BIRTH_YEAR_OVERLAP": "Close birth years",
+        "SAME_GENDER": "Same gender",
+        "SAME_NICKNAME": "Same nickname"
+      }
+    },
+    "merge": {
+      "title": "Merge duplicate member",
+      "subtitle": "Review both members before merging",
+      "duplicateSide": "New entry (will be marked merged)",
+      "primarySide": "Existing member (kept)",
+      "birthDate": "Birth date",
+      "marga": "Clan name",
+      "relationCount": "Relations",
+      "explain": "Relations and event records of the new entry move to the existing member, the new entry is marked merged without deleting data. This action cannot be undone.",
+      "confirmLabel": "Type the existing member name ({{name}}) to enable the merge button",
+      "execute": "Merge",
+      "merging": "Merging...",
+      "cancel": "Cancel",
+      "success": "Members merged successfully. Tree data has been refreshed.",
+      "failed": "Failed to merge members. Try again."
+    },
+    "unmerge": {
+      "title": "Un-merge member",
+      "subtitle": "Reverse the merge for {{name}}",
+      "consequence": "Relations and facts moved during the merge are returned to the old record exactly from the merge journal. Data changed since the merge causes the undo to be rejected for safety.",
+      "confirmLabel": "Type the name {{name}} to enable the button",
+      "execute": "Un-merge",
+      "success": "Merge reversed successfully. Relations and facts are back on the old record.",
+      "failed": "Un-merge failed",
+      "cancel": "Cancel",
+      "close": "Close",
+      "mergedBadge": "Merged",
+      "openUnmerge": "Un-merge",
+      "errNotMerged": "This member is not merged",
+      "errNoJournal": "Old merges without a journal cannot be undone",
+      "errPrimaryMerged": "The primary member is itself merged; resolve that merge first",
+      "errJournalMismatch": "Current data no longer matches the merge journal; undo rejected for safety"
+    }
+  },
+  "memberPhoto": {
+    "upload": "Upload photo",
+    "change": "Change photo",
+    "remove": "Remove photo",
+    "confirmTitle": "Confirm member photo",
+    "confirmApply": "Apply",
+    "confirmCancel": "Cancel",
+    "removing": "Removing...",
+    "uploading": "Uploading...",
+    "TOO_LARGE": "Photo exceeds the 10 MB size limit.",
+    "TOO_SMALL": "Photo dimensions are too small (minimum 16 pixels).",
+    "NOT_AN_IMAGE": "File is not a valid JPEG, PNG, or WebP image.",
+    "EMPTY_FILE": "File is empty.",
+    "FORBIDDEN_TREE": "Your role on this tree does not allow changing member photos.",
+    "API_ERROR": "Failed to process the photo. Please try again.",
+    "loadFailed": "Failed to load the photo."
+  },
+  "mergeApproval": {
+    "status": {
+      "PENDING": "Awaiting approval",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "EXECUTED": "Executed",
+      "EXPIRED": "Expired"
+    },
+    "reason": {
+      "RELATION_REWIRE": "Relations to rewire: {{actual}} (limit {{threshold}})",
+      "RELATION_DELETE": "Internal relations removed: {{actual}} (limit {{threshold}})",
+      "FACTS_MOVED": "Facts moved: {{actual}} (limit {{threshold}})",
+      "GENERATION_BOTH_CONNECTED": "Both members are connected in the generation graph"
+    },
+    "dialog": {
+      "approveTitle": "Approve risky merge",
+      "rejectTitle": "Reject risky merge",
+      "approveConfirm": "Approve",
+      "rejectConfirm": "Reject",
+      "cancel": "Cancel",
+      "reasonsLabel": "Reasons the merge was queued",
+      "expiresLabel": "Decision deadline"
+    },
+    "pending": {
+      "success": "The risky merge is queued for approval. Members stay unmerged until another owner or editor approves it.",
+      "queueEmpty": "No pending merge approvals",
+      "requestedBy": "Requested by",
+      "decidedBy": "Decided by"
+    },
+    "panel": {
+      "open": "View merge approval queue",
+      "title": "Merge approvals: {{name}}",
+      "loading": "Loading the approval queue...",
+      "loadFailed": "Failed to load the approval queue."
+    },
+    "error": {
+      "CANNOT_APPROVE_OWN_REQUEST": "The requester cannot decide their own merge; ask another owner or editor",
+      "ALREADY_DECIDED": "This request has already been decided",
+      "EXPIRED": "The approval request has expired; submit the merge again",
+      "PLAN_MISMATCH": "Current data no longer matches the approved plan; submit the merge again"
+    }
+  },
+  "calendarFeed": {
+    "open": "Calendar feed",
+    "panel": {
+      "title": "Calendar feed: {{name}}",
+      "inactive": "The calendar feed is not active for this tree yet. Create a token to get the ICS feed URL.",
+      "urlLabel": "Feed URL (secret: do not share outside the family):",
+      "copy": "Copy URL",
+      "copied": "Copied",
+      "hintGoogle": "Google Calendar: Settings, Add calendar, From URL, paste the URL above.",
+      "hintApple": "Apple Calendar: subscribe via the feed URL (File menu). Outlook: Add Calendar, subscribe from web.",
+      "create": "Create token",
+      "rotate": "Rotate token",
+      "revoke": "Revoke access"
+    }
+  },
   "memberEdit": {
     "privacyStatus": "Privacy Status",
     "privacyShared": "Shared, include in public tree exports",
-    "privacyPrivate": "Private, redact in public tree exports"
+    "privacyPrivate": "Private, redact in public tree exports",
+    "dedup": {
+      "title": "Possible duplicate record detected",
+      "closeAria": "Dismiss duplicate warning",
+      "score": "score",
+      "ack": "I have checked, this record is genuinely different",
+      "nonBlocking": "Saving can still proceed, with or without the checkbox above.",
+      "reason": {
+        "SAME_FIRST_NAME": "Same first name",
+        "SAME_LAST_NAME": "Same last name",
+        "SAME_BIRTH_YEAR": "Same birth year"
+      }
+    }
+  },
+  "consent": {
+    "title": "Consent",
+    "loading": "Loading consent history...",
+    "empty": "No consent has been recorded for this member yet.",
+    "grantedNow": "Consent is currently granted.",
+    "revokedNow": "Consent is currently not granted.",
+    "scopeLabel": "Scope",
+    "scopePlaceholder": "e.g. export photos",
+    "noteLabel": "Note",
+    "notePlaceholder": "Optional note for this entry",
+    "grantAction": "Grant",
+    "revokeAction": "Revoke",
+    "regrantAction": "Regrant",
+    "loadFailed": "Failed to load the consent history."
+  },
+  "consentSelf": {
+    "title": "Your Personal Data Consent",
+    "close": "Close",
+    "statusGranted": "Consent granted",
+    "statusRevoked": "Consent not granted",
+    "lastAction": "Last action",
+    "noHistory": "No consent recorded yet.",
+    "manage": "Manage Consent",
+    "scopeLabel": "Scope",
+    "scopePlaceholder": "e.g. photo export",
+    "noteLabel": "Note",
+    "notePlaceholder": "Optional note for this entry",
+    "scopeRequired": "Scope is required.",
+    "grantAction": "Grant",
+    "revokeAction": "Revoke",
+    "regrantAction": "Grant Again",
+    "cancel": "Cancel",
+    "confirmRevoke": "Revoke consent for {{name}}? This action is recorded in the consent history.",
+    "confirmRegrant": "Grant consent again for {{name}}? This action is recorded in the consent history.",
+    "historyTitle": "Consent History",
+    "historyLoading": "Loading history..."
+  },
+  "erasureSelf": {
+    "sectionTitle": "Data Erasure Request",
+    "loading": "Loading erasure status...",
+    "loadFailed": "Failed to load erasure status.",
+    "pendingSince": "Erasure request pending since {{date}}.",
+    "requestAction": "Request Data Erasure",
+    "cancelAction": "Cancel Request",
+    "requestFailed": "Request failed. Try again.",
+    "cancelFailed": "Cancellation failed. Try again.",
+    "confirmTitle": "Request permanent data erasure?",
+    "confirmBody": "All personal data (contact name, photo, location, notes) will be permanently anonymized. This action cannot be undone.",
+    "confirmNote": "Family structure (parent, partner, child relations) is preserved so the family tree stays intact.",
+    "confirmStay": "Go Back",
+    "confirmAccept": "Yes, Erase My Data"
+  },
+  "sharePanel": {
+    "open": "Manage share links",
+    "title": "Share links: {{treeName}}",
+    "listTitle": "Public share links",
+    "listHint": "Only you, the tree owner, can see this list. Tokens are shown masked; the full token appeared once when each link was created.",
+    "loading": "Loading share links...",
+    "loadFailed": "Failed to load share links.",
+    "empty": "No share link has been created for this tree yet.",
+    "refresh": "Refresh",
+    "close": "Close",
+    "state.active": "Active",
+    "state.revoked": "Revoked",
+    "mode.public": "Public",
+    "mode.password": "Password",
+    "created": "Created {{date}}",
+    "lastUsed": "last used {{date}}",
+    "revokedAt": "revoked {{date}}",
+    "revoke": "Revoke",
+    "revoking": "Revoking...",
+    "revokeFailed": "Failed to revoke the share link.",
+    "confirmTitle": "Revoke this share link?",
+    "confirmBody": "Link {{token}} will stop working immediately on every public surface. This cannot be undone.",
+    "confirmAction": "Yes, revoke link",
+    "cancel": "Cancel",
+    "unavailable": "Share link management needs the server connection and is unavailable on this adapter.",
+    "createTitle": "Create a share link",
+    "createModeLabel": "Link mode",
+    "createModePublic": "Public: anyone with the link can view",
+    "createModePassword": "Password: visitors must enter the password",
+    "createPasswordLabel": "Password",
+    "createPasswordHint": "At least 8 characters.",
+    "createPasswordPlaceholder": "Link password",
+    "createAction": "Create link",
+    "creating": "Creating link...",
+    "createFailed": "Failed to create the share link.",
+    "createdTitle": "Share link created",
+    "createdTokenLabel": "Copy this token now. The full token will not be shown again.",
+    "copyToken": "Copy token",
+    "copied": "Copied",
+    "done": "Done"
+  },
+  "form": {
+    "margaLabel": "Clan name",
+    "margaHelper": "Clan name by ethnic variant: marga (Toba, Angkola, Mandailing), merga (Karo, Pakpak), morga (Simalungun). The general equivalent is fam.",
+    "margaSuggestLabel": "Suggestions:",
+    "margaSuggestAria": "Use marga suggestion"
+  },
+  "memberForm": {
+    "haulOverrideDate": "Haul date (manual)",
+    "haulOverrideHint": "Leave empty when the haul falls on the death date. Fill in when the family set a different haul date."
+  },
+  "commentSection": {
+    "title": "Comments",
+    "placeholder": "Write a comment for this member",
+    "send": "Send",
+    "loadMore": "Load more",
+    "loadingMore": "Loading",
+    "tanpaNama": "No name",
+    "errorInline": "Comment failed to send. Try again.",
+    "charsLeft": "{{remaining}} characters left",
+    "deleteAria": "Delete this comment",
+    "deleteTitle": "Delete this comment?",
+    "deleteBody": "A deleted comment cannot be restored.",
+    "deleteCancel": "Cancel",
+    "deleteConfirm": "Delete",
+    "deleting": "Deleting",
+    "deleteSukses": "Comment deleted."
+  },
+  "kinship": {
+    "noOther": "no other relationships"
+  },
+  "relationshipPrivacy": {
+    "title": "Relationship privacy",
+    "description": "Control how far family relationship privacy reaches and how members are redacted outside that reach.",
+    "unavailable": "Settings need a server connection and are not available here.",
+    "loading": "Loading settings...",
+    "loadFailed": "Settings could not be loaded.",
+    "retry": "Retry",
+    "stepsLabel": "Relationship distance steps ({{min}}-{{max}})",
+    "stepsHelper": "Family members within this many relationship steps can see limited details of each other. Default: 2.",
+    "modeLabel": "Redaction outside the reach",
+    "modeRedactFull": "Hide all details",
+    "modeNameOnly": "Show name only",
+    "modeHelper": "Applies to members beyond the steps limit above. Default: hide all details.",
+    "posthumousLabel": "Years after death before full visibility ({{min}}-{{max}})",
+    "posthumousHelper": "A deceased member becomes fully visible this many years after the recorded death date. Empty death date keeps living rules. Default: 30.",
+    "save": "Save settings",
+    "saving": "Saving...",
+    "saved": "Settings saved.",
+    "error": {
+      "stepsOutOfRange": "Relationship distance steps must be a whole number between 1 and 12.",
+      "posthumousOutOfRange": "Years after death must be a whole number between 0 and 100.",
+      "invalidMode": "Choose a valid redaction mode.",
+      "invalidNumber": "Enter a whole number.",
+      "emptyBody": "No changes to save.",
+      "saveFailed": "Settings could not be saved. Try again."
+    }
   }
 }

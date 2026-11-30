@@ -1,25 +1,25 @@
-// Deteksi dan ekstraksi GEDCOM dari berkas unggahan (S1F6-C).
+// GEDCOM detection and extraction from an uploaded file (S1F6-C).
 //
-// Jembatan kecil antara <input type="file"> dan rantai import lib
+// A small bridge between <input type="file"> and the lib import chain
 // (importIndividuals + importFamilies + buildImportPlan +
-// applyImportPlan). Tugasnya satu: memilah byte unggahan GEDZIP vs
-// GEDCOM polos lewat magic ZIP lalu mengembalikan teks GEDCOM siap
+// applyImportPlan). It has one job: tell uploaded GEDZIP bytes apart from
+// plain GEDCOM via the ZIP magic, then return GEDCOM text ready to
 // parse.
 //
-// Kontrak murni: tanpa DB, tanpa env, tanpa state, tanpa DOM.
-// Arsip GEDZIP tidak sah dilempar eksplisit oleh importGedzip
-// (Error berpesan jelas) supaya pemanggil UI bisa menampilkannya
-// apa adanya; GEDCOM polos tidak pernah melempar.
+// Pure contract: no DB, no env, no state, no DOM.
+// An invalid GEDZIP archive is thrown explicitly by importGedzip
+// (Error with a clear message) so the UI caller can display it
+// as-is; plain GEDCOM never throws.
 
 import { importGedzip } from './importGedzip'
 
-/** Jenis sumber unggahan terdeteksi. */
+/** Detected kind of the uploaded source. */
 export type GedcomUploadKind = 'gedzip' | 'gedcom'
 
 /**
- * Magic local file header ZIP klasik: 'P' 'K' 0x03 0x04. GEDZIP adalah
- * ZIP, jadi empat byte awal ini cukup memilah tanpa membaca ekstensi
- * nama berkas (nama bebas diubah pengguna, isi tidak).
+ * Classic ZIP local file header magic: 'P' 'K' 0x03 0x04. GEDZIP is a
+ * ZIP, so these first four bytes are enough to tell them apart without
+ * reading the file extension (users may freely rename a file, its contents no).
  */
 function hasZipMagic(bytes: Uint8Array): boolean {
   return (
@@ -31,23 +31,23 @@ function hasZipMagic(bytes: Uint8Array): boolean {
   )
 }
 
-/** Memilah jenis unggahan dari byte awal; tidak pernah melempar. */
+/** Tells the upload kind apart from the initial bytes; never throws. */
 export function detectUploadKind(bytes: Uint8Array): GedcomUploadKind {
   return hasZipMagic(bytes) ? 'gedzip' : 'gedcom'
 }
 
-/** Hasil ekstraksi: jenis sumber plus teks GEDCOM siap parse. */
+/** Extraction result: source kind plus GEDCOM text ready to parse. */
 export interface ExtractedGedcom {
   kind: GedcomUploadKind
   text: string
 }
 
 /**
- * Mengubah byte unggahan jadi teks GEDCOM. Jalur gedzip didelegasikan
- * ke importGedzip (unzipSync + pencarian entry gedcom.ged
- * case-insensitive, melempar Error eksplisit untuk arsip tidak sah);
- * jalur lain didekode UTF-8 dengan TextDecoder default (byte tak valid
- * jadi U+FFFD, konsisten dengan sisa aplikasi).
+ * Turns upload bytes into GEDCOM text. The gedzip path is delegated
+ * to importGedzip (unzipSync + case-insensitive gedcom.ged entry lookup,
+ * throws an explicit Error for an invalid archive);
+ * other paths are decoded as UTF-8 with the default TextDecoder (invalid
+ * bytes become U+FFFD, consistent with the rest of the application).
  */
 export function extractGedcom(bytes: Uint8Array): ExtractedGedcom {
   if (detectUploadKind(bytes) === 'gedzip') {

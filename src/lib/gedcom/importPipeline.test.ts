@@ -1,8 +1,8 @@
-// Unit test lib pipeline impor (S1F6-C).
+// Import pipeline lib unit test (S1F6-C).
 //
-// Fokus: deteksi magic ZIP, jalur gedzip vs gedcom, round-trip nyata
-// lewat exportGedcom70 lalu extractGedcom balik, dan kegagalan
-// eksplisit arsip bukan ZIP bermagic ZIP palsu.
+// Focus: ZIP magic detection, the gedzip vs gedcom path, a real round trip
+// through exportGedcom70 then extractGedcom back, and failures
+// explicit for a non-ZIP archive and a fake ZIP magic.
 
 import { describe, expect, it } from 'vitest'
 import { zipSync } from 'fflate'
@@ -31,21 +31,21 @@ function encodeGedcom(text: string): Uint8Array {
 }
 
 describe('detectUploadKind', () => {
-  it('gedzip: byte PK\\x03\\x04 terdeteksi gedzip', () => {
+  it('gedzip: PK\\x03\\x04 bytes are detected as gedzip', () => {
     const zip = zipSync({ 'gedcom.ged': encodeGedcom(GEDCOM_MINIMAL) })
     expect(detectUploadKind(zip)).toBe('gedzip')
   })
 
-  it('gedcom: teks polos terdeteksi gedcom', () => {
+  it('gedcom: plain text is detected as gedcom', () => {
     expect(detectUploadKind(encodeGedcom(GEDCOM_MINIMAL))).toBe('gedcom')
   })
 
-  it('byte kurang dari 4 aman dan terdeteksi gedcom', () => {
+  it('fewer than 4 bytes is safe and detected as gedcom', () => {
     expect(detectUploadKind(new Uint8Array([0x50, 0x4b]))).toBe('gedcom')
     expect(detectUploadKind(new Uint8Array())).toBe('gedcom')
   })
 
-  it('magic parsial PK tanpa 03 04 bukan gedzip', () => {
+  it('a partial PK magic without 03 04 is not gedzip', () => {
     expect(
       detectUploadKind(new Uint8Array([0x50, 0x4b, 0x01, 0x02])),
     ).toBe('gedcom')
@@ -53,37 +53,37 @@ describe('detectUploadKind', () => {
 })
 
 describe('extractGedcom', () => {
-  it('gedzip: mengembalikan teks GEDCOM identik dari arsip zipSync', () => {
+  it('gedzip: returns identical GEDCOM text from a zipSync archive', () => {
     const zip = zipSync({ 'gedcom.ged': encodeGedcom(GEDCOM_MINIMAL) })
     const result = extractGedcom(zip)
     expect(result.kind).toBe('gedzip')
     expect(result.text).toBe(GEDCOM_MINIMAL)
   })
 
-  it('gedzip: entry bersarang dan nama huruf besar tetap ditemukan', () => {
-    const zip = zipSync({ 'x/y/GEDCOM.GED': encodeGedcom(GEDCOM_MINIMAL) })
+  it('gedzip: an entry nested in a subpath is still found (application tolerance)', () => {
+    const zip = zipSync({ 'x/y/gedcom.ged': encodeGedcom(GEDCOM_MINIMAL) })
     const result = extractGedcom(zip)
     expect(result.kind).toBe('gedzip')
     expect(result.text).toBe(GEDCOM_MINIMAL)
   })
 
-  it('gedcom: teks polos didekode UTF-8 utuh', () => {
+  it('gedcom: plain text is decoded as intact UTF-8', () => {
     const result = extractGedcom(encodeGedcom(GEDCOM_MINIMAL))
     expect(result.kind).toBe('gedcom')
     expect(result.text).toBe(GEDCOM_MINIMAL)
   })
 
-  it('gedzip: arsip tanpa entry gedcom.ged melempar Error eksplisit', () => {
+  it('gedzip: an archive without a gedcom.ged entry throws an explicit Error', () => {
     const zip = zipSync({ 'catatan.txt': encodeGedcom('isi biasa') })
     expect(() => extractGedcom(zip)).toThrowError(/gedcom.ged/)
   })
 
-  it('magic ZIP palsu tanpa arsip sah melempar Error, tidak macet diam', () => {
+  it('a fake ZIP magic without a valid archive throws an Error, no silent hang', () => {
     const fake = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0x01])
     expect(() => extractGedcom(fake)).toThrowError()
   })
 
-  it('round-trip: teks hasil ekstraksi parse balik jadi plan utuh', () => {
+  it('round-trip: the extracted text parses back into a complete plan', () => {
     const plan = buildImportPlan(
       importIndividuals(GEDCOM_MINIMAL),
       importFamilies(GEDCOM_MINIMAL),

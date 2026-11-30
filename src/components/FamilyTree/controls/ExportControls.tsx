@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import {
   Download,
   FileArchive,
@@ -25,6 +25,11 @@ import {
   resolvePaper,
   type PaperPreset,
 } from '../../../lib/poster/geometry';
+import {
+  DEFAULT_POSTER_THEME,
+  resolvePosterPalette,
+  type PosterThemeKind,
+} from '../../../lib/poster/theme';
 
 /** MIME type used when saving .ged downloads (de facto standard). */
 const GEDCOM_MIME = 'application/x-gedcom';
@@ -51,6 +56,24 @@ function gedcomFileName(
   return `${safeName}-${yyyy}${mm}${dd}${ext}`;
 }
 
+/**
+ * Reads the download filename from a Content-Disposition attachment
+ * header safely. Only the quoted form is honored, characters outside
+ * A-Za-z0-9-_. are stripped (same discipline as the server side
+ * sanitizer), and any malformed or missing header falls back to the
+ * local <tree-name>-<date>.json convention.
+ */
+function filenameFromContentDisposition(
+  header: string | null,
+  fallback: string
+): string {
+  if (!header) return fallback;
+  const match = /filename="([^"]*)"/.exec(header);
+  if (!match) return fallback;
+  const clean = match[1].replace(/[^a-zA-Z0-9-_.]+/g, '-');
+  return clean.length > 0 ? clean : fallback;
+}
+
 /** Triggers a browser download for an in-memory blob. */
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -61,7 +84,7 @@ function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-export const ExportControls: React.FC = () => {
+const ExportControlsImpl: React.FC = () => {
   const [isExporting, setIsExporting] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   // Privacy mode for the GEDCOM/GEDZIP paths (S-06 Wave 1). Default is
@@ -73,8 +96,16 @@ export const ExportControls: React.FC = () => {
   // select stays controlled even while a render is in flight.
   const [posterPaperKind, setPosterPaperKind] =
     useState<PaperPreset['kind']>(DEFAULT_PAPER_KIND);
+  // v404: poster color theme, default keeps the S-10 ivory look.
+  const [posterThemeKind, setPosterThemeKind] =
+    useState<PosterThemeKind>(DEFAULT_POSTER_THEME);
   const [isPosterBusy, setIsPosterBusy] = useState(false);
   const [posterError, setPosterError] = useState(false);
+  // v402: schema JSON export failure gets its own visible flag so the
+  // dropdown can show an honest error line (same pattern as posterError).
+  const [jsonError, setJsonError] = useState(false);
+  // v403: photo ZIP export follows the same honest-error pattern.
+  const [photosError, setPhotosError] = useState(false);
   const { t } = useTranslation(['poster', 'common']);
   // Canonical adapter-layer data (not the legacy merged UI shape) so the
   // GEDCOM export reads exactly what the backend stores.
@@ -164,6 +195,84 @@ export const ExportControls: React.FC = () => {
     }
   };
 
+  /**
+   * v402 schema JSON export: fetches the server-generated document
+   * (stemmagraph-tree-export/1) and hands the blob to the browser.
+   * Mode follows the same privacy state as GEDCOM/GEDZIP: clean by
+   * default, full only when the user explicitly unlocked it.
+   */
+  const exportAsJson = async () => {
+    if (!currentFamilyTreeId) return;
+    setIsExporting(true);
+    setJsonError(false);
+    try {
+      const treeName = await resolveTreeName();
+      const mode = privacyMode === 'full' && fullArchiveUnlocked ? 'full' : 'clean';
+      const response = await fetch(
+        `/api/v1/trees/${currentFamilyTreeId}/export/json${mode === 'full' ? '?mode=full' : ''}`,
+        { credentials: 'include' }
+      );
+      if (!response.ok) {
+        console.error('JSON export failed:', response.status);
+        setJsonError(true);
+        return;
+      }
+      const blob = await response.blob();
+      const fallback = gedcomFileName(treeName, new Date(), '.json');
+      const filename = filenameFromContentDisposition(
+        response.headers.get('Content-Disposition'),
+        fallback
+      );
+      downloadBlob(blob, filename);
+      handleDropdownClose();
+    } catch (error) {
+      console.error('JSON export failed:', error);
+      setJsonError(true);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  /**
+   * v403 photo ZIP export: fetches the server-generated archive
+   * (stemmagraph-photo-export/1 manifest inside). Mode follows the
+   * same privacy state as GEDCOM/GEDZIP/JSON: clean by default, full
+   * only when the user explicitly unlocked it. Spinner-only feedback:
+   * the shared isExporting state drives the button label, no progress
+   * streaming.
+   */
+  const exportAsPhotoZip = async () => {
+    if (!currentFamilyTreeId) return;
+    setIsExporting(true);
+    setPhotosError(false);
+    try {
+      const mode = privacyMode === 'full' && fullArchiveUnlocked ? 'full' : 'clean';
+      const response = await fetch(
+        `/api/v1/trees/${currentFamilyTreeId}/export/photos${mode === 'full' ? '?mode=full' : ''}`,
+        { credentials: 'include' }
+      );
+      if (!response.ok) {
+        console.error('Photo ZIP export failed:', response.status);
+        setPhotosError(true);
+        return;
+      }
+      const blob = await response.blob();
+      const treeName = await resolveTreeName();
+      const fallback = gedcomFileName(treeName, new Date(), '-photos.zip');
+      const filename = filenameFromContentDisposition(
+        response.headers.get('Content-Disposition'),
+        fallback
+      );
+      downloadBlob(blob, filename);
+      handleDropdownClose();
+    } catch (error) {
+      console.error('Photo ZIP export failed:', error);
+      setPhotosError(true);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const exportAsImage = async (format: 'png' | 'jpg') => {
     setIsExporting(true);
     try {
@@ -232,7 +341,9 @@ export const ExportControls: React.FC = () => {
       const treeName = await resolveTreeName();
       const paper = resolvePaper(posterPaperKind);
       const spec = buildPosterSpec({ members, paper, title: treeName });
-      const { pdfBytes, warnings } = await renderPosterPdf(spec);
+      const { pdfBytes, warnings } = await renderPosterPdf(spec, {
+        palette: resolvePosterPalette(posterThemeKind),
+      });
       // Warnings (clamped names, overflow) are print-quality hints, not
       // failures; surface them in the console for follow-up.
       if (warnings.length > 0) {
@@ -439,6 +550,55 @@ export const ExportControls: React.FC = () => {
               <span>Export as GEDZIP (.gedzip)</span>
             </button>
 
+            {/* v402 schema JSON export: server-side document fetch.
+                The menu stays open while the request runs so busy and
+                error feedback stay visible; success closes it. */}
+            <button
+              onClick={exportAsJson}
+              disabled={isExporting || !currentFamilyTreeId}
+              className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 transition-colors flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              role="menuitem"
+              aria-busy={isExporting}
+              data-testid="export-json-button"
+            >
+              <FileJson className="w-4 h-4" />
+              <span>{t('export.jsonButton')}</span>
+            </button>
+            {jsonError && (
+              <p
+                className="mt-1 mx-4 text-xs text-red-600"
+                role="alert"
+                data-testid="export-json-error"
+              >
+                {t('export.jsonError')}
+              </p>
+            )}
+
+            {/* v403 photo ZIP export: server-side archive fetch with the
+                manifest inside. Menu stays open while the request runs
+                so busy and error feedback stay visible; success closes
+                it. */}
+            <button
+              onClick={exportAsPhotoZip}
+              disabled={isExporting || !currentFamilyTreeId}
+              className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 transition-colors flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              role="menuitem"
+              aria-busy={isExporting}
+              data-testid="export-photos-button"
+            >
+              <FileImage className="w-4 h-4" />
+              <span>{t('export.photosButton')}</span>
+            </button>
+            {photosError && (
+              <p
+                className="mt-1 mx-4 text-xs text-red-600"
+                role="alert"
+                data-testid="export-photos-error"
+              >
+                {t('export.photosError')}
+              </p>
+            )}
+
             {/* Poster PDF (beta, S-10): vector single-sheet poster with a
                 paper size choice. Renders from family state directly, no
                 canvas screenshot. The menu stays open while rendering so
@@ -471,6 +631,31 @@ export const ExportControls: React.FC = () => {
                 {POSTER_PAPER_PRESETS.map((preset) => (
                   <option key={preset.kind} value={preset.kind}>
                     {t(`poster:paper.${preset.kind}`)}
+                  </option>
+                ))}
+              </select>
+
+              {/* v404: color theme choice. Default keeps the S-10 ivory
+                  look; batik and songket swap all seven flat tokens. */}
+              <label
+                className="block mt-2 text-xs text-gray-600"
+                htmlFor="poster-theme-kind"
+              >
+                {t('poster:theme.label')}
+              </label>
+              <select
+                id="poster-theme-kind"
+                value={posterThemeKind}
+                onChange={(e) =>
+                  setPosterThemeKind(e.target.value as PosterThemeKind)
+                }
+                disabled={isPosterBusy || isExporting}
+                className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1 text-sm text-gray-700"
+                data-testid="poster-theme-kind"
+              >
+                {(['default', 'batik', 'songket'] as const).map((kind) => (
+                  <option key={kind} value={kind}>
+                    {t(`poster:theme.${kind}`)}
                   </option>
                 ))}
               </select>
@@ -535,3 +720,8 @@ export const ExportControls: React.FC = () => {
     </div>
   );
 };
+
+// v446 P-05: the export panel is wrapped in memo so it does not re-render on every
+// drag frame of the state-owning component.
+export const ExportControls = memo(ExportControlsImpl);
+ExportControls.displayName = 'ExportControls';

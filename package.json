@@ -25,10 +25,15 @@
     "lint": "eslint .",
     "verify": "node scripts/run-verify-all.mjs",
     "test": "vitest run",
+    "test:perf:browser": "playwright test",
+    "test:perf:setup": "playwright install chromium",
     "preview": "vite preview",
     "db:seed": "npx prisma db seed",
+    "db:backup": "node scripts/backup-db.mjs",
     "db:migrate": "npx prisma migrate dev",
-    "db:studio": "npx prisma studio"
+    "db:studio": "npx prisma studio",
+    "docker:build": "docker compose build",
+    "docker:up": "docker compose up -d"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
@@ -60,7 +65,10 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.9.1",
+    "@playwright/test": "^1.64.0",
     "@tailwindcss/postcss": "^4.3.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/cors": "^2.8.19",
     "@types/dagre": "^0.7.52",
     "@types/express": "^5.0.6",
@@ -73,12 +81,17 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
     "globals": "^15.9.0",
+    "jsdom": "^29.1.1",
     "postcss": "^8.4.35",
     "tailwindcss": "^4.3.1",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.61.1",
     "vite": "^8.0.16",
+    "vite-plugin-pwa": "^1.3.0",
     "vitest": "^4.1.11"
+  },
+  "optionalDependencies": {
+    "@resvg/resvg-js": "^2.6.2"
   }
 }

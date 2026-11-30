@@ -1,0 +1,16 @@
+{
+  // TS configuration dedicated to the v447 perf benchmark (test-only).
+  // Compiler options inherit the app so strictness matches, except for
+  // the emptied paths alias: @/ imports are pointed at the ambient type stub
+  // perf-fixtures.d.ts, not at src/ (hundreds of pre-existing type errors
+  // outside the baseline scope, which must not be touched).
+  // At vitest runtime the @ alias stays live through vitest.perf.config.ts
+  // so the real fixtures are used by the benchmark. The pre-existing v442
+  // artifacts (Playwright harness + host) are excluded.
+  "extends": "../../tsconfig.app.json",
+  "compilerOptions": {
+    "paths": {}
+  },
+  "include": ["."],
+  "exclude": ["host", "harness-v442.ts", "canvas-ab.pwtest.ts", "canvas-ab-v442.pwtest.ts", "canvas-bench-v442.pwtest.ts", "canvas-drag.pwtest.ts", "perf-graph-sizes.test.ts"]
+}

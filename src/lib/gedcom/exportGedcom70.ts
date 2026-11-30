@@ -21,14 +21,23 @@
 
 import { GEDCStruct } from './vendor/gedcstruct.js'
 import { version as appVersion } from '../../../package.json'
-import { evaluateMemberPrivacy } from '../privacy/exportPrivacyGate'
+import { evaluateMemberPrivacy, isLiving } from '../privacy/exportPrivacyGate'
+import { privacyStatusToResn } from '../privacy/resn'
 import { parseEventDate } from './parseEventDate'
 import { formatGedcomDateValue } from './formatGedcomDate'
 import { placePayload } from './placePayload'
+import { datePayloadFromGed } from '../genealogy/gedcom-bridge'
+import { resolveSexGed } from '../genealogy/gender'
+import { toGedcomDateValue } from '../genealogy/genealogical-date'
 import type {
   FamilyMemberRecord,
   MemberRelationship,
 } from '../adapters/types'
+import { famcStatPayload, dateCalPayload } from './stat-cal-import'
+import { resolveExportResn } from './resn-export-filter'
+import { isNoAssertionEvent } from './no-assertion'
+import type { ParsedNoAssertion } from './no-assertion'
+import type { ParsedCitation } from './citation'
 
 /** Registry-verified GEDCOM 7.0.18 month abbreviations for DateExact. */
 const MONTHS = [
@@ -69,6 +78,83 @@ export interface ExportGedcom70Input {
   exportedAt?: Date
   /** Privacy mode; see ExportPrivacyMode. Defaults to 'full'. */
   privacyMode?: ExportPrivacyMode
+  /**
+   * Optional FAMC-STAT payloads keyed by member id (childId). When present,
+   * the raw STAT payload is written under every FAMC pointer of that child.
+   * Limitation: a child with multiple FAMC pointers gets the same STAT under
+   * each one; the input shape does not carry per-FAM precision.
+   */
+  famcStat?: Record<string, string>
+  /**
+   * Optional per-link PEDI payloads keyed `${famXref}:${childId}`
+   * (v159-iv). Per GEDCOM 7, PEDI is a substructure of INDI-FAMC
+   * (NOT of CHIL; CHIL only allows PHRASE), so each payload is written
+   * verbatim as a PEDI substructure under the matching FAMC pointer in
+   * the child's INDI record, mirroring the FAMC-STAT loop above.
+   * famXref is the emitted FAM cross-reference id (F1, F2, ... assigned
+   * in FAM record order), the same id the FAMC pointer points at, so
+   * callers holding an imported FAM record can key by its own xref.
+   * A key that matches no emitted FAMC pointer is silently ignored; a
+   * child linked to several families gets the PEDI written under each
+   * matching pointer (per INDI-FAMC instance, as the spec allows).
+   */
+  famPedi?: Record<string, string>
+  /**
+   * Optional member-level RESN payloads keyed by member id (v135,
+   * wired through resolveExportResn). A string may carry multiple
+   * comma-separated enumset values; arrays pass per value. This
+   * event-level RESN overrides the record-level RESN derived from
+   * privacyStatus, mirroring effectiveResn precedence. Values the
+   * export filter drops (CONFIDENTIAL) remove the RESN entirely.
+   */
+  memberResn?: Record<string, string | readonly string[]>
+  /**
+   * Privacy parity flag (v135-ii). When true, the PRIVACY level is also
+   * withheld from the written RESN, so privacy-restricted records ship
+   * without a marker (spec "Removing data" parity). CONFIDENTIAL stays
+   * dropped by resn-export-filter regardless of this flag and LOCKED
+   * always passes. Defaults to false: absent or false keeps the output
+   * byte-identical to the merged v135 wiring behavior.
+   */
+  exportPrivacyParity?: boolean
+  /**
+   * Optional member-level NO (non-event) assertions keyed by member id
+   * (v137-ii-b). Each assertion is written as `1 NO <event>` with a
+   * `2 DATE <value>` sub-line when the parsed assertion carries a date;
+   * payloads pass through verbatim (no normalization), the same
+   * discipline the import side uses. Events that are neither an
+   * EVEN-enum tag nor an underscore extension tag are skipped so the
+   * output stays registry-valid. Absent input keeps the output
+   * byte-identical to the pre-v137 behavior.
+   */
+  memberNoAssertions?: Record<string, ParsedNoAssertion[]>
+  /**
+   * Optional family-level NO assertions keyed by family key
+   * (v137-ii-b). The key is the sorted participant ids joined with a
+   * comma: `id1,id2` for a couple family, a bare `id` for a
+   * single-parent family. Serialization and validation follow
+   * memberNoAssertions. Absent input keeps the output byte-identical.
+   */
+  familyNoAssertions?: Record<string, ParsedNoAssertion[]>
+  /**
+   * Optional event-level SOURCE citations keyed by `${memberId}:${TAG}`
+   * (v151-iii), e.g. 'I1:BIRT'. Payloads pass through verbatim (no
+   * normalization): each citation becomes one `n SOUR` structure under
+   * that event structure, with PAGE/QUAY/NOTE sub-lines when the
+   * parsed citation carries them. Citations for an event structure
+   * that was not created (a redacted member's BIRT, a DEAT with no
+   * recorded death) are skipped, keeping the v135 privacy parity.
+   * Absent input keeps the output byte-identical.
+   */
+  memberEventCitations?: Record<string, ParsedCitation[]>
+  /**
+   * Optional family event-level SOURCE citations keyed by
+   * `${familyKey}:${TAG}` (v151-iii), e.g. 'a,b:MARR'. The family key
+   * follows familyNoAssertions: sorted participant ids joined with a
+   * comma. Serialization follows memberEventCitations. Absent input
+   * keeps the output byte-identical.
+   */
+  familyEventCitations?: Record<string, ParsedCitation[]>
 }
 
 export interface ExportGedcom70Stats {
@@ -96,19 +182,16 @@ function singleKey(memberId: string): string {
   return `S\u0000${memberId}`
 }
 
-/** Maps model gender to the GEDCOM 7 SEX enumeration. */
-function sexPayload(gender: FamilyMemberRecord['gender']): string {
-  switch (gender) {
-    case 'male':
-      return 'M'
-    case 'female':
-      return 'F'
-    // 'other' has no dedicated model handling yet (planned for the model
-    // rework, T0c). 'X' is the standard GEDCOM 7 value for non-binary
-    // sex, so exporting it directly keeps the data lossless.
-    default:
-      return 'X'
-  }
+/**
+ * Maps a member to the GEDCOM 7 SEX payload (v262): prefer the verbatim
+ * sexGed column when it carries an enum value (M/F/X/U), otherwise fall
+ * back to the legacy gender mapping (sexFromGender) so data stored
+ * before v262 keeps exporting exactly as before. Mirrors the
+ * eventDateValueGed pattern: verbatim source value wins, explicit
+ * fallback for legacy rows.
+ */
+function sexPayload(member: Pick<FamilyMemberRecord, 'sexGed' | 'gender'>): string {
+  return resolveSexGed(member.sexGed, member.gender)
 }
 
 /** Formats a Date as a GEDCOM 7 DateExact payload, e.g. "18 AUG 2026". */
@@ -131,6 +214,48 @@ function dateExact(d: Date): string {
 function eventDateValue(raw: string): string {
   const formatted = formatGedcomDateValue(parseEventDate(raw))
   return formatted ?? raw
+}
+
+/**
+ * Event date payload input for the v116 iv-c helper: the legacy raw
+ * string (byte-preserved fallback) plus the optional GEDCOM-aligned
+ * Ged column (JSON of a GenealogicalDate, v116-ii).
+ */
+export interface EventDateInput {
+  /** Legacy stored string, unchanged from the pre-Ged columns. */
+  raw?: string | null
+  /** JSON string of a GenealogicalDate; preferred when present. */
+  ged?: string | null
+}
+
+/**
+ * Maps a stored event date (BIRT/DEAT) to a GEDCOM 7 DateValue payload
+ * with Ged-column preference (v116 iv-c). When the Ged column is set
+ * and parses via the pure bridge (datePayloadFromGed), the value is
+ * serialized with toGedcomDateValue exactly as the GenealogicalDate
+ * structure says: periods stay FROM-TO, closed ranges stay BET-AND,
+ * ABT/CAL/EST keep their approx modifier, and phrases are wrapped
+ * intact. No sharpening in either path (ADR 0011, decision 1). When
+ * the Ged column is absent, malformed JSON, or fails to parse (or
+ * serializes to an empty string), the legacy path runs unchanged:
+ * parseEventDate + formatGedcomDateValue with the raw byte-preserved
+ * fallback for unrecognized strings.
+ */
+export function eventDateValueGed(input: EventDateInput): string {
+  if (input.ged !== null && input.ged !== undefined && input.ged !== '') {
+    const parsed = datePayloadFromGed(input.ged)
+    if (parsed !== null) {
+      const value = toGedcomDateValue(parsed)
+      if (value !== '') return value
+    }
+  }
+  if (input.raw !== null && input.raw !== undefined && input.raw !== '') {
+    const cal = dateCalPayload(input.raw)
+    if (cal.calendarTag !== undefined || cal.phrase !== undefined) {
+      return input.raw.trim()
+    }
+  }
+  return input.raw === null || input.raw === undefined ? '' : eventDateValue(input.raw)
 }
 
 /** True when the URL can be written as an OBJE>FILE payload. */
@@ -179,6 +304,92 @@ function addText(
 ): GEDCStruct | undefined {
   if (value === undefined || value === '') return undefined
   return new GEDCStruct(tag, sup, undefined, value)
+}
+
+/**
+ * Writes one NO assertion block under `sup` (v137-ii-b): `NO <event>`
+ * with a DATE sub-line when the assertion carries one. Payloads are
+ * passed through verbatim; invalid event payloads are skipped so the
+ * written structure always satisfies the 7.0.18 NO payload rule
+ * (EVEN-enum or underscore extTag, same check the parser applies).
+ */
+function addNoAssertions(sup: GEDCStruct, list: ParsedNoAssertion[]): void {
+  for (const assertion of list) {
+    if (!isNoAssertionEvent(assertion.event)) continue
+    const no = new GEDCStruct('NO', sup, undefined, assertion.event)
+    addText(no, 'DATE', assertion.date)
+  }
+}
+
+/** Event tags on INDI records that accept member event citations. */
+const MEMBER_CITATION_TAGS = ['BIRT', 'DEAT'] as const
+
+/** Event tags on FAM records that accept family event citations. */
+const FAMILY_CITATION_TAGS = ['MARR', 'DIV'] as const
+
+/**
+ * Writes one citation list as consecutive SOUR structures under an
+ * event structure (v151-iii). Payloads pass through verbatim: the
+ * pointer payload is written exactly as parsed (including '@VOID@'
+ * and free-form pointers), PAGE/QUAY/NOTE become sub-lines only when
+ * the parsed citation carries them.
+ */
+function addCitations(event: GEDCStruct, list: ParsedCitation[]): void {
+  for (const c of list) {
+    const sour = new GEDCStruct('SOUR', event, undefined, c.sourcePointer)
+    addText(sour, 'PAGE', c.page)
+    addText(sour, 'QUAY', c.quay)
+    addText(sour, 'NOTE', c.note)
+  }
+}
+
+/**
+ * Writes record-level ASSO associations (v405) captured at GEDCOM import.
+ * Payloads pass through verbatim: xref null (void) becomes '@VOID@', a
+ * string xref becomes '@<xref>@', ROLE is written under the ASSO and
+ * PHRASE under the ROLE when present. Entries without a string role are
+ * skipped honestly (ROLE is mandatory per spec); absent/empty input
+ * writes nothing, so pre-v405 exports stay byte-identical.
+ */
+function addAssociations(indi: GEDCStruct, list: unknown[]): void {
+  for (const raw of list) {
+    if (typeof raw !== 'object' || raw === null) continue
+    const rec = raw as Record<string, unknown>
+    const role = typeof rec.role === 'string' && rec.role !== '' ? rec.role : undefined
+    if (role === undefined) continue
+    // Pointer via the vendor third param (FAMS/FAMC pattern): the xref string becomes
+    // the pointer '@<xref>@', null becomes '@VOID@' through the vendor's built-in VOID id.
+    const asso = new GEDCStruct('ASSO', indi, rec.xref === null || rec.xref === undefined ? 'VOID' : String(rec.xref))
+    const roleStruct = new GEDCStruct('ROLE', asso, undefined, role)
+    if (typeof rec.phrase === 'string' && rec.phrase !== '') {
+      new GEDCStruct('PHRASE', roleStruct, undefined, rec.phrase)
+    }
+  }
+}
+
+/**
+ * Writes event-level SOURCE citations for one record (v151-iii).
+ * `citations` is keyed `${keyPrefix}:${TAG}`; each tag's citation list
+ * lands under the event structure of the same tag, in input order
+ * (multi-citation = consecutive SOUR lines). A tag with no structure
+ * in the record (event not created: redacted BIRT, missing DEAT, MARR
+ * from a never-married couple) gets nothing, so the citation cannot
+ * resurrect suppressed data. Absent/empty input writes nothing.
+ */
+function addEventCitations(
+  record: GEDCStruct,
+  citations: Record<string, ParsedCitation[]> | undefined,
+  keyPrefix: string,
+  tags: readonly string[],
+): void {
+  if (citations === undefined) return
+  for (const tag of tags) {
+    const list = citations[`${keyPrefix}:${tag}`]
+    if (list === undefined || list.length === 0) continue
+    const event = record.sub.find((s) => s.tag === tag)
+    if (event === undefined) continue
+    addCitations(event, list)
+  }
 }
 
 /**
@@ -425,15 +636,75 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
     } else if (m.name) {
       const name = new GEDCStruct('NAME', indi, undefined, m.name)
       addText(name, 'NICK', m.nickname)
+      // SURN carries the marga verbatim as a NAME substructure
+      // (v252-vii). addText skips empty values, so members without a
+      // marga keep the previous byte-identical output. Redacted members
+      // reach no branch here: the marga can identify a person on its
+      // own, mirroring the NICK suppression above.
+      addText(name, 'SURN', m.marga)
     }
 
-    new GEDCStruct('SEX', indi, undefined, sexPayload(m.gender))
+    new GEDCStruct('SEX', indi, undefined, sexPayload(m))
+
+    // RESN PRIVACY marks a living member with explicit 'private' consent
+    // in a full-mode archive (v128-ii-c, notes/297): the recipient of the
+    // private archive sees the RESN restriction marker. Clean mode redacts
+    // these members instead, and nil consent still means nil RESN so the
+    // fixture round trips stay byte-exact (no sharpening).
+    // RESN wiring (v135): record-level RESN still comes from the
+    // existing PRIVACY living-private path with its gate conditions
+    // untouched (byte-identity when memberResn is absent), then the
+    // member-level input.memberResn overrides it via resolveExportResn
+    // (event beats record, CONFIDENTIAL is dropped so no RESN line is
+    // written at all, PRIVACY/LOCKED are written normalized). Empty
+    // resolution writes nothing: no empty RESN tag (notes/303).
+    //
+    // Mode check is `!== 'clean'`, not `=== 'full'`: the documented S-06
+    // contract says omitting privacyMode equals the explicit full archive
+    // byte for byte (scripts/verify-privacy-export.mjs part c). Testing
+    // only for 'full' silently dropped the marker on legacy calls and
+    // broke that contract.
+    const recordResn =
+      input.privacyMode !== 'clean' &&
+      isLiving(m) &&
+      m.privacyStatus === 'private'
+        ? privacyStatusToResn(m.privacyStatus)
+        : null
+    const memberResnRaw = input.memberResn?.[m.id]
+    const resolvedResn = resolveExportResn({
+      resn:
+        memberResnRaw === undefined || memberResnRaw === null
+          ? null
+          : typeof memberResnRaw === 'string'
+            ? memberResnRaw
+            : memberResnRaw.join(', '),
+      resnMulti: recordResn === null ? null : [recordResn],
+    })
+    // Privacy parity (v135-ii): a caller-side pass over the already
+    // normalized resolution. Enum knowledge (normalize, precedence,
+    // CONFIDENTIAL drop, LOCKED pass) stays delegated to
+    // resn-export-filter; this only withholds the PRIVACY marker when
+    // the flag asks for it, so the flag default keeps bytes identical.
+    const resnLevels = input.exportPrivacyParity
+      ? resolvedResn.filter((level) => level !== 'PRIVACY')
+      : resolvedResn
+    if (resnLevels.length > 0) {
+      new GEDCStruct('RESN', indi, undefined, resnLevels.join(', '))
+    }
+
+    // NO assertions (v137-ii-b): written right after the RESN lines,
+    // before the event structures. Absent input writes nothing, so the
+    // pre-v137 output stays byte-identical.
+    const memberNoList = input.memberNoAssertions?.[m.id]
+    if (memberNoList !== undefined && memberNoList.length > 0) {
+      addNoAssertions(indi, memberNoList)
+    }
 
     // BIRT is omitted entirely for redacted members (DATE and PLAC
     // both reveal identifying data).
-    if (!redact && (m.birthDate || m.birthPlace)) {
+    if (!redact && (m.birthDate || m.birthDateGed || m.birthPlace)) {
       const birt = new GEDCStruct('BIRT', indi)
-      addText(birt, 'DATE', eventDateValue(m.birthDate))
+      addText(birt, 'DATE', eventDateValueGed({ raw: m.birthDate, ged: m.birthDateGed }))
       const birtPlace = m.birthPlace ? placePayload(m.birthPlace) : undefined
       if (birtPlace) addText(birt, 'PLAC', birtPlace)
     }
@@ -442,9 +713,9 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
     // carries no DEAT either: a recorded death date on a member treated
     // as living would leak an exact date.
     if (!redact) {
-      if (m.deathDate) {
+      if (m.deathDate || m.deathDateGed) {
         const deat = new GEDCStruct('DEAT', indi)
-        addText(deat, 'DATE', eventDateValue(m.deathDate))
+        addText(deat, 'DATE', eventDateValueGed({ raw: m.deathDate, ged: m.deathDateGed }))
       } else if (!m.isAlive) {
         // Died, but no death date recorded. Payload Y is the standard way
         // to assert the event without a date and keeps DEAT non-empty.
@@ -488,7 +759,41 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
 
     // FAMS / FAMC pointers, in FAM xref order.
     for (const fx of famsOf.get(m.id) ?? []) new GEDCStruct('FAMS', indi, fx)
-    for (const fx of famcOf.get(m.id) ?? []) new GEDCStruct('FAMC', indi, fx)
+    for (const fx of famcOf.get(m.id) ?? []) {
+      const famc = new GEDCStruct('FAMC', indi, fx)
+      const statRaw = input.famcStat?.[m.id]
+      if (statRaw !== undefined && statRaw !== '') {
+        // Enum payloads pass through verbatim; raw extTag payloads pass
+        // through without normalization (GOAL v125, FAMC-STAT fidelity).
+        addText(famc, 'STAT', famcStatPayload(statRaw).value)
+      }
+      // Per-link PEDI (v159-iv): written under the FAMC pointer (INDI
+      // side) verbatim, no normalization; an absent key or empty raw
+      // writes nothing. Spec: PEDI's only superstructure is INDI-FAMC.
+      const pediRaw = input.famPedi?.[`${fx}:${m.id}`]
+      if (pediRaw !== undefined && pediRaw !== '') {
+        addText(famc, 'PEDI', pediRaw)
+      }
+    }
+
+    // Record-level ASSO associations (v405): captured at import, written
+    // back verbatim here. Skipped entirely for redacted members: PHRASE
+    // is free-form text and can carry a name, so a redacted INDI must
+    // not carry associations. Absent/empty input writes nothing, so
+    // pre-v405 exports stay byte-identical.
+    const memberAssoc = (m as { associations?: unknown }).associations
+    if (!redact && Array.isArray(memberAssoc) && memberAssoc.length > 0) {
+      addAssociations(indi, memberAssoc)
+    }
+
+    // Event-level SOURCE citations (v151-iii): routed to the BIRT/DEAT
+    // structures that actually exist above; absent input writes nothing.
+    addEventCitations(
+      indi,
+      input.memberEventCitations,
+      m.id,
+      MEMBER_CITATION_TAGS,
+    )
 
     indiRecords.push(indi)
   }
@@ -503,7 +808,9 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
     // SEX, the other gets the remaining slot (works for mixed-sex and
     // same-sex couples alike; see the official same-sex-marriage.ged).
     const [p1, p2] = plan.participants
-    const slot1 = sexPayload(memberById.get(p1)!.gender) === 'F' ? 'WIFE' : 'HUSB'
+    // sexPayload now receives the gender+sexGed pair (verbatim SEX from
+    // GEDCOM takes priority); a full member object satisfies that contract.
+    const slot1 = sexPayload(memberById.get(p1)!) === 'F' ? 'WIFE' : 'HUSB'
     if (p2 !== undefined) {
       const slot2 = slot1 === 'HUSB' ? 'WIFE' : 'HUSB'
       new GEDCStruct(slot1, fam, xrefOf.get(p1))
@@ -526,6 +833,28 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
     if (everDivorced) new GEDCStruct('DIV', fam, undefined, 'Y')
 
     for (const c of plan.childIds) new GEDCStruct('CHIL', fam, xrefOf.get(c))
+
+    // NO assertions (v137-ii-b): keyed by the sorted participant ids
+    // comma-joined ('p1,p2' couple, bare id single-parent). Written at
+    // the end of the record; absent input writes nothing.
+    const famNoKey =
+      plan.participants.length > 1
+        ? [...plan.participants].sort().join(',')
+        : plan.participants[0]
+    const famNoList = input.familyNoAssertions?.[famNoKey]
+    if (famNoList !== undefined && famNoList.length > 0) {
+      addNoAssertions(fam, famNoList)
+    }
+
+    // Event-level SOURCE citations (v151-iii): same family key as the
+    // NO assertions above, routed to the MARR/DIV structures that
+    // actually exist; absent input writes nothing.
+    addEventCitations(
+      fam,
+      input.familyEventCitations,
+      famNoKey,
+      FAMILY_CITATION_TAGS,
+    )
 
     famRecords.push(fam)
   }
@@ -567,4 +896,3 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
     },
   }
 }
-

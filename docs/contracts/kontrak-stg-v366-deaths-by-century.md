@@ -1,0 +1,21 @@
+# GOAL Contract v366-STG-DEATHS-BY-CENTURY Phase I
+
+- Project: Stemmagraph (T0d statistics). Priority #2. Base: origin/develop 182da2d.
+- Official anchor: wt_statistic.php getDeathsByCentury() lines 430 to 433, delegating to EventRepository::eventsByCentury('DEAT'), death distribution per century (Life span tab). Pattern reference: divorces-by-century v347 and weddings-by-century v346 (centuryStart string, undated counter), the input date semantics follow deaths-by-decade v365. A pattern reference, not a code copy.
+- Anti-Duplicate Check: grep deaths-by-century returns NONE in src server docs GOAL_HISTORY (PM verification wake-128). death-pyramid touches deathsByCenturyAgeBandSex (an age pyramid per BIRTH century cohort, substantively different), survival-cohort-century is a birth century cohort, births-by-decade and deaths-by-decade resolve to decades. CLEAN.
+- Scope: EXACTLY 2 NEW files in src/lib/stats/: deaths-by-century.ts + deaths-by-century.test.ts. FORBIDDEN to touch other files, the lockfile, the server.
+- Module API (pure, deterministic, without any):
+  - computeDeathsByCentury(records: unknown): DeathsByCenturyResult
+  - input: an array of entries, ONE per person { personId: string, deathDate: string | null }.
+  - deathDate null means a person without a verified death date: VALID, goes into the undated counter, not an error.
+  - Century = floor(year / 100) * 100, string label '1500', '1600', etc.
+  - DeathsByCenturyResult: { centuries: Array<{ century: string, count: number }>, total: number, undated: number }.
+  - centuries sorted ASC numeric on centuryStart, only centuries with count >= 1 appear (empty cohorts do not enter the output, pattern v328).
+  - total = the sum of count across all centuries; undated = the number of null deathDate.
+  - Strict parsing with index, pattern v339/v346/v365 (message prefix deaths-by-century:): records not an array, entry not an object with an index, personId not a string, personId empty string, deathDate of a type other than string and null, format not YYYY-MM-DD, month outside 1 to 12 (including 00 and 13), calendar-invalid date, or 29 Feb in a non-leap year THROW an Error with the prefix. 29 Feb in a leap year (2000-02-29) is VALID. Calendar validation is deterministic UTC or a days-per-month table.
+  - Duplicate personId across entries is NOT deduped: every entry is still counted, consistent with v344 v346.
+  - Empty input produces empty centuries, total 0, undated 0, without a throw.
+  - Deterministic: accumulate count per century key in a Map then sort ASC numeric; input order does not affect the output. Without importing server/, without prisma, without fetch, without Date.now, without random.
+- Test: vitest at least 16 cases: empty, one century, multiple centuries ASC from shuffled input, all null, mixed dated undated, boundary 1699/1700 and 1999/2000, duplicate personId counted, total = the sum of counts, empty cohorts do not appear, determinism across two input orders, parser throws per kind (not an array, entry not an object, personId not a string, empty personId, deathDate wrong type, format abc and 1700-1-1, month 00 and 13 and 31 Apr, 29 Feb non-leap throws, 2000-02-29 leap valid), null undated is not caught by the parser.
+- Gates: npm ci, npx vitest run on both new files (fully passes), npm run build rc 0, npx tsc --noEmit rc 0, npx eslint on both files rc 0, em dash 0 in the diff, the genealogy baseline of 2106 tests in 158 files must not drop.
+- Process: branch improve/stg-v366-deaths-by-century ALREADY CREATED by PM from develop, the contract is the first commit. PUSH EVERY COMMIT to origin immediately after committing (push per commit, MANDATORY, pattern v364). FORBIDDEN to merge into develop yourself. FORBIDDEN to touch main and staging. Report: repo, changed files, gates result, branch name, origin hash.

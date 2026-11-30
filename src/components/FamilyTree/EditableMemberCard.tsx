@@ -1,6 +1,6 @@
 // Fix React import for TypeScript
 import * as React from 'react';
-import { useState } from 'react';
+import { memo, useState, useCallback } from 'react';
 import type { FamilyMember } from '../../types/family';
 import { useFamilyStore } from '../../store/familyStore';
 import { 
@@ -55,7 +55,7 @@ const DirectionalPlusButton: React.FC<DirectionalPlusButtonProps> = ({
   </button>
 );
 
-export const EditableMemberCard: React.FC<EditableMemberCardProps> = ({ 
+const EditableMemberCardImpl = ({ 
   member, 
   position 
 }: EditableMemberCardProps) => {
@@ -67,26 +67,26 @@ export const EditableMemberCard: React.FC<EditableMemberCardProps> = ({
   const [showContextMenu, setShowContextMenu] = useState(false);
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 });
 
-  const handleClick = () => {
+  const handleClick = useCallback(() => {
     if (editMode) {
       setShowEditModal(true);
     } else {
       setSelectedMember(member);
     }
-  };
+  }, [editMode, setSelectedMember, member]);
 
-  const handleContextMenu = (e: React.MouseEvent) => {
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
     if (!editMode) return;
-    
+
     e.preventDefault();
     setContextMenuPosition({ x: e.clientX, y: e.clientY });
     setShowContextMenu(true);
-  };
+  }, [editMode]);
 
-  const handleDirectionalAdd = (direction: Direction) => {
+  const handleDirectionalAdd = useCallback((direction: Direction) => {
     setSelectedDirection(direction);
     setShowRelationshipModal(true);
-  };
+  }, []);
 
   const handleRelationshipSelect = () => {
     setShowRelationshipModal(false);
@@ -94,7 +94,7 @@ export const EditableMemberCard: React.FC<EditableMemberCardProps> = ({
   };
 
   const getBirthYear = () => {
-    return new Date(member.birthDate).getFullYear();
+    return new Date(member.birthDate ?? '').getFullYear();
   };
 
   const getDeathYear = () => {
@@ -112,7 +112,7 @@ export const EditableMemberCard: React.FC<EditableMemberCardProps> = ({
   };
 
   const calculateAge = () => {
-    const birthDate = new Date(member.birthDate);
+    const birthDate = new Date(member.birthDate ?? '');
     const today = new Date();
     let age = today.getFullYear() - birthDate.getFullYear();
     const m = today.getMonth() - birthDate.getMonth();
@@ -394,3 +394,8 @@ export const EditableMemberCard: React.FC<EditableMemberCardProps> = ({
     </>
   );
 };
+// v446 M-01: the edit card is wrapped in memo so a change to one card does not
+// trigger a re-render of every card in the canvas.
+const EditableMemberCardMemo = memo(EditableMemberCardImpl);
+EditableMemberCardMemo.displayName = 'EditableMemberCard';
+export const EditableMemberCard = EditableMemberCardMemo;

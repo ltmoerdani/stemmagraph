@@ -1,7 +1,63 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, User, Calendar, MapPin, Briefcase, Phone } from 'lucide-react';
+import { X, User, Calendar, MapPin, Briefcase, Phone, ShieldCheck } from 'lucide-react';
 import type { FamilyMember } from '../../../types/family';
+import { getConsentApi, type ConsentStateView } from '../../../lib/adapters';
+import {
+  findDuplicatePairs,
+  DEDUP_REASON,
+  type DedupPersonInput,
+} from '../../../lib/genealogy/dedup-detect';
+
+/** Reason code -> locale key carrying its label (single source: locale JSON). */
+const DEDUP_REASON_KEYS: Record<string, string> = {
+  [DEDUP_REASON.SAME_FIRST_NAME]: 'memberEdit.dedup.reason.SAME_FIRST_NAME',
+  [DEDUP_REASON.SAME_LAST_NAME]: 'memberEdit.dedup.reason.SAME_LAST_NAME',
+  [DEDUP_REASON.SAME_BIRTH_YEAR]: 'memberEdit.dedup.reason.SAME_BIRTH_YEAR',
+};
+
+/**
+ * Locale-fixed translator resolved from the locale JSON (one source of truth).
+ * i18n stubs that expose only `language` (some test harnesses) fall back to
+ * the raw keys instead of throwing.
+ */
+function fixedTranslate(i18n: unknown, locale: string | undefined): (key: string) => string {
+  const getFixedT = (i18n as { getFixedT?: (lng: string, ns: string) => unknown } | undefined)
+    ?.getFixedT;
+  const fixed =
+    typeof getFixedT === 'function' ? getFixedT.call(i18n, locale ?? 'id', 'common') : undefined;
+  return typeof fixed === 'function' ? (fixed as (key: string) => string) : (key: string) => key;
+}
+
+/** Label for a dedup reason code, falling back to the raw code when unknown. */
+function dedupReasonLabel(reason: string, translate: (key: string) => string): string {
+  const key = DEDUP_REASON_KEYS[reason];
+  return key ? translate(key) : reason;
+}
+
+/** Convert a FamilyMember (single name string) into a dedup input (first + last). */
+function toDedupPerson(member: FamilyMember): DedupPersonInput {
+  const parts = member.name.trim().split(/\s+/);
+  const firstName = parts[0] ?? '';
+  const lastName = parts.slice(1).join(' ');
+  return {
+    id: member.id,
+    firstName: firstName === '' ? undefined : firstName,
+    lastName: lastName === '' ? undefined : lastName,
+    birthDate: member.birthDate ? member.birthDate : undefined,
+    birthPlace: member.birthPlace ? member.birthPlace : undefined,
+    gender: member.gender,
+  };
+}
+
+interface DedupWarningRow {
+  memberId: string;
+  name: string;
+  score: number;
+  reasons: string[];
+}
+
+const MAX_DEDUP_WARNINGS = 3;
 
 interface MemberEditModalProps {
   member: FamilyMember;
@@ -16,9 +72,138 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
   onClose,
   onSave,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Locale-fixed translator: the duplicate warning follows the active UI
+  // language but resolves from the locale JSON, never from inline maps.
+  const tFixed = fixedTranslate(i18n, i18n?.language);
   const [formData, setFormData] = useState<FamilyMember>(member);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const consentApi = getConsentApi();
+  const [consentState, setConsentState] = useState<ConsentStateView | null>(null);
+  const [consentError, setConsentError] = useState<string | null>(null);
+  const [consentBusy, setConsentBusy] = useState(false);
+  const [consentScope, setConsentScope] = useState('');
+  const [consentNote, setConsentNote] = useState('');
+  const [consentActionError, setConsentActionError] = useState<string | null>(null);
+  const [dedupMembers, setDedupMembers] = useState<FamilyMember[]>([]);
+  const [dedupWarning, setDedupWarning] = useState<DedupWarningRow[]>([]);
+  const [dedupAck, setDedupAck] = useState(false);
+  const [dedupVisible, setDedupVisible] = useState(true);
+
+  // The store is loaded dynamically (not a static import) so a test
+  // environment without the store module can still render the modal without
+  // errors; a failed load counts as no data, so only the dedup warning goes
+  // missing.
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    import('../../../store/familyStore')
+      .then((mod) => {
+        if (active) setDedupMembers(mod.useFamilyStore.getState().members);
+      })
+      .catch(() => {
+        if (active) setDedupMembers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  // Compare the current form data against every member in the store (except
+  // the member being edited) so the warning follows name/birth date changes
+  // while the user types.
+  useEffect(() => {
+    if (!isOpen || dedupMembers.length === 0) {
+      if (!isOpen) setDedupWarning([]);
+      return;
+    }
+    const selfId = formData.id;
+    const others = dedupMembers
+      .filter((m) => m.id !== selfId)
+      .map(toDedupPerson);
+    if (others.length === 0) {
+      setDedupWarning([]);
+      return;
+    }
+    const persons = [toDedupPerson(formData), ...others];
+    const rows: DedupWarningRow[] = findDuplicatePairs(persons)
+      .filter((pair) => pair.idA === selfId || pair.idB === selfId)
+      .map((pair) => {
+        const counterpartId = pair.idA === selfId ? pair.idB : pair.idA;
+        const counterpart = dedupMembers.find((m) => m.id === counterpartId);
+        return {
+          memberId: counterpartId,
+          name: counterpart?.name ?? counterpartId,
+          score: pair.score,
+          reasons: pair.reasons,
+        };
+      })
+      .sort((a, b) => b.score - a.score || (a.memberId < b.memberId ? -1 : 1))
+      .slice(0, MAX_DEDUP_WARNINGS);
+    setDedupWarning(rows);
+    setDedupAck(false);
+    setDedupVisible(true);
+  }, [isOpen, dedupMembers, formData]);
+
+  const refreshConsent = React.useCallback(async () => {
+    if (!consentApi) return;
+    try {
+      const state = await consentApi.getConsent(member.id);
+      setConsentState(state);
+    } catch (e) {
+      setConsentError((e as Error).message);
+    }
+  }, [consentApi, member.id]);
+
+  // Reset per-open consent state during render (the React-recommended
+  // alternative to setState-in-effect); the effect below refetches.
+  const [consentWasOpen, setConsentWasOpen] = useState(false);
+  if (isOpen && !consentWasOpen) {
+    setConsentWasOpen(true);
+    setConsentState(null);
+    setConsentError(null);
+    setConsentScope('');
+    setConsentNote('');
+    setConsentActionError(null);
+  } else if (!isOpen && consentWasOpen) {
+    setConsentWasOpen(false);
+  }
+
+  useEffect(() => {
+    if (!isOpen || !consentApi) return;
+    let active = true;
+    consentApi.getConsent(member.id)
+      .then((state) => {
+        if (active) setConsentState(state);
+      })
+      .catch((e) => {
+        if (active) setConsentError((e as Error).message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, consentApi, member.id]);
+
+  const handleConsentAction = async (action: 'grant' | 'revoke' | 'regrant') => {
+    if (!consentApi || !consentScope.trim()) return;
+    setConsentBusy(true);
+    setConsentActionError(null);
+    try {
+      await consentApi.postConsent(
+        member.id,
+        action,
+        consentScope.trim(),
+        consentNote.trim() === '' ? undefined : consentNote.trim(),
+      );
+      setConsentScope('');
+      setConsentNote('');
+      await refreshConsent();
+    } catch (e) {
+      setConsentActionError((e as Error).message);
+    } finally {
+      setConsentBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -86,6 +271,59 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
             <X className="w-6 h-6" />
           </button>
         </div>
+
+        {/* Dedup warning: non-blocking and informational only. Saving still
+            works without any acknowledgment; the checkbox is only a marker for
+            manual review. */}
+        {dedupVisible && dedupWarning.length > 0 && (
+          <div
+            data-testid="dedup-warning"
+            role="status"
+            className="mx-6 mt-4 border border-amber-300 bg-amber-50 rounded-md p-4"
+          >
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-medium text-amber-800">
+                {t('memberEdit.dedup.title')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDedupVisible(false)}
+                aria-label={t('memberEdit.dedup.closeAria')}
+                className="text-amber-500 hover:text-amber-700 transition-colors p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <ul className="space-y-1">
+              {dedupWarning.map((row) => (
+                <li
+                  key={row.memberId}
+                  data-testid="dedup-warning-row"
+                  className="text-sm text-amber-900"
+                >
+                  {row.name}: {t('memberEdit.dedup.score')} {row.score} ({row.reasons.map((r, i) => (
+                    <React.Fragment key={r}>
+                      {i > 0 && ', '}
+                      <span data-testid="dedup-reason">{dedupReasonLabel(r, tFixed)}</span>
+                    </React.Fragment>
+                  ))})
+                </li>
+              ))}
+            </ul>
+            <label className="mt-2 flex items-center gap-2 text-xs text-amber-700">
+              <input
+                type="checkbox"
+                checked={dedupAck}
+                onChange={(e) => setDedupAck(e.target.checked)}
+                data-testid="dedup-ack"
+              />
+              {t('memberEdit.dedup.ack')}
+            </label>
+            <p className="mt-1 text-xs text-amber-700">
+              {t('memberEdit.dedup.nonBlocking')}
+            </p>
+          </div>
+        )}
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
@@ -354,6 +592,115 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Consent Ledger (S-06c) */}
+          {consentApi && (
+            <div className="border-t pt-6">
+              <h3 className="text-lg font-medium text-gray-900 mb-4 flex items-center">
+                <ShieldCheck className="w-5 h-5 mr-2 text-blue-600" />
+                {t('consent.title')}
+              </h3>
+
+              {consentError && (
+                <p className="mb-3 text-sm text-red-600" role="alert">{consentError}</p>
+              )}
+
+              {consentState === null ? (
+                <p className="text-sm text-gray-500">{t('consent.loading')}</p>
+              ) : (
+                <>
+                  <p className="text-sm text-gray-600 mb-3">
+                    {consentState.granted ? t('consent.grantedNow') : t('consent.revokedNow')}
+                  </p>
+                  {consentState.records.length === 0 ? (
+                    <p className="text-sm text-gray-500 mb-4">{t('consent.empty')}</p>
+                  ) : (
+                    <ul className="mb-4 space-y-2 max-h-48 overflow-y-auto">
+                      {consentState.records.map((rec) => (
+                        <li key={rec.id} className="text-sm border border-gray-200 rounded-md px-3 py-2">
+                          <span className="font-medium">{rec.action}</span>
+                          <span className="mx-2 text-gray-300">|</span>
+                          <span className="text-gray-700">{rec.scope}</span>
+                          <span className="mx-2 text-gray-300">|</span>
+                          <span className="text-gray-500">{rec.at.slice(0, 10)}</span>
+                          {rec.note && (
+                            <p className="text-gray-500 mt-1">{rec.note}</p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="member-consent-scope" className="block text-sm font-medium text-gray-700 mb-1">
+                        {t('consent.scopeLabel')} *
+                      </label>
+                      <input
+                        id="member-consent-scope"
+                        type="text"
+                        value={consentScope}
+                        onChange={(e) => setConsentScope(e.target.value)}
+                        disabled={consentBusy}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                        placeholder={t('consent.scopePlaceholder')}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="member-consent-note" className="block text-sm font-medium text-gray-700 mb-1">
+                        {t('consent.noteLabel')}
+                      </label>
+                      <input
+                        id="member-consent-note"
+                        type="text"
+                        value={consentNote}
+                        onChange={(e) => setConsentNote(e.target.value)}
+                        disabled={consentBusy}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                        placeholder={t('consent.notePlaceholder')}
+                      />
+                    </div>
+                  </div>
+
+                  {consentActionError && (
+                    <p className="mt-2 text-sm text-red-600" role="alert">{consentActionError}</p>
+                  )}
+
+                  <div className="mt-3 flex space-x-3">
+                    <button
+                      type="button"
+                      onClick={() => handleConsentAction('grant')}
+                      disabled={consentBusy || !consentScope.trim()}
+                      className="px-4 py-2 text-sm font-medium text-white bg-green-600 border border-transparent rounded-md hover:bg-green-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-colors disabled:opacity-50"
+                    >
+                      {t('consent.grantAction')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleConsentAction('revoke')}
+                      disabled={consentBusy || !consentScope.trim()}
+                      className="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-colors disabled:opacity-50"
+                    >
+                      {t('consent.revokeAction')}
+                    </button>
+                    {/* Regrant only when the last state is revoked: the reducer
+                        (applyRecord) rejects regrant while granted or when the
+                        member has no prior grant history. */}
+                    {!consentState.granted && consentState.records.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleConsentAction('regrant')}
+                        disabled={consentBusy || !consentScope.trim()}
+                        className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors disabled:opacity-50"
+                      >
+                        {t('consent.regrantAction')}
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Action Buttons */}
           <div className="border-t pt-6 flex justify-end space-x-3">

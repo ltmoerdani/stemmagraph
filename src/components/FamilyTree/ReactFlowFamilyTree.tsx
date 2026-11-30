@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import {
   ReactFlow,
   Edge,
-  addEdge,
   useNodesState,
   useEdgesState,
   Controls,
@@ -16,10 +15,12 @@ import {
   Panel,
   BackgroundVariant,
   NodeChange,
+  type AriaLabelConfig,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useTranslation } from 'react-i18next';
 import type { FamilyMember } from '../../types/family';
+import { useFamilyStore } from '../../store/familyStore';
 import { FamilyMemberNode, type FamilyMemberFlowNode } from './nodes/FamilyMemberNode';
 import { MarriageEdge } from './edges/MarriageEdge';
 import { ParentChildEdge } from './edges/ParentChildEdge';
@@ -29,7 +30,7 @@ import { ImportControls } from './controls/ImportControls';
 import { FamilyTreeControls } from './controls/FamilyTreeControls';
 import { MemberEditModal } from './modals/MemberEditModal';
 import { constrainNodeMovement } from './layout/tierLayout';
-import { dagreTierEngine, getSnapGrid, type TierLayout } from './layout';
+import { computeLayoutAsync, getSnapGrid, type TierLayout } from './layout';
 import {
   DEFAULT_GENERATION_LIMIT_STATE,
   applyGenerationLimit,
@@ -44,6 +45,11 @@ import {
   type StableHydrationEntry,
 } from './generations';
 import { shouldOnlyRenderVisibleElements } from './generations';
+import { parentChildMarkerEnd } from './edges/edgeMarkers';
+// BUG 1: the handle -> relationship intent translation lives in a pure module
+// so it can be tested without React and this component file only exports
+// components.
+import { hasExistingRelation, resolveConnectIntent } from './connectIntent';
 
 // Define custom node and edge types
 const nodeTypes: NodeTypes = {
@@ -56,23 +62,24 @@ const edgeTypes: EdgeTypes = {
   sibling: SiblingEdge,
 };
 
-// Layout engine diinjeksi via interface (S-09 AC1): komponen tidak
-// mengimpor dagre langsung, semua compute ada di ./layout.
-const layoutEngine = dagreTierEngine;
+// Layout is injected through an interface (S-09 AC1): the component never
+// imports dagre directly. v458 phase 1: compute runs through
+// computeLayoutAsync (Web Worker with automatic main-thread fallback, see
+// layout/).
 
 interface ReactFlowFamilyTreeProps {
   members: FamilyMember[];
   onMemberUpdate?: (member: FamilyMember) => void;
   onMemberAdd?: (member: Partial<FamilyMember>) => void;
   onMemberDelete?: (memberId: string) => void;
-  /** S-14 U3: id anggota yang wajib dibuat terlihat (expand + fitView). */
+  /** S-14 U3: id of a member that must be brought into view (expand + fitView). */
   revealMemberId?: string | null;
-  /** S-14 U3: dipanggil setelah viewport dipusatkan ke anggota reveal. */
+  /** S-14 U3: called after the viewport has been centered on the reveal member. */
   onMemberRevealed?: () => void;
 }
 
 /**
- * Handler interaksi node; komponen menyuntikkan versi stabil (S-09 AC4+AC5).
+ * Node interaction handlers; the component injects stable versions (S-09 AC4+AC5).
  */
 export interface MemberNodeHandlers {
   onEdit: (member: FamilyMember) => void;
@@ -83,7 +90,7 @@ export interface MemberNodeHandlers {
 
 /**
  * Converts one family member to a React Flow node.
- * Posisi {0,0}: akan diisi layout engine.
+ * Position {0,0}: filled in by the layout engine.
  */
 const createMemberNode = (
   member: FamilyMember,
@@ -104,8 +111,8 @@ const createMemberNode = (
 
 /**
  * Creates edge hydration specs between family members (S-09 AC4).
- * sources = objek member yang menjadi dasar edge; selama referensinya
- * tidak berubah, edge lama dipakai ulang (tidak dibangun ulang).
+ * sources = the member objects that back the edge; as long as their references
+ * do not change, the previous edge instance is reused (not rebuilt).
  */
 const createFamilyEdgeSpecs = (
   members: FamilyMember[]
@@ -113,13 +120,13 @@ const createFamilyEdgeSpecs = (
   const specs: HydrationSpec<FamilyMember, Edge>[] = [];
   const byId = new Map(members.map((member) => [member.id, member]));
   const siblingsMap = new Map<string, FamilyMember[]>();
-  // QA put-1 Temuan-3: dedup edge marriage per pasangan. Kunci = id pasangan
-  // terurut leksikografis, menggantikan banding member.id < spouse.id yang
-  // gagal saat id baru lebih besar secara leksikografis.
+  // QA put-1 Finding-3: dedup marriage edges per couple. The key is the
+  // lexicographically sorted pair id, replacing the member.id < spouse.id
+  // comparison that failed when a new id was lexicographically larger.
   const marriageSeen = new Set<string>();
 
   members.forEach((member) => {
-    // Create spouse connections (direct horizontal lines), satu edge per pasangan
+    // Create spouse connections (direct horizontal lines), one edge per couple
     const spouseList = member.spouseIds ?? (member.spouseId ? [member.spouseId] : []);
     spouseList.forEach((rawSpouseId) => {
       const spouse = byId.get(rawSpouseId);
@@ -154,6 +161,16 @@ const createFamilyEdgeSpecs = (
             target: member.id,
             type: 'parentChild',
             data: { relationship: 'parentChild' },
+            // Relationship direction semantics (v385): top-down convention, the
+            // arrow points at the child. The GEDCOM 7 hub model (FAMC/FAMS)
+            // does not define a visual direction; the Gramps precedent makes the
+            // arrow direction a user option.
+            // The marker comes from the pure helper parentChildMarkerEnd(): null
+            // color so it follows the --xy-edge-stroke theme; couples and
+            // siblings get no arrow.
+            // markerUnits defaults to strokeWidth; switch to userSpaceOnUse if
+            // stroke-width ends up differing per relation or changes on select.
+            markerEnd: parentChildMarkerEnd(),
           }),
         });
       });
@@ -195,8 +212,8 @@ const createFamilyEdgeSpecs = (
 type GridPatternType = 'dots' | 'lines' | 'cross';
 
 /**
- * Helper grid murni (S-09 AC5): di-hoist keluar komponen supaya identitas
- * fungsi stabil antar render.
+ * Pure grid helper (S-09 AC5): hoisted out of the component so the function
+ * identity stays stable across renders.
  */
 const convertToBackgroundVariant = (pattern: GridPatternType): BackgroundVariant => {
   return pattern as BackgroundVariant;
@@ -249,20 +266,41 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
   );
   const { t } = useTranslation('canvas');
 
-  // S-09 AC2: batas generasi (pure function, default-on)
+  // S-08: canvas a11y label configuration. Keys follow the AriaLabelConfig type
+  // from @xyflow/system (11 keys); ariaLiveMessage is a function called by
+  // React Flow when a node is moved with the keyboard.
+  const ariaLabelConfig = useMemo<AriaLabelConfig>(
+    () => ({
+      'node.a11yDescription.default': t('a11y.node.default'),
+      'node.a11yDescription.keyboardDisabled': t('a11y.node.keyboardDisabled'),
+      'node.a11yDescription.ariaLiveMessage': ({ direction, x, y }) =>
+        t('a11y.node.ariaLiveMessage', { direction, x, y }),
+      'edge.a11yDescription.default': t('a11y.edge.default'),
+      'controls.ariaLabel': t('a11y.controls.ariaLabel'),
+      'controls.zoomIn.ariaLabel': t('a11y.controls.zoomIn'),
+      'controls.zoomOut.ariaLabel': t('a11y.controls.zoomOut'),
+      'controls.fitView.ariaLabel': t('a11y.controls.fitView'),
+      'controls.interactive.ariaLabel': t('a11y.controls.interactive'),
+      'minimap.ariaLabel': t('a11y.minimap'),
+      'handle.ariaLabel': t('a11y.handle'),
+    }),
+    [t]
+  );
+
+  // S-09 AC2: generation limit (pure function, default-on)
   const generationLimit = useMemo(
     () => applyGenerationLimit(members, generationLimitState),
     [members, generationLimitState]
   );
   const visibleMembers = generationLimit.visibleMembers;
-  // S-09 AC7: rentang generasi total untuk label batas (satuan generasi,
-  // bukan jumlah individu).
+  // S-09 AC7: total generation span for the limit label (measured in
+  // generations, not the number of individuals).
   const totalGenerations = useMemo(
     () => countGenerationSpan(members),
     [members]
   );
 
-  // S-09 AC2: kontrol cabang; ekspansi penuh lewat konfirmasi i18n.
+  // S-09 AC2: branch controls; full expansion goes through an i18n confirm.
   const handleExpandBranch = useCallback((memberId: string) => {
     setGenerationLimitState((state) => expandBranch(state, memberId));
   }, []);
@@ -275,9 +313,9 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
     }
   }, [t, members.length]);
 
-  // S-09 AC5: handler interaksi hoist + delegasi ref. Node yang dipakai
-  // ulang oleh cache hidrasi memanggil handler lewat actionsRef, jadi
-  // tidak ada closure basi saat prop onMemberAdd/onMemberDelete berganti.
+  // S-09 AC5: hoisted interaction handlers + ref delegation. Nodes reused by the
+  // hydration cache call handlers through actionsRef, so no stale closure
+  // survives when the onMemberAdd/onMemberDelete props change.
   const membersRef = useRef(new Map<string, FamilyMember>());
   membersRef.current = new Map(members.map((member) => [member.id, member]));
 
@@ -310,7 +348,7 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
     },
   };
 
-  // Factory node stabil: hanya bergantung handler expand yang useCallback.
+  // Stable node factory: depends only on the useCallback expand handler.
   const buildMemberNode = useCallback(
     (member: FamilyMember, hiddenDescendantCount: number | undefined) => {
       const base = createMemberNode(member, {
@@ -331,9 +369,9 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
     [handleExpandBranch]
   );
 
-  // S-09 AC4: konstruksi nodes/edges memo per lingkup generasi dengan
-  // cache referensi; expand satu cabang hanya membangun node baru pada
-  // cabang itu, node lama dipakai ulang dengan referensi identik.
+  // S-09 AC4: memoized nodes/edges construction per generation scope with a
+  // reference cache; expanding one branch only builds new nodes for that
+  // branch, older nodes are reused with identical references.
   const nodesCacheRef = useRef<Map<string, StableHydrationEntry<FamilyMember | number, FamilyMemberFlowNode>>>(
     new Map()
   );
@@ -367,26 +405,37 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
     };
   }, [visibleMembers, generationLimit, buildMemberNode]);
 
-  // Apply tier layout when members change
+  // Apply layout when members change.
+  // v458 phase 1: async layout through computeLayoutAsync (Web Worker with
+  // automatic main-thread fallback). The cancelled guard prevents setNodes
+  // after unmount or once the next effect has already started.
   useEffect(() => {
-    // Semua algoritma layout (tier TB / dagre LR) berada di engine.
-    const result = layoutEngine.layout(initialNodes, initialEdges, {
+    let cancelled = false;
+    // Every layout algorithm (tier TB / dagre LR) lives in the engine.
+    computeLayoutAsync(initialNodes, initialEdges, {
       direction: layoutDirection,
+    }).then((result) => {
+      if (cancelled) return;
+      setNodes(result.nodes);
+      setEdges(layoutDirection === 'TB' ? initialEdges : result.edges);
+      setTiers(result.tiers);
+      setTimeout(() => {
+        fitView({ padding: 0.2 });
+      }, 100);
     });
-
-    setNodes(result.nodes);
-    setEdges(layoutDirection === 'TB' ? initialEdges : result.edges);
-    setTiers(result.tiers);
-
-    setTimeout(() => {
-      fitView({ padding: 0.2 });
-    }, 100);
+    return () => {
+      cancelled = true;
+    };
   }, [initialNodes, initialEdges, layoutDirection, setNodes, setEdges, fitView]);
 
-  // S-14 U3: anggota baru wajib terlihat pasca simpan. Bila id berada di
-  // luar jendela generasi, buka cabang leluhurnya; begitu nodenya sudah
-  // ada di canvas, pusatkan viewport ke node itu (delay 220ms agar
-  // mengalahkan fitView generik pasca-layout).
+  // S-14 U3: a new member must be visible after saving. When the id sits
+  // outside the generation window, expand its ancestor branch; once the node
+  // exists on the canvas, center the viewport on it (220ms delay to beat the
+  // generic post-layout fitView).
+  // v446 P-01: the effect no longer depends on the full nodes array
+  // (useNodesState replaces the reference on every drag frame). Nodes are read
+  // through getNodes() inside the timer callback, so the effect only runs when
+  // revealMemberId or the generation window changes.
   useEffect(() => {
     if (!revealMemberId) return;
     if (!membersRef.current.has(revealMemberId)) return;
@@ -399,16 +448,16 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
       );
       return;
     }
-    const node = nodes.find((n) => n.id === revealMemberId);
-    if (node) {
-      const targetId = revealMemberId;
-      const timer = setTimeout(() => {
+    const targetId = revealMemberId;
+    const timer = setTimeout(() => {
+      const node = getNodes().find((n) => n.id === targetId);
+      if (node) {
         fitView({ nodes: [{ id: targetId }], padding: 0.35, duration: 400, maxZoom: 1.25 });
         onMemberRevealed?.();
-      }, 220);
-      return () => clearTimeout(timer);
-    }
-  }, [revealMemberId, visibleMembers, nodes, fitView, onMemberRevealed]);
+      }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [revealMemberId, visibleMembers, getNodes, fitView, onMemberRevealed]);
 
   // Custom node change handler to constrain movement
   const handleNodesChange = useCallback((changes: NodeChange<FamilyMemberFlowNode>[]) => {
@@ -433,9 +482,53 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
     }
   }, [onNodesChange, layoutDirection, tiers]);
 
+  // BUG 1 fix: lines drawn by the user are written to the adapter through the
+  // store, not only into local React Flow state. There is no local addEdge at
+  // all so no ghost edge can diverge from the server data.
+  const addRelationship = useFamilyStore((s) => s.addRelationship);
+  const fetchMembers = useFamilyStore((s) => s.fetchMembers);
+  const activeTreeId = useFamilyStore((s) => s.currentFamilyTreeId);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  // A duplicate is enough to refresh: a refetch rebuilds the canonical edges
+  // from server relationships without writing twin relations to the adapter.
+  const refreshMembersAfterConnect = useCallback(() => {
+    if (activeTreeId && fetchMembers) void fetchMembers(activeTreeId);
+    fitView({ padding: 0.2 });
+  }, [activeTreeId, fetchMembers, fitView]);
+
   const onConnect = useCallback(
-    (params: Connection) => setEdges((eds) => addEdge(params, eds)),
-    [setEdges]
+    (params: Connection) => {
+      const intent = resolveConnectIntent(params);
+      if (!intent) return;
+
+      if (hasExistingRelation(membersRef.current, intent)) {
+        refreshMembersAfterConnect();
+        return;
+      }
+
+      // Store not wired yet (e.g. isolated render/unit test): do not write a
+      // local edge that the layout would discard later.
+      if (!addRelationship) return;
+
+      void addRelationship(intent.memberId, intent.relatedId, intent.type)
+        .then(() => {
+          setConnectError(null);
+        })
+        .catch((error: unknown) => {
+          // Non-blocking message; the canvas never keeps a ghost edge, so
+          // refreshing the viewport keeps the user's focus in place.
+          setConnectError(
+            error instanceof Error && error.message
+              ? error.message
+              : t('connect.saveFailed', {
+                  defaultValue: 'Failed to save the relationship. Try again.',
+                })
+          );
+          fitView({ padding: 0.2 });
+        });
+    },
+    [addRelationship, refreshMembersAfterConnect, fitView, t]
   );
 
   const handleLayoutChange = useCallback((direction: 'TB' | 'LR') => {
@@ -443,17 +536,17 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
   }, []);
 
   const handleAutoLayout = useCallback(() => {
-    const result = layoutEngine.layout(getNodes(), getEdges(), {
+    // v458 phase 1: async layout through computeLayoutAsync (worker + fallback).
+    void computeLayoutAsync(getNodes(), getEdges(), {
       direction: layoutDirection,
+    }).then((result) => {
+      setNodes(result.nodes);
+      setEdges(layoutDirection === 'TB' ? getEdges() : result.edges);
+      setTiers(result.tiers);
+      setTimeout(() => {
+        fitView({ padding: 0.2 });
+      }, 100);
     });
-
-    setNodes(result.nodes);
-    setEdges(layoutDirection === 'TB' ? getEdges() : result.edges);
-    setTiers(result.tiers);
-
-    setTimeout(() => {
-      fitView({ padding: 0.2 });
-    }, 100);
   }, [getNodes, getEdges, layoutDirection, setNodes, setEdges, fitView]);
 
   const handleFitView = useCallback(() => {
@@ -463,6 +556,23 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
 
   return (
     <div className="w-full h-full relative">
+      {/* BUG 1: a failed line save is shown inline, it never blocks the canvas
+          and the user can dismiss it. */}
+      {connectError && (
+        <div
+          role="alert"
+          className="absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 shadow-sm"
+        >
+          <span>{connectError}</span>
+          <button
+            type="button"
+            className="rounded border border-red-300 bg-white px-2 py-0.5 text-xs text-red-700 hover:bg-red-100"
+            onClick={() => setConnectError(null)}
+          >
+            {t('connect.dismiss', { defaultValue: 'Dismiss' })}
+          </button>
+        </div>
+      )}
       <ReactFlow<FamilyMemberFlowNode>
         nodes={nodes}
         edges={edges}
@@ -480,6 +590,9 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
         snapToGrid={getSnapGrid(layoutDirection).snapToGrid}
         snapGrid={getSnapGrid(layoutDirection).snapGrid}
         onlyRenderVisibleElements={shouldOnlyRenderVisibleElements(nodes.length)}
+        nodesFocusable
+        edgesFocusable
+        ariaLabelConfig={ariaLabelConfig}
         proOptions={{
           hideAttribution: true // Hide React Flow attribution if using Pro
         }}
@@ -565,7 +678,7 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
           </Panel>
         )}
 
-        {/* S-09 AC2: kontrol batas generasi */}
+        {/* S-09 AC2: generation limit controls */}
         {(generationLimitState.fullExpand ||
           generationLimitState.expandedBranches.size > 0 ||
           generationLimit.hiddenDescendantCounts.size > 0) && (
@@ -621,10 +734,13 @@ const ReactFlowFamilyTreeInner: React.FC<ReactFlowFamilyTreeProps> = ({
   );
 };
 
-export const ReactFlowFamilyTree: React.FC<ReactFlowFamilyTreeProps> = (props) => {
+const ReactFlowFamilyTreeImpl: React.FC<ReactFlowFamilyTreeProps> = (props) => {
   return (
     <ReactFlowProvider>
       <ReactFlowFamilyTreeInner {...props} />
     </ReactFlowProvider>
   );
 };
+
+const ReactFlowFamilyTreeMemo = memo(ReactFlowFamilyTreeImpl);
+export const ReactFlowFamilyTree = ReactFlowFamilyTreeMemo;

@@ -1,21 +1,32 @@
-import React, { useState, useRef } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { X, AlertCircle, CheckCircle, Clock, User, Calendar, MapPin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FamilyMember } from '../../types/family';
 import { useFamilyStore } from '../../store/familyStore';
 import { useDashboardStore } from '../../store/dashboardStore';
-import { getChangeReviewApi } from '../../lib/adapters';
+import { getChangeReviewApi, getDuplicateCheckApi, getMergeApi } from '../../lib/adapters';
+import { suggestMargaValues } from '../../lib/genealogy/leksikon-bank';
+import { MergeMemberDialog } from './MergeMemberDialog';
+import { UnmergeMemberDialog } from './UnmergeMemberDialog';
+
+interface DuplicateCandidateView {
+  memberId: string;
+  score: number;
+  reasons: string[];
+}
 
 const buildInitialFormData = (editingMember?: FamilyMember): FormData => {
   if (!editingMember) return initialFormData;
   return {
     name: editingMember.name ?? '',
     nickname: editingMember.nickname ?? '',
-    gender: (editingMember.gender ?? 'male') as FormData['gender'],
+    marga: editingMember.marga ?? '',
+    gender: editingMember.gender ?? 'male',
     birthDate: editingMember.birthDate ?? '',
     birthPlace: editingMember.birthPlace ?? '',
     isAlive: editingMember.isAlive ?? true,
     deathDate: editingMember.deathDate ?? '',
+    haulOverrideDate: editingMember.haulOverrideDate ?? '',
     role: 'myself',
   };
 };
@@ -32,29 +43,35 @@ interface UnifiedMemberModalProps {
   familyTreeName?: string;
   isFirstMember?: boolean;
   relationshipContext?: RelationshipContext;
-  /** S-14 U3: beri tahu pemanggil id anggota baru untuk reveal di canvas. */
+  /** S-14 U3: tell the caller the new member id for reveal in the canvas. */
   onMemberAdded?: (memberId: string) => void;
 }
 
 interface FormData {
   name: string;
   nickname: string;
-  gender: 'male' | 'female';
+  marga: string;
+  /** The form radio is only male/female; 'other' can come from imported data. */
+  gender: 'male' | 'female' | 'other';
   birthDate: string;
   birthPlace: string;
   isAlive: boolean;
   deathDate: string;
+  /** v393: manual family haul date, empty = fallback deathDate. */
+  haulOverrideDate: string;
   role?: 'myself' | 'parent' | 'grandparent' | 'other'; // Only for first member
 }
 
 const initialFormData: FormData = {
   name: '',
   nickname: '',
+  marga: '',
   gender: 'male',
   birthDate: '',
   birthPlace: '',
   isAlive: true,
   deathDate: '',
+  haulOverrideDate: '',
   role: 'myself'
 };
 
@@ -82,6 +99,21 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
   const [reasonNote, setReasonNote] = useState('');
   const [proposeSent, setProposeSent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // v388: non-blocking duplicate warning, create mode only.
+  const [dupCandidates, setDupCandidates] = useState<DuplicateCandidateView[]>([]);
+  // v390: follow-up Merge action from the warning panel. The new entry draft
+  // (duplicate side) and the existing candidate (merge target primary); the dialog
+  // renders only when both values are filled. null = dialog closed.
+  const [mergeTarget, setMergeTarget] = useState<{ draft: { name: string; birthDate: string; marga: string }; duplicateId: string } | null>(null);
+  // v391: un-merge dialog for a member with merged status. null = closed.
+  const [unmergeOpen, setUnmergeOpen] = useState(false);
+  // v388: the duplicate ack is stored in a ref (not state) so that the synchronous
+  // requestSubmit in handleDupProceed reads the latest value without a re-render.
+  const dupAckRef = useRef(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
+
+  // v250-ii: marga suggestions from the lexicon bank, computed once per mount.
+  const margaSuggestions = useMemo(() => suggestMargaValues(), []);
 
   // Reset form state when the modal opens or the editing target changes.
   // Using the setState-during-render pattern (guarded by a ref) avoids
@@ -94,6 +126,8 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
     setError('');
     setReasonNote('');
     setProposeSent(false);
+    setDupCandidates([]);
+    dupAckRef.current = false;
   }
 
   if (!isOpen) return null;
@@ -101,6 +135,8 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
   const updateFormData = (updates: Partial<FormData>) => {
     setFormData(prev => ({ ...prev, ...updates }));
     setError('');
+    setDupCandidates([]);
+    dupAckRef.current = false;
   };
 
   const validateForm = (): boolean => {
@@ -155,14 +191,40 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
     setError('');
 
     try {
+      // v388: non-blocking duplicate warning, create mode only.
+      // Acknowledge once per form content: when a candidate appears, submit
+      // stops at the warning panel; Continue marks the ack then the next
+      // submit runs normally. Without a rest API, the flow is exactly as before v388.
+      if (!editingMember && !dupAckRef.current) {
+        const dupApi = getDuplicateCheckApi();
+        if (dupApi && currentFamilyTreeId) {
+          try {
+            const res = await dupApi.checkDuplicateCandidates(currentFamilyTreeId, {
+              name: formData.name.trim(),
+              birthDate: formData.birthDate || undefined,
+              marga: formData.marga.trim() || undefined,
+            });
+            if (res.candidates.length > 0) {
+              setDupCandidates(res.candidates);
+              setIsSubmitting(false);
+              return;
+            }
+          } catch {
+            // Duplicate check failed (network, 4xx): do not block the entry.
+          }
+        }
+      }
+
       const memberData: Partial<FamilyMember> = {
         name: formData.name.trim(),
         nickname: formData.nickname.trim() || undefined,
+        marga: formData.marga.trim() || undefined,
         gender: formData.gender,
         birthDate: formData.birthDate || undefined,
         birthPlace: formData.birthPlace.trim() || undefined,
         isAlive: formData.isAlive,
-        deathDate: !formData.isAlive ? formData.deathDate || undefined : undefined
+        deathDate: !formData.isAlive ? formData.deathDate || undefined : undefined,
+        haulOverrideDate: !formData.isAlive && formData.haulOverrideDate ? formData.haulOverrideDate : undefined
       };
 
       if (editingMember) {
@@ -174,11 +236,13 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
           const afterJson: Record<string, unknown> = {
             name: formData.name.trim(),
             nickname: formData.nickname.trim() || null,
+            marga: formData.marga.trim() || null,
             gender: formData.gender,
             birthDate: formData.birthDate || null,
             birthPlace: formData.birthPlace.trim() || null,
             isAlive: formData.isAlive,
             deathDate: !formData.isAlive ? formData.deathDate || null : null,
+            haulOverrideDate: !formData.isAlive && formData.haulOverrideDate ? formData.haulOverrideDate : null,
           };
           await changeApi.createChangeProposal(currentFamilyTreeId, {
             targetType: 'member',
@@ -199,11 +263,13 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
           id: `member-${crypto.randomUUID()}`,
           name: formData.name.trim(),
           nickname: formData.nickname.trim() || undefined,
+          marga: formData.marga.trim() || undefined,
           gender: formData.gender,
           birthDate: formData.birthDate,
           birthPlace: formData.birthPlace.trim() || undefined,
           isAlive: formData.isAlive,
           deathDate: !formData.isAlive ? formData.deathDate || undefined : undefined,
+          haulOverrideDate: !formData.isAlive && formData.haulOverrideDate ? formData.haulOverrideDate : undefined,
           // Smart generation assignment based on role for first member
           generation: isFirstMember ? getGenerationFromRole(formData.role) : 1,
           maritalStatus: 'single' // Default marital status
@@ -221,9 +287,9 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
         } else {
           addedId = await addMember(newMember);
         }
-        // S-14 fix (QA put-1 T1): pakai id balikan store (id adapter) agar
-        // effect reveal menemukan anggota di store; id lokal newMember tidak
-        // pernah ada di store dan memutus rantai reveal.
+        // S-14 fix (QA put-1 T1): use the id returned by the store (adapter id) so
+        // the reveal effect finds the member in the store; the local newMember id
+        // never exists in the store and breaks the reveal chain.
         if (addedId) onMemberAdded?.(addedId);
       }
       
@@ -252,6 +318,22 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
       case 'myself': return 3;
       default: return 1; // Default to root generation
     }
+  };
+
+  /**
+   * v388 Continue: mark the candidate as seen, resubmit uses the
+   * current formData so create runs exactly the normal path.
+   */
+  const handleDupProceed = () => {
+    dupAckRef.current = true;
+    setDupCandidates([]);
+    const form = formRef.current;
+    if (form) form.requestSubmit();
+  };
+
+  const handleDupCancel = () => {
+    setDupCandidates([]);
+    dupAckRef.current = false;
   };
 
   const handleClose = () => {
@@ -288,6 +370,20 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
             <div>
               <h2 className="text-xl font-bold text-gray-900">{getModalTitle()}</h2>
               <p className="text-sm text-gray-500">{getModalSubtitle()}</p>
+              {/* v391: merged member indicator + Un-merge action. */}
+              {editingMember?.mergedIntoId != null && (
+                <div className="mt-1 flex items-center space-x-2" data-testid="merged-indicator">
+                  <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700">{t('dedup.unmerge.mergedBadge')}</span>
+                  <button
+                    type="button"
+                    data-testid="open-unmerge"
+                    className="text-xs font-medium text-sky-700 underline hover:text-sky-900"
+                    onClick={() => setUnmergeOpen(true)}
+                  >
+                    {t('dedup.unmerge.openUnmerge')}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
           <button
@@ -300,7 +396,7 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-6">
+        <form ref={formRef} onSubmit={handleSubmit} className="p-6">
           {/* First Member Context */}
           {isFirstMember && (
             <div className="mb-6 text-center">
@@ -361,6 +457,42 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
                   placeholder="Nickname or alias"
                   disabled={isSubmitting}
                 />
+              </div>
+
+              {/* Marga */}
+              <div>
+                <label htmlFor="marga" className="block text-sm font-medium text-gray-700 mb-2">
+                  {t('form.margaLabel')}
+                </label>
+                <input
+                  id="marga"
+                  type="text"
+                  value={formData.marga}
+                  onChange={(e) => updateFormData({ marga: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  aria-describedby="marga-helper"
+                  disabled={isSubmitting}
+                />
+                <p id="marga-helper" className="mt-1 text-xs text-gray-500">
+                  {t('form.margaHelper')}
+                </p>
+                {margaSuggestions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-gray-500">{t('form.margaSuggestLabel')}</span>
+                    {margaSuggestions.map((saran) => (
+                      <button
+                        key={saran}
+                        type="button"
+                        onClick={() => updateFormData({ marga: saran })}
+                        aria-label={`${t('form.margaSuggestAria')} ${saran}`}
+                        className="px-2 py-1 text-xs border border-gray-300 rounded-full hover:bg-gray-100 transition-colors"
+                        disabled={isSubmitting}
+                      >
+                        {saran}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Gender */}
@@ -443,7 +575,7 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
                     <input
                       type="radio"
                       checked={formData.isAlive}
-                      onChange={() => updateFormData({ isAlive: true, deathDate: '' })}
+                      onChange={() => updateFormData({ isAlive: true, deathDate: '', haulOverrideDate: '' })}
                       className="mr-2 text-blue-600 focus:ring-blue-500"
                       disabled={isSubmitting}
                     />
@@ -478,6 +610,27 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
                         disabled={isSubmitting}
                       />
                     </div>
+                  </div>
+                )}
+
+                {/* v393: manual haul date (family-set), only for deceased members */}
+                {!formData.isAlive && (
+                  <div>
+                    <label htmlFor="haul-override-date" className="block text-sm font-medium text-gray-700 mb-2">
+                      {t('memberForm.haulOverrideDate')}
+                    </label>
+                    <div className="relative">
+                      <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <input
+                        id="haul-override-date"
+                        type="date"
+                        value={formData.haulOverrideDate}
+                        onChange={(e) => updateFormData({ haulOverrideDate: e.target.value })}
+                        className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        disabled={isSubmitting}
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-gray-500">{t('memberForm.haulOverrideHint')}</p>
                   </div>
                 )}
               </fieldset>
@@ -547,6 +700,74 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
               </div>
             )}
 
+            {/* v388: non-blocking duplicate warning, candidates from the API at submit. */}
+            {dupCandidates.length > 0 && (
+              <div
+                data-testid="duplicate-warning"
+                role="alert"
+                className="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-lg"
+              >
+                <div className="flex items-start space-x-3">
+                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="text-amber-800 text-sm font-medium">{t('dedup.entry.warningTitle')}</p>
+                    <ul className="mt-2 space-y-2">
+                      {dupCandidates.map((c) => (
+                        <li key={c.memberId} className="text-sm text-amber-800">
+                          <span className="font-medium">{c.memberId}</span>
+                          <span className="mx-1">·</span>
+                          <span>{t('dedup.entry.scoreLabel')}: {c.score}</span>
+                          {c.reasons.length > 0 && (
+                            <span className="ml-2 text-xs text-amber-700">
+                              {t('dedup.entry.reasonsLabel')}: {c.reasons.map((r) => t(`dedup.entry.reason.${r}`)).join(', ')}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-3 flex items-center space-x-3">
+                      <button
+                        type="button"
+                        data-testid="duplicate-proceed"
+                        onClick={handleDupProceed}
+                        className="px-4 py-1.5 text-sm bg-amber-600 text-white rounded-md hover:bg-amber-700 transition-colors"
+                      >
+                        {t('dedup.entry.proceed')}
+                      </button>
+                      {/* v390: follow-up Merge action per candidate, only when
+                          the server adapter is available (getMergeApi not null). */}
+                      {getMergeApi() && dupCandidates.map((c) => (
+                        <button
+                          key={`merge-${c.memberId}`}
+                          type="button"
+                          data-testid={`duplicate-merge-${c.memberId}`}
+                          onClick={() => setMergeTarget({
+                            draft: {
+                              name: formData.name.trim(),
+                              birthDate: formData.birthDate || '',
+                              marga: formData.marga.trim(),
+                            },
+                            duplicateId: c.memberId,
+                          })}
+                          className="px-4 py-1.5 text-sm text-amber-700 border border-amber-400 rounded-md hover:bg-amber-100 transition-colors"
+                        >
+                          {t('dedup.merge.title')}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        data-testid="duplicate-cancel"
+                        onClick={handleDupCancel}
+                        className="px-4 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
+                      >
+                        {t('dedup.entry.cancel')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Error Message */}
             {error && (
               <div className="flex items-center space-x-2 text-red-600 bg-red-50 border border-red-200 rounded-lg p-3">
@@ -586,6 +807,33 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
           </div>
         </form>
       </div>
+      {/* v390: guided merge dialog, opened from the warning panel. */}
+      {mergeTarget && (
+        <MergeMemberDialog
+          isOpen
+          entryDraft={mergeTarget.draft}
+          primaryId={mergeTarget.duplicateId}
+          onClose={() => setMergeTarget(null)}
+          onMerged={() => {
+            setMergeTarget(null);
+            setDupCandidates([]);
+            dupAckRef.current = false;
+            handleClose();
+          }}
+        />
+      )}
+      {/* v391: un-merge dialog, opened from the merged indicator in the header. */}
+      {unmergeOpen && editingMember && (
+        <UnmergeMemberDialog
+          isOpen
+          duplicateId={editingMember.id}
+          onClose={() => setUnmergeOpen(false)}
+          onUnmerged={() => {
+            setUnmergeOpen(false);
+            handleClose();
+          }}
+        />
+      )}
     </div>
   );
 };

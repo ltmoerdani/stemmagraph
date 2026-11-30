@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { memo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BackgroundVariant } from '@xyflow/react';
 import { 
   Maximize, 
@@ -23,7 +24,9 @@ interface FamilyTreeControlsProps {
   onGridToggle?: (show: boolean) => void;
 }
 
-export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
+// v446 P-05: the control panel is wrapped in memo so it does not re-render on
+// every drag frame of the component that owns the state.
+const FamilyTreeControlsImpl: React.FC<FamilyTreeControlsProps> = ({
   onLayoutChange,
   onAutoLayout,
   onFitView,
@@ -33,6 +36,8 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
   onGridTypeChange,
   onGridToggle,
 }) => {
+  const { t } = useTranslation('canvas');
+
   /**
    * Handles grid type change with proper type safety
    * @param type - The grid type to set
@@ -45,7 +50,9 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
 
   return (
     <div className="bg-white border border-gray-300 rounded-lg shadow-lg p-2 space-y-2">
-      <div className="text-xs font-medium text-gray-700 px-2">Layout Controls</div>
+      <div className="text-xs font-medium text-gray-700 px-2">
+        {t('familyTreeControls.layoutControls')}
+      </div>
       
       {/* Layout direction buttons */}
       <div className="flex space-x-1">
@@ -56,7 +63,7 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
               ? 'bg-blue-100 text-blue-600'
               : 'hover:bg-gray-100 text-gray-600'
           }`}
-          title="Tier Layout (Generations neatly arranged)"
+          title={t('familyTreeControls.tierLayout')}
         >
           <ArrowUpDown className="w-4 h-4" />
         </button>
@@ -68,7 +75,7 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
               ? 'bg-blue-100 text-blue-600'
               : 'hover:bg-gray-100 text-gray-600'
           }`}
-          title="Free Layout (Free arrangement)"
+          title={t('familyTreeControls.freeLayout')}
         >
           <ArrowLeftRight className="w-4 h-4" />
         </button>
@@ -76,7 +83,7 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
 
       {currentLayout === 'TB' && (
         <div className="text-xs text-gray-500 px-2 py-1 bg-blue-50 rounded">
-          Tier mode: Drag kiri-kanan saja
+          {t('familyTreeControls.tierModeHint')}
         </div>
       )}
 
@@ -85,17 +92,21 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
       {/* Grid Controls */}
       {onGridTypeChange && onGridToggle && (
         <>
-          <div className="text-xs font-medium text-gray-700 px-2">Grid Pattern</div>
+          <div className="text-xs font-medium text-gray-700 px-2">
+            {t('familyTreeControls.gridPattern')}
+          </div>
           
           {/* Grid Toggle */}
           <div className="flex items-center justify-between px-2">
-            <span className="text-xs text-gray-600">Show Grid</span>
+            <span className="text-xs text-gray-600">{t('familyTreeControls.showGrid')}</span>
             <button
               onClick={() => onGridToggle(!showGrid)}
               className={`p-1 rounded transition-colors ${
                 showGrid ? 'text-blue-600' : 'text-gray-400'
               }`}
-              title={showGrid ? 'Hide Grid' : 'Show Grid'}
+              title={
+                showGrid ? t('familyTreeControls.hideGrid') : t('familyTreeControls.showGrid')
+              }
             >
               {showGrid ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
             </button>
@@ -111,7 +122,7 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
                     ? 'bg-green-100 text-green-600'
                     : 'hover:bg-gray-100 text-gray-600'
                 }`}
-                title="Dot Grid"
+                title={t('familyTreeControls.dotGrid')}
               >
                 <Circle className="w-4 h-4 mx-auto" />
               </button>
@@ -123,7 +134,7 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
                     ? 'bg-green-100 text-green-600'
                     : 'hover:bg-gray-100 text-gray-600'
                 }`}
-                title="Line Grid"
+                title={t('familyTreeControls.lineGrid')}
               >
                 <Grid3X3 className="w-4 h-4 mx-auto" />
               </button>
@@ -135,7 +146,7 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
                     ? 'bg-green-100 text-green-600'
                     : 'hover:bg-gray-100 text-gray-600'
                 }`}
-                title="Cross Grid"
+                title={t('familyTreeControls.crossGrid')}
               >
                 <Plus className="w-4 h-4 mx-auto" />
               </button>
@@ -151,21 +162,24 @@ export const FamilyTreeControls: React.FC<FamilyTreeControlsProps> = ({
         <button
           onClick={onAutoLayout}
           className="w-full flex items-center space-x-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded transition-colors"
-          title="Auto Layout"
+          title={t('familyTreeControls.autoLayout')}
         >
           <RefreshCw className="w-4 h-4" />
-          <span>Auto Layout</span>
+          <span>{t('familyTreeControls.autoLayout')}</span>
         </button>
         
         <button
           onClick={onFitView}
           className="w-full flex items-center space-x-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded transition-colors"
-          title="Fit to View"
+          title={t('familyTreeControls.fitView')}
         >
           <Maximize className="w-4 h-4" />
-          <span>Fit View</span>
+          <span>{t('familyTreeControls.fitView')}</span>
         </button>
       </div>
     </div>
   );
 };
+
+export const FamilyTreeControls = memo(FamilyTreeControlsImpl);
+FamilyTreeControls.displayName = 'FamilyTreeControls';
