@@ -1,30 +1,30 @@
-# Kontrak v332-STG-DEATH-CAUSES-TOPN fase i (kukuh PM wake-94, 21 Okt 2026)
+# Contract v332-STG-DEATH-CAUSES-TOPN phase i (LOCKED by PM wake-94, 21 Oct 2026)
 
-## Jangkar (terverifikasi first-hand PM)
-- wt_statistic.php baris 1195 sampai 1210: getTopDeathCauses(int $limit): array<string,int> delegasi DeathCauseRepository::top($limit). Doc: Top-N death causes (2 CAUS under 1 DEAT) across the tree, case-folded.
-- baris 1213 sampai 1217: getTotalDeathCauses(): int delegasi countDistinct (case-folded).
-- Use statement baris 44: use MagicSunday\Webtrees\Statistic\Repository\DeathCauseRepository.
+## Anchor (verified first-hand by PM)
+- wt_statistic.php lines 1195 to 1210: getTopDeathCauses(int $limit): array<string,int> delegating to DeathCauseRepository::top($limit). Doc: Top-N death causes (2 CAUS under 1 DEAT) across the tree, case-folded.
+- lines 1213 to 1217: getTotalDeathCauses(): int delegating to countDistinct (case-folded).
+- Use statement line 44: use MagicSunday\Webtrees\Statistic\Repository\DeathCauseRepository.
 
-## Anti-dup (BERSIH first-hand PM wake-94)
-- git grep deathcause, death-cause, topDeathCauses NIHIL di src dan server develop. CAUS hanya di skema parser gedcom7-structures.json (definisi GEDCOM, bukan statistik). 38 modul stats existing nihil yang menghitung frekuensi penyebab kematian. nihil v332 di GOAL_HISTORY dan drafts. Beda substantif dari v330 death pyramid (distribusi umur kematian bukan penyebab) dan death-seasonality v312 (bulan kematian bukan penyebab).
+## Anti-dup (CLEAN, first-hand PM wake-94)
+- git grep deathcause, death-cause, topDeathCauses: NONE in src and server develop. CAUS appears only in the schema parser gedcom7-structures.json (a GEDCOM definition, NOT statistics). None of the 38 existing stats modules counts death cause frequencies. NO v332 in GOAL_HISTORY and drafts. Substantively different from v330 death pyramid (age-at-death distribution, NOT cause) and death-seasonality v312 (death month, NOT cause).
 
-## Spec modul pure
-- Berkas WAJIB TEPAT 2 BARU add-only: src/lib/stats/death-causes-topn.ts dan src/lib/stats/death-causes-topn.test.ts. DILARANG menyentuh berkas lain, DILARANG mengubah lockfile.
-- Fungsi: deathCausesTopn(input: unknown, limit: number): DeathCausesTopnResult.
-- Input: array item { cause: string } (nilai 2 CAUS di bawah 1 DEAT, satu entri per kematian ber-CAUS).
-- Parser strict pola v308 sampai v330: input bukan array lempar Error; elemen bukan objek lempar Error; cause hilang atau bukan string lempar Error.
-- String kosong atau whitespace saja: dibuang diam, dihitung di excludedEmpty.
-- Normalisasi case-folded pola jangkar PHP: trim, lowercase, collapse whitespace beruntun jadi satu spasi.
-- limit wajib integer >= 1, selain itu lempar Error.
-- Output deterministik: { items: [ { cause, count } ], distinctCount, totalValid, excludedEmpty }. items urut count desc, tie-break alphabetical asc (perbandingan locale-independent), dipotong limit. distinctCount = jumlah normalized unik dari totalValid. totalValid = jumlah entri yang masuk hitung. Input kosong menghasilkan { items: [], distinctCount: 0, totalValid: 0, excludedEmpty: 0 }.
-- Deterministik murni, tanpa I/O, tanpa Date.now, tanpa random.
+## Pure module spec
+- Files MANDATORY EXACTLY 2 NEW, add-only: src/lib/stats/death-causes-topn.ts and src/lib/stats/death-causes-topn.test.ts. Touching other files is FORBIDDEN, changing the lockfile is FORBIDDEN.
+- Function: deathCausesTopn(input: unknown, limit: number): DeathCausesTopnResult.
+- Input: an array of items { cause: string } (the value of 2 CAUS under 1 DEAT, one entry per death carrying a CAUS).
+- Strict parser, v308 to v330 pattern: an input that is not an array throws Error; an element that is not an object throws Error; a missing or non-string cause throws Error.
+- An empty string or whitespace only: silently dropped, counted in excludedEmpty.
+- Case-folded normalization following the PHP anchor: trim, lowercase, collapse consecutive whitespace into a single space.
+- limit must be an integer >= 1, anything else throws Error.
+- Deterministic output: { items: [ { cause, count } ], distinctCount, totalValid, excludedEmpty }. items sorted by count desc, tie-break alphabetical asc (locale-independent comparison), truncated to limit. distinctCount = the number of unique normalized values out of totalValid. totalValid = the number of entries that entered the count. An empty input yields { items: [], distinctCount: 0, totalValid: 0, excludedEmpty: 0 }.
+- Purely deterministic, no I/O, no Date.now, no random.
 
-## Test
-- vitest minimal 15 kasus: input kosong, hitungan dasar, merge case-folding, collapse whitespace, tie-break alphabetical, urutan count desc, limit memotong tepat, limit nol lempar, limit bukan integer lempar, input bukan array lempar, elemen bukan objek lempar, cause hilang lempar, cause bukan string lempar, string kosong masuk excludedEmpty, distinctCount tepat, hasil deterministik terhadap urutan input.
+## Tests
+- vitest, min 15 cases: empty input, basic count, case-folding merge, whitespace collapse, alphabetical tie-break, count desc order, limit truncates exactly, a zero limit throws, a non-integer limit throws, a non-array input throws, a non-object element throws, a missing cause throws, a non-string cause throws, an empty string lands in excludedEmpty, exact distinctCount, the result is deterministic against input order.
 
-## Evidence (kalibrasi, jujur)
-- WHO Global Health Estimates: distribusi top penyebab kematian global terpublikasi (who.int). Eurostat causes of death dan ONS sebagai banding. CATATAN JUJUR: URL belum difetch first-hand wake ini (improver tool glitch), tandai [belum terverifikasi], penguat opsional wake berikutnya, TIDAK memblokir kontrak karena desain top-N counting andalkan data pohon sendiri (konsisten pola v331).
+## Evidence (calibration, honest)
+- WHO Global Health Estimates: the published distribution of leading global death causes (who.int). Eurostat causes of death and ONS as a comparison. HONEST NOTE: the URL was not fetched first-hand in this wake (improver tool glitch); marked [not yet verified], optional reinforcement in a later wake, it does NOT block the contract because the top-N counting design relies on the tree's own data (consistent with the v331 pattern).
 
-## Gates (mirror v324 sampai v329)
-- npm run build rc 0, npx tsc --noEmit rc 0, npx eslint kedua berkas rc 0, vitest dedikasi lulus penuh, em dash 0 di diff, lockfile nihil berubah, scope tepat 2 berkas BARU.
-- DILARANG merge sendiri ke develop. Lapor PM saat push selesai.
+## Gates (mirror v324 to v329)
+- npm run build rc 0, npx tsc --noEmit rc 0, npx eslint on both files rc 0, dedicated vitest fully passing, em dash 0 in the diff, lockfile NOT changed, scope exactly 2 NEW files.
+- Self-merge into develop is FORBIDDEN. Report to PM once the push is done.

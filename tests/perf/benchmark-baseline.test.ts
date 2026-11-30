@@ -1,18 +1,18 @@
 /**
- * Benchmark baseline render canvas v447 (test-only).
+ * Canvas render baseline benchmark v447 (test-only).
  *
- * Menjalankan harness render-harness.ts pada fixture 2000 dan 5000
- * node memakai builder perf-graph-fixtures dari __perf__. Callback
- * render mensimulasikan pass render canvas murni (transformasi data
- * node dan edge), biaya dominan layout React Flow tanpa DOM karena
- * environment test node.
+ * Runs the render-harness.ts harness on the 2000 and 5000 node fixtures
+ * using the perf-graph-fixtures builder from __perf__. The render
+ * callback simulates a pure canvas render pass (node and edge data
+ * transformation), the dominant React Flow layout cost without a DOM because
+ * the test environment is node.
  *
- * Metodologi: 100 frame per run, 3 repetisi per ukuran. Frame awal
- * berisiko bias JIT dan GC sporadis di server shared; repetisi ganda
- * membuat median lintas run stabil untuk baseline.
+ * Methodology: 100 frames per run, 3 repetitions per size. Early frames
+ * risk JIT bias and sporadic GC on a shared server; repeated runs
+ * keep the cross-run median stable for the baseline.
  *
- * Angka yang dicetak konsol adalah hasil run nyata dan menjadi
- * baseline terdokumentasi di docs/perf/v447-benchmark-baseline.md.
+ * The numbers printed to the console are real run results and become the
+ * baseline documented in docs/perf/v447-benchmark-baseline.md.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -32,8 +32,8 @@ interface PerfGraph {
 }
 
 /**
- * Fixture graf besar bercabang tiga per generasi: BFS dari root,
- * tiap non-root punya satu parent sehingga edges = nodes - 1.
+ * Large graph fixture branching three ways per generation: BFS from the root,
+ * every non-root has one parent so edges = nodes - 1.
  */
 const buildLargeGraph = (total: number, prefix: string): PerfGraph => {
   const nodes: PerfGraph['nodes'] = [buildPerfNode(`${prefix}-0`, 0)];
@@ -59,8 +59,8 @@ const buildLargeGraph = (total: number, prefix: string): PerfGraph => {
 };
 
 /**
- * Pass render murni: transformasi data node dan edge. Akumulator
- * ditampung ke sink modul supaya tidak dioptimasi keluar oleh engine.
+ * Pure render pass: node and edge data transformation. The accumulator
+ * is collected into a module sink so the engine cannot optimize it away.
  */
 let sink = 0;
 
@@ -77,7 +77,7 @@ const renderPass = (graph: PerfGraph): number => {
 };
 
 const FRAMES = 100;
-const REPETISI = 3;
+const REPETITIONS = 3;
 
 const logResult = (rep: number, res: RenderBenchmarkResult): void => {
   const fmt = (v: number | null) => (v === null ? 'n/a' : v.toFixed(4));
@@ -86,12 +86,12 @@ const logResult = (rep: number, res: RenderBenchmarkResult): void => {
   );
 };
 
-const runRepetisi = async (
+const runRepetitions = async (
   label: string,
   total: number,
   prefix: string,
   frames = FRAMES,
-  reps = REPETISI
+  reps = REPETITIONS
 ): Promise<RenderBenchmarkResult[]> => {
   const graph = buildLargeGraph(total, prefix);
   const results: RenderBenchmarkResult[] = [];
@@ -109,7 +109,7 @@ const runRepetisi = async (
   return results;
 };
 
-const expectWaras = (res: RenderBenchmarkResult, frames: number): void => {
+const expectSane = (res: RenderBenchmarkResult, frames: number): void => {
   expect(res.measureCount).toBe(frames);
   expect(res.frameTimesMs).toHaveLength(frames);
   for (const t of res.frameTimesMs) {
@@ -123,35 +123,35 @@ const expectWaras = (res: RenderBenchmarkResult, frames: number): void => {
   expect(res.p99FrameMs).not.toBeNull();
 };
 
-describe('v447 benchmark baseline render canvas [perf]', () => {
+describe('v447 canvas render baseline benchmark [perf]', () => {
   it(
-    'baseline 2000 node: ' +
-      String(REPETISI) +
-      ' repetisi x ' +
+    'baseline 2000 nodes: ' +
+      String(REPETITIONS) +
+      ' repetitions x ' +
       String(FRAMES) +
-      ' frame, statistik waras',
+      ' frames, sane statistics',
     async () => {
-      const results = await runRepetisi('v447-n2000', 2000, 'v447-n2000');
-      expect(results).toHaveLength(REPETISI);
-      for (const res of results) expectWaras(res, FRAMES);
+      const results = await runRepetitions('v447-n2000', 2000, 'v447-n2000');
+      expect(results).toHaveLength(REPETITIONS);
+      for (const res of results) expectSane(res, FRAMES);
     }
   );
 
   it(
-    'baseline 5000 node: ' +
-      String(REPETISI) +
-      ' repetisi x ' +
+    'baseline 5000 nodes: ' +
+      String(REPETITIONS) +
+      ' repetitions x ' +
       String(FRAMES) +
-      ' frame, statistik waras',
+      ' frames, sane statistics',
     async () => {
-      const results = await runRepetisi('v447-n5000', 5000, 'v447-n5000');
-      expect(results).toHaveLength(REPETISI);
-      for (const res of results) expectWaras(res, FRAMES);
+      const results = await runRepetitions('v447-n5000', 5000, 'v447-n5000');
+      expect(results).toHaveLength(REPETITIONS);
+      for (const res of results) expectSane(res, FRAMES);
     }
   );
 
-  it('guard harness: entri User Timing terbentuk, angka finite non-zero', async () => {
-    const results = await runRepetisi('v447-guard', 15, 'v447-guard', 5, 1);
+  it('guard harness: User Timing entries created, finite non-zero numbers', async () => {
+    const results = await runRepetitions('v447-guard', 15, 'v447-guard', 5, 1);
     expect(results).toHaveLength(1);
     const res = results[0];
     expect(res?.measureCount).toBe(5);
@@ -162,7 +162,7 @@ describe('v447 benchmark baseline render canvas [perf]', () => {
     expect(res?.longTaskCount).toBe(0);
     expect(res?.timestampSource).toBe('performance.now');
 
-    // Kontrak User Timing langsung: mark lalu measure terbaca kembali.
+    // Direct User Timing contract: mark then measure reads back.
     performance.mark('v447-direct:start');
     sink += renderPass(buildLargeGraph(15, 'v447-direct'));
     performance.mark('v447-direct:end');
@@ -174,11 +174,11 @@ describe('v447 benchmark baseline render canvas [perf]', () => {
     performance.clearMarks('v447-direct:end');
     performance.clearMeasures('v447-direct');
 
-    // Sink terpakai nyata: akumulasi pass render harus positif.
+    // Sink genuinely used: the render pass accumulation must be positive.
     expect(sink).toBeGreaterThan(0);
   });
 
-  it('heap: median tiga sampel atau null bila API tidak tersedia', async () => {
+  it('heap: median of three samples or null when the API is unavailable', async () => {
     const heap = await sampleHeapMedianBytes();
     expect(heap === null || (Number.isFinite(heap) && heap > 0)).toBe(true);
   });

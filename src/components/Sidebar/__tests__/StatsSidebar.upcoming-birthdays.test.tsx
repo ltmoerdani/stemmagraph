@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * v276 fase ii: wiring Upcoming Birthdays ke StatsSidebar.
- * Pola StatsSidebar.age-groups.test.tsx: store family di-mock vi.hoisted,
- * i18n instance test membundel kedua locale JSON aplikasi, jam sistem
- * dipatok 2026-06-15T10:00:00Z (fake timers SEBELUM render) supaya
- * daysUntil deterministik. Paritas kunci id-en tetap dijaga
- * locales.parity.test.ts.
+ * v276 phase ii: wiring Upcoming Birthdays into StatsSidebar.
+ * StatsSidebar.age-groups.test.tsx pattern: family store mocked via vi.hoisted,
+ * test i18n instance bundles both application locale JSONs, system clock
+ * pinned to 2026-06-15T10:00:00Z (fake timers BEFORE render) so
+ * daysUntil is deterministic. id-en key parity is still guarded
+ * by locales.parity.test.ts.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -75,10 +75,10 @@ function renderSidebar(members: FamilyMember[]): void {
   render(<StatsSidebar />, { wrapper: Wrapper });
 }
 
-/** Teks gabungan baris entri (div flex terdekat di atas nama). */
-function rowValue(nama: string): string {
-  const row = screen.getByText(nama).closest('div');
-  if (!row) throw new Error(`baris ${nama} tidak ditemukan`);
+/** Combined text of an entry row (nearest flex div above the name). */
+function rowValue(name: string): string {
+  const row = screen.getByText(name).closest('div');
+  if (!row) throw new Error(`row ${name} not found`);
   return row.textContent ?? '';
 }
 
@@ -92,14 +92,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/* Fixture jendela 30 hari terhadap now 2026-06-15:
- * b0  2000-06-15 daysUntil 0 (hari ini, jadi 26)
- * b1  1990-06-16 daysUntil 1 (besok, jadi 36)
- * b21 1995-07-06 daysUntil 21 (jadi 31)
- * b30 1970-07-15 daysUntil 30 (masuk jendela, jadi 56)
- * b31 1960-07-17 daysUntil 31 (GUGUR)
- * d1 deceased 1980-06-20 (gugur filter living)
- * x1 birthDate rusak (diabaikan modul) */
+/* Fixture of the 30-day window against now 2026-06-15:
+ * b0  2000-06-15 daysUntil 0 (today, becomes 26)
+ * b1  1990-06-16 daysUntil 1 (tomorrow, becomes 36)
+ * b21 1995-07-06 daysUntil 21 (becomes 31)
+ * b30 1970-07-15 daysUntil 30 (enters the window, becomes 56)
+ * b31 1960-07-17 daysUntil 31 (EXCLUDED)
+ * d1 deceased 1980-06-20 (excluded by the living filter)
+ * x1 broken birthDate (ignored by the module) */
 const FIXTURE: FamilyMember[] = [
   member({ id: 'b21', name: 'Candra Dua Puluh Satu', birthDate: '1995-07-06' }),
   member({ id: 'b0', name: 'Budi Nol', birthDate: '2000-06-15' }),
@@ -117,7 +117,7 @@ const FIXTURE: FamilyMember[] = [
 ];
 
 describe('StatsSidebar Upcoming Birthdays wiring v276-ii', () => {
-  it('merender section setelah Kelompok Umur PBB dan sebelum Age Distribution', () => {
+  it('renders the section after Age Groups PBB and before Age Distribution', () => {
     renderSidebar(FIXTURE);
     const judul = screen.getByText('Ulang Tahun Terdekat');
     const ageGroups = screen.getByText('Kelompok Umur PBB');
@@ -130,7 +130,7 @@ describe('StatsSidebar Upcoming Birthdays wiring v276-ii', () => {
     expect(sebelumDist).toBeTruthy();
   });
 
-  it('urutan naik daysUntil: b0, b1, b21, b30; b31 dan deceased dan rusak gugur', () => {
+  it('ascending daysUntil: b0, b1, b21, b30; b31 and deceased and broken are excluded', () => {
     renderSidebar(FIXTURE);
     for (const nama of ['Budi Nol', 'Andi Satu', 'Candra Dua Puluh Satu', 'Sinta Tiga Puluh']) {
       expect(screen.getByText(nama)).toBeTruthy();
@@ -148,24 +148,24 @@ describe('StatsSidebar Upcoming Birthdays wiring v276-ii', () => {
     expect(angka).toEqual([0, 1, 21, 30]);
   });
 
-  it('boundary hari ini: label Hari ini dan ulang tahun ke-26', () => {
+  it('today boundary: the Today label and the 26th birthday', () => {
     renderSidebar([member({ id: 'b0', name: 'Budi Nol', birthDate: '2000-06-15' })]);
     const baris = rowValue('Budi Nol');
     expect(baris).toContain('Hari ini');
     expect(baris).toContain('Ulang tahun ke-26');
   });
 
-  it('boundary 30 hari masuk jendela dan label 30 hari lagi', () => {
+  it('30-day boundary enters the window with the in 30 days label', () => {
     renderSidebar([member({ id: 'b30', name: 'Sinta Tiga Puluh', birthDate: '1970-07-15' })]);
     expect(rowValue('Sinta Tiga Puluh')).toContain('30 hari lagi');
   });
 
-  it('boundary 31 hari gugur sehingga section kosong tak dirender', () => {
+  it('31-day boundary is excluded so the empty section does not render', () => {
     renderSidebar([member({ id: 'b31', name: 'Dedi Luar Jendela', birthDate: '1960-07-17' })]);
     expect(screen.queryByText('Ulang Tahun Terdekat')).toBeNull();
   });
 
-  it('29 Feb diperingati 1 Mar pada tahun non-kabisat', () => {
+  it('Feb 29 is observed on Mar 1 in a non-leap year', () => {
     vi.setSystemTime(new Date('2027-02-25T10:00:00Z'));
     renderSidebar([member({ id: 'k29', name: 'Kabisat Dua Sembilan', birthDate: '2000-02-29' })]);
     const baris = rowValue('Kabisat Dua Sembilan');
@@ -173,7 +173,7 @@ describe('StatsSidebar Upcoming Birthdays wiring v276-ii', () => {
     expect(baris).toContain('4 hari lagi');
   });
 
-  it('label besok dan format tanggal lokal id', () => {
+  it('tomorrow label and local id date format', () => {
     renderSidebar([member({ id: 'b1', name: 'Andi Satu', birthDate: '1990-06-16' })]);
     const baris = rowValue('Andi Satu');
     expect(baris).toContain('Besok');
@@ -192,7 +192,7 @@ describe('StatsSidebar Upcoming Birthdays wiring v276-ii', () => {
     expect(rowValue('Budi Nol')).toContain('Turning 26');
   });
 
-  it('deceased tidak pernah masuk daftar meski ultahnya dekat', () => {
+  it('deceased members never enter the list even if their birthday is near', () => {
     renderSidebar([
       member({
         id: 'd2',
@@ -205,17 +205,17 @@ describe('StatsSidebar Upcoming Birthdays wiring v276-ii', () => {
     expect(screen.queryByText('Ulang Tahun Terdekat')).toBeNull();
   });
 
-  it('birthDate rusak diabaikan tanpa error dan section kosong tak dirender', () => {
+  it('a broken birthDate is ignored without errors and the empty section does not render', () => {
     renderSidebar([member({ id: 'x1', name: 'Tanpa Tanggal', birthDate: 'bukan-tanggal' })]);
     expect(screen.queryByText('Ulang Tahun Terdekat')).toBeNull();
   });
 
-  it('anti-regresi: section Kelompok Umur PBB tetap dirender dengan fixture penuh', () => {
+  it('anti-regression: the Age Groups PBB section still renders with the full fixture', () => {
     renderSidebar(FIXTURE);
     expect(screen.getByText('Kelompok Umur PBB')).toBeTruthy();
   });
 
-  it('count numerik dirender sebagai angka, bukan placeholder i18n', () => {
+  it('numeric count renders as a number, not an i18n placeholder', () => {
     renderSidebar([member({ id: 'b21', name: 'Candra Dua Puluh Satu', birthDate: '1995-07-06' })]);
     const baris = rowValue('Candra Dua Puluh Satu');
     expect(baris).toContain('21 hari lagi');

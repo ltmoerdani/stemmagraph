@@ -121,19 +121,19 @@ describe('computeCitationNoteStats', () => {
   it('(j) throws on non-array payload', () => {
     expect(() =>
       computeCitationNoteStats(undefined as unknown as never[])
-    ).toThrow(/payload bukan array/);
+    ).toThrow(/payload is not an array/);
   });
 
   it('(k) throws on non-object entry', () => {
     expect(() =>
       computeCitationNoteStats(['S1'] as unknown as never[])
-    ).toThrow(/citation-note-stats\[0\]: bukan objek/);
+    ).toThrow(/citation-note-stats\[0\]: not an object/);
   });
 
   it('(l) throws on empty sourcePointer', () => {
     expect(() =>
       computeCitationNoteStats([{ sourcePointer: '', note: 'n1' }])
-    ).toThrow(/citation-note-stats\[0\]\.sourcePointer: kosong/);
+    ).toThrow(/citation-note-stats\[0\]\.sourcePointer: empty/);
   });
 
   it('(m) throws on non-string sourcePointer', () => {
@@ -141,7 +141,7 @@ describe('computeCitationNoteStats', () => {
       computeCitationNoteStats([
         { sourcePointer: 7 } as unknown as { sourcePointer: string },
       ])
-    ).toThrow(/citation-note-stats\[0\]\.sourcePointer: bukan string/);
+    ).toThrow(/citation-note-stats\[0\]\.sourcePointer: not a string/);
   });
 
   it('(n) throws on non-string note', () => {
@@ -152,7 +152,7 @@ describe('computeCitationNoteStats', () => {
           note?: string;
         },
       ])
-    ).toThrow(/citation-note-stats\[0\]\.note: bukan string/);
+    ).toThrow(/citation-note-stats\[0\]\.note: not a string/);
   });
 
   it('(o) throws on non-string snote', () => {
@@ -163,7 +163,7 @@ describe('computeCitationNoteStats', () => {
           snote?: string;
         },
       ])
-    ).toThrow(/citation-note-stats\[0\]\.snote: bukan string/);
+    ).toThrow(/citation-note-stats\[0\]\.snote: not a string/);
   });
 
   it('(p) deterministic regardless of input order', () => {

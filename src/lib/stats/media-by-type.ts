@@ -1,40 +1,37 @@
 /**
- * Media by type (v360 fase i): modul PURE untuk distribusi tipe
- * media GEDCOM, pilar statistik keluarga VISION-stemmagraph.
- * Jangkar: wt_statistic.php baris 626 getMediaByType(), objek
- * media dikelompokkan per recorded source-media type, most
- * frequent first, keyed by raw GEDCOM type token; penerjemahan
- * token ke label dikerjakan view. Rujukan pola struktur:
- * divorces-by-century v347 (null masuk penghitung undated), bukan
- * salinan kode. Tanpa import server/, tanpa prisma, tanpa fetch,
- * tanpa I/O: murni transformasi array menjadi angka.
+ * Media by type (v360 phase i): pure module for the GEDCOM media type
+ * distribution, family statistics pillar of VISION-stemmagraph. Anchor:
+ * wt_statistic.php line 626 getMediaByType(), media objects grouped by
+ * recorded source-media type, most frequent first, keyed by raw GEDCOM type
+ * token; token-to-label translation is done by the view. Structural pattern
+ * reference: divorces-by-century v347 (null goes into the undated counter),
+ * not a code copy. No server/ imports, no prisma, no fetch, no I/O: a pure
+ * transformation of an array into numbers.
  *
- * Kontrak: computeMediaByType(media) menerima daftar entri SATU
- * per objek media { mediaId: string; typeToken: string | null }.
- * typeToken null berarti media tanpa tipe tercatat: SAH, masuk
- * penghitung undatedCount, bukan error. Token dipertahankan RAW
- * sesuai jangkar keyed by raw token: TANPA case folding (IMAGE
- * dan image adalah dua bucket beda), TANPA trim, TANPA
- * normalisasi lain. Output:
- *   tokens: array { token, count } urut count desc, tie-break
- *   token localeCompare asc (deterministik, pola v349 sampai
- *   v359); hanya token dengan count >= 1 yang muncul;
- *   undatedCount: banyak entri typeToken null;
- *   total: panjang input, sama dengan sum counts + undatedCount.
+ * Contract: computeMediaByType(media) accepts a list with ONE entry per media
+ * object { mediaId: string; typeToken: string | null }. A null typeToken
+ * means media without a recorded type: VALID, counted in undatedCount, not an
+ * error. The token is kept RAW per the keyed by raw token anchor: NO case
+ * folding (IMAGE and image are two different buckets), NO trim, NO other
+ * normalization.
+ * Output:
+ *   tokens: array { token, count } ordered count desc, tie-break token
+ *   localeCompare asc (deterministic, pattern v349 through v359); only tokens
+ *   with count >= 1 appear;
+ *   undatedCount: number of entries with a null typeToken;
+ *   total: input length, equal to sum counts + undatedCount.
  *
- * mediaId duplikat lintas entri SAH dan tetap dihitung per
- * entri: modul menghitung objek media, bukan id unik.
+ * A duplicate mediaId across entries is VALID and still counted per entry:
+ * the module counts media objects, not unique ids.
  *
- * Parsing strict ber-index (prefiks media-by-type, pola v349
- * sampai v359): media bukan array, entri bukan objek, mediaId
- * bukan string atau string kosong, typeToken bukan string dan
- * bukan null, atau token string kosong DILEMPAR Error
- * ber-index, bukan difilter diam-diam.
+ * Strict indexed parsing (prefix media-by-type, pattern v349 through v359):
+ * media not an array, entry not an object, mediaId not a string or an empty
+ * string, typeToken not a string and not null, or an empty-string token all
+ * THROW an indexed Error instead of being silently filtered.
  *
- * Deterministik: akumulasi count per token di Map lalu diurut
- * count desc dengan tie-break localeCompare asc, sehingga
- * urutan input tidak memengaruhi isi output. Nihil randomness,
- * nihil jam sistem, nihil I/O di jalur data.
+ * Deterministic: counts accumulate per token in a Map then sort by count desc
+ * with a localeCompare asc tie-break, so input order does not affect the
+ * output content. No randomness, no system clock, no I/O on the data path.
  */
 
 export interface MediaEntry {
@@ -52,7 +49,7 @@ const ERROR_PREFIX = 'media-by-type'
 
 export function computeMediaByType(media: unknown): MediaByTypeResult {
   if (!Array.isArray(media)) {
-    throw new Error(`${ERROR_PREFIX}: input media harus array`)
+    throw new Error(`${ERROR_PREFIX}: input media must be an array`)
   }
 
   const counts = new Map<string, number>()
@@ -60,17 +57,17 @@ export function computeMediaByType(media: unknown): MediaByTypeResult {
 
   media.forEach((entry, index) => {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} bukan objek`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} is not an object`)
     }
     const item = entry as Record<string, unknown>
     if (typeof item.mediaId !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} mediaId harus string`,
+        `${ERROR_PREFIX}: entry at index ${index} mediaId must be a string`,
       )
     }
     if (item.mediaId.length === 0) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} mediaId tidak boleh string kosong`,
+        `${ERROR_PREFIX}: entry at index ${index} mediaId must not be an empty string`,
       )
     }
     if (item.typeToken === null) {
@@ -79,12 +76,12 @@ export function computeMediaByType(media: unknown): MediaByTypeResult {
     }
     if (typeof item.typeToken !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} typeToken harus string atau null`,
+        `${ERROR_PREFIX}: entry at index ${index} typeToken must be a string or null`,
       )
     }
     if (item.typeToken.length === 0) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} typeToken tidak boleh string kosong`,
+        `${ERROR_PREFIX}: entry at index ${index} typeToken must not be an empty string`,
       )
     }
     counts.set(item.typeToken, (counts.get(item.typeToken) ?? 0) + 1)

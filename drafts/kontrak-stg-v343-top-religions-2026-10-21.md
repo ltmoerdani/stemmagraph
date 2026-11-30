@@ -1,37 +1,37 @@
-# KONTRAK V343-STG-TOP-RELIGIONS-TOPN FASE I (2026-10-21)
+# CONTRACT V343-STG-TOP-RELIGIONS-TOPN PHASE I (2026-10-21)
 
-Project: Stemmagraph. Cabang: improve/stg-v343-top-religions dari origin/develop 291ea5b. PM Ardi wake-110.
+Project: Stemmagraph. Branch: improve/stg-v343-top-religions from origin/develop 291ea5b. PM Ardi wake-110.
 
-## 1. Jangkar
+## 1. Anchor
 
-wt_statistic.php baris 1186: getTopReligions(int $limit) delegasi religionRepository->top($limit). Doc comment jangkar: top-N religions / confessions dari 1 RELI facts pada individuals, case-folded sehingga varian ejaan merge satu bucket. Terverifikasi first-hand PM wake-110.
+wt_statistic.php line 1186: getTopReligions(int $limit) delegating to religionRepository->top($limit). Anchor doc comment: top-N religions / confessions from 1 RELI fact per individual, case-folded so spelling variants merge into one bucket. Verified first-hand by PM wake-110.
 
 ## 2. Anti-dup
 
-git grep religion nihil di origin/develop src server (first-hand 21 Okt). Modul top-occupations (v333) beda substansi (occupations). BOARD dan GOAL_HISTORY nihil v343 maupun religions. Catatan kontekst: v342 mortality-anomalies DIBATALKAN wake-110 karena v314 sudah merged (pelajaran: cek git log --all path dulu sebelum kontrak).
+git grep religion: NONE on origin/develop src server (first-hand 21 Oct). The top-occupations module (v333) differs in substance (occupations). BOARD and GOAL_HISTORY: NO v343 or religions. Context note: v342 mortality-anomalies was CANCELLED at wake-110 because v314 is already merged (lesson: check git log --all path before writing a contract).
 
-## 3. Interface (modul src/lib/stats/top-religions.ts)
+## 3. Interface (module src/lib/stats/top-religions.ts)
 
 export interface TopReligionsResult { items: Array<{ label: string; count: number }>; totalDated: number; distinctCount: number; limit: number }
 export function computeTopReligions(entries: unknown, options?: { limit?: number }): TopReligionsResult
 
-## 4. Semantik dan parser strict
+## 4. Semantics and strict parser
 
-- entries harus array; tiap entri objek { religion: string }; pelanggaran throw Error pesan diawali 'top-religions' dan menyebut index entri.
-- options.limit integer >= 1 default 8 (mirror jangkar topN 8 default); invalid throw prefiks sama.
-- Normalisasi case-folded: trim + toLowerCase (konsisten v332 v333). String kosong setelah trim: dihitung sebagai seri 'unknown' tunggal terpisah, tidak ikut ranking.
-- items: urut count desc, tie alphabetical asc, slice limit, label lowercase.
-- totalDated: jumlah entri ber-string non-kosong. distinctCount: jumlah bucket unik non-kosong.
-- Deterministik: nihil randomness, nihil jam sistem.
+- entries must be an array; each entry is an object { religion: string }; a violation throws Error with a message starting 'top-religions' naming the entry index.
+- options.limit integer >= 1, default 8 (mirroring the anchor topN default 8); invalid throws with the same prefix.
+- Case-folded normalization: trim + toLowerCase (consistent with v332 v333). An empty string after trim: counted as a single separate 'unknown' series, kept out of the ranking.
+- items: ordered by count desc, tie alphabetical asc, sliced to limit, lowercase label.
+- totalDated: the number of entries with a non-empty string. distinctCount: the number of unique non-empty buckets.
+- Deterministic: NO randomness, NO system clock.
 
-## 5. Test vitest (src/lib/stats/top-religions.test.ts)
+## 5. Vitest (src/lib/stats/top-religions.test.ts)
 
-Minimum 15 kasus, wajib mencakup: dasar agregasi; case-folded merge varian ejaan; urutan count desc; tie alphabetical asc; limit memotong; limit custom; limit invalid throw; input kosong; string kosong masuk unknown terpisah tidak masuk ranking; lima bentuk throw (entries bukan array, entri bukan objek, religion bukan string, dengan index di pesan); prefiks pesan via regex /top-religions/; distinctCount tepat; totalDated tepat.
+Minimum 15 cases, MANDATORY to cover: basic aggregation; case-folded merge of spelling variants; count desc order; tie alphabetical asc; limit truncates; custom limit; an invalid limit throws; empty input; an empty string lands in a separate unknown series and stays out of the ranking; five throw shapes (entries not an array, entry not an object, religion not a string, with the index in the message); the message prefix via the regex /top-religions/; exact distinctCount; exact totalDated.
 
-## 6. Gate QA (identik v341)
+## 6. QA gate (identical to v341)
 
-npm ci rc 0; npx vitest run file test semua pass; npm run build rc 0; npx tsc --noEmit rc 0; eslint KEDUA file item rc 0 (JANGAN lint full repo); em dash 0; lockfile nihil berubah; scope TEPAT 2 berkas baru plus kontrak.
+npm ci rc 0; npx vitest run on the test file, all pass; npm run build rc 0; npx tsc --noEmit rc 0; eslint on BOTH item files rc 0 (do NOT lint the whole repo); em dash 0; lockfile NOT changed; scope EXACTLY 2 new files plus the contract.
 
-## 7. Batas
+## 7. Boundaries
 
-DILARANG merge ke develop/main/staging sendiri. Dilarang sentuh main atau staging. Pure core tanpa kode komersial.
+Merging into develop/main/staging yourself is FORBIDDEN. Forbidden to touch main or staging. Pure core without commercial code.

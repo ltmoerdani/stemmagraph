@@ -1,11 +1,11 @@
-// Audit v266 REGISTRATION LOCK: pendaftaran service worker hasil build wajib
-// terkunci pada artefak yang benar. registerSW.js mendeteksi dukungan
-// serviceWorker, menunggu event load, lalu mendaftarkan /sw.js dengan scope
-// root. index.html wajib memuat injeksi skrip registerSW dan menautkan
-// manifest.webmanifest. Manifest wajib membawa identitas aplikasi, scope
-// standalone, serta ikon 192 dan 512 plus varian maskable (regresi v263).
-// Test-only: nihil perubahan konfigurasi. Artefak dist dihasilkan
-// "npm run build" sebelum test (pola v264/v265, gate menjalankan build dulu).
+// Audit v266 REGISTRATION LOCK: registration of the built service worker must
+// be locked to the correct artifact. registerSW.js detects serviceWorker
+// support, waits for the load event, then registers /sw.js with root
+// scope. index.html must include the injected registerSW script and link the
+// manifest.webmanifest. The manifest must carry the app identity, standalone
+// scope, and 192 and 512 icons plus maskable variants (v263 regression).
+// Test-only: zero configuration changes. The dist artifact is produced by
+// "npm run build" before the test (v264/v265 pattern, the gate runs the build first).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +19,7 @@ const INDEX_PATH = join(DIST, 'index.html');
 
 function loadArtifact(path: string, label: string): string {
   if (!existsSync(path)) {
-    throw new Error(`dist/${label} tidak ada: jalankan "npm run build" sebelum test audit PWA`);
+    throw new Error(`dist/${label} is missing: run "npm run build" before the PWA audit test`);
   }
   return readFileSync(path, 'utf8');
 }
@@ -37,7 +37,7 @@ describe('pwa registration audit (v266)', () => {
     index = loadArtifact(INDEX_PATH, 'index.html');
   });
 
-  it('dist memuat sw.js, registerSW.js, manifest.webmanifest, dan index.html', () => {
+  it('dist contains sw.js, registerSW.js, manifest.webmanifest, and index.html', () => {
     expect(existsSync(SW_PATH)).toBe(true);
     expect(existsSync(REGISTER_PATH)).toBe(true);
     expect(existsSync(MANIFEST_PATH)).toBe(true);
@@ -46,29 +46,29 @@ describe('pwa registration audit (v266)', () => {
     expect(register.length).toBeGreaterThan(0);
   });
 
-  it('registerSW.js mendeteksi dukungan serviceWorker di navigator', () => {
+  it('registerSW.js detects serviceWorker support in navigator', () => {
     expect(register).toMatch(/['"]serviceWorker['"]\s+in\s+navigator/);
   });
 
-  it('registerSW.js menunggu event load window sebelum registrasi', () => {
+  it('registerSW.js waits for the window load event before registering', () => {
     expect(register).toMatch(/window\s*\.\s*addEventListener\s*\(\s*['"]load['"]/);
   });
 
-  it('registerSW.js mendaftarkan /sw.js dengan scope root', () => {
+  it('registerSW.js registers /sw.js with root scope', () => {
     expect(register).toMatch(/navigator\s*\.\s*serviceWorker\s*\.\s*register\s*\(\s*['"]\/sw\.js['"]/);
     expect(register).toMatch(/scope\s*:\s*['"]\/['"]/);
   });
 
-  it('index.html memuat injeksi skrip registerSW (vite-plugin-pwa)', () => {
+  it('index.html includes the injected registerSW script (vite-plugin-pwa)', () => {
     expect(index).toMatch(/id="vite-plugin-pwa:register-sw"/);
     expect(index).toMatch(/<script[^>]*src="\/registerSW\.js"[^>]*>/);
   });
 
-  it('index.html menautkan manifest.webmanifest via link rel manifest', () => {
+  it('index.html links manifest.webmanifest via a link rel manifest', () => {
     expect(index).toMatch(/<link[^>]*rel="manifest"[^>]*href="\/manifest\.webmanifest"[^>]*>/);
   });
 
-  it('manifest.webmanifest membawa identitas dan mode standalone', () => {
+  it('manifest.webmanifest carries the identity and standalone mode', () => {
     const parsed = JSON.parse(manifest) as {
       name?: string;
       short_name?: string;
@@ -83,7 +83,7 @@ describe('pwa registration audit (v266)', () => {
     expect(parsed.scope).toBe('/');
   });
 
-  it('manifest.webmanifest mendeklarasikan ikon 192 dan 512 plus maskable (regresi v263)', () => {
+  it('manifest.webmanifest declares 192 and 512 icons plus maskable (v263 regression)', () => {
     const parsed = JSON.parse(manifest) as { icons?: Array<{ src: string; sizes: string; purpose: string }> };
     const icons = parsed.icons ?? [];
     expect(icons.some((i) => i.sizes === '192x192' && i.purpose.includes('any'))).toBe(true);

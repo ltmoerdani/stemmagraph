@@ -1,36 +1,36 @@
-// v399: test unit modul agregasi place distribution.
-// Cakupan: agregasi sel 2 desimal, count per sel, eksklusi tanpa
-// koordinat dan koordinat di luar rentang, validasi input, urutan
-// deterministik, dan jaminan payload murni {lat,lng,count}.
+// v399: unit tests for the place distribution aggregation module.
+// Coverage: 2-decimal cell aggregation, count per cell, exclusion of entries
+// without coordinates and coordinates out of range, input validation, deterministic
+// ordering, and the pure {lat,lng,count} payload guarantee.
 import { describe, expect, it } from 'vitest';
 import { computePlaceDistribution } from './placeDistribution';
 
 describe('computePlaceDistribution', () => {
-  it('melempar error untuk input non-array', () => {
-    expect(() => computePlaceDistribution(null)).toThrow('input harus array');
-    expect(() => computePlaceDistribution('x')).toThrow('input harus array');
-    expect(() => computePlaceDistribution({})).toThrow('input harus array');
+  it('throws an error for non-array input', () => {
+    expect(() => computePlaceDistribution(null)).toThrow('input must be an array');
+    expect(() => computePlaceDistribution('x')).toThrow('input must be an array');
+    expect(() => computePlaceDistribution({})).toThrow('input must be an array');
   });
 
-  it('melempar error untuk entri non-objek', () => {
-    expect(() => computePlaceDistribution([42])).toThrow('entri index 0 harus objek');
-    expect(() => computePlaceDistribution([null])).toThrow('entri index 0 harus objek');
-    expect(() => computePlaceDistribution([[]])).toThrow('entri index 0 harus objek');
+  it('throws an error for a non-object entry', () => {
+    expect(() => computePlaceDistribution([42])).toThrow('entry at index 0 must be an object');
+    expect(() => computePlaceDistribution([null])).toThrow('entry at index 0 must be an object');
+    expect(() => computePlaceDistribution([[]])).toThrow('entry at index 0 must be an object');
   });
 
-  it('melempar error untuk tipe latitude/longitude salah', () => {
+  it('throws an error for a latitude/longitude of the wrong type', () => {
     expect(() => computePlaceDistribution([{ latitude: 'x', longitude: 1 }])).toThrow(
-      'entri index 0 latitude harus number atau null',
+      'entry at index 0 latitude must be a number or null',
     );
     expect(() => computePlaceDistribution([{ latitude: 1, longitude: 'y' }])).toThrow(
-      'entri index 0 longitude harus number atau null',
+      'entry at index 0 longitude must be a number or null',
     );
     expect(() => computePlaceDistribution([{ latitude: 1, longitude: undefined }])).toThrow(
-      'entri index 0 longitude harus number atau null',
+      'entry at index 0 longitude must be a number or null',
     );
   });
 
-  it('agregasi dua koordinat dalam sel 2 desimal yang sama jadi satu titik', () => {
+  it('aggregates two coordinates in the same 2-decimal cell into one point', () => {
     const result = computePlaceDistribution([
       { latitude: -6.20881, longitude: 106.84559 },
       { latitude: -6.20903, longitude: 106.84521 },
@@ -41,7 +41,7 @@ describe('computePlaceDistribution', () => {
     expect(result.excludedNoCoords).toBe(0);
   });
 
-  it('koordinat berbeda sel menghasilkan titik terpisah', () => {
+  it('coordinates in different cells produce separate points', () => {
     const result = computePlaceDistribution([
       { latitude: -6.2, longitude: 106.8 },
       { latitude: -6.3, longitude: 106.9 },
@@ -50,7 +50,7 @@ describe('computePlaceDistribution', () => {
     expect(result.totalPlaced).toBe(2);
   });
 
-  it('mengesklusikan place tanpa koordinat tanpa memasukkan agregasi', () => {
+  it('excludes places without coordinates from the aggregation', () => {
     const result = computePlaceDistribution([
       { latitude: null, longitude: null },
       { latitude: -6.2, longitude: 106.8 },
@@ -60,7 +60,7 @@ describe('computePlaceDistribution', () => {
     expect(result.excludedNoCoords).toBe(1);
   });
 
-  it('mengesklusikan koordinat di luar rentang resmi', () => {
+  it('excludes coordinates outside the official range', () => {
     const result = computePlaceDistribution([
       { latitude: 91, longitude: 0 },
       { latitude: -91, longitude: 0 },
@@ -75,7 +75,7 @@ describe('computePlaceDistribution', () => {
     expect(result.excludedNoCoords).toBe(6);
   });
 
-  it('menerima batas rentang ekstrem yang sah', () => {
+  it('accepts valid extreme range boundaries', () => {
     const result = computePlaceDistribution([
       { latitude: 90, longitude: 180 },
       { latitude: -90, longitude: -180 },
@@ -84,7 +84,7 @@ describe('computePlaceDistribution', () => {
     expect(result.excludedNoCoords).toBe(0);
   });
 
-  it('mengurutkan output deterministik: count menurun lalu lat lalu lng', () => {
+  it('sorts output deterministically: count descending, then lat, then lng', () => {
     const result = computePlaceDistribution([
       { latitude: 1.11, longitude: 2.22 },
       { latitude: 3.33, longitude: 4.44 },
@@ -101,21 +101,21 @@ describe('computePlaceDistribution', () => {
     ]);
   });
 
-  it('payload titik murni berisi hanya lat, lng, count', () => {
+  it('the pure point payload contains only lat, lng, count', () => {
     const result = computePlaceDistribution([{ latitude: 10.555, longitude: -20.444 }]);
     const keys = Object.keys(result.points[0]).sort();
     expect(keys).toEqual(['count', 'lat', 'lng']);
     expect(result.points[0]).toEqual({ lat: 10.56, lng: -20.44, count: 1 });
   });
 
-  it('array kosong menghasilkan result kosong', () => {
+  it('an empty array yields an empty result', () => {
     const result = computePlaceDistribution([]);
     expect(result.points).toEqual([]);
     expect(result.totalPlaced).toBe(0);
     expect(result.excludedNoCoords).toBe(0);
   });
 
-  it('membulatkan -0 ke 0 agar kunci sel stabil', () => {
+  it('rounds -0 to 0 so cell keys stay stable', () => {
     const result = computePlaceDistribution([
       { latitude: -0.001, longitude: -0.001 },
       { latitude: 0.001, longitude: 0.001 },

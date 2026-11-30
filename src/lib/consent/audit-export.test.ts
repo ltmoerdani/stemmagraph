@@ -28,7 +28,7 @@ describe('Stemmagraph Consent Audit Trail (v431)', () => {
     },
   ];
 
-  it('AC3: reconstructAuditLedger menghasilkan row consent valid untuk replay', () => {
+  it('AC3: reconstructAuditLedger produces consent rows valid for replay', () => {
     const ledgerRows = reconstructAuditLedger(sampleRows);
     expect(ledgerRows).toHaveLength(1);
     expect(ledgerRows[0].action).toBe('grant');
@@ -36,14 +36,14 @@ describe('Stemmagraph Consent Audit Trail (v431)', () => {
     expect(state.granted).toBe(true);
   });
 
-  it('AC4: escapeCsvField mencegah CSV Injection (owasp 7 char)', () => {
+  it('AC4: escapeCsvField prevents CSV injection (owasp 7 chars)', () => {
     expect(escapeCsvField('normal')).toBe('normal');
     expect(escapeCsvField('=SUM(1+1)')).toBe('"=SUM(1+1)"');
     expect(escapeCsvField('@test')).toBe('"@test"');
     expect(escapeCsvField('+12345')).toBe('"+12345"');
   });
 
-  it('AC4: exportAuditCsv menghasilkan format CSV valid dengan header', () => {
+  it('AC4: exportAuditCsv produces a valid CSV format with a header', () => {
     const csv = exportAuditCsv(sampleRows);
     const lines = csv.split('\n');
     expect(lines[0]).toContain('memberId,actorUserId,aksi');
@@ -51,13 +51,13 @@ describe('Stemmagraph Consent Audit Trail (v431)', () => {
     expect(lines[1]).toContain('mem-123');
   });
 
-  it('AC6: struktur immutability dan freeze check', () => {
+  it('AC6: immutability structure and freeze check', () => {
     const frozen = Object.freeze([...sampleRows]);
     const csv = exportAuditCsv(frozen);
     expect(csv).toBeDefined();
   });
 
-  it('AC4 OWASP: field sumber dengan newline tidak memecah baris CSV (log injection)', () => {
+  it('AC4 OWASP: a sumber field with newlines does not break CSV rows (log injection)', () => {
     const injected = [{
       id: 'evt-evil',
       memberId: 'mem-123',
@@ -70,7 +70,7 @@ describe('Stemmagraph Consent Audit Trail (v431)', () => {
       at: '2026-11-06T00:00:00.000Z',
     }];
     const csv = exportAuditCsv(injected);
-    // Satu header + satu baris event: injeksi CRLF tidak menambah baris fisik.
+    // One header plus one event row: the CRLF injection adds no physical lines.
     expect(csv.split('\n')).toHaveLength(injected.length + 1);
   });
 });

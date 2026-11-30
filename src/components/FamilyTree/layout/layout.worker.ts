@@ -1,14 +1,14 @@
 /**
- * v458 fase 1: entry point Web Worker layout.
+ * v458 phase 1: layout Web Worker entry point.
  *
- * Worker menerima request plain (layout-worker-protocol.ts), menjalankan
- * compute murni (tierPlan.ts / dagrePlan.ts), dan membalas hasil plain.
- * Tanpa akses DOM, tanpa callback, tanpa state antar pesan: compute
- * stateless, graph dagre dibuat segar per pesan (lihat dagrePlan.ts).
+ * The worker receives plain requests (layout-worker-protocol.ts), runs the
+ * pure compute (tierPlan.ts / dagrePlan.ts), and replies with a plain result.
+ * No DOM access, no callbacks, no state between messages: the compute is
+ * stateless, the dagre graph is created fresh per message (see dagrePlan.ts).
  *
- * Catatan tipe: tsconfig app memakai lib DOM, bukan WebWorker, jadi
- * konteks worker dideklarasikan minimal lokal (bukan reference lib
- * webworker) supaya tsc tidak bentrok self Window vs WorkerGlobalScope.
+ * Type note: the app tsconfig uses the DOM lib, not WebWorker, so the worker
+ * context is declared minimally locally (not a webworker lib reference)
+ * so that tsc does not clash self Window vs WorkerGlobalScope.
  */
 import { computeDagrePlan } from './dagrePlan';
 import { computeTierPlan } from './tierPlan';
@@ -17,7 +17,7 @@ import type {
   LayoutWorkerResponse,
 } from './layout-worker-protocol';
 
-/** Konteks minimal dedicated worker yang dipakai file ini. */
+/** Minimal dedicated worker context used by this file. */
 interface WorkerContext {
   onmessage: ((event: MessageEvent<LayoutWorkerRequest>) => void) | null;
   postMessage(message: LayoutWorkerResponse): void;

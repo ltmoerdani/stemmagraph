@@ -1,37 +1,37 @@
-# Kontrak v303-STG-OLDEST-LIVING-WIRING (fase iii)
+# Contract v303-STG-OLDEST-LIVING-WIRING (phase iii)
 
-Repo: stemmagraph. Cabang: improve/stg-v303-oldest-living-wiring (dari develop 4437543).
-Visi: Stemmagraph pilar 2 statistik; lanjutan rantai v301 (modul pure) + v302 (API).
-Sumber: kandidat backlog draft Sena wake-55, validasi PM wake-57.
+Repo: stemmagraph. Branch: improve/stg-v303-oldest-living-wiring (from develop 4437543).
+Vision: Stemmagraph pillar 2 statistics; continuation of the chain v301 (pure module) + v302 (API).
+Source: backlog candidate from the Sena wake-55 draft, validated by PM wake-57.
 
-## Scope TEPAT 4 berkas, ADD-ONLY pada 3 berkas existing + 1 testfile BARU
+## Scope EXACTLY 4 files, ADD-ONLY on 3 existing files + 1 NEW test file
 
 1. src/lib/adapters/types.ts: interface OldestLivingEntryDto { id: string; ageYears: number }
-   dan method getOldestLiving(treeId: string): Promise<OldestLivingEntryDto[]> di StatsApi.
-   Add-only, tanpa mengubah baris existing.
-2. src/lib/adapters/rest.adapter.ts: implementasi getOldestLiving pola PERSIS
-   getFamilySizeStats (baris 475): this.request('GET',
-   /trees/encode(treeId)/stats/oldest-living), error propagate tanpa catch lokal.
-3. src/components/Sidebar/StatsSidebar.tsx: state oldestLiving + oldestLivingLoaded
-   pola PERSIS family-size (v290): useEffect getStatsApi + getOldestLiving saat
-   currentFamilyTreeId ada, cleanup cancelled saat unmount, section render HANYA saat
-   oldestLivingLoaded DAN array tidak kosong, setelah section family-size. Tampilkan
-   maks 10 entri: peringkat, ageYears angka, tanpa nama (payload server tanpa PII).
-   Label i18n locale id + en blok stats.oldestLiving, judul mis. 'Anggota hidup tertua'.
-4. src/components/Sidebar/__tests__/StatsSidebar.oldest-living.test.tsx BARU: min 10
-   kasus pola persis v290: vi.hoisted store mock, vi.mock adapters index dan i18n
-   bundel dua locale; render daftar peringkat 1..N + umur, sukses, kosong tak dirender,
-   api null, treeId kosong, fetch gagal, loading awal tak dirender, locale id en.
+   and the method getOldestLiving(treeId: string): Promise<OldestLivingEntryDto[]> on StatsApi.
+   Add-only, without changing existing lines.
+2. src/lib/adapters/rest.adapter.ts: getOldestLiving implementation, EXACT pattern of
+   getFamilySizeStats (line 475): this.request('GET',
+   /trees/encode(treeId)/stats/oldest-living), errors propagate without a local catch.
+3. src/components/Sidebar/StatsSidebar.tsx: state oldestLiving + oldestLivingLoaded,
+   EXACT pattern of family-size (v290): useEffect getStatsApi + getOldestLiving while
+   currentFamilyTreeId exists, cleanup cancelled on unmount, the section renders ONLY while
+   oldestLivingLoaded AND the array is not empty, after the family-size section. Show
+   at most 10 entries: rank, ageYears as a number, no names (server payload without PII).
+   i18n labels for the id and en locales in block stats.oldestLiving, title e.g. 'Anggota hidup tertua' (oldest living members).
+4. src/components/Sidebar/__tests__/StatsSidebar.oldest-living.test.tsx NEW: min 10
+   cases, pattern exactly as v290: vi.hoisted store mock, vi.mock of the adapters index and the i18n
+   bundle for two locales; render the ranked list 1..N + age, success, empty not rendered,
+   api null, empty treeId, fetch failure, initial loading not rendered, locales id and en.
 
-## Larangan
-- TIDAK menyentuh: modul pure v301, route server v302, StatsSidebar bagian existing
-  selain add-only state/useEffect/section, schema, lockfile.
-- TIDAK merge sendiri. Komit dini menit 5-10, komit granular, push origin cabang.
+## Prohibitions
+- Do NOT touch: the v301 pure module, the v302 server route, the existing StatsSidebar
+  parts beyond the add-only state/useEffect/section, schema, lockfile.
+- No self-merge. Early commit at minute 5-10, granular commits, push origin branch.
 
 ## Gates (mirror v290 v298)
-npm ci; npm run build rc 0 SEBELUM vitest; dedikasi >= 10/10; regresi
-src/lib/genealogy + src/lib/stats nihil gagal selain flaky beban (rerun serial wajib);
-tsc rc 0; eslint delta rc 0; em dash 0 di semua delta; scope 4 berkas.
+npm ci; npm run build rc 0 BEFORE vitest; dedicated >= 10/10; regression
+src/lib/genealogy + src/lib/stats, NO failures other than load flakiness (serial rerun MANDATORY);
+tsc rc 0; eslint delta rc 0; em dash 0 in every delta; scope 4 files.
 
 ## QA R1
-Pasca push stabil (tip origin maju dari base) atau ambang salvase 75 menit.
+Once the push is stable (origin tip ahead of base) or the 75-minute salvage threshold.

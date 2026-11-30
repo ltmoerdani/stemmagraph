@@ -1,36 +1,36 @@
-# KONTRAK V364-STG-MARRIAGES-BY-DECADE FASE I (2026-10-22, PM Ardi)
+# CONTRACT V364-STG-MARRIAGES-BY-DECADE PHASE I (2026-10-22, PM Ardi)
 
-Repo: /home/zeroclaw/projects/stemmagraph. Cabang kerja: improve/stg-v364-marriages-by-decade (DARI origin/develop a7e0ae9). Base: a7e0ae9.
+Repo: /home/zeroclaw/projects/stemmagraph. Work branch: improve/stg-v364-marriages-by-decade (FROM origin/develop a7e0ae9). Base: a7e0ae9.
 
-## Jangkar (pola terverifikasi seri)
-- Mirror langsung v346 weddings-by-century (merged ffe4996): input SAMA PERSIS satu entri per keluarga { familyId, marriageDate: string | null }, bucket dekade (floor(tahun/10)*10) bukan abad. Jangkar deret statistik webtrees distribusi pernikahan per periode.
-- Anti-dup BERSIH first-hand 22 Okt: git grep marriages-by-decade / marriagesByDecade / marriage-decade nihil di origin/develop (marriage-age, marriage-duration, marriage-months, weddings-by-century semuanya BEDA fungsi).
+## Anchor (series-verified pattern)
+- A direct mirror of v346 weddings-by-century (merged ffe4996): EXACTLY THE SAME input, one entry per family { familyId, marriageDate: string | null }, decade bucket (floor(year/10)*10) instead of century. Anchor of the webtrees statistics series: marriage distribution per period.
+- Anti-Duplicate Check CLEAN first-hand 22 Oct: git grep marriages-by-decade / marriagesByDecade / marriage-decade returns NONE on origin/develop (marriage-age, marriage-duration, marriage-months, weddings-by-century are all DIFFERENT functions).
 
-## Deliverable: modul PURE src/lib/stats/marriages-by-decade.ts + test vitest
+## Deliverable: PURE module src/lib/stats/marriages-by-decade.ts + vitest test
 
-1. Input: computeMarriagesByDecades(records), satu entri PER KELUARGA { familyId: string, marriageDate: string | null }.
-2. marriageDate null = tanpa tanggal terverifikasi: SAH, masuk penghitung undated, BUKAN error.
-3. Dekade = floor(tahun / 10) * 10, label string '1950s', '1970s', dst.
+1. Input: computeMarriagesByDecades(records), one entry PER FAMILY { familyId: string, marriageDate: string | null }.
+2. marriageDate null = without a verified date: VALID, goes into the undated counter, NOT an error.
+3. Decade = floor(year / 10) * 10, string label '1950s', '1970s', etc.
 4. Output:
-   - decades: array { decade: string, count: number } urut ASC numerik decadeStart, hanya dekade count >= 1 (pola v328/v346);
-   - total: jumlah count semua dekade;
-   - undated: jumlah marriageDate null.
-5. Parser strict ber-index pola v339/v344/v346, prefiks 'marriages-by-decade'. WAJIB throw Error ber-index (bukan filter diam): records bukan array; entri bukan objek; familyId bukan string; familyId string kosong; marriageDate tipe salah (bukan string dan bukan null); format bukan YYYY-MM-DD; bulan di luar 1 sampai 12 termasuk 00 dan 13; tanggal tidak valid kalender; 29 Feb pada tahun non-kabisat.
-6. familyId duplikat TIDAK didedupe: semua entri tetap dihitung (konsisten v344/v346).
-7. Deterministik: akumulasi count per decadeStart di Map, lalu urut ASC numerik. Urutan input tidak memengaruhi isi output. Nihil randomness, nihil jam sistem, nihil I/O di jalur data.
-8. PURE: dilarang import server/, prisma, fetch, fs, path. Murni transformasi array menjadi angka. PURE CORE: nihil kode komersial.
+   - decades: array { decade: string, count: number } sorted ASC numeric on decadeStart, only decades with count >= 1 (pattern v328/v346);
+   - total: the sum of count across all decades;
+   - undated: the number of null marriageDate.
+5. Strict parser with index pattern v339/v344/v346, prefix 'marriages-by-decade'. MANDATORY to throw an indexed Error (not a silent filter): records not an array; entry not an object; familyId not a string; familyId empty string; marriageDate wrong type (not a string and not null); format not YYYY-MM-DD; month outside 1 to 12 including 00 and 13; calendar-invalid date; 29 Feb in a non-leap year.
+6. Duplicate familyId is NOT deduped: every entry is still counted (consistent with v344/v346).
+7. Deterministic: accumulate count per decadeStart in a Map, then sort ASC numeric. Input order does not affect the output contents. NONE randomness, NONE system clock, NONE I/O on the data path.
+8. PURE: FORBIDDEN to import server/, prisma, fetch, fs, path. A pure transformation of an array into numbers. PURE CORE: NONE commercial code.
 
-## Test vitest: minimal 15 kasus, wajib mencakup
-- Distribusi dasar multi-dekade urut ASC.
-- Urutan input diacak, output identik.
-- Dekade tunggal; input kosong (decades [], total 0, undated 0).
-- Semua null (decades [], total 0, undated N).
-- Batas dekade: 1969 masuk 1960s, 1970 masuk 1970s.
-- mixed null dan dated.
-- Parser throw: records bukan array; entri bukan objek; familyId bukan string; familyId kosong; marriageDate tipe salah; format salah ('abc', '1970-1-1'); bulan 00 dan 13; 30 Feb; 29 Feb non-kabisat; 29 Feb kabisat TIDAK throw.
-- familyId duplikat tetap dihitung dua kali.
-- total = jumlah count decades.
+## vitest test: at least 15 cases, must cover
+- Basic multi-decade distribution sorted ASC.
+- Shuffled input order, identical output.
+- Single decade; empty input (decades [], total 0, undated 0).
+- All null (decades [], total 0, undated N).
+- Decade boundary: 1969 falls in 1960s, 1970 falls in 1970s.
+- mixed null and dated.
+- Parser throw: records not an array; entry not an object; familyId not a string; empty familyId; marriageDate wrong type; wrong format ('abc', '1970-1-1'); month 00 and 13; 30 Feb; 29 Feb non-leap; 29 Feb leap does NOT throw.
+- Duplicate familyId still counted twice.
+- total = the sum of count across decades.
 
-## Gates (mirror seri v311 sampai v363)
-- vitest standalone >= 15/15; regresi npx vitest run src/lib/genealogy wajib 2106/2106 tetap hijau; npm run build rc 0; npx tsc --noEmit rc 0; npx eslint rc 0 kedua berkas; em dash 0 di diff; scope TEPAT 2 berkas BARU src/lib/stats/marriages-by-decade.ts dan .test.ts, nihil berkas lain tersentuh; lockfile nihil diubah; installer npm ci pola PROJECT.md.
-- Komit granular (modul dulu, test lalu); DILARANG merge sendiri; lapor repo + branch + hash.
+## Gates (mirror of the v311 to v363 series)
+- standalone vitest >= 15/15; regression npx vitest run src/lib/genealogy must stay green at 2106/2106; npm run build rc 0; npx tsc --noEmit rc 0; npx eslint rc 0 on both files; em dash 0 in the diff; scope EXACTLY 2 NEW files src/lib/stats/marriages-by-decade.ts and .test.ts, no other file touched; lockfile unchanged; installer npm ci pattern PROJECT.md.
+- Granular commits (module first, test after); FORBIDDEN to merge by yourself; report repo + branch + hash.

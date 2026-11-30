@@ -1,12 +1,12 @@
 /**
- * Filter RESN untuk ekspor GEDCOM (STG v134-a).
+ * RESN filter for GEDCOM export (STG v134-a).
  *
- * Modul pure: tanpa import DB, prisma, atau fs. Delegasi normalisasi dan
+ * Pure module: no DB, prisma, or fs imports. Normalization and delegation
  * precedence ke event-resn.ts.
  *
- * Aturan spec Removing Data: nilai CONFIDENTIAL dibuang sepenuhnya sehingga
- * rantai hapus terjaga dan data tersebut tidak pernah masuk hasil ekspor.
- * PRIVACY dan LOCKED lolos fase ini untuk menjaga round-trip fidelity.
+ * Removing Data spec rule: CONFIDENTIAL values are dropped entirely so the
+ * deletion chain holds and that data never reaches export output.
+ * PRIVACY and LOCKED pass this phase to preserve round-trip fidelity.
  */
 import {
   effectiveResn,
@@ -16,13 +16,13 @@ import {
 const BLOCKED_FOR_EXPORT: readonly string[] = ['CONFIDENTIAL']
 
 /**
- * Filter daftar nilai RESN untuk ekspor.
+ * Filters a list of RESN values for export.
  *
- * - null/undefined/array kosong menghasilkan array kosong.
- * - Tiap nilai dinormalisasi via normalizeResnLine lalu di-flatten.
- * - CONFIDENTIAL dibuang sepenuhnya.
- * - Item kosong hasil normalisasi dibuang.
- * - Dedup mempertahankan urutan kemunculan pertama, sehingga idempoten:
+ * - null/undefined/empty array yields an empty array.
+ * - Each value is normalized via normalizeResnLine then flattened.
+ * - CONFIDENTIAL is dropped entirely.
+ * - Empty items from normalization are dropped.
+ * - Dedupe keeps the first-appearance order, so it is idempotent:
  *   filterResnForExport(filterResnForExport(x)) === filterResnForExport(x).
  */
 export function filterResnForExport(
@@ -41,10 +41,10 @@ export function filterResnForExport(
 }
 
 /**
- * Gabungkan RESN event dan RESN record untuk ekspor.
+ * Merges event RESN and record RESN for export.
  *
- * Delegasi precedence ke effectiveResn: RESN event mengungguli RESN record.
- * Hasilnya lalu lolos filterResnForExport. Input null menghasilkan array kosong.
+ * Precedence is delegated to effectiveResn: the event RESN wins over the record RESN.
+ * The result then passes filterResnForExport. A null input yields an empty array.
  */
 export function resolveExportResn(input: {
   resn?: string | null

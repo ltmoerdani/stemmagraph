@@ -14,7 +14,7 @@ const KEY_ID = 'dek-2026-10';
 const dek = (): Buffer => randomBytes(DEK_LENGTH_BYTES);
 
 describe('event-payload-cipher', () => {
-  it('(a) roundtrip payload objek menghasilkan payload asli dan legacy false', () => {
+  it('(a) an object payload roundtrip yields the original payload and legacy false', () => {
     const kunci = dek();
     const payload = { jenis: 'node.updated', versi: 3 };
     const stored = encryptEventPayload(kunci, KEY_ID, payload);
@@ -25,7 +25,7 @@ describe('event-payload-cipher', () => {
     expect(stored.startsWith('v1:')).toBe(true);
   });
 
-  it('(b) roundtrip payload bertingkat dengan array null dan unicode', () => {
+  it('(b) a nested payload roundtrip with null array entries and unicode', () => {
     const kunci = dek();
     const payload = {
       pohon: { id: 't-1', nama: 'Keluarga Öztürk' },
@@ -41,7 +41,7 @@ describe('event-payload-cipher', () => {
     expect(hasil.legacy).toBe(false);
   });
 
-  it('(c) passthrough legacy JSON lama tanpa prefix menghasilkan legacy true', () => {
+  it('(c) legacy passthrough of old prefix-less JSON yields legacy true', () => {
     const kunci = dek();
     const legacy = JSON.stringify({ jenis: 'node.created', id: 'n-9' });
     const hasil = decryptEventPayload(kunci, KEY_ID, legacy);
@@ -49,7 +49,7 @@ describe('event-payload-cipher', () => {
     expect(hasil.payload).toEqual({ jenis: 'node.created', id: 'n-9' });
   });
 
-  it('(d) passthrough legacy tulis ulang: decrypt lalu encrypt balik konsisten', () => {
+  it('(d) legacy passthrough rewrite: decrypt then encrypt back consistently', () => {
     const kunci = dek();
     const legacy = JSON.stringify({ jenis: 'edge.added', bobot: 2 });
     const pertama = decryptEventPayload(kunci, KEY_ID, legacy);
@@ -61,7 +61,7 @@ describe('event-payload-cipher', () => {
     expect(kedua.payload).toEqual({ jenis: 'edge.added', bobot: 2 });
   });
 
-  it('(e) tamper segmen ciphertext ditolak FieldDecryptError', () => {
+  it('(e) tampering the ciphertext segment is rejected with FieldDecryptError', () => {
     const kunci = dek();
     const stored = encryptEventPayload(kunci, KEY_ID, { id: 1 });
     const [v, kid, iv, tag, cipher] = stored.split(':');
@@ -77,17 +77,17 @@ describe('event-payload-cipher', () => {
     }
   });
 
-  it('(f) format salah v1 tanpa bagian lengkap ditolak pesan jelas', () => {
+  it('(f) a malformed v1 without full parts is rejected with a clear message', () => {
     const kunci = dek();
     expect(() => decryptEventPayload(kunci, KEY_ID, 'v1:k1')).toThrow(
-      /5 segmen/,
+      /5 segments/,
     );
     expect(() =>
       decryptEventPayload(kunci, KEY_ID, 'v1:k1:iv:tag'),
-    ).toThrow(/5 segmen/);
+    ).toThrow(/5 segments/);
   });
 
-  it('(g) pure core guard: modul tanpa fs, path, process.env', () => {
+  it('(g) pure core guard: module without fs, path, process.env', () => {
     const isi = readFileSync(
       join(process.cwd(), 'src/lib/crypto/event-payload-cipher.ts'),
       'utf8',
@@ -100,7 +100,7 @@ describe('event-payload-cipher', () => {
 });
 
 describe('v2 AAD', () => {
-  it('(a) roundtrip v2 dengan memberId sama, payload bertingkat utuh, version 2, envelope 5 segmen', () => {
+  it('(a) v2 roundtrip with the same memberId keeps the nested payload, version 2, 5-segment envelope', () => {
     const kunci = dek();
     const payload = {
       pohon: { id: 't-7', nama: 'Keluarga Öztürk' },
@@ -116,31 +116,31 @@ describe('v2 AAD', () => {
     expect(stored.split(':')).toHaveLength(5);
   });
 
-  it('(b) decrypt v2 dengan memberId berbeda ditolak AAD_MISMATCH', () => {
+  it('(b) decrypting v2 with a different memberId is rejected with AAD_MISMATCH', () => {
     const kunci = dek();
     const stored = encryptEventPayloadV2(kunci, KEY_ID, 'm-42', { rahasia: 1 });
     try {
       decryptEventPayload(kunci, KEY_ID, stored, { memberId: 'm-43' });
-      expect.unreachable('harusnya throw');
+      expect.unreachable('should have thrown');
     } catch (e) {
       expect(e).toBeInstanceOf(FieldDecryptError);
       expect((e as FieldDecryptError).code).toBe('FIELD_CIPHER_AAD_MISMATCH');
     }
   });
 
-  it('(c) v2 tanpa memberId di options ditolak BAD_FORMAT', () => {
+  it('(c) v2 without memberId in options is rejected with BAD_FORMAT', () => {
     const kunci = dek();
     const stored = encryptEventPayloadV2(kunci, KEY_ID, 'm-42', { rahasia: 1 });
     try {
       decryptEventPayload(kunci, KEY_ID, stored);
-      expect.unreachable('harusnya throw');
+      expect.unreachable('should have thrown');
     } catch (e) {
       expect(e).toBeInstanceOf(FieldDecryptError);
       expect((e as FieldDecryptError).code).toBe('FIELD_CIPHER_BAD_FORMAT');
     }
   });
 
-  it('(d) tamper byte pertama cipher b64 v2 ditolak FieldDecryptError', () => {
+  it('(d) tampering the first cipher byte of v2 b64 is rejected with FieldDecryptError', () => {
     const kunci = dek();
     const stored = encryptEventPayloadV2(kunci, KEY_ID, 'm-42', { rahasia: 1 });
     const [v, kid, iv, tag, cipher] = stored.split(':');
@@ -151,7 +151,7 @@ describe('v2 AAD', () => {
     );
   });
 
-  it('(e) baris v1 lama tetap terbaca tanpa memberId, version 1', () => {
+  it('(e) an old v1 row is still readable without memberId, version 1', () => {
     const kunci = dek();
     const stored = encryptEventPayload(kunci, KEY_ID, { jenis: 'node.updated' });
     const hasil = decryptEventPayload(kunci, KEY_ID, stored);
@@ -160,7 +160,7 @@ describe('v2 AAD', () => {
     expect(hasil.version).toBe(1);
   });
 
-  it('(f) legacy JSON polos tetap passthrough legacy true tanpa version', () => {
+  it('(f) plain legacy JSON still passes through with legacy true and no version', () => {
     const kunci = dek();
     const legacy = JSON.stringify({ jenis: 'node.created', id: 'n-9' });
     const hasil = decryptEventPayload(kunci, KEY_ID, legacy);
@@ -169,13 +169,13 @@ describe('v2 AAD', () => {
     expect(hasil.payload).toEqual({ jenis: 'node.created', id: 'n-9' });
   });
 
-  it('(g) injectivity fixed-width: k1+m12 dan k1m+2 menghasilkan aad berbeda', () => {
+  it('(g) fixed-width injectivity: k1+m12 and k1m+2 produce different aads', () => {
     const a = buildEventAAD('k1', 'm12');
     const b = buildEventAAD('k1m', '2');
     expect(a.toString('hex')).not.toBe(b.toString('hex'));
   });
 
-  it('(h) pure core guard: kedua modul cipher tanpa fs, path, process.env', () => {
+  it('(h) pure core guard: both cipher modules without fs, path, process.env', () => {
     const isiField = readFileSync(
       join(process.cwd(), 'src/lib/crypto/field-cipher.ts'),
       'utf8',

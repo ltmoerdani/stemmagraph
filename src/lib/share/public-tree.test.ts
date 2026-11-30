@@ -1,14 +1,14 @@
-// Test payload publik share link (ADR 0010, guard utama).
+// Public share link payload tests (ADR 0010, main guard).
 //
-// Invariant yang dibuktikan di sini:
-// 1. Data orang hidup TIDAK bocor: anggota hidup tanpa consent (atau
-//    consent selain 'shared') hanya menyisakan id, generation, dan
-//    visible false. Seluruh nilai pribadinya (nama, tanggal, tempat,
-//    pekerjaan, kontak, catatan) tidak ada di serialisasi JSON payload.
-// 2. Default aman gerbang fase 1 dipertahankan: privacyStatus NULL atau
-//    tak dikenal jatuh ke redact, data tidak lengkap dihitung hidup.
-// 3. Topologi dipertahankan: relationships tetap utuh, anggota redact
-//    masih dirujuk lewat id, dan ringkasan selalu konsisten.
+// Invariants proven here:
+// 1. Living people's data does NOT leak: a living member without consent (or with
+//    a consent other than 'shared') keeps only id, generation, and
+//    visible false. All personal values (name, dates, places,
+//    occupation, contacts, notes) are absent from the serialized JSON payload.
+// 2. The phase 1 gate's safe default is preserved: a NULL or
+//    unknown privacyStatus falls back to redact, and incomplete data counts as living.
+// 3. Topology is preserved: relationships stay intact, redacted members
+//    are still referenced by id, and the summary is always consistent.
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -29,8 +29,8 @@ const LIVING_PRIVATE = {
   isAlive: true,
   privacyStatus: null,
   generation: 2,
-  // Field kontak dan catatan sengaja diisi untuk membuktikan tidak
-  // pernah sampai ke payload (server memang tidak meneruskannya).
+// Contact and notes fields are deliberately filled to prove they never
+// reach the payload (the server indeed does not forward them).
   email: 'budi@contoh.id',
   phone: '+628110000111',
   notes: 'catatan pribadi keluarga',
@@ -72,8 +72,8 @@ function build() {
   )
 }
 
-describe('buildPublicTreePayload: orang hidup tidak bocor', () => {
-  it('anggota hidup tanpa consent hanya menyisakan id, generation, visible', () => {
+describe('buildPublicTreePayload: living people do not leak', () => {
+  it('a living member without consent keeps only id, generation, visible', () => {
     const payload = build()
     const redacted = payload.members.find((m) => m.id === LIVING_PRIVATE.id)
     expect(redacted).toBeDefined()
@@ -84,9 +84,9 @@ describe('buildPublicTreePayload: orang hidup tidak bocor', () => {
     })
   })
 
-  it('serialisasi JSON payload tidak memuat satu pun nilai pribadi anggota hidup privat', () => {
+  it('the serialized JSON payload contains none of the living private member\'s personal values', () => {
     const serialized = JSON.stringify(build())
-    for (const rahasia of [
+    for (const secret of [
       'Budi Livingprivate',
       'Budi',
       'budi@contoh.id',
@@ -97,18 +97,18 @@ describe('buildPublicTreePayload: orang hidup tidak bocor', () => {
       'Engineer',
       '1990-04-12',
     ]) {
-      expect(serialized).not.toContain(rahasia)
+      expect(serialized).not.toContain(secret)
     }
   })
 
-  it('kunci kontak dan catatan tidak pernah muncul di payload, siapa pun anggotanya', () => {
+  it('contact keys and notes never appear in the payload, whoever the member is', () => {
     const serialized = JSON.stringify(build())
-    for (const kunci of ['email', 'phone', 'notes', 'currentLocation', 'maritalStatus']) {
-      expect(serialized).not.toContain(`"${kunci}"`)
+    for (const key of ['email', 'phone', 'notes', 'currentLocation', 'maritalStatus']) {
+      expect(serialized).not.toContain(`"${key}"`)
     }
   })
 
-  it('hidup ber-flag private di-redact sama seperti tanpa flag', () => {
+  it('a living member flagged private is redacted the same as one without the flag', () => {
     const payload = buildPublicTreePayload(
       { name: 'T' },
       [{ ...LIVING_PRIVATE, privacyStatus: 'private' }],
@@ -118,7 +118,7 @@ describe('buildPublicTreePayload: orang hidup tidak bocor', () => {
     expect(payload.members[0]).not.toHaveProperty('name')
   })
 
-  it('privacyStatus tak dikenal jatuh ke redact, tidak bisa melebarkan payload', () => {
+  it('an unknown privacyStatus falls back to redact and cannot widen the payload', () => {
     const payload = buildPublicTreePayload(
       { name: 'T' },
       [{ ...LIVING_PRIVATE, privacyStatus: 'shared-palsu' }],
@@ -127,7 +127,7 @@ describe('buildPublicTreePayload: orang hidup tidak bocor', () => {
     expect(payload.members[0].visible).toBe(false)
   })
 
-  it('hidup dengan tanggal wafat terisi tetap dihitung hidup sehingga di-redact', () => {
+  it('a living member with a death date filled in still counts as living and is redacted', () => {
     const payload = buildPublicTreePayload(
       { name: 'T' },
       [{ ...LIVING_PRIVATE, deathDate: '2030-01-01' }],
@@ -136,7 +136,7 @@ describe('buildPublicTreePayload: orang hidup tidak bocor', () => {
     expect(payload.members[0].visible).toBe(false)
   })
 
-  it('not alive tanpa tanggal wafat dihitung hidup: tanpa consent di-redact', () => {
+  it('not alive without a death date counts as living: redacted without consent', () => {
     const payload = buildPublicTreePayload(
       { name: 'T' },
       [{ ...DECEASED, isAlive: false, deathDate: null, privacyStatus: null }],
@@ -145,7 +145,7 @@ describe('buildPublicTreePayload: orang hidup tidak bocor', () => {
     expect(payload.members[0].visible).toBe(false)
   })
 
-  it('not alive tanpa tanggal wafat dengan consent shared tampil penuh, sesuai gerbang fase 1', () => {
+  it('not alive without a death date but with shared consent appears in full, per the phase 1 gate', () => {
     const payload = buildPublicTreePayload(
       { name: 'T' },
       [{ ...DECEASED, isAlive: false, deathDate: null, privacyStatus: 'shared' }],
@@ -155,8 +155,8 @@ describe('buildPublicTreePayload: orang hidup tidak bocor', () => {
   })
 })
 
-describe('buildPublicTreePayload: anggota penuh', () => {
-  it('anggota meninggal tampil penuh tanpa perlu consent', () => {
+describe('buildPublicTreePayload: full members', () => {
+  it('a deceased member appears in full without needing consent', () => {
     const payload = build()
     const full = payload.members.find((m) => m.id === DECEASED.id)
     expect(full).toMatchObject({
@@ -169,7 +169,7 @@ describe('buildPublicTreePayload: anggota penuh', () => {
     })
   })
 
-  it('anggota hidup ber-flag shared tampil penuh', () => {
+  it('a living member flagged shared appears in full', () => {
     const payload = build()
     const full = payload.members.find((m) => m.id === LIVING_SHARED.id)
     expect(full).toMatchObject({
@@ -179,7 +179,7 @@ describe('buildPublicTreePayload: anggota penuh', () => {
     })
   })
 
-  it('anggota penuh tetap tanpa kunci kontak dan catatan', () => {
+  it('full members still have no contact keys or notes', () => {
     const payload = build()
     for (const member of payload.members) {
       expect(member).not.toHaveProperty('email')
@@ -189,8 +189,8 @@ describe('buildPublicTreePayload: anggota penuh', () => {
   })
 })
 
-describe('buildPublicTreePayload: topologi dan ringkasan', () => {
-  it('relationships diteruskan utuh walau salah satu sisi di-redact', () => {
+describe('buildPublicTreePayload: topology and summary', () => {
+  it('relationships are forwarded intact even when one side is redacted', () => {
     const payload = build()
     expect(payload.relationships).toEqual([
       { memberId: DECEASED.id, relatedId: LIVING_SHARED.id, type: 'parent' },
@@ -198,7 +198,7 @@ describe('buildPublicTreePayload: topologi dan ringkasan', () => {
     ])
   })
 
-  it('ringkasan konsisten: total = visible + redacted', () => {
+  it('consistent summary: total = visible + redacted', () => {
     const payload = build()
     expect(payload.summary).toEqual({ total: 3, visible: 2, redacted: 1 })
     expect(payload.summary.total).toBe(payload.members.length)
@@ -207,7 +207,7 @@ describe('buildPublicTreePayload: topologi dan ringkasan', () => {
     )
   })
 
-  it('payload kosong tetap bentuk sah', () => {
+  it('an empty payload still has a valid shape', () => {
     const payload = buildPublicTreePayload({ name: 'Kosong' }, [], [])
     expect(payload.members).toEqual([])
     expect(payload.relationships).toEqual([])

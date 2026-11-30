@@ -1,35 +1,34 @@
 /**
- * Death causes top-N (v332 fase i): modul PURE untuk frekuensi
- * penyebab kematian (2 CAUS di bawah 1 DEAT) lintas pohon.
- * Jangkar: wt_statistic.php baris 1195-1217 getTopDeathCauses
- * delegasi DeathCauseRepository::top($limit) plus countDistinct,
- * case-folded.
+ * Death causes top-N (v332 phase i): pure module for the frequency of death
+ * causes (2 CAUS under 1 DEAT) across the tree. Anchor: wt_statistic.php
+ * lines 1195-1217 getTopDeathCauses delegating to
+ * DeathCauseRepository::top($limit) plus countDistinct, case-folded.
  *
- * DEFINISI: input array item { cause: string }, satu entri per
- * kematian ber-CAUS. Normalisasi case-folded pola jangkar PHP:
- * trim, lowercase, collapse whitespace beruntun jadi satu spasi.
- * String kosong atau whitespace saja dibuang diam dan dihitung di
+ * DEFINITION: input is an array of items { cause: string }, one entry per
+ * death with CAUS. Case-folded normalization following the PHP anchor
+ * pattern: trim, lowercase, collapse consecutive whitespace into one space.
+ * An empty string or whitespace only is dropped silently and counted in
  * excludedEmpty.
  *
- * Output deterministik: items urut count desc, tie-break
- * alphabetical asc locale-independent, dipotong limit.
- * distinctCount = jumlah normalized unik dari totalValid.
+ * Deterministic output: items ordered count desc, tie-break alphabetical asc,
+ * locale-independent, truncated by the limit. distinctCount = number of
+ * unique normalized causes out of totalValid.
  *
- * Parser strict (pola parental-age-first-child v329): input bukan
- * array, elemen bukan objek, atau cause hilang bukan string
- * LEMPAR Error ber-index dengan prefiks death-causes-topn.
- * limit wajib integer >= 1 selain itu LEMPAR Error, tanpa default.
+ * Strict parser (pattern parental-age-first-child v329): input not an array,
+ * element not an object, or cause missing or not a string THROWS an indexed
+ * Error prefixed with death-causes-topn. limit must be an integer >= 1,
+ * otherwise it THROWS, with no default.
  *
- * Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random.
+ * Purely deterministic: no I/O, no Date.now, no random.
  */
 
-/** Satu baris hasil: penyebab kematian ternormalisasi plus jumlah. */
+/** One result row: normalized death cause plus its count. */
 export interface DeathCauseRow {
   cause: string
   count: number
 }
 
-/** Hasil lengkap top-N penyebab kematian. */
+/** Full top-N death cause result. */
 export interface DeathCausesTopnResult {
   items: DeathCauseRow[]
   distinctCount: number
@@ -38,47 +37,46 @@ export interface DeathCausesTopnResult {
 }
 
 /**
- * Normalisasi case-folded pola jangkar PHP: trim, lowercase,
- * collapse whitespace beruntun jadi satu spasi.
+ * Normalize case-folded per the PHP anchor pattern: trim, lowercase,
+ * collapse consecutive whitespace into a single space.
  */
 function normalizeCause(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
-/** Validasi limit: integer >= 1 selain itu lempar Error. */
+/** Validate the limit: an integer >= 1, otherwise throw an Error. */
 function assertLimit(limit: number): void {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-    throw new Error('death-causes-topn: limit wajib integer >= 1')
+    throw new Error('death-causes-topn: limit must be an integer >= 1')
   }
 }
 
-/** Validasi satu item cause ber-index; bentuk salah LEMPAR Error. */
+/** Validate one indexed cause item; a malformed shape THROWS. */
 function assertItem(raw: unknown, index: number): string {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`death-causes-topn item[${index}]: hilang atau bukan objek`)
+    throw new Error(`death-causes-topn item[${index}]: missing or not an object`)
   }
   const item = raw as Record<string, unknown>
   if (typeof item.cause !== 'string') {
-    throw new Error(`death-causes-topn item[${index}].cause: hilang atau bukan string`)
+    throw new Error(`death-causes-topn item[${index}].cause: missing or not a string`)
   }
   return item.cause
 }
 
 /**
- * Parser strict: menerima array objek. Payload salah LEMPAR Error
- * ber-index dengan prefiks death-causes-topn, tidak pernah
- * silent-filter.
+ * Strict parser: accepts an array of objects. A malformed payload THROWS an
+ * indexed Error prefixed with death-causes-topn, never a silent filter.
  */
 export function parseDeathCauses(payload: unknown): string[] {
   if (!Array.isArray(payload)) {
-    throw new Error('death-causes-topn: payload bukan array')
+    throw new Error('death-causes-topn: payload is not an array')
   }
   return payload.map((item, index) => assertItem(item, index))
 }
 
 /**
- * Top-N penyebab kematian: agregasi frekuensi case-folded,
- * urutan count desc tie-break alphabetical asc, potong limit.
+ * Top-N death causes: case-folded frequency aggregation, order count desc
+ * tie-break alphabetical asc, truncated by the limit.
  */
 export function deathCausesTopn(input: unknown, limit: number): DeathCausesTopnResult {
   assertLimit(limit)

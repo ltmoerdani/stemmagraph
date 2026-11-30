@@ -1,95 +1,95 @@
-# Panduan Restore Backup Self-Host (v407)
+# Self-Host Backup Restore Guide (v407)
 
-Dokumen operator untuk memulihkan database Stemmagraph dari file backup
-otomatis. Semua perintah dijalankan di mesin host yang menjalankan
+Operator document for restoring the Stemmagraph database from automatic
+backup files. All commands are run on the host machine that runs
 `docker compose`.
 
-## Cara kerja backup
+## How the Backup Works
 
-Sejak v406 server membuat backup SQLite otomatis lewat API bawaan
-better-sqlite3 (online, aman saat aplikasi berjalan). File muncul di
-folder backup dengan nama `stemmagraph-backup-YYYYMMDDTHHMMSSZ.db`.
-Sejak v407 retensi otomatis menjaga jumlah file tetap terkendali.
+Since v406 the server creates automatic SQLite backups through the built-in
+better-sqlite3 API (online, safe while the application is running). Files appear in
+the backup folder with the name `stemmagraph-backup-YYYYMMDDTHHMMSSZ.db`.
+Since v407 automatic retention keeps the number of files under control.
 
-## Variabel lingkungan
+## Environment Variables
 
-| Variabel | Default | Arti |
+| Variable | Default | Meaning |
 |---|---|---|
-| `BACKUP_DIR` | `data/backups` | Folder tujuan file backup, dibaca runner dan route daftar dari satu sumber yang sama |
-| `BACKUP_INTERVAL_HOURS` | `24` | Jarak antar backup otomatis |
-| `BACKUP_KEEP` | `14` | Jumlah file backup yang disimpan, file tertua dihapus melewatinya |
-| `BACKUP_ON_BOOT` | `false` | Bila `true`, satu backup dijalankan saat server menyala |
+| `BACKUP_DIR` | `data/backups` | Destination folder for backup files, read by the runner and by the list route from the same single source |
+| `BACKUP_INTERVAL_HOURS` | `24` | Interval between automatic backups |
+| `BACKUP_KEEP` | `14` | Number of backup files kept, the oldest file is deleted beyond that count |
+| `BACKUP_ON_BOOT` | `false` | When `true`, one backup is run when the server starts |
 
-## Trigger manual
+## Manual Trigger
 
-Butuh JWT akun owner (role owner, status active):
+Requires a JWT of an owner account (role owner, status active):
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/backups \
   -H "Authorization: Bearer $JWT"
 ```
 
-Daftar file backup yang tersedia:
+List of available backup files:
 
 ```bash
 curl http://localhost:3000/api/v1/backups \
   -H "Authorization: Bearer $JWT"
 ```
 
-## Verifikasi file backup sebelum dipakai
+## Verifying a Backup File Before Use
 
 ```bash
 npx tsx scripts/verify-restore.mjs
 ```
 
-Skrip ini membuat database uji sementara, mem-backup via kode produksi,
-lalu membuka kembali file hasil dan memastikan isinya identik. Keluaran
-`LULUS` berarti jalur backup-restore sehat.
+This script creates a temporary test database, backs it up via production code,
+then reopens the resulting file and confirms its contents are identical. A `LULUS`
+output means the backup-restore path is healthy.
 
-## Langkah restore ke volume Docker
+## Restore Steps to a Docker Volume
 
-1. Hentikan aplikasi:
+1. Stop the application:
 
 ```bash
 docker compose stop app
 ```
 
-2. Temukan lokasi volume data:
+2. Find the data volume location:
 
 ```bash
 docker volume inspect stg_db
 ```
 
-3. Salin file backup ke volume sebagai database utama. Ganti path Mountpoint
-   dan nama file backup sesuai keadaan. Contoh:
+3. Copy the backup file into the volume as the main database. Replace the Mountpoint
+   path and the backup file name to match your situation. Example:
 
 ```bash
 sudo cp /var/lib/docker/volumes/stg_db/_data/stemmagraph.db /var/lib/docker/volumes/stg_db/_data/stemmagraph.db.pra-restore
 sudo cp data/backups/stemmagraph-backup-20261026T084031Z.db /var/lib/docker/volumes/stg_db/_data/stemmagraph.db
 ```
 
-Catatan: compose memetakan `DATABASE_URL=file:/app/data/stemmagraph.db`
-sehingga nama file utama harus persis `stemmagraph.db`.
+Note: compose maps `DATABASE_URL=file:/app/data/stemmagraph.db`
+so the main file name must be exactly `stemmagraph.db`.
 
-4. Nyalakan lagi dan verifikasi:
+4. Start it again and verify:
 
 ```bash
 docker compose start app
 curl -f http://localhost:3000/ && echo OK
 ```
 
-5. Simpan file `.pra-restore` sampai aplikasi terverifikasi sehat, lalu hapus.
+5. Keep the `.pra-restore` file until the application is verified healthy, then delete it.
 
-## Restore tanpa Docker (self-host proses langsung)
+## Restore Without Docker (direct self-host process)
 
-1. Stop proses server.
-2. Salin file backup menimpa path yang ditunjuk `DATABASE_URL`
-   (misal `file:./prisma/dev.db` berarti file `prisma/dev.db`).
-3. Jalankan `npx prisma migrate deploy` bila memulihkan ke versi kode lebih baru.
-4. Start server dan cek endpoint health.
+1. Stop the server process.
+2. Copy the backup file over the path pointed to by `DATABASE_URL`
+   (for example `file:./prisma/dev.db` means the file `prisma/dev.db`).
+3. Run `npx prisma migrate deploy` if restoring onto a newer code version.
+4. Start the server and check the health endpoint.
 
-## Batasan
+## Limitations
 
-- Backup bersifat lokal di mesin host (non-goal fase ini: offsite/S3).
-- Enkripsi backup belum termasuk (non-goal).
-- Tidak ada UI restore di aplikasi; operasi restore dilakukan via shell operator.
+- Backups are local to the host machine (non-goal of this phase: offsite/S3).
+- Backup encryption is not included yet (non-goal).
+- There is no restore UI in the application; restore operations are done via the operator shell.

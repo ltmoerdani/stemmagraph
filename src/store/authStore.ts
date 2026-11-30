@@ -33,11 +33,11 @@ export const useAuthStore = create<AuthState>()(
        * Tries to restore session from the configured adapter.
        * Call this once in App.tsx on mount.
        *
-       * `isAuthenticated` ikut dipersist, jadi reload bisa menampilkan shell
-       * login padahal token sudah mati. Hanya sesi yang PASTI tidak valid
-       * (adapter menjawab null) yang menghapus identitas cache; error
-       * transport (server tidak terjangkau) mempertahankan identitas agar
-       * gangguan jaringan tidak memaksa logout.
+       * `isAuthenticated` is persisted too, so a reload can show the login
+       * shell even though the token is already dead. Only a session that is
+       * DEFINITELY invalid (adapter answers null) clears the cached identity;
+       * a transport error (server unreachable) keeps the identity so a network
+       * disruption does not force a logout.
        */
       initialize: async () => {
         if (get().isInitialized) return;
@@ -53,8 +53,8 @@ export const useAuthStore = create<AuthState>()(
               isInitialized: true,
             });
           } else {
-            // Sesi pasti tidak ada: buang identitas persist supaya reload
-            // berikutnya tidak mengulang shell login palsu.
+            // Session definitely absent: discard the persisted identity so the
+            // next reload does not repeat the fake login shell.
             set({
               user: null,
               isAuthenticated: false,
@@ -63,9 +63,9 @@ export const useAuthStore = create<AuthState>()(
             });
           }
         } catch {
-          // Gangguan transport: pertahankan identitas cache. IsInitialized
-          // tetap diset agar initialize tidak berulang tanpa henti; login
-          // atau reload berikutnya yang menentukan hasil validasi.
+          // Transport disruption: keep the cached identity. isInitialized is
+          // still set so initialize does not loop forever; the next login or
+          // reload decides the validation outcome.
           set({ isLoading: false, isInitialized: true });
         }
       },

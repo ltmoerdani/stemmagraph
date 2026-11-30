@@ -1,11 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring saran marga v250-ii: baris saran ADD-ONLY di bawah input marga
- * UnifiedMemberModal. suggestMargaValues di-mock agar skenario bank terkendali;
- * store dan adapter di-mock mengikuti pola marga-ui.test.tsx. Asersi
- * fungsional: render saran, klik mengisi formData.marga, bank nihil, label
- * i18n, nilai terakhir menang, typing manual tetap jalan.
+ * Marga suggestion wiring test v250-ii: the ADD-ONLY suggestion row below the
+ * UnifiedMemberModal marga input. suggestMargaValues is mocked so the bank
+ * scenario is controlled; the store and adapter are mocked following the
+ * marga-ui.test.tsx pattern. Functional assertions: suggestions render, a click
+ * fills formData.marga, an empty bank, i18n labels, the last value wins,
+ * manual typing still works.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
@@ -15,7 +16,7 @@ import { UnifiedMemberModal } from '../UnifiedMemberModal';
 
 const mocks = vi.hoisted(() => ({
   language: 'id' as 'id' | 'en',
-  // Vitest 4: vi.fn hanya menerima satu type argumen (tipe fungsinya).
+  // Vitest 4: vi.fn only accepts one type argument (the function type).
   suggestMargaValues: vi.fn<() => string[]>(),
   addMember: vi.fn(),
   updateMember: vi.fn(),
@@ -80,8 +81,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('wiring saran marga v250-ii: UnifiedMemberModal', () => {
-  it('1. saran dari suggestMargaValues dirender sebagai tombol di bawah input marga', () => {
+describe('marga suggestion wiring v250-ii: UnifiedMemberModal', () => {
+  it('1. suggestions from suggestMargaValues render as buttons below the marga input', () => {
     mocks.suggestMargaValues.mockReturnValue(['Simanjuntak', 'Sitompul']);
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     expect(screen.getByText(idCommon.form.margaSuggestLabel)).toBeTruthy();
@@ -89,7 +90,7 @@ describe('wiring saran marga v250-ii: UnifiedMemberModal', () => {
     expect(screen.getByRole('button', { name: 'Gunakan saran marga Sitompul' })).toBeTruthy();
   });
 
-  it('2. klik saran mengisi input marga', () => {
+  it('2. clicking a suggestion fills the marga input', () => {
     mocks.suggestMargaValues.mockReturnValue(['Simanjuntak', 'Sitompul']);
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     expect(inputMarga().value).toBe('');
@@ -97,7 +98,7 @@ describe('wiring saran marga v250-ii: UnifiedMemberModal', () => {
     expect(inputMarga().value).toBe('Simanjuntak');
   });
 
-  it('3. bank nihil: baris saran tidak dirender, helper marga tetap tampil', () => {
+  it('3. empty bank: the suggestion row does not render, the marga helper still renders', () => {
     mocks.suggestMargaValues.mockReturnValue([]);
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     expect(screen.queryByText(idCommon.form.margaSuggestLabel)).toBeNull();
@@ -106,7 +107,7 @@ describe('wiring saran marga v250-ii: UnifiedMemberModal', () => {
     expect(mocks.suggestMargaValues).toHaveBeenCalledTimes(1);
   });
 
-  it('4. label i18n en dirender saat locale en', () => {
+  it('4. the en i18n label renders when locale is en', () => {
     mocks.language = 'en';
     mocks.suggestMargaValues.mockReturnValue(['Simanjuntak']);
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
@@ -118,7 +119,7 @@ describe('wiring saran marga v250-ii: UnifiedMemberModal', () => {
     ).toBeTruthy();
   });
 
-  it('5. klik dua saran berbeda: nilai terakhir menang', () => {
+  it('5. clicking two different suggestions: the last value wins', () => {
     mocks.suggestMargaValues.mockReturnValue(['Simanjuntak', 'Sitompul']);
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Gunakan saran marga Simanjuntak' }));
@@ -126,7 +127,7 @@ describe('wiring saran marga v250-ii: UnifiedMemberModal', () => {
     expect(inputMarga().value).toBe('Sitompul');
   });
 
-  it('6. typing manual tetap jalan setelah saran dirender', () => {
+  it('6. manual typing still works after suggestions render', () => {
     mocks.suggestMargaValues.mockReturnValue(['Simanjuntak', 'Sitompul']);
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     fireEvent.change(inputMarga(), { target: { value: 'Sihombing' } });

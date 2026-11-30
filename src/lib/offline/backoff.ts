@@ -1,6 +1,6 @@
-// Modul backoff murni untuk retry flush outbox (GOAL v113).
-// Formula mengikuti pola full jitter AWS: delay = floor(rng() * min(CAP_MS, BASE_MS * 2^attempt)).
-// Fungsi tanpa side effect; rng dapat diinjeksi agar test deterministik.
+// Pure backoff module for outbox flush retries (GOAL v113).
+// The formula follows the AWS full jitter pattern: delay = floor(rng() * min(CAP_MS, BASE_MS * 2^attempt)).
+// Side-effect free functions; rng can be injected to keep tests deterministic.
 
 export const BASE_MS = 500;
 export const CAP_MS = 20000;

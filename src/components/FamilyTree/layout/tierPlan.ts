@@ -1,15 +1,15 @@
 /**
- * v458 fase 1: inti murni perhitungan tier layout (TB).
+ * v458 phase 1: pure core of the tier (TB) layout computation.
  *
- * Modul ini TIDAK mengimpor tipe React Flow maupun komponen apa pun,
- * hanya data plain, supaya bisa dijalankan identik di main thread dan
- * di dalam Web Worker (payload lolos structured clone tanpa callback).
- * Konstanta dan urutan langkah dipertahankan dari tierLayout.ts lama
- * agar hasil layout identik (refactor non-regresi).
+ * This module does NOT import React Flow types or any component,
+ * only plain data, so it can run identically on the main thread and
+ * inside a Web Worker (payload passes structured clone without callbacks).
+ * The constants and step order are preserved from the old tierLayout.ts
+ * so the layout result is identical (non-regression refactor).
  */
 import { compareNames } from '../../../utils/collator';
 
-/** Input minimal per anggota, plain object, aman di-postMessage. */
+/** Minimal input per member, plain object, safe for postMessage. */
 export interface TierPlanMemberInput {
   id: string;
   name: string;
@@ -23,30 +23,30 @@ export interface TierPlanPosition {
   y: number;
 }
 
-/** Rencana tier: generasi, posisi Y baris, dan urutan member terurut. */
+/** Tier plan: generations, row Y positions, and the sorted member order. */
 export interface TierPlanTier {
   generation: number;
   y: number;
   members: string[];
 }
 
-/** Hasil rencana tier, seluruhnya plain serializable. */
+/** Tier plan result, entirely plain serializable. */
 export interface TierPlanResult {
   positions: Record<string, TierPlanPosition>;
   tiers: TierPlanTier[];
-  /** Family group per member id, dipakai stamping data node di main thread. */
+  /** Family group per member id, used for node data stamping on the main thread. */
   familyGroups: Record<string, string>;
 }
 
-// Konstanta dipindah apa adanya dari tierLayout.ts lama.
+// Constants moved as-is from the old tierLayout.ts.
 const TIER_HEIGHT = 350;
 const NODE_WIDTH = 280;
 const HORIZONTAL_SPACING = 120;
 const START_Y = 200;
 
 /**
- * Family group id, dipindah apa adanya dari helper lama di tierLayout.ts:
- * sibling dikelompokkan lewat parentIds, pasangan lewat spouseId.
+ * Family group id, moved as-is from the old helper in tierLayout.ts:
+ * siblings are grouped via parentIds, spouses via spouseId.
  */
 export const getTierFamilyGroupId = (
   member: Pick<TierPlanMemberInput, 'id' | 'parentIds' | 'spouseId'> | null
@@ -64,12 +64,12 @@ export const getTierFamilyGroupId = (
 };
 
 /**
- * Inti murni tier layout: menghasilkan rencana posisi + tiers + family
- * groups dari input minimal. Deterministik: input sama menghasilkan
- * rencana sama (urutan sortir stabil via collator).
+ * Pure tier layout core: produces the position plan + tiers + family
+ * groups from the minimal input. Deterministic: the same input produces the same
+ * plan (stable sort order via collator).
  */
 export const computeTierPlan = (members: TierPlanMemberInput[]): TierPlanResult => {
-  // Kelompokkan per generasi.
+  // Group by generation.
   const generationMap = new Map<number, TierPlanMemberInput[]>();
   members.forEach((member) => {
     const generation = member.generation ?? 0;
@@ -89,8 +89,8 @@ export const computeTierPlan = (members: TierPlanMemberInput[]): TierPlanResult 
     const membersInGeneration = generationMap.get(generation)!;
     const y = START_Y + tierIndex * TIER_HEIGHT;
 
-    // Sortir dipertahankan dari tierLayout.ts lama: kelompok keluarga
-    // bersebelahan, pasangan berdampingan, lalu nama.
+    // Sort preserved from the old tierLayout.ts: family groups
+    // side by side, spouses adjacent, then the name.
     const sortedMembers = [...membersInGeneration].sort((a, b) => {
       const familyGroupA = getTierFamilyGroupId(a);
       const familyGroupB = getTierFamilyGroupId(b);

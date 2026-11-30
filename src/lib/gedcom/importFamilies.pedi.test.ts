@@ -1,17 +1,17 @@
-// Test wiring PEDI dan ADOP-FAMC pada importFamilies (STG v159 fase iii-b,
-// GOAL v159-STG-T0D-RELATIONSHIPS-RT-GAP): tangkap sub PEDI di bawah tiap
-// CHIL plus enum ADOP di bawah event ADOP.FAMC bila ada, resolusi lewat
-// resolvePedi/resolveAdop, nilai asing jadi phrase verbatim (pola webtrees),
-// pointer CHIL duplikat tak boleh crash, round-trip byte-identical vendor.
+// PEDI and ADOP-FAMC wiring test on importFamilies (STG v159 phase iii-b,
+// GOAL v159-STG-T0D-RELATIONSHIPS-RT-GAP): capture the PEDI substructure under each
+// CHIL plus the ADOP enum under the ADOP.FAMC event when present, resolve via
+// resolvePedi/resolveAdop, unknown values become a verbatim phrase (webtrees pattern),
+// duplicate CHIL pointers must not crash, round-trip byte-identical with the vendor.
 
 import { describe, expect, it } from 'vitest'
 import { GEDCStruct, g7ConfGEDC } from './vendor/gedcstruct.js'
 import { importFamilies } from './importFamilies'
 
 /**
- * Bantu: GEDCOM dengan satu FAM @F1@ berbaris bebas. Record INDI I1..I4
- * disediakan agar semua pointer CHIL/HUSB/WIFE resolve di lapisan vendor
- * (pointer tak resolve dihapus vendor, bukan difabrikasi).
+ * Helper: GEDCOM with one FAM @F1@ and free-form lines. INDI records I1..I4
+ * are provided so every CHIL/HUSB/WIFE pointer resolves in the vendor layer
+ * (unresolved pointers are dropped by the vendor, not fabricated).
  */
 function fam(lines: string[]): string {
   return [
@@ -31,8 +31,8 @@ function fam(lines: string[]): string {
   ].join('\n')
 }
 
-describe('importFamilies - PEDI dan ADOP-FAMC (v159 iii-b)', () => {
-  it('(a) FAM tanpa PEDI: childLinks nihil entri tanpa error', () => {
+describe('importFamilies - PEDI and ADOP-FAMC (v159 iii-b)', () => {
+  it('(a) FAM without PEDI: childLinks has no entries, no error', () => {
     const out = importFamilies(fam(['1 CHIL @I3@']))
     expect(out).toHaveLength(1)
     expect(out[0]!.children).toEqual(['I3'])
@@ -61,7 +61,7 @@ describe('importFamilies - PEDI dan ADOP-FAMC (v159 iii-b)', () => {
     })
   })
 
-  it('(d) PEDI OTHER dengan PHRASE: phrase tersimpan verbatim', () => {
+  it('(d) PEDI OTHER with PHRASE: the phrase is stored verbatim', () => {
     const out = importFamilies(fam([
       '1 CHIL @I3@',
       '2 PEDI OTHER',
@@ -75,7 +75,7 @@ describe('importFamilies - PEDI dan ADOP-FAMC (v159 iii-b)', () => {
     })
   })
 
-  it('(e) PEDI RADA nilai asing: known false, phrase raw utuh', () => {
+  it('(e) PEDI RADA unknown value: known false, raw phrase intact', () => {
     const out = importFamilies(fam(['1 CHIL @I3@', '2 PEDI RADA']))
     expect(out[0]!.childLinks?.[0]?.pedi).toEqual({
       value: null,
@@ -85,14 +85,14 @@ describe('importFamilies - PEDI dan ADOP-FAMC (v159 iii-b)', () => {
     })
   })
 
-  it('(f) SEALING tanpa event ADOP: tetap sah tanpa error', () => {
+  it('(f) SEALING without an ADOP event: still valid, no error', () => {
     const out = importFamilies(fam(['1 CHIL @I3@', '2 PEDI SEALING']))
     expect(out[0]!.childLinks?.[0]?.pedi?.value).toBe('SEALING')
     expect(out[0]!.childLinks?.[0]?.pedi?.known).toBe(true)
     expect(out[0]!.childLinks?.[0]?.adop).toBeUndefined()
   })
 
-  it('(g) dua CHIL beda PEDI dalam satu FAM: entri urut file', () => {
+  it('(g) two CHIL with different PEDI in one FAM: entries in file order', () => {
     const out = importFamilies(fam([
       '1 CHIL @I3@',
       '2 PEDI BIRTH',
@@ -105,7 +105,7 @@ describe('importFamilies - PEDI dan ADOP-FAMC (v159 iii-b)', () => {
     expect(out[0]!.childLinks?.[1]?.pedi?.value).toBe('FOSTER')
   })
 
-  it('(h) pointer CHIL duplikat: tak crash, entri per kemunculan', () => {
+  it('(h) duplicate CHIL pointer: no crash, one entry per occurrence', () => {
     const out = importFamilies(fam([
       '1 CHIL @I3@',
       '2 PEDI BIRTH',
@@ -118,16 +118,16 @@ describe('importFamilies - PEDI dan ADOP-FAMC (v159 iii-b)', () => {
     expect(out[0]!.childLinks?.[1]?.pedi?.value).toBe('ADOPTED')
   })
 
-  it('(i) FAM tanpa CHIL: children kosong, childLinks nihil entri', () => {
+  it('(i) FAM without CHIL: children empty, childLinks has no entries', () => {
     const out = importFamilies(fam([]))
     expect(out[0]!.children).toEqual([])
     expect(out[0]!.childLinks).toEqual([])
   })
 
-  it('(j) round-trip: fromString lalu toString PEDI byte-identical', () => {
-    // Catatan mekanika vendor: xref record hanya tercetak ulang bila record
-    // itu jadi target minimal satu pointer (#ref). Karena itu fixture di
-    // sini sengaja membuat semua INDI dan FAM tertunjuk (pola helper iii-a).
+  it('(j) round-trip: fromString then toString keeps PEDI byte-identical', () => {
+    // Vendor mechanics note: a record xref is only printed again when that
+    // record is the target of at least one pointer (#ref). That is why this
+    // fixture deliberately makes every INDI and FAM targeted (helper iii-a pattern).
     const plain = [
       '0 HEAD',
       '1 GEDC',
@@ -174,7 +174,7 @@ describe('importFamilies - PEDI dan ADOP-FAMC (v159 iii-b)', () => {
     expect(GEDCStruct.fromString(lengkap, g7ConfGEDC).toString()).toBe(lengkap)
   })
 
-  it('(k) event ADOP dengan FAMC ADOP HUSB: adop known true', () => {
+  it('(k) ADOP event with FAMC ADOP HUSB: adop known true', () => {
     const out = importFamilies(fam([
       '1 CHIL @I3@',
       '2 PEDI ADOPTED',
@@ -190,7 +190,7 @@ describe('importFamilies - PEDI dan ADOP-FAMC (v159 iii-b)', () => {
     })
   })
 
-  it('(l) ADOP nilai asing: known false, phrase raw utuh', () => {
+  it('(l) ADOP unknown value: known false, raw phrase intact', () => {
     const out = importFamilies(fam([
       '1 CHIL @I3@',
       '2 ADOP',

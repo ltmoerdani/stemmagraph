@@ -1,6 +1,6 @@
 /**
- * Test first children by month (v345 fase i): 22 kasus sesuai
- * checklist kontrak bagian 5, pola gaya test v339/v343/v344.
+ * Test first children by month (v345 phase i): 22 cases per
+ * contract checklist section 5, test style pattern v339/v343/v344.
  */
 import { describe, expect, it } from 'vitest'
 import { computeFirstChildrenByMonth } from './first-children-by-month'
@@ -17,7 +17,7 @@ const expectThrow = (records: unknown, detail?: RegExp) => {
 }
 
 describe('computeFirstChildrenByMonth', () => {
-  it('kasus 1: dasar satu keluarga satu anak masuk bulan lahirnya', () => {
+  it('case 1: basic, one family with one child lands in its birth month', () => {
     const r = computeFirstChildrenByMonth([ent('F1', 'c1', '2020-01-15')])
     expect(r.firstChildrenByMonth[0]).toBe(1)
     expect(r.total).toBe(1)
@@ -26,7 +26,7 @@ describe('computeFirstChildrenByMonth', () => {
     expect(r.familiesCounted).toBe(1)
   })
 
-  it('kasus 2: multi keluarga terakumulasi', () => {
+  it('case 2: multiple families accumulate', () => {
     const r = computeFirstChildrenByMonth([
       ent('F1', 'c1', '2020-02-01'),
       ent('F2', 'c2', '2021-02-20'),
@@ -38,7 +38,7 @@ describe('computeFirstChildrenByMonth', () => {
     expect(r.familiesCounted).toBe(3)
   })
 
-  it('kasus 3: anak kedua dan ketiga tidak terhitung, hanya paling awal', () => {
+  it('case 3: second and third children not counted, only the earliest', () => {
     const r = computeFirstChildrenByMonth([
       ent('F1', 'k2', '2021-07-02'),
       ent('F1', 'k1', '2019-12-31'),
@@ -51,7 +51,7 @@ describe('computeFirstChildrenByMonth', () => {
     expect(r.familiesCounted).toBe(1)
   })
 
-  it('kasus 4: tie birthDate identik satu keluarga ambil entri pertama', () => {
+  it('case 4: identical birthDate tie within one family takes the first entry', () => {
     const r = computeFirstChildrenByMonth([
       ent('F1', 'pertama', '2020-05-05'),
       ent('F1', 'kedua', '2020-05-05'),
@@ -61,7 +61,7 @@ describe('computeFirstChildrenByMonth', () => {
     expect(r.total).toBe(1)
   })
 
-  it('kasus 5: bulan kosong bernilai 0 dan array 12 slot', () => {
+  it('case 5: empty months are 0 across a 12 slot array', () => {
     const r = computeFirstChildrenByMonth([ent('F1', 'c1', '2020-06-10')])
     expect(r.firstChildrenByMonth).toHaveLength(12)
     r.firstChildrenByMonth.forEach((count, month) => {
@@ -69,7 +69,7 @@ describe('computeFirstChildrenByMonth', () => {
     })
   })
 
-  it('kasus 6: total dan familiesCounted tepat dengan duplikat keluarga', () => {
+  it('case 6: total and familiesCounted exact with duplicate families', () => {
     const r = computeFirstChildrenByMonth([
       ent('F1', 'c1', '2020-06-15'),
       ent('F1', 'c2', '2020-06-20'),
@@ -80,7 +80,7 @@ describe('computeFirstChildrenByMonth', () => {
     expect(r.total).toBe(r.familiesCounted)
   })
 
-  it('kasus 7: peakMonth tertinggi, tie pilih indeks terkecil', () => {
+  it('case 7: highest peakMonth, ties pick the smallest index', () => {
     const r = computeFirstChildrenByMonth([
       ent('F1', 'c1', '2020-05-01'),
       ent('F2', 'c2', '2021-05-02'),
@@ -91,7 +91,7 @@ describe('computeFirstChildrenByMonth', () => {
     expect(r.peakCount).toBe(2)
   })
 
-  it('kasus 8: input kosong, total 0, familiesCounted 0, peakMonth null, peakCount 0', () => {
+  it('case 8: empty input, total 0, familiesCounted 0, peakMonth null, peakCount 0', () => {
     const r = computeFirstChildrenByMonth([])
     expect(r).toEqual({
       firstChildrenByMonth: new Array(12).fill(0),
@@ -102,7 +102,7 @@ describe('computeFirstChildrenByMonth', () => {
     })
   })
 
-  it('kasus 9: urutan records diacak hasil distribusi identik', () => {
+  it('case 9: shuffled record order yields an identical distribution', () => {
     const a = [
       ent('F1', 'muda', '2021-07-07'),
       ent('F2', 'c', '2018-03-03'),
@@ -114,72 +114,72 @@ describe('computeFirstChildrenByMonth', () => {
     )
   })
 
-  it('kasus 10: input bukan array throw ber-prefix', () => {
+  it('case 10: non-array input throws with the module prefix', () => {
     expectThrow('bukan array')
     expectThrow(null)
     expectThrow(42)
     expectThrow({})
   })
 
-  it('kasus 11: entri bukan objek throw ber-index', () => {
-    expectThrow([null], /entri index 0/)
-    expectThrow([7], /entri index 0/)
-    expectThrow([[ent('F1', 'c', '2020-01-01')]], /entri index 0/)
-    expectThrow([ent('F1', 'c', '2020-01-01'), 'rusak'], /entri index 1/)
+  it('case 11: non-object entry throws with index', () => {
+    expectThrow([null], /entry at index 0/)
+    expectThrow([7], /entry at index 0/)
+    expectThrow([[ent('F1', 'c', '2020-01-01')]], /entry at index 0/)
+    expectThrow([ent('F1', 'c', '2020-01-01'), 'rusak'], /entry at index 1/)
   })
 
-  it('kasus 12: familyId bukan string throw ber-index', () => {
+  it('case 12: non-string familyId throws with index', () => {
     expectThrow(
       [{ familyId: 1, child: { id: 'c', birthDate: '2020-01-01' } }],
-      /entri index 0 familyId harus string/,
+      /entry at index 0 familyId must be a string/,
     )
   })
 
-  it('kasus 13: child bukan objek throw ber-index', () => {
-    expectThrow([{ familyId: 'F1', child: null }], /entri index 0/)
-    expectThrow([{ familyId: 'F1', child: 'x' }], /entri index 0/)
-    expectThrow([{ familyId: 'F1', child: [] }], /entri index 0/)
+  it('case 13: non-object child throws with index', () => {
+    expectThrow([{ familyId: 'F1', child: null }], /entry at index 0/)
+    expectThrow([{ familyId: 'F1', child: 'x' }], /entry at index 0/)
+    expectThrow([{ familyId: 'F1', child: [] }], /entry at index 0/)
   })
 
-  it('kasus 14: id bukan string throw ber-index', () => {
+  it('case 14: non-string id throws with index', () => {
     expectThrow(
       [{ familyId: 'F1', child: { id: 9, birthDate: '2020-01-01' } }],
-      /entri index 0 id harus string/,
+      /entry at index 0 id must be a string/,
     )
   })
 
-  it('kasus 15: birthDate bukan string throw ber-index', () => {
+  it('case 15: non-string birthDate throws with index', () => {
     expectThrow(
       [{ familyId: 'F1', child: { id: 'c', birthDate: 20200101 } }],
-      /entri index 0 birthDate harus string/,
+      /entry at index 0 birthDate must be a string/,
     )
   })
 
-  it('kasus 16: format bukan YYYY-MM-DD throw', () => {
-    expectThrow([ent('F1', 'c', '2020-1-1')], /format bukan YYYY-MM-DD/)
-    expectThrow([ent('F1', 'c', '01-01-2020')], /format bukan YYYY-MM-DD/)
-    expectThrow([ent('F1', 'c', '2020/01/01')], /format bukan YYYY-MM-DD/)
-    expectThrow([ent('F1', 'c', '2020-01')], /format bukan YYYY-MM-DD/)
+  it('case 16: a format other than YYYY-MM-DD throws', () => {
+    expectThrow([ent('F1', 'c', '2020-1-1')], /format is not YYYY-MM-DD/)
+    expectThrow([ent('F1', 'c', '01-01-2020')], /format is not YYYY-MM-DD/)
+    expectThrow([ent('F1', 'c', '2020/01/01')], /format is not YYYY-MM-DD/)
+    expectThrow([ent('F1', 'c', '2020-01')], /format is not YYYY-MM-DD/)
   })
 
-  it('kasus 17: bulan 00 dan 13 throw', () => {
-    expectThrow([ent('F1', 'c', '2020-00-10')], /bulan di luar 1 sampai 12/)
-    expectThrow([ent('F1', 'c', '2020-13-10')], /bulan di luar 1 sampai 12/)
+  it('case 17: month 00 and 13 throw', () => {
+    expectThrow([ent('F1', 'c', '2020-00-10')], /month out of range 1..12/)
+    expectThrow([ent('F1', 'c', '2020-13-10')], /month out of range 1..12/)
   })
 
-  it('kasus 18: hari tidak valid kalender throw', () => {
-    expectThrow([ent('F1', 'c', '2020-02-30')], /bukan tanggal kalender valid/)
-    expectThrow([ent('F1', 'c', '2020-04-31')], /bukan tanggal kalender valid/)
-    expectThrow([ent('F1', 'c', '2020-01-32')], /bukan tanggal kalender valid/)
+  it('case 18: a day that is invalid on the calendar throws', () => {
+    expectThrow([ent('F1', 'c', '2020-02-30')], /is not a valid calendar date/)
+    expectThrow([ent('F1', 'c', '2020-04-31')], /is not a valid calendar date/)
+    expectThrow([ent('F1', 'c', '2020-01-32')], /is not a valid calendar date/)
   })
 
-  it('kasus 19: 29 Feb non-kabisat throw, kabisat valid', () => {
-    expectThrow([ent('F1', 'c', '2023-02-29')], /bukan tanggal kalender valid/)
+  it('case 19: 29 Feb in a non leap year throws, leap years valid', () => {
+    expectThrow([ent('F1', 'c', '2023-02-29')], /is not a valid calendar date/)
     const ok = computeFirstChildrenByMonth([ent('F1', 'c', '2024-02-29')])
     expect(ok.firstChildrenByMonth[1]).toBe(1)
   })
 
-  it('kasus 20: semua pesan pelanggaran ber-prefix first-children-by-month', () => {
+  it('case 20: every violation message carries the first-children-by-month prefix', () => {
     const kotor = [
       'bukan array',
       [null],
@@ -198,7 +198,7 @@ describe('computeFirstChildrenByMonth', () => {
     })
   })
 
-  it('kasus 21: tidak memutasi input', () => {
+  it('case 21: does not mutate the input', () => {
     const records = [
       ent('F1', 'c1', '2020-01-01'),
       ent('F1', 'c2', '2021-01-01'),
@@ -208,7 +208,7 @@ describe('computeFirstChildrenByMonth', () => {
     expect(JSON.stringify(records)).toBe(snapshot)
   })
 
-  it('kasus 22: output berupa numbers dan peakCount konsisten', () => {
+  it('case 22: output holds numbers and peakCount is consistent', () => {
     const r = computeFirstChildrenByMonth([
       ent('F1', 'c1', '2020-07-04'),
       ent('F2', 'c2', '2021-07-11'),

@@ -1,8 +1,8 @@
-// Test flag exportPrivacyParity (v135-ii): RESN PRIVACY ikut dibuang
-// dari hasil ekspor bila flag aktif. Cakupan: byte-identity saat flag
-// false atau absen (perilaku merged v135 utuh), pembuangan PRIVACY dan
-// CONFIDENTIAL saat flag true, LOCKED tetap lolos, kombinasi multi
-// nilai, dan penerusan flag lewat jalur exportGedzip.
+// exportPrivacyParity flag test (v135-ii): RESN PRIVACY is also stripped
+// from export output when the flag is active. Coverage: byte identity when the flag
+// is false or absent (merged v135 behaviour intact), dropping PRIVACY and
+// CONFIDENTIAL when the flag is true, LOCKED still passes, multi-value combinations
+// values, and flag propagation through the exportGedzip path.
 
 import { describe, expect, it } from 'vitest'
 import { unzipSync } from 'fflate'
@@ -33,14 +33,14 @@ function resnLines(gedcom: string): string[] {
     .filter((line) => line.includes('RESN'))
 }
 
-// Member hidup dengan consent 'private': jalur record RESN PRIVACY
-// existing pada mode full (v128-ii-c).
+// Living member with 'private' consent: the RESN PRIVACY record path
+// in full mode (v128-ii-c).
 function privateLiving(id = 'm1'): FamilyMemberRecord {
   return member({ id, privacyStatus: 'private' })
 }
 
 describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
-  it('t1: flag absen dan flag false menghasilkan byte identik', () => {
+  it('t1: absent flag and false flag produce identical bytes', () => {
     const input = {
       members: [privateLiving()],
       relationships: [],
@@ -55,7 +55,7 @@ describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
     expect(explicitFalse).toBe(absent)
   })
 
-  it('t2: flag false byte-identik dengan perilaku merged (PRIVACY tertulis)', () => {
+  it('t2: flag false is byte-identical to merged behaviour (PRIVACY written)', () => {
     const input = {
       members: [privateLiving()],
       relationships: [],
@@ -72,14 +72,14 @@ describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
       ...input,
       memberResn: { m1: 'LOCKED, PRIVACY' },
     }).gedcom
-    // Tanpa flag aktif, hasil sama persis dengan perilaku merged:
-    // multi nilai tertulis normal, record PRIVACY lolos filter.
+    // Without the active flag, the result matches merged behaviour exactly:
+    // multi-values are written normally, the PRIVACY record passes the filter.
     expect(flagged).toBe(unflagged)
     expect(resnLines(baseline)).toEqual(['1 RESN PRIVACY'])
     expect(resnLines(flagged)).toEqual(['1 RESN LOCKED, PRIVACY'])
   })
 
-  it('t3: flag true membuang record RESN PRIVACY sampai habis', () => {
+  it('t3: flag true strips record RESN PRIVACY completely', () => {
     const gedcom = exportGedcom70({
       members: [privateLiving()],
       relationships: [],
@@ -91,7 +91,7 @@ describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
     expect(gedcom).not.toContain('RESN')
   })
 
-  it('t4: flag true membuang PRIVACY dari memberResn (event level)', () => {
+  it('t4: flag true drops PRIVACY from memberResn (event level)', () => {
     const gedcom = exportGedcom70({
       members: [member({ id: 'm1' })],
       relationships: [],
@@ -104,7 +104,7 @@ describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
     expect(gedcom).not.toContain('RESN')
   })
 
-  it('t5: flag true dengan CONFIDENTIAL tetap tanpa tag RESN', () => {
+  it('t5: flag true with CONFIDENTIAL still yields no RESN tag', () => {
     const gedcom = exportGedcom70({
       members: [privateLiving()],
       relationships: [],
@@ -113,12 +113,12 @@ describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
       exportPrivacyParity: true,
       memberResn: { m1: 'CONFIDENTIAL' },
     }).gedcom
-    // CONFIDENTIAL selalu dibuang filter terlepas dari nilai flag.
+    // CONFIDENTIAL is always dropped by the filter regardless of the flag value.
     expect(resnLines(gedcom)).toEqual([])
     expect(gedcom).not.toContain('RESN')
   })
 
-  it('t6: flag true tetap menuliskan LOCKED', () => {
+  it('t6: flag true still writes LOCKED', () => {
     const gedcom = exportGedcom70({
       members: [member({ id: 'm1' })],
       relationships: [],
@@ -130,7 +130,7 @@ describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
     expect(resnLines(gedcom)).toEqual(['1 RESN LOCKED'])
   })
 
-  it('t7: flag true pada multi nilai hanya menyisakan LOCKED', () => {
+  it('t7: flag true on multi-values leaves only LOCKED', () => {
     const gedcom = exportGedcom70({
       members: [privateLiving()],
       relationships: [],
@@ -142,7 +142,7 @@ describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
     expect(resnLines(gedcom)).toEqual(['1 RESN LOCKED'])
   })
 
-  it('t8: exportGedzip meneruskan flag ke isi arsip', () => {
+  it('t8: exportGedzip forwards the flag into the archive contents', () => {
     const result = exportGedzip({
       members: [privateLiving()],
       relationships: [],
@@ -155,7 +155,7 @@ describe('exportGedcom70 privacy parity flag (v135-ii)', () => {
     const files = unzipSync(result.zip)
     const text = new TextDecoder().decode(files[GEDZIP_ENTRY_NAME])
     expect(resnLines(text)).toEqual([])
-    // Pembanding: tanpa flag, arsip yang sama memuat RESN PRIVACY.
+    // Comparison: without the flag, the same archive contains RESN PRIVACY.
     const unflagged = exportGedzip({
       members: [privateLiving()],
       relationships: [],

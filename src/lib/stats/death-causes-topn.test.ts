@@ -1,12 +1,12 @@
 /**
- * Test v332 death-causes-topn fase i: 16 kasus vitest dari kontrak
+ * Test v332 death-causes-topn phase i: 16 vitest cases from the contract
  * e6c8e7e (drafts/kontrak-stg-v332-death-causes-topn-2026-10-21.md).
  */
 import { describe, expect, it } from 'vitest'
 import { deathCausesTopn, parseDeathCauses } from './death-causes-topn'
 
-describe('death-causes-topn fase i', () => {
-  it('kasus 1: input kosong menghasilkan hasil nol', () => {
+describe('death-causes-topn phase i', () => {
+  it('case 1: empty input yields a zeroed result', () => {
     expect(deathCausesTopn([], 5)).toEqual({
       items: [],
       distinctCount: 0,
@@ -15,7 +15,7 @@ describe('death-causes-topn fase i', () => {
     })
   })
 
-  it('kasus 2: hitungan dasar menggabungkan label sama', () => {
+  it('case 2: basic counting merges identical labels', () => {
     const result = deathCausesTopn(
       [{ cause: 'Heart disease' }, { cause: 'Stroke' }, { cause: 'Heart disease' }],
       5,
@@ -27,7 +27,7 @@ describe('death-causes-topn fase i', () => {
     expect(result.totalValid).toBe(3)
   })
 
-  it('kasus 3: merge case-folding menggabungkan ejaan beda kapital', () => {
+  it('case 3: case-folding merge combines spellings with different capitalisation', () => {
     const result = deathCausesTopn(
       [{ cause: 'Cancer' }, { cause: 'CANCER' }, { cause: 'cancer' }],
       5,
@@ -36,7 +36,7 @@ describe('death-causes-topn fase i', () => {
     expect(result.distinctCount).toBe(1)
   })
 
-  it('kasus 4: collapse whitespace beruntun jadi satu spasi', () => {
+  it('case 4: consecutive whitespace collapsed into a single space', () => {
     const result = deathCausesTopn(
       [{ cause: 'Heart   disease' }, { cause: 'Heart \t disease' }, { cause: 'Heart disease' }],
       5,
@@ -45,7 +45,7 @@ describe('death-causes-topn fase i', () => {
     expect(result.distinctCount).toBe(1)
   })
 
-  it('kasus 5: tie-break alphabetical asc saat count sama', () => {
+  it('case 5: alphabetical asc tie-break when counts are equal', () => {
     const result = deathCausesTopn(
       [{ cause: 'Stroke' }, { cause: 'Cancer' }, { cause: 'Anemia' }],
       5,
@@ -53,7 +53,7 @@ describe('death-causes-topn fase i', () => {
     expect(result.items.map((row) => row.cause)).toEqual(['anemia', 'cancer', 'stroke'])
   })
 
-  it('kasus 6: urutan count desc didahulukan di atas alphabetical', () => {
+  it('case 6: count desc ordering takes priority over alphabetical', () => {
     const result = deathCausesTopn(
       [{ cause: 'Zebra' }, { cause: 'Zebra' }, { cause: 'Alpha' }],
       5,
@@ -61,7 +61,7 @@ describe('death-causes-topn fase i', () => {
     expect(result.items.map((row) => row.cause)).toEqual(['zebra', 'alpha'])
   })
 
-  it('kasus 7: limit memotong tepat sesuai posisi', () => {
+  it('case 7: limit truncates exactly at the boundary position', () => {
     const result = deathCausesTopn(
       [
         { cause: 'A' },
@@ -79,39 +79,39 @@ describe('death-causes-topn fase i', () => {
     ])
   })
 
-  it('kasus 8: limit nol lempar Error', () => {
+  it('case 8: zero limit throws an Error', () => {
     expect(() => deathCausesTopn([{ cause: 'x' }], 0)).toThrow(Error)
   })
 
-  it('kasus 9: limit bukan integer lempar Error', () => {
+  it('case 9: non-integer limit throws an Error', () => {
     expect(() => deathCausesTopn([{ cause: 'x' }], 1.5)).toThrow(Error)
     expect(() => deathCausesTopn([{ cause: 'x' }], Number.NaN)).toThrow(Error)
   })
 
-  it('kasus 10: input bukan array lempar Error', () => {
-    expect(() => deathCausesTopn('bukan array', 3)).toThrow(/payload bukan array/)
+  it('case 10: non-array input throws an Error', () => {
+    expect(() => deathCausesTopn('bukan array', 3)).toThrow(/payload is not an array/)
   })
 
-  it('kasus 11: elemen bukan objek lempar Error ber-index', () => {
+  it('case 11: non-object element throws an Error with index', () => {
     expect(() => deathCausesTopn([{ cause: 'x' }, 'rusak'], 3)).toThrow(/item\[1\]/)
   })
 
-  it('kasus 12: cause hilang lempar Error ber-index', () => {
+  it('case 12: missing cause throws an Error with index', () => {
     expect(() => deathCausesTopn([{}], 3)).toThrow(/item\[0\]\.cause/)
   })
 
-  it('kasus 13: cause bukan string lempar Error ber-index', () => {
-    expect(() => deathCausesTopn([{ cause: 42 }], 3)).toThrow(/item\[0\]\.cause.*bukan string/)
+  it('case 13: non-string cause throws an Error with index', () => {
+    expect(() => deathCausesTopn([{ cause: 42 }], 3)).toThrow(/item\[0\]\.cause.*not a string/)
   })
 
-  it('kasus 14: string kosong dan whitespace dibuang masuk excludedEmpty', () => {
+  it('case 14: empty strings and whitespace are discarded into excludedEmpty', () => {
     const result = deathCausesTopn([{ cause: '' }, { cause: '   ' }, { cause: 'Fever' }], 5)
     expect(result.items).toEqual([{ cause: 'fever', count: 1 }])
     expect(result.excludedEmpty).toBe(2)
     expect(result.totalValid).toBe(1)
   })
 
-  it('kasus 15: distinctCount tepat dari label normalized unik', () => {
+  it('case 15: distinctCount exact from unique normalized labels', () => {
     const result = deathCausesTopn(
       [{ cause: 'X' }, { cause: 'x ' }, { cause: '  x' }, { cause: 'Y' }],
       5,
@@ -120,13 +120,13 @@ describe('death-causes-topn fase i', () => {
     expect(result.totalValid).toBe(4)
   })
 
-  it('kasus 16: limit melebihi jumlah label unik kembalikan semua', () => {
+  it('case 16: a limit beyond the number of unique labels returns all', () => {
     const result = deathCausesTopn([{ cause: 'A' }, { cause: 'B' }], 99)
     expect(result.items).toHaveLength(2)
     expect(result.distinctCount).toBe(2)
   })
 
-  it('kasus 17: deterministik terhadap urutan input', () => {
+  it('case 17: deterministic with respect to input order', () => {
     const forward = deathCausesTopn(
       [{ cause: 'P' }, { cause: 'Q' }, { cause: 'P' }],
       5,
@@ -138,7 +138,7 @@ describe('death-causes-topn fase i', () => {
     expect(forward).toEqual(backward)
   })
 
-  it('kasus 18: parseDeathCauses meneruskan cause mentah sebagai array string', () => {
+  it('case 18: parseDeathCauses passes raw causes through as a string array', () => {
     expect(parseDeathCauses([{ cause: 'A' }, { cause: 'b' }])).toEqual(['A', 'b'])
   })
 })

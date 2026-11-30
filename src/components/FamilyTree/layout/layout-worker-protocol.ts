@@ -1,10 +1,10 @@
 /**
- * v458 fase 1: kontrak pesan request/response worker layout.
+ * v458 phase 1: layout worker request/response message contract.
  *
- * Semua tipe plain dan lolos structured clone. Payload input minimal
- * (id, name, generation, parentIds, spouseId, edges) sesuai Evidence 2
- * riset wake-324: node React Flow penuh membawa callbacks dan akan
- * memicu DataCloneError di postMessage.
+ * All types are plain and pass structured clone. The input payload is minimal
+ * (id, name, generation, parentIds, spouseId, edges) per Evidence 2 of the
+ * wake-324 research: a full React Flow node carries callbacks and would
+ * trigger DataCloneError in postMessage.
  */
 import type {
   TierPlanMemberInput,
@@ -33,12 +33,12 @@ export type LayoutWorkerRequest =
   | LayoutWorkerTierRequest
   | LayoutWorkerDagreRequest;
 
-/** Omit distributif: mempertahankan union, bukan merge keys. */
+/** Distributive Omit: keeps the union, does not merge keys. */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
   : never;
 
-/** Request tanpa requestId (diisi service saat kirim). */
+/** Request without requestId (filled in by the service when sending). */
 export type LayoutWorkerRequestInput = DistributiveOmit<
   LayoutWorkerRequest,
   'requestId'

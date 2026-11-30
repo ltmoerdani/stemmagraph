@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v148-ii: wiring DedupReviewMount ke Dashboard.
- * Store (auth, dashboard, family) dan react-i18next di-mock dengan pola
- * vi.hoisted + vi.mock seperti DedupReviewMount.test.tsx (v148-i), karena
- * folder __tests__ Dashboard ini baru. Fokus pengujian: panel dedup
- * tersembunyi secara default, tombol pemicu menampilkannya, dan setiap
- * keputusan reviewer diteruskan ke handler (log terstruktur, ADR 0009).
+ * GOAL v148-ii: wiring DedupReviewMount into the Dashboard.
+ * The stores (auth, dashboard, family) and react-i18next are mocked with the
+ * vi.hoisted + vi.mock pattern like DedupReviewMount.test.tsx (v148-i), because
+ * this Dashboard __tests__ folder is new. Test focus: the dedup panel
+ * is hidden by default, the trigger button shows it, and every
+ * reviewer decision is forwarded to the handler (structured log, ADR 0009).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
@@ -20,7 +20,7 @@ const { mockMembers } = vi.hoisted(() => ({
 vi.mock('../../../store/authStore', () => ({
   useAuthStore: (selector?: (s: unknown) => unknown) => {
     const state = {
-      user: { name: 'Pengguna Uji', email: 'uji@example.com', avatar: null },
+      user: { name: 'Test User', email: 'test@example.com', avatar: null },
     };
     return selector ? selector(state) : state;
   },
@@ -78,13 +78,13 @@ afterEach(() => {
 });
 
 describe('Dashboard dedup wiring (v148-ii)', () => {
-  it('kasus 1: panel dedup tidak tampil secara default', () => {
+  it('case 1: the dedup panel does not render by default', () => {
     render(<Dashboard />);
     expect(screen.queryByTestId('dedup-summary')).toBeNull();
     expect(screen.queryByTestId(`dedup-pair-${PAIR_AB}`)).toBeNull();
   });
 
-  it('kasus 2: tombol Cek Duplikat menampilkan panel dedup', () => {
+  it('case 2: the Check Duplicates button shows the dedup panel', () => {
     seedOnePair();
     render(<Dashboard />);
     fireEvent.click(screen.getByRole('button', { name: 'Cek Duplikat' }));
@@ -92,7 +92,7 @@ describe('Dashboard dedup wiring (v148-ii)', () => {
     expect(screen.getByTestId(`dedup-pair-${PAIR_AB}`)).toBeTruthy();
   });
 
-  it('kasus 3: klik accept memanggil handler (log terstruktur berisi pairId + decision)', () => {
+  it('case 3: clicking accept calls the handler (structured log containing pairId + decision)', () => {
     seedOnePair();
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     render(<Dashboard />);
@@ -106,7 +106,7 @@ describe('Dashboard dedup wiring (v148-ii)', () => {
     expect(payload.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
-  it('kasus 4: klik reject memanggil handler dengan decision REJECT', () => {
+  it('case 4: clicking reject calls the handler with decision REJECT', () => {
     seedOnePair();
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     render(<Dashboard />);
@@ -117,7 +117,7 @@ describe('Dashboard dedup wiring (v148-ii)', () => {
     expect(payload.decision).toBe('REJECT');
   });
 
-  it('kasus 5: klik skip memanggil handler dengan decision SKIP', () => {
+  it('case 5: clicking skip calls the handler with decision SKIP', () => {
     seedOnePair();
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     render(<Dashboard />);
@@ -128,7 +128,7 @@ describe('Dashboard dedup wiring (v148-ii)', () => {
     expect(payload.decision).toBe('SKIP');
   });
 
-  it('kasus 6: unmount bersih tanpa error dan panel hilang dari DOM', () => {
+  it('case 6: clean unmount without errors and the panel is gone from the DOM', () => {
     seedOnePair();
     const { unmount } = render(<Dashboard />);
     fireEvent.click(screen.getByRole('button', { name: 'Cek Duplikat' }));

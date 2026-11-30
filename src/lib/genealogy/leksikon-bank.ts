@@ -1,21 +1,22 @@
 /**
- * Bank leksikon: pencatatan lema yang belum tercatat di kamus baku,
- * lengkap dengan jangkar kutipan sumber.
+ * Leksikon bank: records lemmas not yet listed in standard dictionaries,
+ * together with their source quote anchors.
  *
- * Pure function: tanpa react, zustand, prisma, atau server.
+ * Pure function: no react, zustand, prisma, or server.
  *
- * Catatan sumber: teks sumber primer (Tuuk, Junghuhn, notes 551) tidak ada
- * di repo. Pada data awal, hanya "den stam van een' boom" yang tertulis
- * verbatim di kontrak v243i. Kutipan Junghuhn dan notes 551 adalah ringkasan
- * dari kontrak dan perlu diganti kutipan asli saat teks sumber tersedia.
+ * Source note: the primary source texts (Tuuk, Junghuhn, notes 551) are not
+ * in the repo. In the seed data, only "den stam van een' boom" is written
+ * verbatim in contract v243i. The Junghuhn quotes and notes 551 are summaries
+ * taken from the contract and must be replaced with the original quotes once
+ * the source texts are available.
  */
 
 export interface LeksikonSource {
-  /** Karya rujukan, misalnya nama pengarang dan tahun. */
+  /** Reference work, e.g. author name and year. */
   karya: string;
-  /** Lokasi di karya: volume, byte, halaman, atau nomor catatan. */
+  /** Location within the work: volume, byte, page, or note number. */
   lokasi: string;
-  /** Kutipan dari karya. */
+  /** Quote taken from the work. */
   kutipan: string;
 }
 
@@ -25,7 +26,7 @@ export interface LeksikonEntry {
   alias?: string[];
   dictionaryRecorded: boolean;
   sources: LeksikonSource[];
-  /** Catatan marga atau submarga terkait lema tutur. */
+  /** Marga or sub-marga note tied to the kinship lemma. */
   margaNote?: string;
 }
 
@@ -33,7 +34,7 @@ export type AddEntryResult =
   | { ok: true; entry: LeksikonEntry; merged: boolean }
   | { ok: false; error: 'duplicate-lemma'; lemma: string };
 
-/** Trim, lowercase, rapatkan spasi ganda. */
+/** Trim, lowercase, collapse repeated spaces. */
 export function normalizeQuery(query: string): string {
   return query.trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -58,7 +59,7 @@ const SEED: LeksikonEntry[] = [
     sources: [
       {
         karya: 'Tuuk, vol 2',
-        lokasi: 'byte 445197, hlm sekitar 113',
+        lokasi: 'byte 445197, p. approx. 113',
         kutipan: "den stam van een' boom",
       },
       {
@@ -75,7 +76,7 @@ const SEED: LeksikonEntry[] = [
     sources: [
       {
         karya: 'notes 551',
-        lokasi: 'footnote Dolok-Eik, hlm 95-96',
+        lokasi: 'footnote Dolok-Eik, pp. 95-96',
         kutipan: 'Dolok-Eik',
       },
     ],
@@ -87,18 +88,18 @@ const SEED: LeksikonEntry[] = [
     sources: [
       {
         karya: 'KamusLengkap Karo-Indonesia',
-        lokasi: 'halaman lema bengkila, sesi 264 6 Okt 2026',
+        lokasi: 'lemma page bengkila, session 264, 6 Oct 2026',
         kutipan: 'paman; suami dari saudara bapak',
       },
       {
         karya: 'Jamparing, Rambe 2025, DOI 10.57235/jamparing.v3i1.4771',
-        lokasi: 'teks lengkap, baris 173-174',
+        lokasi: 'full text, lines 173-174',
         kutipan:
           "Kaden are Bulang (grandfather), Nini (grandmother), Bapa (father), Nande (mother), Bengkila (the husband of the father's sister)",
       },
       {
         karya: 'Noviani 2025, PIPSI, DOI 10.26737/jpipsi.v10i1.6574',
-        lokasi: 'teks lengkap, baris 547',
+        lokasi: 'full text, line 547',
         kutipan: 'with greetings such as uncle, aunt, bengkila.',
       },
     ],
@@ -110,12 +111,12 @@ const SEED: LeksikonEntry[] = [
     sources: [
       {
         karya: 'KamusLengkap Karo-Indonesia',
-        lokasi: 'halaman lema silih, sesi 264 6 Okt 2026',
+        lokasi: 'lemma page silih, session 264, 6 Oct 2026',
         kutipan: 'saudara laki-laki dari istri',
       },
       {
         karya: 'Ginting 2017, OSF, DOI 10.31227/osf.io/mz6kh_v1',
-        lokasi: 'teks lengkap, baris 596-598',
+        lokasi: 'full text, lines 596-598',
         kutipan: 'Laki-laki atau saudara dari istri, dan sebaliknya.',
       },
     ],
@@ -127,12 +128,12 @@ const SEED: LeksikonEntry[] = [
     sources: [
       {
         karya: 'Tuuk 1861, vol 2 Bijvoegsel',
-        lokasi: 'hlm 543, leaf 557, baris 72119',
+        lokasi: 'p. 543, leaf 557, line 72119',
         kutipan: 'voeg in : (empung)',
       },
       {
         karya: 'Limbeng 2010, jlimbeng.blogspot.com',
-        lokasi: 'tabel perkade-kaden',
+        lokasi: 'perkade-kaden table',
         kutipan: 'Empung (Karo Jahe: Nono, kakek buyut)',
       },
     ],
@@ -145,13 +146,13 @@ const SEED: LeksikonEntry[] = [
     sources: [
       {
         karya: 'KamusKaro.net Kamus Bahasa Karo Online',
-        lokasi: 'halaman lema nini-ribu (www.kamuskaro.net/indonesia/nini-ribu.html)',
+        lokasi: 'lemma page nini-ribu (www.kamuskaro.net/indonesia/nini-ribu.html)',
         kutipan:
           'nini ribu adalah: panggilan terhadap nenek yang bermarga submarga perangin-angin',
       },
       {
         karya: 'Limbeng, SEKILAS ADAT BUDAYA KARO',
-        lokasi: 'blog jlimbeng.blogspot.com posting 22 Maret 2010, bagian sapaan butir 2',
+        lokasi: 'blog jlimbeng.blogspot.com post of 22 March 2010, greeting section item 2',
         kutipan: 'Beru Perangin-angin dipanggil Nini Ribu',
       },
     ],
@@ -163,18 +164,18 @@ const SEED: LeksikonEntry[] = [
     sources: [
       {
         karya: 'Ginting 2017, Adat Perkawinan Karo',
-        lokasi: 'teks lengkap, baris 770-771',
+        lokasi: 'full text, lines 770-771',
         kutipan:
           'masing masing agar dapat menerima calon kela (menantu laki-laki) dan calon (menantu perempuan)',
       },
       {
         karya: 'Woollams 1996, A Grammar of Karo Batak',
-        lokasi: 'teks lengkap, baris 3908',
+        lokasi: 'full text, line 3908',
         kutipan: 'kela ia : erkelakenca',
       },
       {
         karya: 'Jamparing dan Rambe 2025',
-        lokasi: 'teks lengkap, baris 233',
+        lokasi: 'full text, line 233',
         kutipan: 'Bere-bere mamana, one Kela mamina Sendalanen nandangi kalimbubu',
       },
     ],
@@ -183,17 +184,17 @@ const SEED: LeksikonEntry[] = [
 
 let bank: LeksikonEntry[] = SEED.map(cloneEntry);
 
-/** Kembalikan bank ke data awal (dipakai test). */
+/** Restore the bank to its seed data (used by tests). */
 export function resetLeksikonBank(): void {
   bank = SEED.map(cloneEntry);
 }
 
-/** Salinan dalam seluruh bank (read-only bagi pemanggil), dipakai modul bridge. */
+/** Deep copy of the whole bank (read-only for callers), used by the bridge module. */
 export function getLeksikonBank(): LeksikonEntry[] {
   return bank.map(cloneEntry);
 }
 
-/** Resolve lewat lemma atau anggota alias, dua arah. */
+/** Resolve via lemma or alias member, in both directions. */
 export function lookupLeksikon(query: string): LeksikonEntry | undefined {
   const q = normalizeQuery(query);
   if (q === '') return undefined;
@@ -202,9 +203,9 @@ export function lookupLeksikon(query: string): LeksikonEntry | undefined {
 }
 
 /**
- * Tambah entri. Bila lemma baru sudah dipakai entri lain, entri diterima
- * hanya jika alias-nya menghubungkan ke entri itu; hasilnya digabung
- * sebagai alias baru. Selain itu ditolak sebagai duplikat.
+ * Add an entry. When the new lemma is already used by another entry, the entry
+ * is accepted only if one of its aliases connects to that entry; the result is
+ * merged in as a new alias. Otherwise it is rejected as a duplicate.
  */
 export function addEntry(entry: LeksikonEntry): AddEntryResult {
   const lemmaKey = normalizeQuery(entry.lemma);
@@ -237,12 +238,12 @@ export function addEntry(entry: LeksikonEntry): AddEntryResult {
 }
 
 /**
- * Kumpulkan marga unik dari seluruh bank sebagai saran pengisian
- * margaNote. Nilai di-trim, kosong dibuang, dedup longgar lewat
- * isSameMarga sehingga varian case, spasi, dan hyfen melipat ke satu
- * nilai; bentuk dari entri pertama yang menang jadi kanonik. Sort
- * localeCompare dijalankan setelah dedup. Parameter opsional hanya
- * untuk keterujian; tanpa argumen membaca bank.
+ * Collect unique marga values from the whole bank as fill-in suggestions for
+ * margaNote. Values are trimmed, empties dropped, then loosely deduped via
+ * isSameMarga so case, space, and hyphen variants fold into a single value;
+ * the form from the first entry wins as canonical. The localeCompare sort
+ * runs after dedup. The optional parameter exists only for testability;
+ * without an argument the bank is read.
  */
 export function suggestMargaValues(
   entries: LeksikonEntry[] = getLeksikonBank(),
@@ -258,21 +259,20 @@ export function suggestMargaValues(
 }
 
 /**
- * Normalisasi ringan sebuah marga: buang spasi di kedua ujung lalu
- * lipat rangkaian spasi menjadi satu spasi. Bentuk huruf dipertahankan
- * apa adanya; fungsi ini tidak mengubah case.
+ * Light normalization of a marga: drop spaces at both ends, then fold runs
+ * of spaces into a single space. Letter case is kept as is; this function
+ * does not change case.
  */
 export function normalizeMarga(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ');
 }
 
 /**
- * Bandingkan dua marga secara longgar. Mengembalikan false bila salah
- * satu nilai undefined atau kosong setelah trim; true bila kunci
- * perbandingan keduanya identik. Kunci dibentuk dari lowercase,
- * spasi-collapse, dan hyfen yang diperlakukan setara spasi, sehingga
- * "Perangin-angin", "perangin-angin", dan "perangin  angin"
- * dianggap sama.
+ * Compare two marga values loosely. Returns false when either value is
+ * undefined or empty after trimming; true when both comparison keys are
+ * identical. The key is built from lowercase, collapsed spaces, and hyphens
+ * treated as equivalent to spaces, so "Perangin-angin", "perangin-angin",
+ * and "perangin  angin" are considered the same.
  */
 export function isSameMarga(
   a: string | undefined,
@@ -286,36 +286,36 @@ export function isSameMarga(
 }
 
 /**
- * Kelompok varian ejaan terkurasi satu marga (v252-vi). Anggota satu
- * kelompok adalah ejaan berbeda untuk marga yang sama, bukan marga
- * berbeda. Bank entry tidak digabung dan tidak diubah; kelompok ini
- * hanya lapisan baca untuk pencarian.
+ * Curated groups of spelling variants for a single marga (v252-vi). The
+ * members of one group are different spellings of the same marga, not
+ * different margas. Bank entries are neither merged nor changed; these
+ * groups are only a read layer for search.
  *
- * Sumber (akses 8 Okt 2026):
- * - Wikipedia ID Sigalingging (riset R-020): Galingging dan Sigalingging
- *   adalah satu marga dua ejaan, jadi dipasangkan di sini.
- * - Wikipedia ID Saragih oldid 30001542 (verifikasi PM first-hand):
- *   Garingging adalah cabang asli marga Saragih Simalungun, sedangkan
- *   Sigalingging adalah marga Toba kelompok Parna. Garingging sengaja
- *   TIDAK dikelompokkan bersama keduanya dan dipakai sebagai kasus
- *   negatif pengunci di testfile.
+ * Sources (accessed 8 Oct 2026):
+ * - Wikipedia ID Sigalingging (research R-020): Galingging and Sigalingging
+ *   are one marga with two spellings, so they are paired here.
+ * - Wikipedia ID Saragih oldid 30001542 (PM first-hand verification):
+ *   Garingging is the original branch of the Simalungun Saragih marga, while
+ *   Sigalingging is a Toba marga of the Parna group. Garingging is
+ *   deliberately NOT grouped with either of them and is used as the locking
+ *   negative case in the testfile.
  */
 export const MARGA_VARIAN_EQUIV: string[][] = [
   ['Galingging', 'Sigalingging'],
 ];
 
 /**
- * Kembalikan varian ejaan lain untuk sebuah marga (v252-vi).
+ * Return the other spelling variants for a marga (v252-vi).
  *
- * Bila input cocok (via isSameMarga) dengan salah satu anggota kelompok
- * di MARGA_VARIAN_EQUIV, seluruh anggota lain kelompok itu dikembalikan
- * memakai bentuk kanonik seed. Di luar itu, fungsi tetap mengembalikan
- * kandidat komposit rapat: bentuk input setelah normalizeMarga lalu
- * semua spasi dan hyfen dibuang, berguna untuk pencocokan bentuk rapat
- * seperti PeranginAngin. Input undefined atau kosong setelah trim
- * mengembalikan array kosong.
+ * When the input matches (via isSameMarga) one member of a group in
+ * MARGA_VARIAN_EQUIV, every other member of that group is returned using the
+ * seed canonical form. Beyond that, the function still returns a compact
+ * composite candidate: the input after normalizeMarga with all spaces and
+ * hyphens stripped, which is useful for matching compact forms such as
+ * PeranginAngin. Input that is undefined or empty after trimming returns an
+ * empty array.
  *
- * Pure: tanpa I/O, tanpa mutasi bank, deterministik.
+ * Pure: no I/O, no bank mutation, deterministic.
  */
 export function varianEquiv(marga: string | undefined): string[] {
   if (marga === undefined) return [];

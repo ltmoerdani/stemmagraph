@@ -6,34 +6,34 @@ import {
 } from './kinship-aliases'
 
 /**
- * v253-xxi: gelombang dua istilah orang tua, 3 key baru uwa nyokap bokap
- * (kontrak PM v253-xxi 12 Okt 2026). Uwa parent-sibling depth 1 tanpa
- * qualifier tanpa region, dual-source Wiktionary ID revid 1244411 plus
- * Wikisastra jv revid 158484, dua lema KBBI VI non-kekerabatan dijaga
- * tidak dipetakan. Nyokap dan bokap parent depth 1 qualifier cak prokem
- * Jakarta, dual-source KBBI VI plus Wiktionary ID revid 1231051 dan
- * 1466248. Total key global naik PERSIS 3 (103 jadi 106).
+ * v253-xxi: parent-term wave two, 3 new keys uwa nyokap bokap
+ * (PM contract v253-xxi 12 Oct 2026). Uwa parent-sibling depth 1 without a
+ * qualifier without a region, dual-source Wiktionary ID revid 1244411 plus
+ * Wikisastra jv revid 158484, two non-kinship KBBI VI lemmas guarded and not
+ * mapped. Nyokap and bokap parent depth 1 qualifier cak prokem Jakarta,
+ * dual-source KBBI VI plus Wiktionary ID revid 1231051 and 1466248.
+ * The global key total rises by EXACTLY 3 (103 to 106).
  */
 describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
-  it('1. tiga key baru live di Object.keys(KINSHIP_ALIASES)', () => {
+  it('1. three new keys live in Object.keys(KINSHIP_ALIASES)', () => {
     const keys = Object.keys(KINSHIP_ALIASES)
     expect(keys).toContain('uwa')
     expect(keys).toContain('nyokap')
     expect(keys).toContain('bokap')
   })
 
-  it('2. resolveAlias uwa positif kind parent-sibling', () => {
+  it('2. resolveAlias uwa positive, kind parent-sibling', () => {
     const r = resolveAlias('uwa')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('parent-sibling')
   })
 
-  it('3. resolveAlias nyokap dan bokap positif kind parent', () => {
+  it('3. resolveAlias nyokap and bokap positive, kind parent', () => {
     expect(resolveAlias('nyokap')?.kind).toBe('parent')
     expect(resolveAlias('bokap')?.kind).toBe('parent')
   })
 
-  it('4. kind dan depth eksak per key, ketiganya depth 1', () => {
+  it('4. exact kind and depth per key, all three depth 1', () => {
     expect(KINSHIP_ALIASES['uwa']).toMatchObject({
       kind: 'parent-sibling',
       depth: 1,
@@ -48,7 +48,7 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     })
   })
 
-  it('5. qualifier cak untuk nyokap dan bokap, uwa tanpa qualifier tanpa region', () => {
+  it('5. qualifier cak for nyokap and bokap, uwa without qualifier without region', () => {
     expect(KINSHIP_ALIASES['nyokap']?.qualifier).toBe('cak')
     expect(KINSHIP_ALIASES['bokap']?.qualifier).toBe('cak')
     expect(KINSHIP_ALIASES['uwa']?.qualifier).toBeUndefined()
@@ -57,12 +57,12 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(KINSHIP_ALIASES['bokap']?.region).toBeUndefined()
   })
 
-  it('6. guard total key global PERSIS 106: Object.keys dan aliasKinds', () => {
+  it('6. global key-total guard EXACTLY 145: Object.keys and aliasKinds', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('7. guard negatif KBBI VI uwa: u.wa1 sapaan santun dan u.wa2 Mee tidak dipetakan, entri uwa tak bergeser', () => {
+  it('7. negative guard KBBI VI uwa: u.wa1 polite address and u.wa2 Mee not mapped, uwa entry unmoved', () => {
     expect(resolveAlias('u.wa1')).toBeNull()
     expect(resolveAlias('u.wa2')).toBeNull()
     const note = KINSHIP_ALIASES['uwa']?.note ?? ''
@@ -72,14 +72,14 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(KINSHIP_ALIASES['uwa']?.kind).toBe('parent-sibling')
   })
 
-  it('8. guard varian uak dan uwak tetap DITAHAN nihil (pakde.test baris 45-48 utuh)', () => {
+  it('8. guard that the uak and uwak variants stay HELD null (pakde.test lines 45-48 intact)', () => {
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('uak')
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('uwak')
     expect(resolveAlias('uak')).toBeNull()
     expect(resolveAlias('uwak')).toBeNull()
   })
 
-  it('9. guard makna 2 Wiktionary uwa (sapaan orang lebih tua bukan kerabat) hanya note, tidak jadi key', () => {
+  it('9. guard Wiktionary uwa meaning 2 (address for an older non-relative) note only, not a key', () => {
     const note = KINSHIP_ALIASES['uwa']?.note ?? ''
     expect(note).toContain('orang yang lebih tua yang bukan kerabat')
     const uwaKeys = Object.keys(KINSHIP_ALIASES).filter((k) => k.includes('uwa'))
@@ -88,14 +88,14 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(resolveAlias('kerabat')).toBeNull()
   })
 
-  it('10. guard turunan kenyokapan dan kebokapan nihil', () => {
+  it('10. guard that the kenyokapan and kebokapan derivatives are null', () => {
     expect(resolveAlias('kenyokapan')).toBeNull()
     expect(resolveAlias('kebokapan')).toBeNull()
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('kenyokapan')
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('kebokapan')
   })
 
-  it('11. relasi terbalik tidak tertukar: nyokap bokap parent VS uwa parent-sibling', () => {
+  it('11. reciprocal relation not swapped: nyokap bokap parent VS uwa parent-sibling', () => {
     expect(resolveAlias('nyokap')?.kind).not.toBe('parent-sibling')
     expect(resolveAlias('bokap')?.kind).not.toBe('parent-sibling')
     expect(resolveAlias('uwa')?.kind).not.toBe('parent')
@@ -104,7 +104,7 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(resolveAlias('uwa')?.kind).toBe('parent-sibling')
   })
 
-  it('12. guard homonim antarbahasa halaman Wiktionary uwa: blok Betawi Banjar Hausa tidak dipetakan, tercatat di note', () => {
+  it('12. cross-language homograph guard on the Wiktionary uwa page: Betawi Banjar Hausa blocks not mapped, recorded in the note', () => {
     const note = KINSHIP_ALIASES['uwa']?.note ?? ''
     expect(note).toContain('Betawi')
     expect(note).toContain('Banjar')
@@ -112,7 +112,7 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(KINSHIP_ALIASES['uwa']?.region).toBeUndefined()
   })
 
-  it('13. uwa netral gender hanya note, nihil key turunan gender', () => {
+  it('13. uwa gender-neutral note only, no gender-derivative keys', () => {
     const note = KINSHIP_ALIASES['uwa']?.note ?? ''
     expect(note).toContain('netral gender')
     expect(resolveAlias('uwa laki')).toBeNull()
@@ -121,7 +121,7 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(resolveAlias('uwa perempuan')).toBeNull()
   })
 
-  it('14. note nyokap: glosa ibu, prokem Jakarta, KBBI VI nyo.kap, antonim bokap, hipernim bonyok', () => {
+  it('14. nyokap note: ibu gloss, prokem Jakarta, KBBI VI nyo.kap, antonym bokap, hypernym bonyok', () => {
     const note = KINSHIP_ALIASES['nyokap']?.note ?? ''
     expect(note).toContain('ibu')
     expect(note).toContain('prokem Jakarta')
@@ -131,7 +131,7 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(note).toContain('1231051')
   })
 
-  it('15. note bokap: glosa ayah, prokem Jakarta, KBBI VI bo.kap, label adjektiva Wiktionary dicatat jujur', () => {
+  it('15. bokap note: ayah gloss, prokem Jakarta, KBBI VI bo.kap, Wiktionary adjective label recorded honestly', () => {
     const note = KINSHIP_ALIASES['bokap']?.note ?? ''
     expect(note).toContain('ayah')
     expect(note).toContain('prokem Jakarta')
@@ -140,7 +140,7 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(note).toContain('keanehan leksikografis')
   })
 
-  it('16. note uwa: dual-source revid 1244411 dan Wikisastra jv 158484, etimologi Jawa Kuno, senioritas kakak di note', () => {
+  it('16. uwa note: dual-source revid 1244411 and Wikisastra jv 158484, Old Javanese etymology, older-sibling seniority in the note', () => {
     const note = KINSHIP_ALIASES['uwa']?.note ?? ''
     expect(note).toContain('1244411')
     expect(note).toContain('158484')
@@ -149,7 +149,7 @@ describe('kinship-aliases prokem parent uwa nyokap bokap (v253-xxi)', () => {
     expect(note).toContain('senioritas')
   })
 
-  it('17. normalisasi standar berlaku untuk ketiga key: kapital dan spasi pinggir', () => {
+  it('17. standard normalization applies to all three keys: capitalization and edge spaces', () => {
     expect(resolveAlias('UWA')).toEqual(resolveAlias('uwa'))
     expect(resolveAlias('  Nyokap ')).toEqual(resolveAlias('nyokap'))
     expect(resolveAlias('BOKAP')).toEqual(resolveAlias('bokap'))

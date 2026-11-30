@@ -5,17 +5,18 @@ import {
 } from '../../lib/crypto/event-payload-cipher';
 
 /**
- * Helper crypto wiring bersama untuk lapisan IO erasure (GOAL v422 SLICE 2C
- * bagian 1). Mengikat family-key-store dan event-payload-cipher ke bentuk
- * siap pakai untuk route/scheduler: resolve treeId member dari prisma,
- * enkripsi event fail-open terkontrol saat env belum siap, serta filter
- * baris event per member dengan dekripsi aman (baris rusak dilewati, tidak
- * pernah melempar). Prisma di-inject sebagai tipe struktural, tanpa import
- * client konkret. Sejak v423 slice 3b1, baris event dengan keyId generasi
- * lama tetap terbaca lewat resolver DEK per keyId opsional. Bebas em dash.
+ * Shared crypto wiring helpers for the erasure IO layer (GOAL v422 SLICE 2C
+ * part 1). Binds family-key-store and event-payload-cipher into a shape
+ * ready for routes/schedulers: resolve a member's treeId from prisma,
+ * encrypt events with controlled fail-open when the env is not ready, and
+ * filter event rows per member with safe decryption (broken rows are
+ * skipped, never thrown). Prisma is injected as a structural type, without
+ * importing the concrete client. Since v423 slice 3b1, event rows with an
+ * older-generation keyId remain readable through an optional per-keyId DEK
+ * resolver. No em dashes.
  */
 
-/** Bentuk prisma minimal untuk resolve treeId member. Struktural, di-inject. */
+/** Minimal prisma shape for resolving a member's treeId. Structural, injected. */
 export interface ErasureCryptoPrismaClient {
   familyMember: {
     findUnique(args: {
@@ -25,13 +26,13 @@ export interface ErasureCryptoPrismaClient {
   };
 }
 
-// Resolver DEK berdasar keyId: mengembalikan Buffer kunci atau null bila
-// keyId tidak dikenal atau kunci tidak bisa dibaca. Tidak pernah melempar.
+// DEK resolver keyed by keyId: returns the key Buffer or null when the
+// keyId is unknown or the key cannot be read. Never throws.
 export type DekForKeyIdResolver = (keyId: string) => Buffer | null;
 
-// Closure resolver DEK per keyId untuk satu treeId: membungkus getDekByKeyId
-// dengan try/catch sehingga selalu null bila gagal, tanpa pernah membuat
-// kunci baru. Tidak pernah me-log materi kunci.
+// Per-keyId DEK resolver closure for one treeId: wraps getDekByKeyId in
+// try/catch so it always returns null on failure, without ever creating a
+// new key. Never logs key material.
 export function resolveDekForKeyId(treeId: string): DekForKeyIdResolver {
   return (keyId: string): Buffer | null => {
     try {
@@ -42,8 +43,8 @@ export function resolveDekForKeyId(treeId: string): DekForKeyIdResolver {
   };
 }
 
-// Resolve treeId milik seorang member: null bila member tidak ada atau
-// treeId kosong. Pola identik erasure-notify-wiring.ts.
+// Resolve the treeId that owns a member: null when the member does not
+// exist or the treeId is empty. Identical to erasure-notify-wiring.ts.
 export async function resolveTreeIdForMember(
   prisma: ErasureCryptoPrismaClient,
   memberId: string,
@@ -58,10 +59,10 @@ export async function resolveTreeIdForMember(
   return member.treeId;
 }
 
-// Enkripsi event untuk penulisan: bila DEK tidak bisa disiapkan (misal
-// STMG_MASTER_KEY kosong) event diteruskan sebagai plaintext JSON dengan
-// flag encrypted false, fail-open terkontrol. console.warn satu baris dan
-// tidak pernah memuat isi payload.
+// Encrypt an event for writing: when the DEK cannot be prepared (for
+// example, STMG_MASTER_KEY is empty) the event is passed through as
+// plaintext JSON with the encrypted flag false, controlled fail-open. A
+// single-line console.warn that never includes the payload contents.
 export function encryptEventForWrite(
   treeId: string,
   payload: unknown,
@@ -74,8 +75,8 @@ export function encryptEventForWrite(
     keyId = resolved.keyId;
   } catch (error) {
     const reason =
-      error instanceof Error ? error.message : 'kesalahan tidak diketahui';
-    console.warn(`Event keluarga tersimpan tanpa enkripsi, DEK tidak tersedia: ${reason}`);
+      error instanceof Error ? error.message : 'unknown error';
+    console.warn(`Family event stored without encryption, DEK unavailable: ${reason}`);
     return { stored: JSON.stringify(payload), encrypted: false };
   }
   return {
@@ -84,9 +85,9 @@ export function encryptEventForWrite(
   };
 }
 
-// Cek kepemilikan event: payload wajib objek dengan field memberId yang
-// cocok dengan parameter. Objek lain, null, atau tipe primitif dianggap
-// bukan milik member mana pun.
+// Check event ownership: the payload must be an object whose memberId field
+// matches the parameter. Any other object, null, or primitive type is
+// treated as belonging to no member.
 function isEventForMember(payload: unknown, memberId: string): boolean {
   if (payload === null || typeof payload !== 'object') {
     return false;
@@ -94,9 +95,10 @@ function isEventForMember(payload: unknown, memberId: string): boolean {
   return (payload as { memberId?: unknown }).memberId === memberId;
 }
 
-// Resolve DEK untuk treeId tanpa melempar: bungkus getOrCreateDek dengan
-// try/catch, null bila gagal (mis. STMG_MASTER_KEY kosong atau kunci rusak
-// di disk). Tidak pernah me-log isi kunci maupun materi turunannya.
+// Resolve the DEK for a treeId without throwing: wraps getOrCreateDek in
+// try/catch, null on failure (for example, STMG_MASTER_KEY is empty or the
+// key is corrupt on disk). Never logs the key contents or any derived
+// material.
 export function resolveDekOrNull(
   treeId: string,
 ): { dek: Buffer; keyId: string } | null {
@@ -107,11 +109,12 @@ export function resolveDekOrNull(
   }
 }
 
-// Pilih DEK dan keyId untuk satu row terenkripsi (prefix v1: atau v2:).
-// Bila resolver diset, keyId dibaca dari envelope row itu dan DEK dicari
-// lewat resolver; null dari resolver berarti fallback ke pasangan dek dan
-// keyId parameter seperti jalur lama. Tanpa resolver, perilaku existing
-// 100 persen dipertahankan. Mengembalikan null bila keduanya nihil.
+// Pick the DEK and keyId for one encrypted row (v1: or v2: prefix).
+// When the resolver is set, the keyId is read from that row's envelope and
+// the DEK is looked up through the resolver; a null from the resolver means
+// fall back to the dek and keyId parameters like the old path. Without a
+// resolver, the existing behavior is preserved 100 percent. Returns null
+// when both are absent.
 function pilihDekForRow(
   payloadJson: string,
   dek: Buffer | null,
@@ -133,9 +136,9 @@ function pilihDekForRow(
   return dek === null ? null : { dek, keyId };
 }
 
-// Dekripsi satu row terenkripsi v1 atau v2 dengan pasangan dek dan keyId
-// yang sudah dipilih. v2 memakai AAD binding memberId, v1 tanpa memberId.
-// Melempar bila gagal, penanganan skip ada di pemanggil.
+// Decrypt one v1 or v2 encrypted row with the already-selected dek and keyId
+// pair. v2 uses AAD binding on memberId, v1 without memberId. Throws on
+// failure; skip handling lives in the caller.
 function dekripsiRowTerenkripsi(
   dek: Buffer,
   keyId: string,
@@ -148,15 +151,16 @@ function dekripsiRowTerenkripsi(
   return decryptEventPayload(dek, keyId, stored).payload;
 }
 
-// Seleksi plus konversi baris event per member ke plaintext. Row terenkripsi
-// (prefix v1: atau v2:) hanya bisa dibaca bila dek tersedia: dengan resolver
-// opsional, keyId diambil dari envelope row itu sehingga generasi kunci lama
-// tetap terbaca; tanpa resolver, jalur lama dipakai apa adanya. Bila dek null
-// atau dekripsi gagal, row di-skip dengan console.error tanpa membocorkan
-// materi kunci; bila berhasil dan payload milik member, kembalikan row dengan
-// payloadJson berupa JSON plaintext hasil dekripsi. Row legacy (tanpa
-// prefix) diparse langsung: bukan JSON valid di-skip dengan console.error,
-// milik member dikembalikan apa adanya dengan payloadJson asli.
+// Select and convert event rows per member to plaintext. Encrypted rows
+// (v1: or v2: prefix) can only be read when a dek is available: with the
+// optional resolver, the keyId is taken from that row's envelope so older
+// key generations remain readable; without a resolver, the old path is used
+// as is. If the dek is null or decryption fails, the row is skipped with
+// console.error without leaking key material; on success, when the payload
+// belongs to the member, the row is returned with payloadJson as the
+// decrypted plaintext JSON. Legacy rows (no prefix) are parsed directly: an
+// invalid JSON payload is skipped with console.error, and a payload that
+// belongs to the member is returned as is with the original payloadJson.
 export function listMemberEventRows(
   rows: Array<{ type: string; payloadJson: string }>,
   dek: Buffer | null,
@@ -173,7 +177,7 @@ export function listMemberEventRows(
       const terpilih = pilihDekForRow(row.payloadJson, dek, keyId, resolveDekForKeyId);
       if (terpilih === null) {
         console.error(
-          `Row event terenkripsi dilewati, DEK tidak tersedia untuk keyId ${keyId}`,
+          `Encrypted event row skipped, DEK unavailable for keyId ${keyId}`,
         );
         continue;
       }
@@ -187,8 +191,8 @@ export function listMemberEventRows(
         );
       } catch (error) {
         const reason =
-          error instanceof Error ? error.message : 'kesalahan tidak diketahui';
-        console.error(`Row event terenkripsi gagal dekripsi, dilewati: ${reason}`);
+          error instanceof Error ? error.message : 'unknown error';
+        console.error(`Encrypted event row failed to decrypt, skipped: ${reason}`);
         continue;
       }
       if (isEventForMember(payload, memberId)) {
@@ -196,12 +200,12 @@ export function listMemberEventRows(
       }
       continue;
     }
-    // Legacy plaintext: JSON polos tanpa prefix, diparse tanpa DEK.
+    // Legacy plaintext: plain JSON without a prefix, parsed without a DEK.
     let legacyPayload: unknown;
     try {
       legacyPayload = JSON.parse(row.payloadJson) as unknown;
     } catch {
-      console.error('Row event legacy bukan JSON valid, dilewati');
+      console.error('Legacy event row is not valid JSON, skipped');
       continue;
     }
     if (isEventForMember(legacyPayload, memberId)) {
@@ -211,14 +215,15 @@ export function listMemberEventRows(
   return result;
 }
 
-// Filter baris event per member. Row terenkripsi (prefix v1: atau v2:)
-// didukung multi-key lewat resolver DEK per keyId opsional: keyId dibaca
-// dari envelope row, generasi lama tetap terbaca, fallback ke dek param
-// bila resolver nihil. Row terenkripsi tanpa dek yang cocok dilewati, dan
-// baris yang gagal dekripsi (tampered, AAD mismatch, format rusak)
-// dilewati dengan console.error tanpa membocorkan materi kunci. Row legacy
-// plaintext diparse langsung tanpa DEK. Baris yang lolos disertakan apa
-// adanya dengan payloadJson asli, tidak pernah menulis ulang isi row.
+// Filter event rows per member. Encrypted rows (v1: or v2: prefix) are
+// supported multi-key through the optional per-keyId DEK resolver: the keyId
+// is read from the row envelope, older generations remain readable, and it
+// falls back to the dek param when the resolver returns nothing. Encrypted
+// rows without a matching dek are skipped, and rows that fail decryption
+// (tampered, AAD mismatch, broken format) are skipped with console.error
+// without leaking key material. Legacy plaintext rows are parsed directly
+// without a DEK. Rows that pass are included as is with the original
+// payloadJson; row contents are never rewritten.
 export function filterEventsByMember(
   rows: Array<{ type: string; payloadJson: string }>,
   dek: Buffer | null,
@@ -235,7 +240,7 @@ export function filterEventsByMember(
       const terpilih = pilihDekForRow(row.payloadJson, dek, keyId, resolveDekForKeyId);
       if (terpilih === null) {
         console.error(
-          `Row event terenkripsi dilewati, DEK tidak tersedia untuk keyId ${keyId}`,
+          `Encrypted event row skipped, DEK unavailable for keyId ${keyId}`,
         );
         continue;
       }
@@ -249,8 +254,8 @@ export function filterEventsByMember(
         );
       } catch (error) {
         const reason =
-          error instanceof Error ? error.message : 'kesalahan tidak diketahui';
-        console.error(`Row event terenkripsi gagal dekripsi, dilewati: ${reason}`);
+          error instanceof Error ? error.message : 'unknown error';
+        console.error(`Encrypted event row failed to decrypt, skipped: ${reason}`);
         continue;
       }
       if (isEventForMember(payload, memberId)) {
@@ -258,12 +263,12 @@ export function filterEventsByMember(
       }
       continue;
     }
-    // Legacy plaintext: JSON polos tanpa prefix, diparse tanpa DEK.
+    // Legacy plaintext: plain JSON without a prefix, parsed without a DEK.
     let legacyPayload: unknown;
     try {
       legacyPayload = JSON.parse(row.payloadJson) as unknown;
     } catch {
-      console.error('Row event legacy bukan JSON valid, dilewati');
+      console.error('Legacy event row is not valid JSON, skipped');
       continue;
     }
     if (isEventForMember(legacyPayload, memberId)) {

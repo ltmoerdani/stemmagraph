@@ -1,11 +1,11 @@
 /**
- * TemplatePicker (GOAL v154 fase ii): pemilih seed template di flow onboarding.
+ * TemplatePicker (GOAL v154 phase ii): the seed template picker in the onboarding flow.
  *
- * Komponen presentational murni: menerima daftar SeedTemplate (default
- * SEED_TEMPLATES dari lib/onboarding), merender satu kartu tombol per
- * template, dan melaporkan pilihan user lewat onSelect. Validasi struktur
- * didelegasikan ke validateSeedTemplate; template bermasalah dirender
- * disabled dengan title berisi gabungan alasan.
+ * A purely presentational component: it receives a list of SeedTemplate (default
+ * SEED_TEMPLATES from lib/onboarding), renders one button card per
+ * template, and reports the user choice through onSelect. Structure validation
+ * is delegated to validateSeedTemplate; a problematic template renders
+ * disabled with a title containing the combined reasons.
  */
 import {
   SEED_TEMPLATES,

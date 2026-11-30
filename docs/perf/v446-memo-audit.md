@@ -1,34 +1,34 @@
-# Audit Memoisasi Kanvas dan Edge (Task v446 STG Canvas Memo Fase 1)
+# Canvas and Edge Memoization Audit (Task v446 STG Canvas Memo Phase 1)
 
-Tanggal: 2026-11-13. Berdasarkan temuan audit v442 (docs/perf/v442-canvas-props-audit.md).
+Date: 2026-11-13. Based on the v442 audit findings (docs/perf/v442-canvas-props-audit.md).
 
-## 1. Daftar Komponen Custom Node/Edge dan Props ReactFlow
+## 1. List of Custom Node/Edge Components and ReactFlow Props
 
-- FamilyMemberNode: custom node (`familyMember`), menerima `data` ({ member, onEdit, onDelete, onAddChild, onAddSpouse, hiddenDescendantCount, onExpandBranch }) dan prop `selected` dari React Flow.
-- MarriageEdge: custom edge (`marriage`), menerima EdgeProps ({ id, sourceX, sourceY, targetX, targetY, style, markerEnd, data }).
-- ParentChildEdge: custom edge (`parentChild`), menerima EdgeProps.
-- SiblingEdge: custom edge (`sibling`), menerima EdgeProps.
+- FamilyMemberNode: custom node (`familyMember`), receives `data` ({ member, onEdit, onDelete, onAddChild, onAddSpouse, hiddenDescendantCount, onExpandBranch }) and the `selected` prop from React Flow.
+- MarriageEdge: custom edge (`marriage`), receives EdgeProps ({ id, sourceX, sourceY, targetX, targetY, style, markerEnd, data }).
+- ParentChildEdge: custom edge (`parentChild`), receives EdgeProps.
+- SiblingEdge: custom edge (`sibling`), receives EdgeProps.
 
-## 2. Status Memo Sebelum (Temuan v442 P-01..P-06, T-01/T-02/T-05/T-06)
+## 2. Memo Status Before (v442 Findings P-01..P-06, T-01/T-02/T-05/T-06)
 
-- P-01 (medium): effect revealMemberId bergantung array nodes penuh (ReactFlowFamilyTree), effect jalan tiap frame drag.
-- P-02 (low): proOptions objek literal inline di JSX, referensi baru tiap render.
-- P-03 (low): getSnapGrid(layoutDirection) dipanggil dua kali di JSX, objek baru tiap render.
-- P-04 (low): handler inline di Panel (onGridTypeChange, onClose/onSave MemberEditModal).
-- P-05 (medium): MiniMap, ExportControls, ImportControls, FamilyTreeControls belum dibungkus memo.
-- P-06 (low): nodeColor MiniMap inline, fungsi baru tiap render.
-- T-01 (high): TreeCanvas destructuring penuh useFamilyStore() tanpa selector.
-- T-02 (high): state pan/zoom di komponen pemilik daftar kartu, re-render tiap mousemove.
-- T-05 (medium): effect event listener bergantung callback yang identitasnya berubah tiap panOffset berubah.
-- T-06 (low): MemberCard dan EditableMemberCard menerima objek position baru tiap render, tanpa memo.
+- P-01 (medium): the revealMemberId effect depends on the full nodes array (ReactFlowFamilyTree), the effect runs every drag frame.
+- P-02 (low): proOptions is an inline object literal in JSX, a new reference every render.
+- P-03 (low): getSnapGrid(layoutDirection) is called twice in JSX, a new object every render.
+- P-04 (low): inline handlers on Panel (onGridTypeChange, onClose/onSave MemberEditModal).
+- P-05 (medium): MiniMap, ExportControls, ImportControls, FamilyTreeControls are not yet wrapped in memo.
+- P-06 (low): MiniMap nodeColor is inline, a new function every render.
+- T-01 (high): TreeCanvas full useFamilyStore() destructuring without a selector.
+- T-02 (high): pan/zoom state in the component that owns the card list, re-render on every mousemove.
+- T-05 (medium): the event listener effect depends on callbacks whose identity changes whenever panOffset changes.
+- T-06 (low): MemberCard and EditableMemberCard receive a new position object every render, without memo.
 
-Status komponen node/edge: FamilyMemberNode sudah memo sejak S-09; MarriageEdge, ParentChildEdge, SiblingEdge sudah memo sejak S-04.
+Node/edge component status: FamilyMemberNode has been memoized since S-09; MarriageEdge, ParentChildEdge, SiblingEdge have been memoized since S-04.
 
-## 3. Yang Diubah (v446)
+## 3. What Changed (v446)
 
-1. ReactFlowFamilyTree.tsx: proOptions di-hoist ke konstanta module scope (P-02); snapGrid/snapToGrid di-memo satu kali per layoutDirection (P-03); handler Panel inline dipindah ke useCallback (P-04); nodeColor MiniMap di-hoist ke module scope (P-06); effect revealMemberId tidak lagi bergantung array nodes penuh, node dibaca via getNodes() dari useReactFlow (P-01).
-2. TreeCanvas.tsx: selector granular zustand per field dengan useShallow (T-01); kalkulasi canvasDimensions dan memberPositions dibungkus useMemo (T-02/T-03 terkait); filteredMembers dibungkus useMemo (T-04 terkait).
-3. MemberCard.tsx dan EditableMemberCard.tsx: dibungkus React.memo (M-01/T-06) dan selector granular selectedMember/editMode/setSelectedMember (M-02).
-4. Test guard struktural baru: src/components/FamilyTree/__tests__/memo-guard-v446.test.ts, memindai source via fs dan assert pola memo/useCallback/larangan filter nodes penuh di badan render komponen.
+1. ReactFlowFamilyTree.tsx: proOptions hoisted to a module-scope constant (P-02); snapGrid/snapToGrid memoized once per layoutDirection (P-03); inline Panel handlers moved to useCallback (P-04); MiniMap nodeColor hoisted to module scope (P-06); the revealMemberId effect no longer depends on the full nodes array, the node is read via getNodes() from useReactFlow (P-01).
+2. TreeCanvas.tsx: granular zustand selector per field with useShallow (T-01); the canvasDimensions and memberPositions calculations wrapped in useMemo (related T-02/T-03); filteredMembers wrapped in useMemo (related T-04).
+3. MemberCard.tsx and EditableMemberCard.tsx: wrapped in React.memo (M-01/T-06) and granular selectors selectedMember/editMode/setSelectedMember (M-02).
+4. New structural guard test: src/components/FamilyTree/__tests__/memo-guard-v446.test.ts, scans the source via fs and asserts the memo/useCallback patterns and the FORBIDDEN full nodes filter in the component render body.
 
-Perilaku tidak berubah: drag, select, expand/collapse via hidden tetap sama (AC6). Node dan edge kustom tidak diubah karena sudah memo sebelumnya.
+Behavior is unchanged: drag, select, expand/collapse via hidden stay the same (AC6). The custom nodes and edges are unchanged because they were already memoized.

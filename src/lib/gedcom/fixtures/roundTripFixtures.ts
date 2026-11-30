@@ -13,7 +13,7 @@ const TRLR = '0 TRLR\n'
 
 /** Round-trip fixture with invariant strings that must survive export-import cycle. */
 export interface RoundTripFixture {
-  /** Slug kelas kasus, used by tests to select fixture. */
+  /** Case class slug, used by tests to select fixture. */
   readonly id: string
   /** Case class label according to research evidence. */
   readonly kelas: string
@@ -27,7 +27,7 @@ export interface RoundTripFixture {
 export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   {
     id: 'date-eksak',
-    kelas: 'eksak DATE',
+    kelas: 'EXACT DATE',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Eksak /Kasis/\n1 SEX M\n1 BIRT\n2 DATE 2 OCT 1889\n' +
@@ -36,7 +36,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'date-from-to',
-    kelas: 'rentang FROM-TO',
+    kelas: 'FROM-TO range',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Rentang /Kasis/\n1 SEX F\n1 RESI\n2 DATE FROM 1900 TO 1910\n' +
@@ -45,7 +45,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'date-bet-and',
-    kelas: 'BET-AND struktur penuh',
+    kelas: 'full BET-AND structure',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Bet /Kasis/\n1 SEX U\n1 BIRT\n2 DATE BET 1 JAN 1900 AND 31 DEC 1900\n' +
@@ -81,7 +81,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'date-phrase',
-    kelas: 'phrase utuh',
+    kelas: 'intact phrase',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Phrase /Kasis/\n1 SEX U\n1 BIRT\n2 DATE (menurut batu nisan, terbaca samar)\n' +
@@ -115,7 +115,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'famc-dua-level-chil-kronologis',
-    kelas: 'FAMC dua level plus urutan CHIL kronologis',
+    kelas: 'FAMC two levels plus chronological CHIL order',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Kakek /Kasis/\n1 SEX M\n1 FAMS @F2@\n' +
@@ -130,7 +130,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'fams-famc-dua-arah',
-    kelas: 'FAMS/FAMC back-reference dua arah',
+    kelas: 'FAMS/FAMC two-way back-reference',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Suami /Kasis/\n1 SEX M\n1 FAMS @F1@\n' +
@@ -148,7 +148,7 @@ export const GEDZIP_ENTRY_NAME = 'gedcom.ged'
 export const GEDZIP_FIXTURES: readonly RoundTripFixture[] = [
   {
     id: 'gedzip-minimal',
-    kelas: 'GEDZIP minimal',
+    kelas: 'minimal GEDZIP',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME GEDZIP Test /Kasis/\n1 SEX M\n1 BIRT\n2 DATE 1 MAY 1900\n0 TRLR\n',
@@ -175,11 +175,11 @@ export const GEDZIP_FIXTURES: readonly RoundTripFixture[] = [
   },
 ]
 
-// GEDZIP_ENTRY_NAME dideklarasikan di atas GEDZIP_FIXTURES (dipakai sebagai
-// invariant) supaya tidak ada akses sebelum deklarasi.
+// GEDZIP_ENTRY_NAME is declared above GEDZIP_FIXTURES (used as an
+// invariant) so nothing is accessed before its declaration.
 
-/** Total jumlah kelas kasus wajib 11 sesuai evidence riset tercatat. */
+/** Total case classes required: 11 per the recorded research evidence. */
 export const JUMLAH_KELAS_KASUS = 11
 
-/** Total jumlah fixture termasuk GEDZIP. */
+/** Total fixture count including GEDZIP. */
 export const JUMLAH_TOTAL_FIXTURES = ROUND_TRIP_FIXTURES.length + GEDZIP_FIXTURES.length

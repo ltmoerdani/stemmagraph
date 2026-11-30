@@ -1,53 +1,52 @@
 /**
- * Place dispersion summary (v372 fase i): modul PURE untuk sebaran
- * jumlah nilai PLAC berbeda per orang, pilar statistik Places
- * VISION-stemmagraph. Jangkar: wt_statistic.php baris 589
- * dispersionSummary() delegasi PlaceDispersionRepository::
- * dispersionSummary(), return PlaceDispersionSummary { average,
- * sampled, distribution }. Rujukan pola, bukan salinan kode.
+ * Place dispersion summary (v372 phase i): pure module for the dispersion of
+ * distinct PLAC value counts per person, Places statistics pillar of
+ * VISION-stemmagraph. Anchor: wt_statistic.php line 589 dispersionSummary()
+ * delegating to PlaceDispersionRepository::dispersionSummary(), returns
+ * PlaceDispersionSummary { average, sampled, distribution }. Pattern
+ * reference, not a code copy.
  *
- * Kontrak: computePlaceDispersionSummary(entries) menerima daftar
- * entri SATU per orang { personId: string; places: string[] }.
- * places adalah kumpulan nilai PLAC level-1 dari seluruh event orang
- * itu (parsing GEDCOM bukan scope modul ini).
+ * Contract: computePlaceDispersionSummary(entries) accepts a list with ONE
+ * entry per person { personId: string; places: string[] }. places is the
+ * collection of level-1 PLAC values from every event of that person (GEDCOM
+ * parsing is not in scope for this module).
  *
- * Normalisasi per orang: setiap nilai di-trim; string kosong atau
- * whitespace-only di-skip secara sah (bukan error, konsisten perilaku
- * skip nilai kosong di repository PHP); dedup case-sensitive via Set
- * (Berlin dan berlin dihitung dua, keputusan jangkar yang memilih
- * sederhana dan dapat diprediksi). distinct = 0 berarti orang tanpa
- * tempat valid: SAH, dikeluarkan dari sampled, totalPlaces, dan
- * distribution tanpa menarik average ke nol, bukan error.
+ * Normalization per person: every value is trimmed; an empty or
+ * whitespace-only string is legitimately skipped (not an error, consistent
+ * with the empty-value skip behaviour of the PHP repository); dedupe is
+ * case-sensitive via a Set (Berlin and berlin count as two, an anchor
+ * decision that prefers the simple and predictable result). distinct = 0
+ * means a person with no valid place: VALID, excluded from sampled,
+ * totalPlaces, and distribution without pulling the average toward zero, not
+ * an error.
  *
  * Output:
- *   average: totalPlaces / sampled dibulatkan 2 desimal (pola
- *   v370/v371); sampled 0 menghasilkan 0;
- *   sampled: jumlah orang dengan distinct >= 1;
- *   totalPlaces: jumlah seluruh distinct orang tersampel;
- *   distribution: selalu memuat kelima kunci '1', '2', '3', '4',
- *   '5+' berhitungan 0 sebagai dasar sehingga sumbu kontinu (pre-seed
- *   pola jangkar); distinct >= 5 masuk '5+', selain itu kunci
- *   string(distinct).
+ *   average: totalPlaces / sampled rounded to 2 decimals (pattern v370/v371);
+ *   sampled 0 yields 0;
+ *   sampled: number of people with distinct >= 1;
+ *   totalPlaces: sum of distinct across sampled people;
+ *   distribution: always holds the five keys '1', '2', '3', '4', '5+' with
+ *   count 0 as a base so the axis stays continuous (anchor pre-seed pattern);
+ *   distinct >= 5 goes into '5+', otherwise the key string(distinct).
  *
- * Parsing strict ber-index pola v339/v344/v346/v371 (prefiks
- * place-dispersion-summary): records bukan array, entri bukan objek,
- * personId bukan string, personId string kosong, places bukan array,
- * atau elemen places bukan string DILEMPAR Error ber-index, bukan
- * difilter diam-diam. Duplikat personId lintas entri TIDAK didedupe:
- * semua entri dihitung sampel terpisah, konsisten keputusan v371.
+ * Strict indexed parsing pattern v339/v344/v346/v371 (prefix
+ * place-dispersion-summary): records not an array, entry not an object,
+ * personId not a string, personId an empty string, places not an array, or a
+ * places element that is not a string all THROW an indexed Error instead of
+ * being silently filtered. Duplicate personId across entries is NOT deduped:
+ * every entry counts as a separate sample, consistent with decision v371.
  *
- * Deterministik terhadap urutan input; tanpa import server/, tanpa
- * prisma, tanpa fetch, tanpa Date, tanpa I/O: murni transformasi
- * array menjadi angka.
+ * Deterministic with respect to input order; no server/ imports, no prisma,
+ * no fetch, no Date, no I/O: a pure transformation of an array into numbers.
  */
 
-/** Satu entri per orang: seluruh nilai PLAC level-1 milik orang itu. */
+/** One entry per person: all level-1 PLAC values owned by that person. */
 export interface PlaceEntry {
   personId: string
   places: string[]
 }
 
-/** Ringkasan sebaran jumlah tempat berbeda per orang. */
+/** Summary of the dispersion of distinct place counts per person. */
 export interface PlaceDispersionSummaryResult {
   average: number
   sampled: number
@@ -70,7 +69,7 @@ export function computePlaceDispersionSummary(
   records: unknown,
 ): PlaceDispersionSummaryResult {
   if (!Array.isArray(records)) {
-    throw new Error(`${ERROR_PREFIX}: input harus array`)
+    throw new Error(`${ERROR_PREFIX}: input must be an array`)
   }
 
   const distribution: Record<string, number> = {
@@ -87,20 +86,20 @@ export function computePlaceDispersionSummary(
   for (let index = 0; index < records.length; index += 1) {
     const entry: unknown = records[index]
     if (!isRecord(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} harus objek`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} must be an object`)
     }
 
     const rawPersonId: unknown = entry.personId
     if (typeof rawPersonId !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} personId harus string`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} personId must be a string`)
     }
     if (rawPersonId === '') {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} personId tidak boleh string kosong`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} personId must not be an empty string`)
     }
 
     const rawPlaces: unknown = entry.places
     if (!Array.isArray(rawPlaces)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} places harus array`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} places must be an array`)
     }
 
     const uniquePlaces = new Set<string>()
@@ -108,7 +107,7 @@ export function computePlaceDispersionSummary(
       const rawPlace: unknown = rawPlaces[pIndex]
       if (typeof rawPlace !== 'string') {
         throw new Error(
-          `${ERROR_PREFIX}: entri index ${index} elemen places index ${pIndex} harus string`,
+          `${ERROR_PREFIX}: entry at index ${index} places element at index ${pIndex} must be a string`,
         )
       }
 

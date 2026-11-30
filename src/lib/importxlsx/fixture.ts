@@ -1,9 +1,8 @@
 /**
- * v397 XLSX Import Fase 1: builder fixture .xlsx deterministik (AC5).
- * Membangun arsip XLSX nyata via fflate zipSync sehingga test tidak
- * menyimpan file binari di repo. Parameter memungkinkan kasus
- * sharedStrings, inlineStr, angka serial, multi-sheet, namespace,
- * dan workbook tanpa rels.
+ * v397 XLSX Import Phase 1: deterministic .xlsx fixture builder (AC5).
+ * Builds a real XLSX archive via fflate zipSync so tests do not
+ * store binary files in the repo. Parameters allow the sharedStrings, inlineStr, numeric serial, multi-sheet, namespace,
+ * and no-rels workbook cases.
  */
 import { zipSync, strToU8 } from 'fflate';
 

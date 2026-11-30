@@ -1,11 +1,11 @@
 /**
- * Test v406 untuk route admin backup GET/POST /api/v1/backups.
+ * v406 tests for the admin backup routes GET/POST /api/v1/backups.
  *
- * Pola persis src/server/calendar-ics-api.test.ts (v394): prisma di-mock
- * penuh lewat vi.hoisted, server express asli dilisten di port ephemeral
- * dasar 38600 lalu diakses via fetch native. Modul backupRunner juga
- * di-mock supaya trigger POST tidak menyentuh disk sungguhan, sedangkan
- * GET memakai folder BACKUP_DIR sementara berisi file .db palsu.
+ * Mirrors src/server/calendar-ics-api.test.ts (v394): prisma is fully mocked
+ * via vi.hoisted, the real express server listens on an ephemeral port with
+ * base 38600 and is reached through native fetch. The backupRunner module is
+ * also mocked so the POST trigger never touches the real disk, while GET uses
+ * a temporary BACKUP_DIR holding fake .db files.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -24,9 +24,9 @@ const runBackupMock = vi.hoisted(() => vi.fn());
 vi.mock('../../server/db', () => ({ prisma: prismaMock }));
 vi.mock('../../src/server/backup/backupRunner', () => ({
   runBackup: runBackupMock,
-  // GET /api/v1/backups membaca resolveBackupDir() dari modul yang sama;
-  // mock wajib menyediakannya dengan kontrak identik (BACKUP_DIR env →
-  // default 'data/backups') agar route tidak 500 karena export nihil.
+  // GET /api/v1/backups reads resolveBackupDir() from the same module; the
+  // mock must provide it with an identical contract (BACKUP_DIR env →
+  // default 'data/backups') so the route does not 500 on a missing export.
   resolveBackupDir: () => process.env.BACKUP_DIR ?? 'data/backups',
 }));
 
@@ -77,7 +77,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -92,7 +92,7 @@ afterAll(async () => {
 });
 
 describe('GET /api/v1/backups', () => {
-  it('tanpa token: 401 UNAUTHORIZED', async () => {
+  it('no token: 401 UNAUTHORIZED', async () => {
     const res = await fetch(`${BASE}/api/v1/backups`);
     expect(res.status).toBe(401);
     const body = (await res.json()) as { code: string };
@@ -107,7 +107,7 @@ describe('GET /api/v1/backups', () => {
     expect(body.code).toBe('OWNER_REQUIRED');
   });
 
-  it('token owner: 200 daftar backup hanya file .db, terbaru dulu', async () => {
+  it('owner token: 200 with a backup list of only .db files, newest first', async () => {
     mockAkun('user-owner', OWNER);
     const res = await fetch(`${BASE}/api/v1/backups`, { headers: { Authorization: authHeader('user-owner') } });
     expect(res.status).toBe(200);
@@ -122,7 +122,7 @@ describe('GET /api/v1/backups', () => {
 });
 
 describe('POST /api/v1/backups', () => {
-  it('token owner: trigger backup sukses, hasil runner dikembalikan', async () => {
+  it('owner token: the backup trigger succeeds and the runner result is returned', async () => {
     mockAkun('user-owner', OWNER);
     runBackupMock.mockResolvedValue({ ok: true, path: `${backupDirUji}/stemmagraph-backup-20260103T000000Z.db` });
     const res = await fetch(`${BASE}/api/v1/backups`, { method: 'POST', headers: { Authorization: authHeader('user-owner') } });

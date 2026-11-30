@@ -1,11 +1,11 @@
 /**
- * Test v398 AC2/AC6: modul pure photoClient (validasi client + strip
- * metadata via canvas).
+ * Test v398 AC2/AC6: pure photoClient module (client validation + metadata
+ * stripping via canvas).
  *
- * createImageBitmap dan canvas tidak tersedia di environment node/vitest
- * default; pipeline penuh diuji hanya bagian yang tidak butuh DOM:
- * sniff magic bytes, penolakan EMPTY_FILE/TOO_LARGE/NOT_AN_IMAGE. Jalur
- * re-encode diuji di test wiring UI jsdom dengan mock.
+ * createImageBitmap and canvas are unavailable in the default node/vitest
+ * environment; the full pipeline only tests the parts that need no DOM:
+ * magic byte sniffing and rejection of EMPTY_FILE/TOO_LARGE/NOT_AN_IMAGE. The
+ * re-encode path is tested in the jsdom UI wiring test with a mock.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -33,47 +33,47 @@ const webpBytes = (n: number): Uint8Array => {
 };
 
 describe('sniffImageMime', () => {
-  it('JPEG FF D8 FF dikenali di awal file', () => {
+  it('JPEG FF D8 FF is recognized at the start of the file', () => {
     expect(sniffImageMime(jpegBytes(16))).toBe('image/jpeg');
   });
 
-  it('PNG 89504E47 dikenali', () => {
+  it('PNG 89504E47 is recognized', () => {
     expect(sniffImageMime(pngBytes(16))).toBe('image/png');
   });
 
-  it('WebP RIFF....WEBP dikenali tanpa memandang ukuran RIFF', () => {
+  it('WebP RIFF....WEBP is recognized regardless of the RIFF size', () => {
     expect(sniffImageMime(webpBytes(16))).toBe('image/webp');
   });
 
-  it('bukan gambar = null', () => {
+  it('not an image = null', () => {
     expect(sniffImageMime(new Uint8Array([0x00, 0x01, 0x02, 0x03]))).toBeNull();
     expect(sniffImageMime(new Uint8Array(0))).toBeNull();
   });
 
-  it('file pendek tidak melempar, cukup mengembalikan null', () => {
+  it('a short file does not throw, it just returns null', () => {
     expect(sniffImageMime(new Uint8Array([0x52, 0x49]))).toBeNull();
   });
 });
 
-describe('preparePhotoForUpload penolakan dini tanpa DOM', () => {
-  it('EMPTY_FILE untuk byte kosong', async () => {
+describe('preparePhotoForUpload early rejection without DOM', () => {
+  it('EMPTY_FILE for empty bytes', async () => {
     await expect(preparePhotoForUpload(new Uint8Array(0))).rejects.toThrow('EMPTY_FILE');
   });
 
-  it('TOO_LARGE melebihi 10 MB', async () => {
+  it('TOO_LARGE above 10 MB', async () => {
     const big = jpegBytes(PHOTO_CLIENT_MAX_BYTES + 1);
     await expect(preparePhotoForUpload(big)).rejects.toThrow('TOO_LARGE');
   });
 
-  it('NOT_AN_IMAGE untuk byte acak', async () => {
+  it('NOT_AN_IMAGE for random bytes', async () => {
     await expect(preparePhotoForUpload(new Uint8Array([1, 2, 3, 4, 5]))).rejects.toThrow(
       'NOT_AN_IMAGE',
     );
   });
 
-  it('createImageBitmap gagal pada file JPEG palsu => NOT_AN_IMAGE', async () => {
-    // createImageBitmap ada di jsdom? tidak; di node test environment ini
-    // tidak terdefinisi sehingga probe gagal dan pipeline menolak jujur.
+  it('createImageBitmap failing on a fake JPEG file => NOT_AN_IMAGE', async () => {
+    // Is createImageBitmap in jsdom? No; in this node test environment it is
+    // undefined so the probe fails and the pipeline rejects honestly.
     await expect(preparePhotoForUpload(jpegBytes(64))).rejects.toThrow('NOT_AN_IMAGE');
   });
 });

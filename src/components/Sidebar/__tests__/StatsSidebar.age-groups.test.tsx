@@ -1,16 +1,16 @@
 /**
  * @vitest-environment jsdom
  *
- * v270 fase ii: wiring kelompok umur PBB ke StatsSidebar.
- * Store family di-mock (pola StatsSidebar.living-stats.test.tsx) supaya
- * komponen memanggil computeAgeGroupsPBB dari members sungguhan di store.
- * i18n memakai instance i18next test via I18nextProvider yang membundel
- * kedua locale dari berkas JSON aplikasi yang sama: label id (default)
- * dan en diuji lewat i18n.changeLanguage. Loader lazy resourcesToBackend
- * milik app tidak deterministik di vitest (chunk en jatuh ke fallback id),
- * sehingga instance test membundel kedua locale; paritas kunci en-id
- * tetap dijaga locales.parity.test.ts.
- * Jam sistem dipatok 2026-06-15T10:00:00Z agar umur deterministik.
+ * v270 phase ii: wiring the UN age groups into StatsSidebar.
+ * The family store is mocked (StatsSidebar.living-stats.test.tsx pattern) so the
+ * component calls computeAgeGroupsPBB on the real members in the store.
+ * i18n uses a test i18next instance via I18nextProvider that bundles
+ * both locales from the same application JSON files: the id labels (default)
+ * and en are tested via i18n.changeLanguage. The app lazy loader
+ * resourcesToBackend is not deterministic in vitest (the en chunk falls back to id),
+ * so the test instance bundles both locales; id-en key parity
+ * is still guarded by locales.parity.test.ts.
+ * The system clock is pinned to 2026-06-15T10:00:00Z so ages are deterministic.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, cleanup } from '@testing-library/react';
@@ -79,10 +79,10 @@ function renderSidebar(members: FamilyMember[]): void {
   render(<StatsSidebar />, { wrapper: Wrapper });
 }
 
-/** Nilai gabungan teks pada baris label + angka (div flex terdekat di atas label). */
+/** Combined text value on the label + number row (nearest flex div above the label). */
 function rowValue(label: string): string {
   const row = screen.getByText(label).closest('div');
-  if (!row) throw new Error(`baris ${label} tidak ditemukan`);
+  if (!row) throw new Error(`row ${label} not found`);
   return row.textContent ?? '';
 }
 
@@ -96,10 +96,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/* Fixture campur, jam 2026-06-15:
- * c1 2015-03-10 umur 11 -> children, c2 2020-07-04 umur 5 -> children,
- * a1 1990-01-01 umur 36 -> adults, s1 1950-01-01 umur 76 -> seniors,
- * d1 deceased, x1 birthDate rusak. Eksak: children 2, adults 1, seniors 1. */
+/* Mixed fixture, clock 2026-06-15:
+ * c1 2015-03-10 age 11 -> children, c2 2020-07-04 age 5 -> children,
+ * a1 1990-01-01 age 36 -> adults, s1 1950-01-01 age 76 -> seniors,
+ * d1 deceased, x1 invalid birthDate. Exact: children 2, adults 1, seniors 1. */
 const CAMPURAN: FamilyMember[] = [
   member({ id: 'c1', name: 'Anak Satu', birthDate: '2015-03-10' }),
   member({ id: 'c2', name: 'Anak Dua', birthDate: '2020-07-04', gender: 'female' }),
@@ -119,7 +119,7 @@ const LABEL_ID = ['Anak-anak (0-14)', 'Dewasa (15-64)', 'Lansia (65+)'];
 const LABEL_EN = ['Children (0-14)', 'Adults (15-64)', 'Seniors (65+)'];
 
 describe('StatsSidebar Age Groups PBB wiring v270-ii', () => {
-  it('merender section Age Groups PBB antara Living Stats dan Age Distribution', () => {
+  it('renders the Age Groups PBB section between Living Stats and Age Distribution', () => {
     renderSidebar(CAMPURAN);
     const living = screen.getByText('Living Stats');
     const ageGroups = screen.getByText('Kelompok Umur PBB');
@@ -132,14 +132,14 @@ describe('StatsSidebar Age Groups PBB wiring v270-ii', () => {
     expect(sebelumDist).toBeTruthy();
   });
 
-  it('angka eksak fixture campur per kelompok: children 2, adults 1, seniors 1', () => {
+  it('exact numbers from the mixed fixture per group: children 2, adults 1, seniors 1', () => {
     renderSidebar(CAMPURAN);
     expect(rowValue('Anak-anak (0-14)')).toContain('2');
     expect(rowValue('Dewasa (15-64)')).toContain('1');
     expect(rowValue('Lansia (65+)')).toContain('1');
   });
 
-  it('label id (default) dirender untuk judul dan ketiga baris', () => {
+  it('id labels (default) render for the title and all three rows', () => {
     renderSidebar(CAMPURAN);
     expect(screen.getByText('Kelompok Umur PBB')).toBeTruthy();
     for (const label of LABEL_ID) {
@@ -147,7 +147,7 @@ describe('StatsSidebar Age Groups PBB wiring v270-ii', () => {
     }
   });
 
-  it('label en via i18n.changeLanguage dengan angka sama', async () => {
+  it('en labels via i18n.changeLanguage with the same numbers', async () => {
     await testI18n.changeLanguage('en');
     renderSidebar(CAMPURAN);
     expect(screen.getByText('Age Groups PBB')).toBeTruthy();
@@ -159,14 +159,14 @@ describe('StatsSidebar Age Groups PBB wiring v270-ii', () => {
     expect(rowValue('Seniors (65+)')).toContain('1');
   });
 
-  it('pohon kosong: ketiga kelompok 0', () => {
+  it('empty tree: all three groups are 0', () => {
     renderSidebar([]);
     for (const label of LABEL_ID) {
       expect(rowValue(label)).toContain('0');
     }
   });
 
-  it('deceased tidak menambah kelompok mana pun', () => {
+  it('a deceased member adds to no group', () => {
     renderSidebar([
       member({
         id: 'd2',
@@ -181,24 +181,24 @@ describe('StatsSidebar Age Groups PBB wiring v270-ii', () => {
     }
   });
 
-  it('birthDate rusak tidak menambah kelompok mana pun', () => {
+  it('a broken birthDate adds to no group', () => {
     renderSidebar([member({ id: 'x2', name: 'Rusak', birthDate: 'bukan-tanggal' })]);
     for (const label of LABEL_ID) {
       expect(rowValue(label)).toContain('0');
     }
   });
 
-  it('boundary anniversary: umur 14 children dan umur 15 adults', () => {
+  it('boundary: age 14 children, age 15 adults', () => {
     renderSidebar([
-      member({ id: 'b14', name: 'Umur Empat Belas', birthDate: '2011-06-16' }),
-      member({ id: 'b15', name: 'Umur Lima Belas', birthDate: '2011-06-15' }),
+      member({ id: 'b14', name: 'Age Fourteen', birthDate: '2011-06-16' }),
+      member({ id: 'b15', name: 'Age Fifteen', birthDate: '2011-06-15' }),
     ]);
     expect(rowValue('Anak-anak (0-14)')).toContain('1');
     expect(rowValue('Dewasa (15-64)')).toContain('1');
     expect(rowValue('Lansia (65+)')).toContain('0');
   });
 
-  it('anti-regresi: Living Stats tetap dirender dengan hitungan dari fixture campur', () => {
+  it('anti-regression: Living Stats still renders with counts from the mixed fixture', () => {
     renderSidebar(CAMPURAN);
     const card = screen.getByText('Living').parentElement;
     expect(card).toBeTruthy();
@@ -207,7 +207,7 @@ describe('StatsSidebar Age Groups PBB wiring v270-ii', () => {
     expect(within(deceasedCard as HTMLElement).getByText('1')).toBeTruthy();
   });
 
-  it('anti-regresi: Gender Distribution tetap dirender dengan hitungan', () => {
+  it('anti-regression: Gender Distribution still renders with counts', () => {
     renderSidebar(CAMPURAN);
     expect(screen.getByText('Gender Distribution')).toBeTruthy();
     const maleCard = screen.getByText('Male').parentElement;
@@ -216,7 +216,7 @@ describe('StatsSidebar Age Groups PBB wiring v270-ii', () => {
     expect(within(femaleCard as HTMLElement).getByText('1')).toBeTruthy();
   });
 
-  it('anti-regresi: Age Distribution dan Locations tetap dirender dengan isinya', () => {
+  it('anti-regression: Age Distribution and Locations still render with their content', () => {
     renderSidebar(CAMPURAN);
     expect(screen.getByText('Age Distribution')).toBeTruthy();
     expect(rowValue('0-18 years')).toContain('2');

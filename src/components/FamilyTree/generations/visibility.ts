@@ -1,31 +1,31 @@
 /**
- * Keputusan onlyRenderVisibleElements (S-09 AC3).
+ * onlyRenderVisibleElements decision (S-09 AC3).
  *
- * Prop React Flow aktif default, tapi otomatis OFF bila jumlah node yang
- * akan render di bawah ambang 500: untuk graf kecil, biaya viewport
- * culling lebih besar daripada untungnya. Kasus batas: 499 OFF,
+ * The React Flow prop is on by default, but automatically OFF when the number of nodes
+ * about to render is below the 500 threshold: for small graphs, viewport
+ * culling costs more than it gains. Boundary cases: 499 OFF,
  * 500 ON, 501 ON.
  *
- * Override eksperimen v177-ii: query param perfVisibility=on|off atau env
- * VITE_PERF_FORCE_VISIBILITY memaksa mode A/B tanpa edit kode per run.
- * Tanpa keduanya, keputusan threshold default utuh (perilaku tidak berubah).
+ * v177-ii experiment override: the perfVisibility=on|off query param or the env
+ * VITE_PERF_FORCE_VISIBILITY forces the A/B mode without editing code per run.
+ * Without either, the default threshold decision is intact (behavior unchanged).
  */
 export const ONLY_RENDER_VISIBLE_ELEMENTS_THRESHOLD = 500;
 
-/** Membaca override perf: 'on' | 'off' | undefined (tak di-set). */
+/** Reads the perf override: 'on' | 'off' | undefined (not set). */
 const readPerfVisibilityOverride = (): 'on' | 'off' | undefined => {
-  // Prioritas: query param (dipakai harness browser), lalu env build.
+  // Priority: query param (used by the browser harness), then build env.
   try {
     const fromQuery = new URLSearchParams(window.location.search).get('perfVisibility');
     if (fromQuery === 'on' || fromQuery === 'off') return fromQuery;
   } catch {
-    // Lingkungan tanpa window (test node): lanjut ke env.
+    // Environment without window (node test): continue to env.
   }
-  // `import.meta.env` hanya ada saat Vite menggantinya. Harness yang
-  // mem-bundle modul ini dengan esbuild (scripts/verify-canvas-scale.mjs)
-  // tidak punya env sama sekali, dan akses properti langsung di situ
-  // melempar TypeError. Harness tetap menjalankan jalur default threshold,
-  // yang memang perilaku kontraknya.
+  // `import.meta.env` only exists when Vite replaces it. A harness that
+  // bundles this module with esbuild (scripts/verify-canvas-scale.mjs)
+  // has no env at all, and a direct property access there
+  // throws a TypeError. The harness still runs the default threshold path,
+  // which is indeed its contract behavior.
   const env = (import.meta as ImportMeta & {
     env?: { VITE_PERF_FORCE_VISIBILITY?: string };
   }).env;

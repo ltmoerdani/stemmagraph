@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Agregator verify Stemmagraph (S-15): menjalankan ketujuh harness verifikasi
-// dev-only secara berurutan, meneruskan outputnya ke konsol, lalu menutup
-// dengan ringkasan lulus/gagal + jumlah assertion per harness.
+// Stemmagraph verify aggregator (S-15): runs the seven verification harnesses
+// dev-only in sequence, forwards their output to the console, then closes with a
+// passed/failed summary + assertion count per harness.
 //
-// Isi harness lama tidak diubah. Jumlah assertion diambil dengan mem-parse
-// baris ringkasan yang memang sudah dicetak tiap harness:
+// The content of the older harnesses is unchanged. Assertion counts are taken
+// by parsing the summary line each harness already prints:
 //   - "N assertions passed, M failed" (gedcom70, gedzip70, privacy-export)
-//   - "N lulus, M gagal" beserta variasi prefiksnya
+//   - "N passed, M failed" along with its prefix variations
 //     (canvas-scale, poster-pdf, s14-repro, s14-roundtrip)
-// Karena ringkasan selalu berada di akhir output, parser memakai kecocokan
-// regex TERAKHIR, bukan yang pertama.
+// Because the summary is always at the end of the output, the parser uses the
+// LAST regex match, not the first.
 //
-// Exit code 0 hanya bila ketujuh harness exit 0. Satu harness gagal tetap
-// tidak menghentikan harness berikutnya, supaya ringkasan lengkap.
+// Exit code 0 only when all seven harnesses exit 0. A single failing harness
+// does not stop the next one, so the summary stays complete.
 
 import { spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
@@ -31,13 +31,13 @@ const HARNESS = [
 ]
 
 const ASSERTION_SUMMARY =
-  /(\d+) assertions passed|(\d+) lulus/g
+  /(\d+) (?:assertions )?passed/g
 
 function parseAssertionCount(output) {
   const matches = [...output.matchAll(ASSERTION_SUMMARY)]
   const last = matches[matches.length - 1]
   if (!last) return null
-  return Number(last[1] ?? last[2])
+  return Number(last[1])
 }
 
 function runHarness(script) {
@@ -55,7 +55,7 @@ function runHarness(script) {
       process.stderr.write(chunk)
     })
     child.on('error', (err) => {
-      console.error(`run-verify-all: gagal menjalankan ${script}:`, err)
+      console.error(`run-verify-all: failed to run ${script}:`, err)
       resolve({ ok: false, assertions: null })
     })
     child.on('close', (code) => {
@@ -65,7 +65,7 @@ function runHarness(script) {
 }
 
 async function main() {
-  console.log('run-verify-all: menjalankan', HARNESS.length, 'harness berurutan')
+  console.log('run-verify-all: running', HARNESS.length, 'harnesses in sequence')
   const results = []
   for (const script of HARNESS) {
     console.log(`\n### ${script} ###`)
@@ -73,7 +73,7 @@ async function main() {
     results.push({ script, ...result })
   }
 
-  console.log('\n=== ringkasan run-verify-all ===')
+  console.log('\n=== run-verify-all summary ===')
   let failed = 0
   let totalAssertions = 0
   let counted = 0
@@ -88,11 +88,11 @@ async function main() {
     }
   }
   console.log(
-    `total: ${results.length - failed}/${results.length} harness lulus,` +
-      ` ${totalAssertions} assertion terhitung dari ${counted} harness`
+    `total: ${results.length - failed}/${results.length} harnesses passed,` +
+      ` ${totalAssertions} assertions counted from ${counted} harnesses`
   )
   if (failed > 0) {
-    console.error(`run-verify-all: ${failed} harness gagal`)
+    console.error(`run-verify-all: ${failed} harnesses failed`)
     process.exit(1)
   }
   console.log('run-verify-all: OK')

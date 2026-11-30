@@ -1,13 +1,14 @@
 /**
- * Test dedikasi v431 AC6: route GET /api/v1/members/:memberId/consent/audit-export.
+ * Dedicated v431 AC6 tests: route
+ * GET /api/v1/members/:memberId/consent/audit-export.
  *
- * Cakupan: owner 200 dengan baris pertama CSV berisi header
- * id,memberId,actorUserId,aksi,scope,policyVersion,sumber,noop,at,
- * non-owner (editor/viewer) 403 FORBIDDEN_TREE, tanpa auth 401.
+ * Coverage: owner 200 with the first CSV line holding the header
+ * id,memberId,actorUserId,action,scope,policyVersion,source,noop,at,
+ * non-owner (editor/viewer) 403 FORBIDDEN_TREE, no auth 401.
  *
- * Pola persis src/server/consent-self-api.test.ts (v408): prisma di-mock
- * penuh lewat vi.hoisted, server express asli di port ephemeral, JWT dev
- * secret, fetch native.
+ * Mirrors src/server/consent-self-api.test.ts (v408): prisma is fully mocked
+ * via vi.hoisted, the real express server listens on an ephemeral port, with
+ * the dev JWT secret and native fetch.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -86,7 +87,7 @@ beforeAll(async () => {
   for (;;) {
     try { await fetch(`${BASE}/`); break; }
     catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -107,12 +108,12 @@ async function getAuditExport(auth?: string): Promise<CsvResponse> {
   });
   const text = await res.text();
   let json: Record<string, unknown> | undefined;
-  try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* CSV bukan JSON */ }
+  try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* CSV, not JSON */ }
   return { status: res.status, text, json };
 }
 
 describe('GET /api/v1/members/:memberId/consent/audit-export (v431)', () => {
-  it('owner: 200, CSV header lengkap, baris noop dibuang reconstruct, Content-Disposition attachment', async () => {
+  it('owner: 200, full CSV header, noop rows discarded by reconstruction, Content-Disposition attachment', async () => {
     const r = await getAuditExport(authHeader());
     expect(r.status).toBe(200);
     const lines = r.text.split('\n');
@@ -121,7 +122,7 @@ describe('GET /api/v1/members/:memberId/consent/audit-export (v431)', () => {
     expect(lines[1]).toContain('evt-1');
     expect(lines[1]).toContain(',api,false,');
   });
-  it('non-owner (editor): 403 FORBIDDEN_TREE, tanpa query audit', async () => {
+  it('non-owner (editor): 403 FORBIDDEN_TREE, no audit query', async () => {
     prismaMock.treeMember.findUnique.mockResolvedValue({ userId: USER_ID, treeId: TREE_ID, role: 'editor' });
     const r = await getAuditExport(authHeader());
     expect(r.status).toBe(403);
@@ -129,7 +130,7 @@ describe('GET /api/v1/members/:memberId/consent/audit-export (v431)', () => {
     expect(prismaMock.consentAuditEvent.findMany).not.toHaveBeenCalled();
   });
 
-  it('tanpa auth: 401 UNAUTHORIZED', async () => {
+  it('no auth: 401 UNAUTHORIZED', async () => {
     const r = await getAuditExport();
     expect(r.status).toBe(401);
     expect(r.json?.['code']).toBe('UNAUTHORIZED');

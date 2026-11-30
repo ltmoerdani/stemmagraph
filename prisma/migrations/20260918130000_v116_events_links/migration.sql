@@ -1,7 +1,7 @@
--- V116-III-B: event genealogis per member + tautan anak ke orang tua.
--- Additive only: dua tabel baru, tanpa DROP, tanpa ubah kolom existing.
--- type divalidasi di level aplikasi (makeEvent / mapPediToRelationship),
--- bukan constraint database.
+-- V116-III-B: genealogical event per member + child to parent links.
+-- Additive only: two new tables, no DROP, no change to existing columns.
+-- type is validated at the application level (makeEvent / mapPediToRelationship),
+-- not by a database constraint.
 
 -- CreateTable
 CREATE TABLE "GenealogyEvent" (

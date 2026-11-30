@@ -1,18 +1,21 @@
 /**
- * Test wiring scheduler pemberitahuan penerima data (STG v127-iii).
- * Kontrak yang diuji:
- * 1. link aktif dinilai dan summary benar
- * 2. verdict notify terhitung
- * 3. verdict exempt terhitung
- * 4. verdict defer saat lastUsedAt usang melewati ambang
- * 5. lastUsedAt null berarti lastBackupAt absent
+ * Data-recipient notification scheduler wiring tests (STG v127-iii).
+ * Contract under test:
+ * 1. active links are evaluated and the summary is correct
+ * 2. notify verdicts are counted
+ * 3. exempt verdicts are counted
+ * 4. defer verdict when lastUsedAt is stale past the threshold
+ * 5. a null lastUsedAt means lastBackupAt absent
  * 6. evaluated = notify + exempt + defer
- * 7. reentrant: runOnce kedua saat tick pertama masih jalan mengembalikan summary kosong dan log dilewati
- * 8. stop() menghentikan timer (vi.useFakeTimers, tidak ada callback setelah stop)
- * 9. error fetchActiveLinks ditelan, runOnce mengembalikan summary kosong, tidak throw
- * 10. daftar link kosong: evaluated 0
- * 11. nowIso injectable determinisme: dua panggilan dengan input sama menghasilkan hasil sama
- * 12. log ringkasan dipanggil tiap scan dengan angka summary
+ * 7. reentrant: a second runOnce while the first tick is still running
+ *    returns an empty summary and skips the log
+ * 8. stop() stops the timer (vi.useFakeTimers, no callback after stop)
+ * 9. a fetchActiveLinks error is swallowed, runOnce returns an empty
+ *    summary and does not throw
+ * 10. empty link list: evaluated 0
+ * 11. injectable nowIso determinism: two calls with the same input produce
+ *     the same result
+ * 12. the summary log is called on every scan with the summary numbers
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,10 +59,10 @@ afterEach(() => {
 });
 
 describe('createConsentNotificationScheduler', () => {
-  it('kasus 1: link aktif dinilai dan summary benar', async () => {
+  it('case 1: active links are evaluated and the summary is correct', async () => {
     const links: ActiveShareLinkRow[] = [
-      { treeId: 'tree-1', lastUsedAt: new Date('2026-09-20T11:55:00.000Z') }, // baru jadi notify
-      { treeId: 'tree-2', lastUsedAt: new Date('2025-01-01T00:00:00.000Z') }, // sangat usang jadi defer
+      { treeId: 'tree-1', lastUsedAt: new Date('2026-09-20T11:55:00.000Z') }, // fresh, so notify
+      { treeId: 'tree-2', lastUsedAt: new Date('2025-01-01T00:00:00.000Z') }, // very stale, so defer
     ];
     const prisma = makeMockPrisma(links);
     const logs: string[] = [];
@@ -78,7 +81,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 2: verdict notify terhitung', async () => {
+  it('case 2: notify verdicts are counted', async () => {
     const links: ActiveShareLinkRow[] = [
       { treeId: 'tree-a', lastUsedAt: new Date('2026-09-20T11:59:00.000Z') },
     ];
@@ -96,7 +99,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 3: verdict exempt konsisten dalam summary', async () => {
+  it('case 3: exempt verdicts are consistent in the summary', async () => {
     const links: ActiveShareLinkRow[] = [{ treeId: 'tree-x', lastUsedAt: null }];
     const prisma = makeMockPrisma(links);
     const scheduler = createConsentNotificationScheduler({
@@ -112,7 +115,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 4: verdict defer saat lastUsedAt usang melewati ambang', async () => {
+  it('case 4: defer verdict when lastUsedAt is stale past the threshold', async () => {
     const links: ActiveShareLinkRow[] = [
       { treeId: 'tree-old', lastUsedAt: new Date('2020-01-01T00:00:00.000Z') },
     ];
@@ -130,7 +133,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 5: lastUsedAt null berarti lastBackupAt absent sehingga dinilai notify', async () => {
+  it('case 5: a null lastUsedAt means lastBackupAt absent, so it is judged notify', async () => {
     const links: ActiveShareLinkRow[] = [{ treeId: 'tree-null', lastUsedAt: null }];
     const prisma = makeMockPrisma(links);
     const scheduler = createConsentNotificationScheduler({
@@ -146,7 +149,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 6: evaluated = notify + exempt + defer', async () => {
+  it('case 6: evaluated = notify + exempt + defer', async () => {
     const links: ActiveShareLinkRow[] = [
       { treeId: 't-1', lastUsedAt: new Date('2026-09-20T11:00:00.000Z') },
       { treeId: 't-2', lastUsedAt: new Date('2010-01-01T00:00:00.000Z') },
@@ -165,7 +168,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 7: runOnce reentrant mengembalikan summary kosong dan log dilewati', async () => {
+  it('case 7: a reentrant runOnce returns an empty summary and skips the log', async () => {
     let resolveFetch: (rows: ActiveShareLinkRow[]) => void = () => undefined;
     const fetchPromise = new Promise<ActiveShareLinkRow[]>((resolve) => {
       resolveFetch = resolve;
@@ -186,7 +189,7 @@ describe('createConsentNotificationScheduler', () => {
 
     const secondSummary = await secondRun;
     expect(secondSummary).toEqual(EMPTY_SUMMARY);
-    expect(logs.some((l) => l.includes('dilewati'))).toBe(true);
+    expect(logs.some((l) => l.includes('skipped'))).toBe(true);
 
     resolveFetch([{ treeId: 't-1', lastUsedAt: null }]);
     const firstSummary = await firstRun;
@@ -195,7 +198,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 8: stop menghentikan timer, tidak ada callback setelah stop', async () => {
+  it('case 8: stop halts the timer, no callback fires after stop', async () => {
     vi.useFakeTimers();
     const fetchActiveLinks = vi.fn().mockResolvedValue([]);
     const scheduler = createConsentNotificationScheduler({
@@ -213,7 +216,7 @@ describe('createConsentNotificationScheduler', () => {
     expect(fetchActiveLinks).not.toHaveBeenCalled();
   });
 
-  it('kasus 9: error fetchActiveLinks ditelan, summary kosong, tidak throw', async () => {
+  it('case 9: a fetchActiveLinks error is swallowed, the summary is empty, no throw', async () => {
     const fetchActiveLinks = vi.fn().mockRejectedValue(new Error('db error'));
     const logs: string[] = [];
     const scheduler = createConsentNotificationScheduler({
@@ -225,12 +228,12 @@ describe('createConsentNotificationScheduler', () => {
 
     const summary = await scheduler.runOnce();
     expect(summary).toEqual(EMPTY_SUMMARY);
-    expect(logs.some((l) => l.includes('ditelan'))).toBe(true);
+    expect(logs.some((l) => l.includes('swallowed'))).toBe(true);
 
     scheduler.stop();
   });
 
-  it('kasus 10: daftar link kosong menghasilkan evaluated 0', async () => {
+  it('case 10: an empty link list yields evaluated 0', async () => {
     const prisma = makeMockPrisma([]);
     const scheduler = createConsentNotificationScheduler({
       prisma,
@@ -244,7 +247,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 11: nowIso injectable, dua panggilan input sama hasil sama', async () => {
+  it('case 11: injectable nowIso, two calls with the same input give the same result', async () => {
     const links: ActiveShareLinkRow[] = [
       { treeId: 't-det', lastUsedAt: new Date('2026-06-01T00:00:00.000Z') },
     ];
@@ -262,7 +265,7 @@ describe('createConsentNotificationScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 12: log ringkasan dipanggil tiap scan dengan angka summary', async () => {
+  it('case 12: the summary log is called on every scan with the summary numbers', async () => {
     const links: ActiveShareLinkRow[] = [
       { treeId: 't-log', lastUsedAt: new Date('2026-09-20T11:58:00.000Z') },
     ];
@@ -275,7 +278,7 @@ describe('createConsentNotificationScheduler', () => {
     });
 
     await scheduler.runOnce();
-    expect(logs.some((l) => l.includes('1 link dinilai'))).toBe(true);
+    expect(logs.some((l) => l.includes('1 links evaluated'))).toBe(true);
 
     scheduler.stop();
   });

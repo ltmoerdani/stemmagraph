@@ -5,7 +5,7 @@ import {
 } from './top-largest-families';
 
 describe('rankFamiliesByChildren', () => {
-  it('mengurutkan childCount menurun pada ranking dasar', () => {
+  it('sorts childCount descending in the basic ranking', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'f1', childIds: ['c1'] },
       { familyId: 'f2', childIds: ['c1', 'c2', 'c3'] },
@@ -19,7 +19,7 @@ describe('rankFamiliesByChildren', () => {
     ]);
   });
 
-  it('tie-break familyId naik saat childCount sama', () => {
+  it('familyId tie-break ascending when childCount is equal', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'zeta', childIds: ['a', 'b'] },
       { familyId: 'alpha', childIds: ['c', 'd'] },
@@ -33,7 +33,7 @@ describe('rankFamiliesByChildren', () => {
     ]);
   });
 
-  it('hasil array kosong bila semua childIds kosong', () => {
+  it('an empty result array when all childIds are empty', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'f1', childIds: [] },
       { familyId: 'f2', childIds: [] },
@@ -42,7 +42,7 @@ describe('rankFamiliesByChildren', () => {
     expect(rankFamiliesByChildren(input)).toEqual([]);
   });
 
-  it('topN memotong hasil setelah penyortiran', () => {
+  it('topN cuts the result after sorting', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'a', childIds: ['1'] },
       { familyId: 'b', childIds: ['1', '2', '3', '4'] },
@@ -56,7 +56,7 @@ describe('rankFamiliesByChildren', () => {
     ]);
   });
 
-  it('topN 0 menghasilkan array kosong', () => {
+  it('topN 0 yields an empty array', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'a', childIds: ['1'] },
     ];
@@ -64,7 +64,7 @@ describe('rankFamiliesByChildren', () => {
     expect(rankFamiliesByChildren(input, 0)).toEqual([]);
   });
 
-  it('topN negatif menghasilkan array kosong', () => {
+  it('negative topN yields an empty array', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'a', childIds: ['1'] },
     ];
@@ -72,7 +72,7 @@ describe('rankFamiliesByChildren', () => {
     expect(rankFamiliesByChildren(input, -3)).toEqual([]);
   });
 
-  it('single family bukan kosong dan terperingkat', () => {
+  it('a single family is non-empty and ranked', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'only', childIds: ['c1', 'c2', 'c3', 'c4'] },
     ];
@@ -82,7 +82,7 @@ describe('rankFamiliesByChildren', () => {
     ]);
   });
 
-  it('default topN 10 dipakai bila argumen kedua tidak diberikan', () => {
+  it('the default topN 10 is used when the second argument is omitted', () => {
     const input: TopFamiliesInput[] = [];
     for (let i = 0; i < 15; i += 1) {
       input.push({
@@ -96,7 +96,7 @@ describe('rankFamiliesByChildren', () => {
     expect(result[0]).toEqual({ familyId: 'f00', childCount: 1 });
   });
 
-  it('duplikat familyId diperbolehkan dan hasil tetap deterministik', () => {
+  it('duplicate familyId allowed and the result stays deterministic', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'dup', childIds: ['a', 'b'] },
       { familyId: 'dup', childIds: ['a', 'b'] },
@@ -114,7 +114,7 @@ describe('rankFamiliesByChildren', () => {
     expect(first).toEqual(second);
   });
 
-  it('urutan input diacak memberi hasil sama persis', () => {
+  it('shuffled input order yields exactly the same result', () => {
     const base: TopFamiliesInput[] = [
       { familyId: 'a', childIds: ['1', '2', '3'] },
       { familyId: 'b', childIds: ['1'] },
@@ -133,7 +133,7 @@ describe('rankFamiliesByChildren', () => {
     );
   });
 
-  it('array input tidak dimutasi', () => {
+  it('the input array is not mutated', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'b', childIds: ['1', '2'] },
       { familyId: 'a', childIds: ['1', '2', '3'] },
@@ -146,7 +146,7 @@ describe('rankFamiliesByChildren', () => {
     expect(input.map((f) => f.familyId)).toEqual(['b', 'a']);
   });
 
-  it('isi childIds tidak dimutasi', () => {
+  it('childIds contents are not mutated', () => {
     const childIds = ['c2', 'c1', 'c3'];
     const input: TopFamiliesInput[] = [{ familyId: 'f1', childIds }];
     const childSnapshot = [...childIds];
@@ -156,7 +156,7 @@ describe('rankFamiliesByChildren', () => {
     expect(childIds).toEqual(childSnapshot);
   });
 
-  it('menghitung childCount dari panjang childIds termasuk duplikat elemen', () => {
+  it('childCount computed from the childIds length including duplicate elements', () => {
     const input: TopFamiliesInput[] = [
       { familyId: 'f1', childIds: ['x', 'x', 'y'] },
     ];

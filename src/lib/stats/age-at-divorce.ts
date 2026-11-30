@@ -1,39 +1,38 @@
 /**
- * Age at divorce trimmed histogram (v355 fase i): modul PURE untuk
- * distribusi usia saat bercerai per band 5 tahun, pilar 2
- * VISION-stemmagraph. Saudara modul age-at-death.ts (v299) dan
- * marriage-age.ts (v280). Tanpa import eksternal, tanpa I/O, tanpa
- * Date.now, tanpa jaringan: murni transformasi array entries menjadi
- * dua peta histogram (husband untuk sex M, wife untuk sex F).
+ * Age at divorce trimmed histogram (v355 phase i): pure module for the
+ * age-at-divorce distribution per 5-year band, pillar 2 of
+ * VISION-stemmagraph. Sibling of age-at-death.ts (v299) and marriage-age.ts
+ * (v280). No external imports, no I/O, no Date.now, no network: a pure
+ * transformation of the entries array into two histogram maps (husband for
+ * sex M, wife for sex F).
  *
- * Kontrak: computeAgeAtDivorceDistributions(entries) mengembalikan
- * { husband, wife, excludedInvalid, excludedNegative, excludedOtherSex }.
- * Kedua seri selalu punya set key identik (union bucket tersisa) dengan
- * urutan bucket naik.
+ * Contract: computeAgeAtDivorceDistributions(entries) returns { husband,
+ * wife, excludedInvalid, excludedNegative, excludedOtherSex }. Both series
+ * always share an identical key set (union of the remaining buckets) in
+ * ascending bucket order.
  *
- * Semantik output:
- *   - Entry bukan objek atau field bertipe salah: LEMPAR Error
- *     ber-prefiks age-at-divorce dengan index entry (parser strict
- *     pola v308). Kegagalan bentuk adalah bug pemanggil, bukan data.
- *   - Tanggal (birthDate atau divorceDate) null atau gagal pola EXACT
- *     YYYY-MM-DD kalender Gregorian termasuk kabisat: record dibuang
- *     ke excludedInvalid, BUKAN throw (data riil sering rusak).
- *   - divorceDate sebelum birthDate (usia negatif): excludedNegative
- *     (preseden child-mortality).
- *   - sex selain M dan F: excludedOtherSex, tidak masuk seri mana pun.
- *   - Sisanya masuk bucket 5 tahun sesuai usia penuh anniversary-aware
- *     (anniversary belum lewat: kurang 1, pola marriage-age).
+ * Output semantics:
+ *   - Entry not an object or a field with the wrong type: THROWS an Error
+ *   prefixed with age-at-divorce carrying the entry index (strict parser
+ *   pattern v308). A shape failure is a caller bug, not data.
+ *   - A date (birthDate or divorceDate) that is null or fails the EXACT
+ *   YYYY-MM-DD Gregorian pattern including leap years: the record is
+ *   discarded to excludedInvalid, NOT thrown (real data is often broken).
+ *   - divorceDate before birthDate (negative age): excludedNegative
+ *   (child-mortality precedent).
+ *   - sex other than M and F: excludedOtherSex, it enters neither series.
+ *   - The rest enter a 5-year bucket by full years of age, anniversary-aware
+ *   (anniversary not yet passed: minus 1, marriage-age pattern).
  *
- * Co-trim (semantik HistogramTrim::dropCoZeroEnds di wt_statistic.php
- * baris 935): dari ujung awal, selama KEDUA seri bernilai nol pada
- * bucket terdepan, bucket dibuang dari kedua-duanya; lakukan sama dari
- * ujung akhir; bucket nol interior dipertahankan; bucket dengan satu
- * seri nol tetap dipertahankan bila pasangannya bukan nol. Input
- * kosong atau semua record gugur menghasilkan kedua seri {} tanpa
- * throw.
+ * Co-trim (HistogramTrim::dropCoZeroEnds semantics in wt_statistic.php line
+ * 935): from the leading end, while BOTH series are zero at the front bucket,
+ * that bucket is dropped from both; do the same from the trailing end;
+ * interior zero buckets are kept; a bucket where only one series is zero is
+ * kept when its counterpart is not zero. An empty input, or every record
+ * dropped, yields both series {} without throwing.
  *
- * Deterministik: nihil randomness, nihil jam sistem di jalur data,
- * agregasi hitung integer sehingga urutan input tidak mengubah hasil.
+ * Deterministic: no randomness, no system clock on the data path, integer
+ * count aggregation so input order does not change the result.
  */
 
 export interface AgeAtDivorceEntry {
@@ -90,7 +89,7 @@ function daysInMonth(y: number, m: number): number {
   return lengths[m - 1]
 }
 
-/** Parse strict EXACT YYYY-MM-DD termasuk validasi kalender Gregorian. */
+/** Parse strict EXACT YYYY-MM-DD including Gregorian calendar validation. */
 function parseYmd(value: string | null): Ymd | null {
   if (value === null) return null
   const match = YMD_RE.exec(value)
@@ -103,7 +102,7 @@ function parseYmd(value: string | null): Ymd | null {
   return { y, m, d }
 }
 
-/** Usia tahun penuh anniversary-aware (anniversary belum lewat: kurang 1). */
+/** Full years of age, anniversary-aware (anniversary not yet passed: minus 1). */
 function fullYearsAt(birth: Ymd, event: Ymd): number {
   let age = event.y - birth.y
   if (event.m < birth.m || (event.m === birth.m && event.d < birth.d)) {
@@ -119,25 +118,25 @@ function bucketOf(age: number): AgeAtDivorceBucketKey {
 }
 
 /**
- * Parser strict pola v308: bentuk entry salah LEMPAR Error ber-prefiks
- * age-at-divorce ber-index. Field tipe salah juga melempar.
+ * Strict parser pattern v308: a malformed entry THROWS an Error prefixed with
+ * age-at-divorce carrying the index. A field with the wrong type also throws.
  */
 function requireEntryShape(entry: unknown, index: number): AgeAtDivorceEntry {
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-    throw new Error(`age-at-divorce: entries[${index}] harus objek record`)
+    throw new Error(`age-at-divorce: entries[${index}] must be an object record`)
   }
   const rec = entry as Record<string, unknown>
   if (typeof rec.sex !== 'string') {
-    throw new Error(`age-at-divorce: entries[${index}].sex harus string`)
+    throw new Error(`age-at-divorce: entries[${index}].sex must be a string`)
   }
   if (rec.birthDate !== null && typeof rec.birthDate !== 'string') {
     throw new Error(
-      `age-at-divorce: entries[${index}].birthDate harus string atau null`,
+      `age-at-divorce: entries[${index}].birthDate must be a string or null`,
     )
   }
   if (rec.divorceDate !== null && typeof rec.divorceDate !== 'string') {
     throw new Error(
-      `age-at-divorce: entries[${index}].divorceDate harus string atau null`,
+      `age-at-divorce: entries[${index}].divorceDate must be a string or null`,
     )
   }
   return {
@@ -148,10 +147,10 @@ function requireEntryShape(entry: unknown, index: number): AgeAtDivorceEntry {
 }
 
 /**
- * Co-trim semantik HistogramTrim::dropCoZeroEnds: buang bucket dari
- * kedua ujung selama nilai KEDUA seri nol di bucket itu. Mengembalikan
- * sub-daftar keys tersisa, urut naik, minimal satu bucket bila ada
- * nilai bukan nol; daftar kosong bila kedua seri kosong merata.
+ * Co-trim with HistogramTrim::dropCoZeroEnds semantics: drop buckets from
+ * both ends while BOTH series are zero in that bucket. Returns the remaining
+ * key sub-list in ascending order, at least one bucket when any value is
+ * non-zero; an empty list when both series are empty throughout.
  */
 function dropCoZeroEnds(keys: readonly string[], a: Record<string, number>, b: Record<string, number>): string[] {
   let start = 0

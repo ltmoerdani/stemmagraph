@@ -8,10 +8,10 @@ interface DashboardState {
   viewMode: 'card' | 'list';
   isLoading: boolean;
   /**
-   * true = daftar yang ditampilkan berasal dari cache lokal (offline
-   * fallback), bukan hasil fetch server terakhir yang sukses. Hanya fetch
-   * sukses atau `clearCache()` yang mengembalikannya ke false, jadi UI bisa
-   * membedakan data segar dari cache basi.
+   * true = the displayed list comes from the local cache (offline fallback),
+   * not the last successful server fetch. Only a successful fetch or
+   * `clearCache()` returns it to false, so the UI can tell fresh data from a
+   * stale cache.
    */
   isStale: boolean;
 
@@ -22,9 +22,9 @@ interface DashboardState {
   updateFamilyTree: (id: string, updates: Partial<FamilyTreeRecord>) => Promise<void>;
   deleteFamilyTree: (id: string) => Promise<void>;
   /**
-   * Buang cache lokal (daftar tree + penanda stale) dan tulis keadaan kosong
-   * ke localStorage. Dipanggil dari jalur logout supaya nama tree akun
-   * sebelumnya tidak tertinggal di perangkat bersama.
+   * Discard the local cache (tree list + stale marker) and write the empty
+   * state to localStorage. Called from the logout path so the previous
+   * account's tree names are not left behind on a shared device.
    */
   clearCache: () => void;
 }
@@ -42,16 +42,17 @@ export const useDashboardStore = create<DashboardState>()(
         try {
           const adapter = getAdapter();
           const trees = await adapter.listTrees();
-          // Hasil server bersifat otoritatif: daftar lokal DIGANTI penuh,
-          // bukan digabung. Entri yang sudah tidak ada di server (mis. tree
-          // yang dihapus di perangkat lain) ikut terbuang sehingga dashboard
-          // berhenti memanggil GET /api/v1/trees/<id> untuk id mati (404).
+          // The server result is authoritative: the local list is REPLACED
+          // wholesale, not merged. Entries no longer present on the server
+          // (for example a tree deleted on another device) are discarded too,
+          // so the dashboard stops calling GET /api/v1/trees/<id> for dead ids
+          // (404).
           set({ familyTrees: trees, isStale: false, isLoading: false });
         } catch {
           set((state) => ({
             isLoading: false,
-            // Gagal fetch: cache dipertahankan sebagai fallback offline,
-            // tetapi tidak pernah disajikan seolah-olah data segar.
+            // Failed fetch: the cache is kept as an offline fallback, but it
+            // is never served as if it were fresh data.
             isStale: state.familyTrees.length > 0,
           }));
         }
@@ -62,7 +63,7 @@ export const useDashboardStore = create<DashboardState>()(
       createFamilyTree: async (name) => {
         const adapter = getAdapter();
         const newTree = await adapter.createTree({ name });
-        // Data baru dari server: daftar kembali dianggap segar.
+        // Fresh data from the server: the list is considered fresh again.
         set((state) => ({
           familyTrees: [...state.familyTrees, newTree],
           isStale: false,
@@ -89,8 +90,9 @@ export const useDashboardStore = create<DashboardState>()(
       },
 
       clearCache: () => {
-        // Nilai kosong ikut ditulis ke localStorage oleh middleware persist,
-        // jadi nama tree tidak tersisa di perangkat setelah logout.
+        // The empty value is written to localStorage by the persist
+        // middleware too, so tree names do not remain on the device after
+        // logout.
         set({ familyTrees: [], isStale: false, isLoading: false });
       },
     }),

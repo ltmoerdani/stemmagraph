@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { resolveViewerRelation } from './viewer-relation'
 
 /**
- * v261-i privacy read wiring: resolusi relasi viewer berbasis email.
- * Aturan: email match target = self; spouse = partner dua arah; parent
- * dan child mengikuti arah baris (memberId orang tua dari relatedId);
- * sibling simetris; nilai type tak dikenal diabaikan; email kosong,
- * nihil match, atau ambigu = other (konservatif).
+ * v261-i privacy read wiring: email-based viewer relation resolution.
+ * Rules: a matching email to the target = self; spouse = partner both ways;
+ * parent and child follow the row direction (memberId is the parent of
+ * relatedId); sibling is symmetric; an unknown type value is ignored; an empty
+ * email, no match, or ambiguity = other (conservative).
  */
 
 const members = [
@@ -22,13 +22,13 @@ function rel(memberId: string, type: string, relatedId: string) {
 }
 
 describe('viewer-relation resolveViewerRelation (v261-i)', () => {
-  it('1. self: email viewer match target yang sama', () => {
+  it('1. self: the viewer email matches the same target', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'viewer@example.com', members, relationships: [], targetMemberId: 'viewer' }),
     ).toBe('self')
   })
 
-  it('2. partner: type spouse dipetakan partner, simetris dua arah', () => {
+  it('2. partner: type spouse maps to partner, symmetric both ways', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'viewer@example.com', members, relationships: [rel('viewer', 'spouse', 'target')], targetMemberId: 'target' }),
     ).toBe('partner')
@@ -37,25 +37,25 @@ describe('viewer-relation resolveViewerRelation (v261-i)', () => {
     ).toBe('partner')
   })
 
-  it('3. child: baris type child dengan memberId viewer berarti viewer anak dari target', () => {
+  it('3. child: a type child row with memberId viewer means the viewer is a child of the target', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'viewer@example.com', members, relationships: [rel('viewer', 'child', 'target')], targetMemberId: 'target' }),
     ).toBe('child')
   })
 
-  it('4. parent: arah baris terbalik, type child dengan relatedId viewer berarti viewer orang tua dari target', () => {
+  it('4. parent: reversed row direction, type child with relatedId viewer means the viewer is a parent of the target', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'viewer@example.com', members, relationships: [rel('target', 'child', 'viewer')], targetMemberId: 'target' }),
     ).toBe('parent')
   })
 
-  it('5. parent: type parent dengan memberId viewer berarti viewer orang tua dari target', () => {
+  it('5. parent: type parent with memberId viewer means the viewer is a parent of the target', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'viewer@example.com', members, relationships: [rel('viewer', 'parent', 'target')], targetMemberId: 'target' }),
     ).toBe('parent')
   })
 
-  it('6. sibling: type sibling simetris', () => {
+  it('6. sibling: type sibling is symmetric', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'viewer@example.com', members, relationships: [rel('viewer', 'sibling', 'target')], targetMemberId: 'target' }),
     ).toBe('sibling')
@@ -64,36 +64,36 @@ describe('viewer-relation resolveViewerRelation (v261-i)', () => {
     ).toBe('sibling')
   })
 
-  it('7. other: viewer tidak match anggota mana pun', () => {
+  it('7. other: the viewer matches no member', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'ghost@example.com', members, relationships: [], targetMemberId: 'target' }),
     ).toBe('other')
   })
 
-  it('8. other: email kosong atau null konservatif', () => {
+  it('8. other: empty or null email is conservative', () => {
     expect(resolveViewerRelation({ viewerEmail: '', members, relationships: [], targetMemberId: 'target' })).toBe('other')
     expect(resolveViewerRelation({ viewerEmail: null, members, relationships: [], targetMemberId: 'target' })).toBe('other')
   })
 
-  it('9. other: email ambigu, dua anggota ber-email sama', () => {
+  it('9. other: ambiguous email, two members sharing an email', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'dup@example.com', members, relationships: [], targetMemberId: 'target' }),
     ).toBe('other')
   })
 
-  it('10. other: nilai type asing diabaikan, nihil relasi dikenali', () => {
+  it('10. other: foreign type values are ignored, no relation is recognized', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'viewer@example.com', members, relationships: [rel('viewer', 'grandparent', 'target'), rel('viewer', 'caretaker', 'target')], targetMemberId: 'target' }),
     ).toBe('other')
   })
 
-  it('11. prioritas: partner menang saat beberapa relasi menghubungkan viewer dan target', () => {
+  it('11. priority: partner wins when several relationships connect the viewer and the target', () => {
     expect(
       resolveViewerRelation({ viewerEmail: 'viewer@example.com', members, relationships: [rel('viewer', 'sibling', 'target'), rel('viewer', 'spouse', 'target'), rel('viewer', 'parent', 'target')], targetMemberId: 'target' }),
     ).toBe('partner')
   })
 
-  it('12. normalisasi: email dicocokkan case-insensitive dan trim', () => {
+  it('12. normalization: email is matched case-insensitively and trimmed', () => {
     expect(
       resolveViewerRelation({ viewerEmail: '  Viewer@EXAMPLE.com ', members, relationships: [], targetMemberId: 'viewer' }),
     ).toBe('self')

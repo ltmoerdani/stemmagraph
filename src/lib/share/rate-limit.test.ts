@@ -1,7 +1,7 @@
-// Test rate limiter share publik (ADR 0010). Jam disuntik supaya
-// perilaku window deterministik: lolos sampai limit, ditolak dengan
-// retryAfter yang tepat, pulih tepat saat window berlalu, dan hitung
-// per kunci terpisah.
+// Public share rate limiter tests (ADR 0010). The clock is injected so the
+// window behavior is deterministic: allowed until the limit, then rejected with
+// the correct retryAfter, recovering exactly when the window passes, with the count
+// kept separate per key.
 
 import { describe, expect, it } from 'vitest'
 import { FixedWindowRateLimiter } from './rate-limit'
@@ -17,7 +17,7 @@ function makeClock() {
 }
 
 describe('FixedWindowRateLimiter', () => {
-  it('mengizinkan tepat sampai limit, lalu menolak', () => {
+  it('allows exactly up to the limit, then rejects', () => {
     const clock = makeClock();
     const limiter = new FixedWindowRateLimiter({ limit: 3, windowMs: 60_000 }, clock.now);
     expect(limiter.check('ip-a').allowed).toBe(true);
@@ -30,19 +30,19 @@ describe('FixedWindowRateLimiter', () => {
     expect(fourth.remaining).toBe(0);
   });
 
-  it('retryAfterSeconds dihitung dari hit tertua yang masih mengunci window', () => {
+  it('retryAfterSeconds is computed from the oldest hit still locking the window', () => {
     const clock = makeClock();
     const limiter = new FixedWindowRateLimiter({ limit: 1, windowMs: 30_000 }, clock.now);
     limiter.check('ip-a');
     clock.advance(10_000);
     const blocked = limiter.check('ip-a');
     expect(blocked.allowed).toBe(false);
-    // Hit pertama di ms 1.000.000 mengunci sampai 1.030.000; sekarang
-    // 1.010.000, sisa 20 detik dibulatkan ke atas.
+    // The first hit at ms 1,000,000 locks until 1,030,000; now
+    // 1,010,000, the remaining 20 seconds rounded up.
     expect(blocked.retryAfterSeconds).toBe(20);
   });
 
-  it('window pulih tepat setelah durasi berlalu', () => {
+  it('the window recovers exactly after the duration passes', () => {
     const clock = makeClock();
     const limiter = new FixedWindowRateLimiter({ limit: 2, windowMs: 60_000 }, clock.now);
     limiter.check('ip-a');
@@ -54,7 +54,7 @@ describe('FixedWindowRateLimiter', () => {
     expect(recovered.remaining).toBe(1);
   });
 
-  it('kunci berbeda tidak saling memengaruhi', () => {
+  it('different keys do not affect each other', () => {
     const clock = makeClock();
     const limiter = new FixedWindowRateLimiter({ limit: 1, windowMs: 60_000 }, clock.now);
     expect(limiter.check('ip-a').allowed).toBe(true);
@@ -63,13 +63,13 @@ describe('FixedWindowRateLimiter', () => {
     expect(limiter.check('ip-b').allowed).toBe(false);
   });
 
-  it('konfigurasi tidak valid ditolak di konstruktor', () => {
+  it('invalid configuration is rejected in the constructor', () => {
     expect(() => new FixedWindowRateLimiter({ limit: 0, windowMs: 1000 })).toThrow();
     expect(() => new FixedWindowRateLimiter({ limit: 5, windowMs: 0 })).toThrow();
     expect(() => new FixedWindowRateLimiter({ limit: 1.5, windowMs: 1000 })).toThrow();
   });
 
-  it('reset mengosongkan seluruh hitungan', () => {
+  it('reset clears the entire count', () => {
     const clock = makeClock();
     const limiter = new FixedWindowRateLimiter({ limit: 1, windowMs: 60_000 }, clock.now);
     limiter.check('ip-a');

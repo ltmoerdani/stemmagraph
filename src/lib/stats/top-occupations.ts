@@ -1,38 +1,36 @@
 /**
- * Occupations top-N (v333 fase i): modul PURE untuk frekuensi
- * pekerjaan (1 OCCU per individu) lintas pohon.
- * Jangkar: wt_statistic.php baris 1157-1169 getTopOccupations
- * delegasi OccupationRepository::top($limit) plus countDistinct,
- * case-folded.
+ * Occupations top-N (v333 phase i): pure module for occupation frequency (1
+ * OCCU per individual) across the tree. Anchor: wt_statistic.php lines
+ * 1157-1169 getTopOccupations delegating to OccupationRepository::top($limit)
+ * plus countDistinct, case-folded.
  *
- * DEFINISI: input array item { occupation: string }, satu entri
- * per individu ber-OCCU. Normalisasi case-folded pola jangkar PHP:
- * trim, lowercase, collapse whitespace beruntun jadi satu spasi.
- * String kosong atau whitespace saja dibuang diam dan dihitung di
- * excludedEmpty.
+ * DEFINITION: input is an array of items { occupation: string }, one entry
+ * per individual with OCCU. Case-folded normalization following the PHP
+ * anchor pattern: trim, lowercase, collapse consecutive whitespace into one
+ * space. An empty string or whitespace only is dropped silently and counted
+ * in excludedEmpty.
  *
- * Output deterministik: items urut count desc, tie-break
- * alphabetical asc locale-independent, dipotong limit.
- * distinctCount = jumlah normalized unik dari totalValid.
- * Keputusan kontrak v333: label output pakai bentuk normalisasi
- * lowercase (deviasi dari first-seen original casing jangkar PHP,
- * kandidat fase ii).
+ * Deterministic output: items ordered count desc, tie-break alphabetical asc
+ * locale-independent, truncated by the limit. distinctCount = number of
+ * unique normalized values out of totalValid. Contract decision v333: the
+ * output label uses the lowercase normalized form (a deviation from the PHP
+ * anchor first-seen original casing, a phase ii candidate).
  *
- * Parser strict (pola death-causes-topn v332): input bukan array,
- * elemen bukan objek, atau occupation hilang bukan string LEMPAR
- * Error ber-index dengan prefiks top-occupations. limit wajib
- * integer >= 1 selain itu LEMPAR Error, tanpa default.
+ * Strict parser (pattern death-causes-topn v332): input not an array, element
+ * not an object, or occupation missing or not a string THROWS an indexed
+ * Error prefixed with top-occupations. limit must be an integer >= 1,
+ * otherwise it THROWS, with no default.
  *
- * Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random.
+ * Purely deterministic: no I/O, no Date.now, no random.
  */
 
-/** Satu baris hasil: pekerjaan ternormalisasi plus jumlah. */
+/** One result row: normalized occupation plus its count. */
 export interface TopOccupationRow {
   occupation: string
   count: number
 }
 
-/** Hasil lengkap top-N pekerjaan. */
+/** Full top-N occupation result. */
 export interface TopOccupationsResult {
   items: TopOccupationRow[]
   distinctCount: number
@@ -41,47 +39,46 @@ export interface TopOccupationsResult {
 }
 
 /**
- * Normalisasi case-folded pola jangkar PHP: trim, lowercase,
- * collapse whitespace beruntun jadi satu spasi.
+ * Normalize case-folded per the PHP anchor pattern: trim, lowercase,
+ * collapse consecutive whitespace into a single space.
  */
 function normalizeOccupation(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
-/** Validasi limit: integer >= 1 selain itu lempar Error. */
+/** Validate the limit: an integer >= 1, otherwise throw an Error. */
 function assertLimit(limit: number): void {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-    throw new Error('top-occupations: limit wajib integer >= 1')
+    throw new Error('top-occupations: limit must be an integer >= 1')
   }
 }
 
-/** Validasi satu item occupation ber-index; bentuk salah LEMPAR Error. */
+/** Validate one indexed occupation item; a malformed shape THROWS. */
 function assertItem(raw: unknown, index: number): string {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`top-occupations item[${index}]: hilang atau bukan objek`)
+    throw new Error(`top-occupations item[${index}]: missing or not an object`)
   }
   const item = raw as Record<string, unknown>
   if (typeof item.occupation !== 'string') {
-    throw new Error(`top-occupations item[${index}].occupation: hilang atau bukan string`)
+    throw new Error(`top-occupations item[${index}].occupation: missing or not a string`)
   }
   return item.occupation
 }
 
 /**
- * Parser strict: menerima array objek. Payload salah LEMPAR Error
- * ber-index dengan prefiks top-occupations, tidak pernah
- * silent-filter.
+ * Strict parser: accepts an array of objects. A malformed payload THROWS an
+ * indexed Error prefixed with top-occupations, never a silent filter.
  */
 export function parseOccupations(payload: unknown): string[] {
   if (!Array.isArray(payload)) {
-    throw new Error('top-occupations: payload bukan array')
+    throw new Error('top-occupations: payload is not an array')
   }
   return payload.map((item, index) => assertItem(item, index))
 }
 
 /**
- * Top-N pekerjaan: agregasi frekuensi case-folded, urutan count
- * desc tie-break alphabetical asc, potong limit.
+ * Top-N occupations: case-folded frequency aggregation, order count desc
+ * tie-break alphabetical asc, truncated by the limit.
  */
 export function topOccupations(input: unknown, limit: number): TopOccupationsResult {
   assertLimit(limit)

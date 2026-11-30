@@ -11,14 +11,14 @@ import type { ParsedAssociation } from '../../lib/gedcom/assoRole';
 import type { FamilyMember } from '../../types/family';
 
 /**
- * Editor asosiasi ASSO di sidebar detail anggota (v468).
+ * ASSO association editor in the member detail sidebar (v468).
  *
- * AC1: picker hanya berisi member existing di pohon aktif, tanpa opsi
- * menciptakan person baru.
- * AC2: ROLE wajib, simpan ditolak dengan pesan error jelas.
- * AC3: mode orang di luar pohon menulis @VOID@ + PHRASE nama, ROLE
- * OTHER + PHRASE peran, meniru contoh resmi spek GEDCOM 7.
- * AC4: xref tidak pernah ditampilkan, label selalu nama person.
+ * AC1: the picker only contains members existing in the active tree, with no option
+ * to create a new person.
+ * AC2: ROLE is mandatory, saving is rejected with a clear error message.
+ * AC3: the outside-tree person mode writes @VOID@ + a name PHRASE, ROLE
+ * OTHER + a role PHRASE, imitating the official GEDCOM 7 spec example.
+ * AC4: the xref is never displayed, the label is always the person name.
  */
 export const AssociationEditor: React.FC<{ member: FamilyMember }> = ({ member }) => {
   const members = useFamilyStore((s) => s.members);

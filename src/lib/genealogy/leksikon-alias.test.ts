@@ -8,7 +8,7 @@ const toru: LeksikonEntry = {
   alias: ['Toroe'],
   dictionaryRecorded: false,
   sources: [
-    { karya: 'Junghuhn 1847, vol 2', lokasi: 'byte 421102, hlm sekitar 174', kutipan: 'Aneka varian nama Sungai Toru' },
+    { karya: 'Junghuhn 1847, vol 2', lokasi: 'byte 421102, p. approx. 174', kutipan: 'Aneka varian nama Sungai Toru' },
   ],
 };
 
@@ -27,7 +27,7 @@ const kaliLumut: LeksikonEntry = {
   alias: ['Eik Simawangon', 'Loemoet'],
   dictionaryRecorded: false,
   sources: [
-    { karya: 'notes 551', lokasi: 'footnote Dolok-Eik, hlm 95-96', kutipan: 'Dolok-Eik' },
+    { karya: 'notes 551', lokasi: 'footnote Dolok-Eik, pp. 95-96', kutipan: 'Dolok-Eik' },
   ],
 };
 
@@ -36,64 +36,64 @@ function lemmaOf(result: ReturnType<typeof resolveLeksikonAlias>): string | null
 }
 
 describe('resolveLeksikonAlias', () => {
-  it('kasus 1: lemma persis', () => {
+  it('case 1: exact lemma', () => {
     expect(lemmaOf(resolveLeksikonAlias('Toru', [toru]))).toBe('Toru');
   });
 
-  it('kasus 2: ejaan pra-1947 Loemoet resolve ke entri Lumut', () => {
+  it('case 2: the pre-1947 spelling Loemoet resolves to the Lumut entry', () => {
     expect(lemmaOf(resolveLeksikonAlias('Loemoet', [kaliLumut]))).toBe('Kali Lumut');
   });
 
-  it('kasus 3: ejaan kolonial Toroe resolve ke Toru', () => {
+  it('case 3: the colonial spelling Toroe resolves to Toru', () => {
     expect(lemmaOf(resolveLeksikonAlias('Toroe', [toru]))).toBe('Toru');
   });
 
-  it('kasus 4: Aek Batanggadis (alias ber-generic menempel) resolve ke Batang Gadis', () => {
+  it('case 4: Aek Batanggadis (generic attached to the alias) resolves to Batang Gadis', () => {
     expect(lemmaOf(resolveLeksikonAlias('Aek Batanggadis', [batangGadis]))).toBe('Batang Gadis');
   });
 
-  it('kasus 5: generic berpisah Aek Batang Gadis resolve sama', () => {
+  it('case 5: the split generic Aek Batang Gadis resolves the same way', () => {
     expect(lemmaOf(resolveLeksikonAlias('Aek Batang Gadis', [batangGadis]))).toBe('Batang Gadis');
   });
 
-  it('kasus 6: alias dua arah Eik Simawangon resolve ke entri jangkar Kali Lumut', () => {
+  it('case 6: the two-way alias Eik Simawangon resolves to the anchor entry Kali Lumut', () => {
     expect(lemmaOf(resolveLeksikonAlias('Eik Simawangon', [kaliLumut]))).toBe('Kali Lumut');
   });
 
-  it('kasus 7: nama tak dikenal null', () => {
+  it('case 7: an unknown name is null', () => {
     expect(resolveLeksikonAlias('Sihaporas', [toru])).toBeNull();
   });
 
-  it('kasus 8: query kosong dan spasi saja null', () => {
+  it('case 8: an empty query and a whitespace-only query are null', () => {
     expect(resolveLeksikonAlias('', [toru])).toBeNull();
     expect(resolveLeksikonAlias('   ', [toru])).toBeNull();
   });
 
-  it('kasus 9: case campuran dan spasi pinggir tetap hit', () => {
+  it('case 9: mixed case and edge spaces still hit', () => {
     expect(lemmaOf(resolveLeksikonAlias('  tOROE  ', [toru]))).toBe('Toru');
   });
 
-  it('kasus 10: dua entri cocok tingkat sama mengembalikan AMBIGUOUS dengan kandidat', () => {
+  it('case 10: two entries matching at the same level return AMBIGUOUS with the candidates', () => {
     const kembar: LeksikonEntry = { ...kaliLumut, lemma: 'Lumut', alias: ['Eik Simawangon'] };
     const hit = resolveLeksikonAlias('Eik Simawangon', [kaliLumut, kembar]);
     expect(hit).not.toBeNull();
-    if (hit === null) throw new Error('hasil resolve wajib non-null untuk kasus ambigu');
+    if (hit === null) throw new Error('resolve result must be non-null for the ambiguous case');
     expect('error' in hit && hit.error).toBe('AMBIGUOUS');
     if ('error' in hit) {
       expect(hit.candidates).toHaveLength(2);
     }
   });
 
-  it('kasus 11: generic saja tanpa nama inti tetap null, tidak salah resolve', () => {
+  it('case 11: a generic alone without the core name stays null, no wrong resolution', () => {
     expect(resolveLeksikonAlias('Batang', [batangGadis])).toBeNull();
     expect(resolveLeksikonAlias('Aek', [batangGadis])).toBeNull();
   });
 
-  it('kasus 12: alias persis menang dan tidak terganggu entri lain di bank', () => {
+  it('case 12: an exact alias wins and is not disturbed by other entries in the bank', () => {
     expect(lemmaOf(resolveLeksikonAlias('Toroe', [toru, kaliLumut]))).toBe('Toru');
   });
 
-  it('kasus 13: internal bank leksikon tetap bisa direset tanpa efek samping', () => {
+  it('case 13: the leksikon bank internals can still be reset without side effects', () => {
     resetLeksikonBank();
     expect(lemmaOf(resolveLeksikonAlias('Toroe', [toru]))).toBe('Toru');
   });

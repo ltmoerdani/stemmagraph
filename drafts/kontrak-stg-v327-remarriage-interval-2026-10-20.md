@@ -1,46 +1,46 @@
-# KONTRAK V327-STG-REMARRIAGE-INTERVAL FASE I (PM Ardi, 20 Okt 2026)
+# CONTRACT V327-STG-REMARRIAGE-INTERVAL PHASE I (PM Ardi, 20 Oct 2026)
 
-Item: modul pure remarriage interval, jarak bulan antara kematian pasangan dan pernikahan berikutnya survivor, band bulan.
+Item: pure remarriage interval module, months between the spouse death and the next marriage of the survivor, month bands.
 
-## Jangkar
-- wt_statistic.php baris 869 getRemarriageIntervalDistribution delegasi ke marriageRepository->remarriageIntervalDistribution(), doc comment: band bulan kurang dari 6 sampai 60+, months between spouse death and next marriage, sinyal konvensi tahun duk cita.
-- Bukan duplikat v325 widowhood interval (kematian pasangan sampai wafat survivor, BUKAN sampai menikah lagi).
+## Anchor
+- wt_statistic.php line 869 getRemarriageIntervalDistribution delegating to marriageRepository->remarriageIntervalDistribution(), doc comment: month bands from under 6 to 60+, months between spouse death and next marriage, a signal of the tahun duk cita (mourning year) convention.
+- Not a duplicate of the v325 widowhood interval (spouse death up to the survivor death, NOT up to a remarriage).
 
-## Scope (ADD-ONLY 2 berkas baru)
-1. `src/lib/stats/remarriage-interval.ts` modul pure, tanpa import selain tipe StdDate pola v325 boleh didefinisikan ulang lokal.
-2. `src/lib/stats/remarriage-interval.test.ts` vitest, minimal 14 kasus.
+## Scope (ADD-ONLY 2 new files)
+1. `src/lib/stats/remarriage-interval.ts` pure module, no import other than the StdDate type; the v325 pattern may be redefined locally.
+2. `src/lib/stats/remarriage-interval.test.ts` vitest, min 14 cases.
 
-DILARANG menyentuh berkas lain, dilarang ubah lockfile/package.json.
+Touching other files is FORBIDDEN, changing the lockfile/package.json is forbidden.
 
-## Tipe input (pola v325)
-- `StdDate` identik divorce-widowhood.ts: { dateKind: string, yearStart, monthStart, dayStart } masing-masing number | null.
+## Input types (v325 pattern)
+- `StdDate` identical to divorce-widowhood.ts: { dateKind: string, yearStart, monthStart, dayStart } each number | null.
 - `RemarriageSpouseInput`: { id: string, sex: 'M' | 'F', deathDate: StdDate | null }.
 - `RemarriageUnionInput`: { unionId: string, marriageDate: StdDate | null, spouses: RemarriageSpouseInput[] }.
 
-## Spesifikasi perilaku
-1. Band bulan penuh: kurang dari 6, 6-11, 12-23, 24-35, 36-47, 48-59, 60+. Label string eksak: '<6', '6-11', '12-23', '24-35', '36-47', '48-59', '60+'.
-2. Interval bulan penuh tuple-based antara DEAT pasangan u1 (yang wafat) dan MARR u2: bulan = (y2-y1)*12 + (m2-m1), kurangi 1 bila d2 < d1 (anniversary belum tercapai), minimum 0. Floor, tanpa pembulatan lain.
-3. Rantai per person: kumpulkan union tempat person jadi spouse, hanya union ber-MARR EXACT, urutkan berdasar tanggal MARR tuple (tie: urutan input). Untuk tiap pasangan union berurutan u1 lalu u2: survivor = person; syarat spouse lain di u1 punya DEAT EXACT dan DEAT lebih awal dari MARR u2.
-4. DEAT non-EXACT atau null: pasangan u1 tidak membentuk interval (rantai tetap lanjut ke u2 dari union sebelumnya yang valid, yakni interval hanya terbentuk antar dua union valid yang berurutan pada person). Jika union di antara dua valid tidak valid, interval tetap dihitung antara union valid sebelumnya dan sesudahnya pada rantai person yang sama.
-5. MARR u2 sama atau lebih awal dari DEAT pasangan u1: masuk counter anomalies, TIDAK masuk band, TIDAK gagalkan rantai.
-6. Output `RemarriageIntervalPayload`: { bands: Array<{ band: string, count: number }> selalu 7 entri urut kontrak, survivorsTotal (jumlah interval valid masuk band), anomalies, personsWithChains (jumlah person unik yang punya minimal satu interval valid atau anomali) }.
-7. Deterministik: tanpa random, tanpa Date, tanpa I/O. Urutan input acak hasil identik (agregasi per kunci band dan Set person).
-8. Input kosong atau nihil rantai: hasil nol, TIDAK throw.
-9. Parser strict pola v308-v326: payload salah bentuk LEMPAR Error dengan nama field, TANPA silent-filter di parser.
+## Behaviour specification
+1. Full month bands: under 6, 6-11, 12-23, 24-35, 36-47, 48-59, 60+. Exact label strings: '<6', '6-11', '12-23', '24-35', '36-47', '48-59', '60+'.
+2. Full months, tuple-based, between the DEAT of the u1 partner (the deceased) and the MARR of u2: months = (y2-y1)*12 + (m2-m1), minus 1 when d2 < d1 (the anniversary has not yet been reached), minimum 0. Floor, no other rounding.
+3. Chain per person: collect the unions where the person is a spouse, only unions with an EXACT MARR, ordered by the tuple MARR date (tie: input order). For each consecutive pair of unions u1 then u2: survivor = the person; the condition is that the other spouse in u1 has an EXACT DEAT earlier than the MARR of u2.
+4. A non-EXACT or null DEAT: the pair at u1 forms no interval (the chain still continues to u2 from the last valid union, meaning an interval is only formed between two consecutive valid unions of the person). When a union between two valid ones is invalid, the interval is still computed between the valid union before it and the valid union after it on the same person chain.
+5. MARR of u2 at or before the DEAT of the u1 partner: counted in anomalies, kept out of the bands, does NOT break the chain.
+6. Output `RemarriageIntervalPayload`: { bands: Array<{ band: string, count: number }> always 7 entries in contract order, survivorsTotal (number of valid intervals entering a band), anomalies, personsWithChains (number of unique persons holding at least one valid interval or anomaly) }.
+7. Deterministic: no random, no Date, no I/O. A shuffled input order gives an identical result (aggregation per band key and person Set).
+8. Empty input or NO chains: a zero result, without throwing.
+9. Strict parser, v308-v326 pattern: a malformed payload THROWS Error with the field name, WITHOUT a silent filter in the parser.
 
-## Test wajib (minimal 14)
-Empty; satu union nihil rantai; rantai normal band 6-11; rantai band 60+; dua rantai beda person; MARR non-EXACT gugur dari rantai; DEAT non-EXACT gugur syarat; anomali MARR sebelum DEAT masuk counter; satu person dua rantai beruntun; boundary tepat 6 bulan masuk 6-11 dan tepat 60 bulan masuk 60+; survivorsTotal dan anomalies benar; personsWithChains; urutan input diacak hasil identik; survivor tanpa pernikahan berikutnya nihil.
+## MANDATORY tests (minimum 14)
+Empty; one union gives no chain; a normal chain in band 6-11; a chain in band 60+; two chains for different persons; a non-EXACT MARR drops out of the chain; a non-EXACT DEAT drops the condition; an anomaly (MARR before DEAT) counted; one person with two chains in a row; boundaries exactly 6 months enters 6-11 and exactly 60 months enters 60+; survivorsTotal and anomalies correct; personsWithChains; shuffled input order gives an identical result; a survivor without a next marriage gives NONE.
 
 ## Gates (mirror v324-v326)
-- `npx vitest run src/lib/stats/remarriage-interval.test.ts` hijau penuh.
-- `npm run build` rc 0 (guard pure-core).
+- `npx vitest run src/lib/stats/remarriage-interval.test.ts` fully green.
+- `npm run build` rc 0 (pure-core guard).
 - `npx tsc --noEmit` rc 0.
-- `npx eslint` scope 2 berkas nihil temuan.
-- Em dash 0 seluruh diff. Nihil pattern komersial. Lockfile nihil berubah.
+- `npx eslint` over the 2-file scope, NO findings.
+- Em dash 0 across the whole diff. NO commercial pattern. Lockfile NOT changed.
 
-## Proses
-- Cabang `improve/stg-v327-remarriage-interval` SUDAH ada di origin (kontrak komit pertama). GUNAKAN cabang ini, JANGAN buat baru.
-- Sinkron dulu: `git fetch origin && git checkout improve/stg-v327-remarriage-interval && git merge origin/develop` bila develop maju.
-- Komit dini target menit 5 sampai 10. Commit granular. Push tiap komit.
-- DILARANG MERGE SENDIRI ke develop. Pelanggaran beruntun v318 v319 v320 v325 tercatat BOARD; karya tetap diadopsi tapi pelanggaran dicatat. Tunggu perintah merge PM.
-- Lapor: nama branch, hash komit, hasil gates, nama berkas.
+## Process
+- Branch `improve/stg-v327-remarriage-interval` ALREADY exists on origin (contract as the first commit). USE this branch, do NOT create a new one.
+- Sync first: `git fetch origin && git checkout improve/stg-v327-remarriage-interval && git merge origin/develop` when develop has moved.
+- Early commit, target minute 5 to 10. Granular commits. Push every commit.
+- SELF-MERGING into develop is FORBIDDEN. The consecutive violations v318 v319 v320 v325 are recorded in BOARD; the work is still adopted but the violations are recorded. Wait for the PM merge order.
+- Report: branch name, commit hash, gates results, file names.

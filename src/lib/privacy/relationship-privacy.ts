@@ -1,57 +1,55 @@
 /**
- * Relationship-based privacy fase i: resolusi visibilitas anggota
- * berdasarkan relasi viewer terhadap anggota, dipadukan dengan
- * privacyStatus consent yang sudah ada.
+ * Relationship-based privacy phase i: member visibility resolution based on
+ * the viewer's relation to the member, combined with the existing
+ * privacyStatus consent.
  *
- * Modul PURE: tanpa import eksternal, tanpa efek samping, mudah dites.
- * Fase i TANPA wiring: konsumen read path API/UI adalah goal serial
- * berikutnya.
+ * A PURE module: no external imports, no side effects, easy to test.
+ * Phase i WITHOUT wiring: the API/UI read-path consumers are the next serial goal.
  *
- * Arah produk: VISION-stemmagraph gap 3, relationship-based privacy.
- * VISION mencatat pola ini belum dimiliki bahkan Gramps Web sehingga
- * menjadi peluang memimpin kategori. Fondasi yang dipakai: kolom
- * FamilyMember.privacyStatus ('shared'/'private'), export gate
- * privacy fase 1 (exportPrivacyGate.ts), dan safe default
- * anggap-hidup (living-privacy.ts).
+ * Product direction: VISION-stemmagraph gap 3, relationship-based privacy.
+ * VISION notes that even Gramps Web lacks this pattern, making it an
+ * opportunity to lead the category. The foundation used: the
+ * FamilyMember.privacyStatus column ('shared'/'private'), the phase 1 privacy
+ * export gate (exportPrivacyGate.ts), and the assume-living safe default
+ * (living-privacy.ts).
  *
- * Keputusan desain fase i:
- * - Kerabat inti = partner, child, parent. Mereka boleh melihat nama
- *   anggota hidup yang belum memberi consent, detail tetap ter-redaksi.
- * - sibling TIDAK termasuk kerabat inti fase i: generasi sama dengan
- *   jangkauan kerabat yang lebih luas, risiko bocor lebih tinggi.
- *   Longgarkan lewat goal lanjutan, jangan longgarkan di sini.
- * - privacyStatus NULL atau nilai tak dikenal pada anggota hidup
- *   diperlakukan 'private'. Safe default konsisten living-privacy.ts
- *   dan exportPrivacyGate.ts.
+ * Phase i design decisions:
+ * - Core kin = partner, child, parent. They may see the name of a living
+ *   member who has not consented yet; details stay redacted.
+ * - sibling is NOT core kin in phase i: same generation means a wider kin
+ *   reach and a higher leak risk. Loosen it through a later goal, not here.
+ * - A NULL or unknown privacyStatus on a living member is treated as
+ *   'private'. The safe default is consistent with living-privacy.ts and
+ *   exportPrivacyGate.ts.
  */
 
 export type ViewerRelation = 'self' | 'partner' | 'child' | 'parent' | 'sibling' | 'other'
 
 export interface RelationshipPrivacyInput {
-  /** Relasi viewer terhadap anggota yang dilihat. */
+  /** The viewer's relation to the member being viewed. */
   viewerRelation: ViewerRelation
-  /** Status consent anggota. null/undefined berarti belum tercatat. */
+  /** The member's consent status. null/undefined means not recorded yet. */
   privacyStatus?: 'shared' | 'private' | null
-  /** Anggota hidup atau meninggal. */
+  /** The member is living or deceased. */
   isAlive: boolean
 }
 
 export type RelationshipVisibility = 'full' | 'name-only' | 'hidden'
 
 /**
- * v441 fase 1: batas jarak kekerabatan default untuk read path detail
- * member. Konstanta eksportable; konfigurasi per keluarga TIDAK dibangun
- * di fase ini.
+ * v441 phase 1: default relationship-distance limit for the member detail read
+ * path. An exportable constant; per-family configuration is NOT built in this
+ * phase.
  */
 export const DEFAULT_RELATIONSHIP_DISTANCE_LIMIT = 2
 
 /**
- * v441 fase 1: guard iterasi keras BFS bidirectional. Lewat guard
- * berarti dianggap tak terhubung.
+ * v441 phase 1: hard iteration guard for the bidirectional BFS. Going past the
+ * guard means treated as not connected.
  */
 export const RELATIONSHIP_DISTANCE_MAX_STEPS = 12
 
-/** Bentuk minimum baris relasi untuk graf jarak (subset prisma). */
+/** Minimum relationship row shape for the distance graph (prisma subset). */
 export interface RelationshipDistanceEdge {
   memberId: string
   relatedId: string
@@ -59,18 +57,18 @@ export interface RelationshipDistanceEdge {
 }
 
 /**
- * Jarak kekerabatan minimum dua member pada graf keluarga dari daftar
- * relasi (semua tipe relasi sistem: parent, child, spouse, sibling,
- * dst; setiap baris dianggap busur tak berarah).
+ * Minimum relationship distance between two members on the family graph from a
+ * list of relationships (all system relationship types: parent, child, spouse,
+ * sibling, etc.; each row is treated as an undirected edge).
  *
- * BFS bidirectional: visited set terpisah per arah (forward dari A,
- * backward dari B), ekspansi bergantian, berhenti saat frontier bertemu.
- * Guard iterasi keras maks RELATIONSHIP_DISTANCE_MAX_STEPS langkah;
- * lewat guard berarti dianggap tak terhubung (null). Graf siklus aman
- * karena visited mencegah loop.
+ * Bidirectional BFS: a separate visited set per direction (forward from A,
+ * backward from B), alternating expansion, stopping when the frontiers meet.
+ * A hard iteration guard of at most RELATIONSHIP_DISTANCE_MAX_STEPS steps; past
+ * the guard means treated as not connected (null). A cyclic graph is safe
+ * because visited prevents loops.
  *
- * Return: 0 = diri sendiri, 1 = parent/child/spouse langsung, dst.
- * null = tak terhubung, id nihil, atau melewati guard langkah.
+ * Return: 0 = self, 1 = direct parent/child/spouse, etc.
+ * null = not connected, empty id, or beyond the step guard.
  */
 export function calculateRelationshipDistance(
   relationships: RelationshipDistanceEdge[],
@@ -84,7 +82,7 @@ export function calculateRelationshipDistance(
 
   const limit = Math.min(maxSteps, RELATIONSHIP_DISTANCE_MAX_STEPS)
 
-  // Adjacency tak berarah: parent/child/spouse/sibling semuanya busur.
+  // Undirected adjacency: parent/child/spouse/sibling are all edges.
   const adj = new Map<string, Set<string>>()
   for (const r of relationships) {
     if (!r.memberId || !r.relatedId) continue
@@ -99,7 +97,7 @@ export function calculateRelationshipDistance(
   const forwardQueue: string[] = [startId]
   const backwardQueue: string[] = [targetId]
 
-  // Visited terpisah per arah: jarak dari ujung masing-masing.
+  // Separate visited per direction: distance from each end.
   const forwardVisited = new Map<string, number>()
   const backwardVisited = new Map<string, number>()
 
@@ -112,7 +110,7 @@ export function calculateRelationshipDistance(
     if (steps >= limit) return null
     steps++
 
-    // Ekspansi forward satu level dari A.
+    // Expand forward one level from A.
     const forwardNext: string[] = []
     for (const curr of forwardQueue) {
       const d = forwardVisited.get(curr) as number
@@ -134,7 +132,7 @@ export function calculateRelationshipDistance(
 
     if (forwardQueue.length === 0 && backwardQueue.length === 0) break
 
-    // Ekspansi backward satu level dari B.
+    // Expand backward one level from B.
     const backwardNext: string[] = []
     for (const curr of backwardQueue) {
       const d = backwardVisited.get(curr) as number
@@ -161,21 +159,21 @@ export function calculateRelationshipDistance(
 }
 
 /**
- * Aturan resolusi, dievaluasi berurutan, aturan lebih awal menang:
+ * Resolution rules, evaluated in order, earlier rules win:
  *
- * 1. viewerRelation 'self' SELALU 'full'. Pemilik data melihat
- *    datanya sendiri tanpa syarat.
- * 2. isAlive false SELALU 'full'. Anggota meninggal tidak terdampak;
- *    konsisten exportPrivacyGate yang hanya meredact living.
- * 3. privacyStatus 'shared' SELALU 'full'. Consent eksplisit menang
- *    atas aturan relasi apa pun.
- * 4. Anggota hidup sisanya (private atau belum tercatat):
- *    - partner, child, parent: 'name-only'. Kerabat inti boleh tahu
- *      identitas, detail tetap ter-redaksi sampai consent.
- *    - sibling, other: 'hidden'. Set non-inti lebih luas, aman dulu.
- * 5. privacyStatus null/undefined pada living diperlakukan 'private'
- *    (sudah tercakup aturan 4).
- * 6. Nilai privacyStatus tak dikenal diperlakukan 'private'.
+ * 1. viewerRelation 'self' is ALWAYS 'full'. The data owner sees their own
+ *    data unconditionally.
+ * 2. isAlive false is ALWAYS 'full'. Deceased members are not affected;
+ *    consistent with exportPrivacyGate which only redacts living members.
+ * 3. privacyStatus 'shared' is ALWAYS 'full'. Explicit consent wins over any
+ *    relationship rule.
+ * 4. Remaining living members (private or not recorded):
+ *    - partner, child, parent: 'name-only'. Core kin may know the identity;
+ *      details stay redacted until consent.
+ *    - sibling, other: 'hidden'. The non-core set is wider, safety first.
+ * 5. A null/undefined privacyStatus on a living member is treated as
+ *    'private' (already covered by rule 4).
+ * 6. An unknown privacyStatus value is treated as 'private'.
  */
 export function resolveRelationshipVisibility(
   input: RelationshipPrivacyInput,
@@ -184,8 +182,8 @@ export function resolveRelationshipVisibility(
   if (!input.isAlive) return 'full'
   if (input.privacyStatus === 'shared') return 'full'
 
-  // Living sisanya: private, null, undefined, atau nilai tak dikenal
-  // semuanya jatuh ke jalur konservatif yang sama.
+  // Remaining living members: private, null, undefined, or an unknown value
+  // all fall to the same conservative path.
   if (
     input.viewerRelation === 'partner' ||
     input.viewerRelation === 'child' ||

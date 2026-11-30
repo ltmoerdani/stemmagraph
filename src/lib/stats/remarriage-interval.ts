@@ -1,34 +1,34 @@
 /**
- * Remarriage interval (v327 fase i): modul PURE untuk statistik
- * demografis keluarga, pilar 2 VISION-stemmagraph. Jangkar riset:
- * wt_statistic.php baris 869 getRemarriageIntervalDistribution
- * (band bulan kurang dari 6 sampai 60+). Saudara divorce-widowhood.ts
- * (v325) dan consanguinity.ts (v326).
+ * Remarriage interval (v327 phase i): pure module for family demographic
+ * statistics, pillar 2 of VISION-stemmagraph. Research anchor:
+ * wt_statistic.php line 869 getRemarriageIntervalDistribution (month bands
+ * from less than 6 to 60+). Sibling of divorce-widowhood.ts (v325) and
+ * consanguinity.ts (v326).
  *
- * METRIK: jarak bulan penuh antara kematian pasangan (DEAT spouse u1)
- * dan pernikahan berikutnya survivor (MARR u2). Berbeda dari v325
- * widowhood interval yang mengukur kematian ke kematian.
+ * METRIC: the full months between the death of a spouse (DEAT of the spouse
+ * in u1) and the survivor's next marriage (MARR of u2). Different from the
+ * v325 widowhood interval, which measures death to death.
  *
- * DEFINISI (kontrak drafts/kontrak-stg-v327-remarriage-interval):
- * - Rantai per person: union tempat person jadi spouse, hanya MARR
- *   EXACT, urut tuple kalender MARR (tie: urutan input).
- * - Interval antara dua union berurutan u1 lalu u2 pada rantai yang
- *   sama, survivor = person. Syarat: spouse lain di u1 punya DEAT
- *   EXACT.
- * - Bulan penuh tuple-based: (y2-y1)*12 + (m2-m1), kurangi 1 bila
- *   d2 < d1 (anniversary belum tercapai), minimum 0.
- * - MARR u2 sama atau lebih awal dari DEAT pasangan u1: masuk
- *   counter anomalies, tidak masuk band, rantai tetap jalan.
- * - Band: '<6', '6-11', '12-23', '24-35', '36-47', '48-59', '60+'.
- * - personsWithChains = person unik dengan minimal satu interval
- *   valid atau anomali.
- * - Deterministik: agregasi per kunci band dan Set person, urutan
- *   input acak hasil identik. Input kosong valid, TIDAK throw.
+ * DEFINITION (contract drafts/kontrak-stg-v327-remarriage-interval):
+ * - Chain per person: the unions where the person is a spouse, EXACT MARR
+ * only, sorted by MARR calendar tuple (tie: input order).
+ * - The interval between two consecutive unions u1 then u2 on the same chain,
+ * survivor = person. Requirement: the other spouse in u1 has an EXACT DEAT.
+ * - Full months, tuple-based: (y2-y1)*12 + (m2-m1), minus 1 when d2 < d1
+ * (anniversary not yet reached), minimum 0.
+ * - MARR of u2 equal to or earlier than the DEAT of the u1 spouse: counted in
+ * anomalies, does not enter a band, the chain continues.
+ * - Bands: '<6', '6-11', '12-23', '24-35', '36-47', '48-59', '60+'.
+ * - personsWithChains = unique persons with at least one valid interval or
+ * anomaly.
+ * - Deterministic: aggregation per band key and a Set of persons, a random
+ * input order yields an identical result. An empty input is valid and does
+ * NOT throw.
  */
 
-/** Tanggal terstruktur ala kolom PartialDate (subset yang relevan). */
+/** Structured date in the style of the PartialDate column (the relevant subset). */
 export interface StdDate {
-  /** "EXACT" untuk tanggal pasti; kind lain ekuivalen null di hitungan. */
+  /** "EXACT" for a definite date; any other kind is equivalent to null in the count. */
   dateKind: string
   yearStart: number | null
   monthStart: number | null
@@ -54,13 +54,13 @@ export interface RemarriageBandRow {
 }
 
 export interface RemarriageIntervalPayload {
-  /** 7 band urut kontrak, selalu lengkap. */
+  /** 7 bands in contract order, always complete. */
   bands: RemarriageBandRow[]
-  /** Jumlah interval valid masuk band. */
+  /** Number of valid intervals that entered a band. */
   survivorsTotal: number
-  /** MARR u2 sama atau lebih awal dari DEAT pasangan u1. */
+  /** MARR of u2 equal to or earlier than the DEAT of the u1 spouse. */
   anomalies: number
-  /** Person unik dengan minimal satu interval valid atau anomali. */
+  /** Unique persons with at least one valid interval or anomaly. */
   personsWithChains: number
 }
 
@@ -70,7 +70,7 @@ interface Ymd {
   d: number
 }
 
-/** Tanggal EXACT dengan komponen kalender lengkap; selain itu null. */
+/** EXACT date with complete calendar components; otherwise null. */
 function exactYmd(date: StdDate | null): Ymd | null {
   if (date === null) return null
   if (date.dateKind !== 'EXACT') return null
@@ -79,7 +79,7 @@ function exactYmd(date: StdDate | null): Ymd | null {
   return { y: yearStart, m: monthStart, d: dayStart }
 }
 
-/** Perbandingan tuple kalender: -1 a lebih awal, 1 a lebih akhir, 0 sama. */
+/** Calendar tuple comparison: -1 a earlier, 1 a later, 0 equal. */
 function compareYmd(a: Ymd, b: Ymd): number {
   if (a.y !== b.y) return a.y < b.y ? -1 : 1
   if (a.m !== b.m) return a.m < b.m ? -1 : 1
@@ -88,9 +88,8 @@ function compareYmd(a: Ymd, b: Ymd): number {
 }
 
 /**
- * Bulan penuh dari from ke to: (y2-y1)*12 + (m2-m1), dikurangi 1
- * bila day to lebih kecil dari day from (anniversary belum tercapai),
- * minimum 0.
+ * Full months from -> to: (y2-y1)*12 + (m2-m1), minus 1 when the to day is
+ * smaller than the from day (anniversary not yet reached), minimum 0.
  */
 function fullMonths(from: Ymd, to: Ymd): number {
   let months = (to.y - from.y) * 12 + (to.m - from.m)
@@ -99,46 +98,46 @@ function fullMonths(from: Ymd, to: Ymd): number {
   return months
 }
 
-/** Validasi satu objek StdDate; lempar Error dengan jalur field. */
+/** Validate one StdDate object; throw an Error with the field path. */
 function assertStdDate(raw: unknown, path: string): StdDate {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`${path}: bukan objek atau null`)
+    throw new Error(`${path}: not an object or null`)
   }
   const rec = raw as Record<string, unknown>
   if (rec.dateKind === undefined) {
-    throw new Error(`${path}.dateKind: hilang`)
+    throw new Error(`${path}.dateKind: missing`)
   }
   if (typeof rec.dateKind !== 'string') {
-    throw new Error(`${path}.dateKind: bukan string`)
+    throw new Error(`${path}.dateKind: not a string`)
   }
   const out: StdDate = { dateKind: rec.dateKind, yearStart: null, monthStart: null, dayStart: null }
   for (const field of ['yearStart', 'monthStart', 'dayStart'] as const) {
     const value = rec[field]
     if (value === undefined) {
-      throw new Error(`${path}.${field}: hilang`)
+      throw new Error(`${path}.${field}: missing`)
     }
     if (value !== null && typeof value !== 'number') {
-      throw new Error(`${path}.${field}: bukan number atau null`)
+      throw new Error(`${path}.${field}: must be a number or null`)
     }
     out[field] = value
   }
   return out
 }
 
-/** Validasi satu spouse; lempar Error dengan indeks union dan spouse. */
+/** Validate one spouse; throw an Error with the union and spouse index. */
 function assertSpouse(raw: unknown, ui: number, si: number): RemarriageSpouseInput {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`unions[${ui}].spouses[${si}]: bukan objek`)
+    throw new Error(`unions[${ui}].spouses[${si}]: not an object`)
   }
   const rec = raw as Record<string, unknown>
   if (rec.id === undefined) {
-    throw new Error(`unions[${ui}].spouses[${si}].id: hilang`)
+    throw new Error(`unions[${ui}].spouses[${si}].id: missing`)
   }
   if (typeof rec.id !== 'string') {
-    throw new Error(`unions[${ui}].spouses[${si}].id: bukan string`)
+    throw new Error(`unions[${ui}].spouses[${si}].id: not a string`)
   }
   if (rec.sex !== 'M' && rec.sex !== 'F') {
-    throw new Error(`unions[${ui}].spouses[${si}].sex: bukan M atau F`)
+    throw new Error(`unions[${ui}].spouses[${si}].sex: not M or F`)
   }
   return {
     id: rec.id,
@@ -147,20 +146,20 @@ function assertSpouse(raw: unknown, ui: number, si: number): RemarriageSpouseInp
   }
 }
 
-/** Validasi satu union; lempar Error dengan indeks dan nama field. */
+/** Validate one union; throw an Error with the index and field name. */
 function assertUnion(raw: unknown, index: number): RemarriageUnionInput {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`unions[${index}]: bukan objek`)
+    throw new Error(`unions[${index}]: not an object`)
   }
   const rec = raw as Record<string, unknown>
   if (rec.unionId === undefined) {
-    throw new Error(`unions[${index}].unionId: hilang`)
+    throw new Error(`unions[${index}].unionId: missing`)
   }
   if (typeof rec.unionId !== 'string') {
-    throw new Error(`unions[${index}].unionId: bukan string`)
+    throw new Error(`unions[${index}].unionId: not a string`)
   }
   if (!Array.isArray(rec.spouses)) {
-    throw new Error(`unions[${index}].spouses: bukan array`)
+    throw new Error(`unions[${index}].spouses: not an array`)
   }
   return {
     unionId: rec.unionId,
@@ -170,12 +169,12 @@ function assertUnion(raw: unknown, index: number): RemarriageUnionInput {
 }
 
 /**
- * Parser strict payload union. LEMPAR Error pada bentuk salah dengan
- * indeks dan nama field; TANPA silent-filter.
+ * Strict parser for the union payload. THROWS an Error on a malformed shape
+ * with the index and field name; WITHOUT a silent filter.
  */
 export function parseRemarriageUnions(raw: unknown): RemarriageUnionInput[] {
   if (!Array.isArray(raw)) {
-    throw new Error('unions: payload bukan array')
+    throw new Error('unions: payload is not an array')
   }
   return raw.map((item, index) => assertUnion(item, index))
 }
@@ -193,9 +192,9 @@ function bandOf(months: number): string {
 }
 
 /**
- * Hitung distribusi band jarak remarriage dari union tervalidasi.
- * Payload utuh dikembalikan apa pun isi input; input kosong
- * menghasilkan bands 7 entri nol tanpa throw.
+ * Compute the remarriage interval band distribution from validated unions.
+ * The full payload is returned whatever the input content; an empty input
+ * yields bands with 7 zero entries without throwing.
  */
 export function computeRemarriageIntervals(unions: RemarriageUnionInput[]): RemarriageIntervalPayload {
   const bands: RemarriageBandRow[] = BAND_LABELS.map((band) => ({ band, count: 0 }))
@@ -204,8 +203,8 @@ export function computeRemarriageIntervals(unions: RemarriageUnionInput[]): Rema
   let anomalies = 0
   const chainedPersons = new Set<string>()
 
-  // Kumpulkan rantai per person: union ber-MARR EXACT berisi person.
-  // Struktur: personId -> array {union, marr, spousesLain, indexInput}.
+  // Collect the per-person chains: unions with an EXACT MARR that contain the person.
+  // Structure: personId -> array {union, marr, otherSpouses, inputIndex}.
   interface ChainEntry {
     union: RemarriageUnionInput
     marr: Ymd
@@ -223,7 +222,7 @@ export function computeRemarriageIntervals(unions: RemarriageUnionInput[]): Rema
     })
   })
 
-  // Urutkan tiap rantai: tuple MARR menaik, tie urutan input.
+  // Sort each chain: MARR tuple ascending, tie input order.
   for (const list of chains.values()) {
     list.sort((a, b) => {
       const c = compareYmd(a.marr, b.marr)
@@ -232,7 +231,7 @@ export function computeRemarriageIntervals(unions: RemarriageUnionInput[]): Rema
     })
   }
 
-  // Telusuri pasangan union berurutan per person.
+  // Walk consecutive union pairs per person.
   for (const [personId, list] of chains) {
     for (let i = 0; i + 1 < list.length; i += 1) {
       const u1 = list[i]
@@ -242,7 +241,7 @@ export function computeRemarriageIntervals(unions: RemarriageUnionInput[]): Rema
       const deat = exactYmd(other.deathDate)
       if (deat === null) continue
       const months = fullMonths(deat, u2.marr)
-      // MARR u2 sama atau lebih awal dari DEAT: anomali, rantai jalan.
+      // MARR of u2 equal to or earlier than the DEAT: anomaly, the chain continues.
       if (compareYmd(u2.marr, deat) <= 0) {
         anomalies += 1
         chainedPersons.add(personId)

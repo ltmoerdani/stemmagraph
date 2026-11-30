@@ -30,7 +30,7 @@ function extractCountry(place: string): string {
 
 export function computeBirthsByCountry(entries: unknown): BirthsByCountryResult {
   if (!Array.isArray(entries)) {
-    throw new Error(`${ERROR_PREFIX}: input harus array`);
+    throw new Error(`${ERROR_PREFIX}: input must be an array`);
   }
 
   const counts = new Map<string, number>();
@@ -40,23 +40,23 @@ export function computeBirthsByCountry(entries: unknown): BirthsByCountryResult 
   for (let index = 0; index < entries.length; index += 1) {
     const entry: unknown = entries[index];
     if (!isRecord(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} harus objek`);
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} must be an object`);
     }
 
     const rawBirthDate: unknown = entry.birthDate;
     if (rawBirthDate !== undefined && !isRecord(rawBirthDate)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} birthDate harus objek`);
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} birthDate must be an object`);
     }
 
     const rawDate: unknown =
       rawBirthDate === undefined ? undefined : rawBirthDate.date;
     if (rawDate !== undefined && typeof rawDate !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} birthDate.date harus string`);
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} birthDate.date must be a string`);
     }
 
     const rawPlace: unknown = entry.birthPlace;
     if (rawPlace !== undefined && typeof rawPlace !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} birthPlace harus string`);
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} birthPlace must be a string`);
     }
 
     const hasDatedPlace =

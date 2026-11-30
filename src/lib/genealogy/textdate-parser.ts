@@ -1,9 +1,9 @@
 /**
- * Parser tanggal teks legacy (gaya GEDCOM/Gramps) menjadi GenealogicalDate.
+ * Legacy text date parser (GEDCOM/Gramps style) into GenealogicalDate.
  *
- * Aturan kejujuran presisi (ADR 0011): input yang tidak terurai secara penuh
- * disimpan sebagai modifier 'about' + phrase teks asli utuh, TANPA year.
- * Modul pure: tanpa import dari server/, store, atau dependensi eksternal.
+ * Precision-honesty rule (ADR 0011): input that is not fully parsed
+ * is stored as modifier 'about' + the whole original text phrase, WITHOUT a year.
+ * Pure module: no import from server/, store, or external dependencies.
  */
 
 import type { GenealogicalDate } from './genealogical-date'
@@ -24,9 +24,9 @@ const MONTHS: Record<string, true> = {
 }
 
 /**
- * Mengurai string tanggal teks legacy menjadi GenealogicalDate.
- * Toleran huruf besar-kecil, spasi di trim. Mengembalikan null untuk
- * input kosong atau whitespace saja.
+ * Parse a legacy text date string into GenealogicalDate.
+ * Case-tolerant, spaces trimmed. Returns null for
+ * empty or whitespace-only input.
  */
 export function parseTextDate(input: string): GenealogicalDate | null {
   const text = input.trim()
@@ -37,7 +37,7 @@ export function parseTextDate(input: string): GenealogicalDate | null {
   let m = upper.match(/^(\d{4})$/)
   if (m) return { modifier: 'exact', year: Number(m[1]) }
 
-  // '12 MAR 1945' = exact year + phrase (bulan tersimpan di phrase asli)
+  // '12 MAR 1945' = exact year + phrase (month stored in the original phrase)
   m = upper.match(/^(\d{1,2})\s+([A-Z]{3})\s+(\d{4})$/)
   if (m && MONTHS[m[2]]) {
     return { modifier: 'exact', year: Number(m[3]), phrase: text }
@@ -57,11 +57,11 @@ export function parseTextDate(input: string): GenealogicalDate | null {
     return { modifier, year: Number(m[2]) }
   }
 
-  // 'BEF 1945' = to (batas atas, bukan exact)
+  // 'BEF 1945' = to (upper bound, not exact)
   m = upper.match(/^BEF\s+(\d{4})$/)
   if (m) return { modifier: 'to', year: Number(m[1]) }
 
-  // 'AFT 1945' = from (batas bawah)
+  // 'AFT 1945' = from (lower bound)
   m = upper.match(/^AFT\s+(\d{4})$/)
   if (m) return { modifier: 'from', year: Number(m[1]) }
 
@@ -73,6 +73,6 @@ export function parseTextDate(input: string): GenealogicalDate | null {
   m = upper.match(/^FROM\s+(\d{4})\s+TO\s+(\d{4})$/)
   if (m) return { modifier: 'from', year: Number(m[1]), year2: Number(m[2]) }
 
-  // Tidak terurai: about + phrase teks asli utuh, tanpa year (ADR 0011)
+  // Not parsed: about + whole original phrase text, no year (ADR 0011)
   return { modifier: 'about', phrase: text }
 }

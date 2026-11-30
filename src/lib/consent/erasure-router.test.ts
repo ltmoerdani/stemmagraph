@@ -19,7 +19,7 @@ const T0 = '2026-09-17T00:00:00.000Z';
 const T1 = '2026-09-18T00:00:00.000Z';
 const PATH = '/api/v1/members/:memberId/erasure';
 
-/** Mock router kecil: simpan handler terdaftar, sediakan helper invoke. */
+/** Tiny mock router: keeps registered handlers and exposes an invoke helper. */
 type RegisteredRoute = {
   method: 'get' | 'post' | 'delete';
   path: string;
@@ -45,7 +45,7 @@ function createMockRouter() {
   function find(method: RegisteredRoute['method'], path: string): RegisteredRoute {
     const route = routes.find((r) => r.method === method && r.path === path);
     if (!route) {
-      throw new Error(`route tidak terdaftar: ${method} ${path}`);
+      throw new Error(`route not registered: ${method} ${path}`);
     }
     return route;
   }
@@ -59,7 +59,7 @@ function createMockRouter() {
   return { router, routes, find, invoke };
 }
 
-/** Deps in-memory: ledger per memberId, tanpa IO apa pun. */
+/** In-memory deps: ledger per memberId, with no IO at all. */
 function createMockDeps(seed: ErasureEventRow[] = [], seedMemberId = 'm-1') {
   const byMember = new Map<string, ErasureEventRow[]>();
   byMember.set(seedMemberId, [...seed]);
@@ -67,7 +67,7 @@ function createMockDeps(seed: ErasureEventRow[] = [], seedMemberId = 'm-1') {
     listEvents: async (memberId: string): Promise<ErasureEventRow[]> => {
       const rows = byMember.get(memberId);
       if (!rows) {
-        throw new NotFoundError(`member ${memberId} tidak ditemukan`);
+        throw new NotFoundError(`member ${memberId} not found`);
       }
       return rows;
     },
@@ -101,24 +101,24 @@ function setupHarness(seed: ErasureEventRow[] = []) {
   return { ...mock, deps };
 }
 
-describe('registrasi route erasure', () => {
-  it('mendaftarkan tepat 3 route di path yang sama', () => {
+describe('erasure route registration', () => {
+  it('registers exactly 3 routes on the same path', () => {
     const { routes } = setupHarness();
     expect(routes).toHaveLength(3);
     expect(routes.map((r) => r.method).sort()).toEqual(['delete', 'get', 'post']);
     expect(routes.every((r) => r.path === PATH)).toBe(true);
   });
 
-  it('invoke pada path yang tidak terdaftar melempar error', async () => {
+  it('invoking an unregistered path throws an error', async () => {
     const { invoke } = setupHarness();
     await expect(
       invoke('delete', '/api/v1/other/erasure', callCtx()),
-    ).rejects.toThrow('route tidak terdaftar');
+    ).rejects.toThrow('route not registered');
   });
 });
 
-describe('jalur POST action request', () => {
-  it('body nihil berarti request: 201 write dengan status REQUESTED', async () => {
+describe('POST action request path', () => {
+  it('an empty body means request: 201 write with status REQUESTED', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('post', PATH, callCtx({ body: { note: 'hapus' } }));
     expect(result.status).toBe(201);
@@ -129,7 +129,7 @@ describe('jalur POST action request', () => {
     }
   });
 
-  it('dueAt pada payload tepat requestedAt + 30 hari', async () => {
+  it('dueAt in the payload is exactly requestedAt + 30 days', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('post', PATH, callCtx());
     expect(result.code).toBe('write');
@@ -141,7 +141,7 @@ describe('jalur POST action request', () => {
     }
   });
 
-  it('event erasure.requested ditambahkan ke ledger', async () => {
+  it('an erasure.requested event is appended to the ledger', async () => {
     const { invoke, deps } = setupHarness();
     await invoke('post', PATH, callCtx());
     expect(deps.ledger).toHaveLength(1);
@@ -150,17 +150,17 @@ describe('jalur POST action request', () => {
     expect(payload.memberId).toBe('m-1');
   });
 
-  it('memberId kosong: 400 invalid_body dari validasi planErasureRequest', async () => {
+  it('empty memberId: 400 invalid_body from planErasureRequest validation', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('post', PATH, callCtx({ memberId: '' }));
     expect(result.status).toBe(400);
     expect(result.code).toBe('invalid_body');
     if (result.code === 'invalid_body') {
-      expect(result.message).toContain('memberId wajib');
+      expect(result.message).toContain('memberId is required');
     }
   });
 
-  it('ledger berisi payload korup: replay write menghasilkan 409 ERASURE_CONFLICT', async () => {
+  it('ledger holding a corrupt payload: write replay yields 409 ERASURE_CONFLICT', async () => {
     const { invoke } = setupHarness([corruptRow()]);
     const result = await invoke('post', PATH, callCtx());
     expect(result.status).toBe(409);
@@ -170,11 +170,11 @@ describe('jalur POST action request', () => {
     }
   });
 
-  it('listEvents gagal dengan error umum: 400 invalid_body sesuai kontrak mapErasureError', async () => {
+  it('listEvents fails with a generic error: 400 invalid_body per the mapErasureError contract', async () => {
     const mock = createMockRouter();
     registerErasureRoutes(mock.router, {
       listEvents: async () => {
-        throw new Error('koneksi ledger putus');
+        throw new Error('ledger connection dropped');
       },
       appendEvent: async () => undefined,
     });
@@ -182,11 +182,11 @@ describe('jalur POST action request', () => {
     expect(result.status).toBe(400);
     expect(result.code).toBe('invalid_body');
     if (result.code === 'invalid_body') {
-      expect(result.message).toContain('koneksi ledger putus');
+      expect(result.message).toContain('ledger connection dropped');
     }
   });
 
-  it('listEvents melempar nilai bukan Error: 500 internal', async () => {
+  it('listEvents throws a non-Error value: 500 internal', async () => {
     const mock = createMockRouter();
     registerErasureRoutes(mock.router, {
       listEvents: async () => {
@@ -200,8 +200,8 @@ describe('jalur POST action request', () => {
   });
 });
 
-describe('jalur cancel sah via POST body dan DELETE', () => {
-  it('POST { action: cancel } atas REQUESTED: 200 write CANCELLED', async () => {
+describe('valid cancel via POST body and DELETE', () => {
+  it('POST { action: cancel } over REQUESTED: 200 write CANCELLED', async () => {
     const { invoke, deps } = setupHarness([requestRow()]);
     const result = await invoke('post', PATH, callCtx({ body: { action: 'cancel' } }));
     expect(result.status).toBe(200);
@@ -213,7 +213,7 @@ describe('jalur cancel sah via POST body dan DELETE', () => {
     expect(deps.ledger[1]?.type).toBe('erasure.cancelled');
   });
 
-  it('DELETE atas REQUESTED: 200 write CANCELLED', async () => {
+  it('DELETE over REQUESTED: 200 write CANCELLED', async () => {
     const { invoke } = setupHarness([requestRow()]);
     const result = await invoke('delete', PATH, callCtx());
     expect(result.status).toBe(200);
@@ -224,7 +224,7 @@ describe('jalur cancel sah via POST body dan DELETE', () => {
     }
   });
 
-  it('DELETE dua kali: cancel kedua ditolak 409 karena status sudah CANCELLED', async () => {
+  it('DELETE twice: the second cancel is rejected 409 because the status is already CANCELLED', async () => {
     const { invoke } = setupHarness([requestRow()]);
     await invoke('delete', PATH, callCtx());
     const second = await invoke('delete', PATH, callCtx());
@@ -236,8 +236,8 @@ describe('jalur cancel sah via POST body dan DELETE', () => {
   });
 });
 
-describe('cancel invalid: not-found dan conflict', () => {
-  it('POST cancel saat ledger kosong: 404 not_found dari decideErasureCancel', async () => {
+describe('invalid cancel: not-found and conflict', () => {
+  it('POST cancel with an empty ledger: 404 not_found from decideErasureCancel', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('post', PATH, callCtx({ body: { action: 'cancel' } }));
     expect(result.status).toBe(404);
@@ -247,7 +247,7 @@ describe('cancel invalid: not-found dan conflict', () => {
     }
   });
 
-  it('DELETE saat sudah COMPLETED: 409 ERASURE_CONFLICT dari decideErasureCancel', async () => {
+  it('DELETE when already COMPLETED: 409 ERASURE_CONFLICT from decideErasureCancel', async () => {
     const { invoke } = setupHarness([requestRow(), completedRow()]);
     const result = await invoke('delete', PATH, callCtx());
     expect(result.status).toBe(409);
@@ -259,14 +259,14 @@ describe('cancel invalid: not-found dan conflict', () => {
 });
 
 describe('GET summarize state', () => {
-  it('GET tanpa event: 404 not_found', async () => {
+  it('GET without events: 404 not_found', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('get', PATH, callCtx());
     expect(result.status).toBe(404);
     expect(result.code).toBe('not_found');
   });
 
-  it('GET dengan event request: 200 get dan state REQUESTED', async () => {
+  it('GET with a request event: 200 get and REQUESTED state', async () => {
     const { invoke } = setupHarness([requestRow()]);
     const result = await invoke('get', PATH, callCtx());
     expect(result.status).toBe(200);
@@ -280,7 +280,7 @@ describe('GET summarize state', () => {
     }
   });
 
-  it('GET dengan payload korup: 409 ERASURE_CONFLICT lewat toConflict', async () => {
+  it('GET with a corrupt payload: 409 ERASURE_CONFLICT via toConflict', async () => {
     const { invoke } = setupHarness([corruptRow()]);
     const result = await invoke('get', PATH, callCtx());
     expect(result.status).toBe(409);
@@ -290,7 +290,7 @@ describe('GET summarize state', () => {
     }
   });
 
-  it('GET saat member tidak ada di ledger: NotFoundError dipetakan 404', async () => {
+  it('GET when the member is absent from the ledger: NotFoundError mapped to 404', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('get', PATH, callCtx({ memberId: 'm-404' }));
     expect(result.status).toBe(404);
@@ -301,12 +301,12 @@ describe('GET summarize state', () => {
   });
 });
 
-describe('konstanta tenggat dan event cancel', () => {
-  it('ERASURE_DUE_DAYS bernilai 30 sesuai UU PDP dan GDPR', () => {
+describe('deadline constant and cancel event', () => {
+  it('ERASURE_DUE_DAYS has the value 30 per PDP Law and GDPR', () => {
     expect(ERASURE_DUE_DAYS).toBe(30);
   });
 
-  it('buildErasureCancelEvent menghasilkan payload cancelledAt sesuai nowIso', () => {
+  it('buildErasureCancelEvent produces a cancelledAt payload matching nowIso', () => {
     const base = buildErasureCancelEvent('m-9', T1);
     const row: ErasureRouteRow = {
       type: base.type,

@@ -7,7 +7,7 @@ function member(birthDate: string, surname: string): SurnameMember {
 }
 
 describe('computeTopSurnames', () => {
-  it('kasus 1: input kosong menghasilkan surnames kosong dan window null', () => {
+  it('case 1: empty input yields empty surnames and a null window', () => {
     expect(computeTopSurnames([])).toEqual({
       surnames: [],
       totalSurnames: 0,
@@ -15,7 +15,7 @@ describe('computeTopSurnames', () => {
     })
   })
 
-  it('kasus 2: distribusi dasar multi marga urut count DESC', () => {
+  it('case 2: basic distribution across marga, sorted by count DESC', () => {
     const result = computeTopSurnames([
       member('1970-05-10', 'Simatupang'),
       member('1972-01-02', 'Simatupang'),
@@ -32,7 +32,7 @@ describe('computeTopSurnames', () => {
     expect(result.totalSurnames).toBe(3)
   })
 
-  it('kasus 3: tie count diurutkan alfabetis ASC', () => {
+  it('case 3: count ties sorted alphabetically ASC', () => {
     const result = computeTopSurnames([
       member('1970-01-01', 'Zulkarnain'),
       member('1970-02-02', 'Batubara'),
@@ -46,7 +46,7 @@ describe('computeTopSurnames', () => {
     expect(result.totalSurnames).toBe(3)
   })
 
-  it('kasus 4: topN default 10 memotong lebih dari sepuluh marga', () => {
+  it('case 4: the default topN 10 truncates more than ten marga', () => {
     const members: SurnameMember[] = []
     for (let i = 1; i <= 12; i += 1) {
       const label = i < 10 ? `0${i}` : `${i}`
@@ -57,7 +57,7 @@ describe('computeTopSurnames', () => {
     expect(result.totalSurnames).toBe(12)
   })
 
-  it('kasus 5: clamp topN 0 menjadi 1', () => {
+  it('case 5: topN 0 clamped to 1', () => {
     const result = computeTopSurnames([
       member('1970-01-01', 'Harahap'),
       member('1971-01-01', 'Simatupang'),
@@ -66,7 +66,7 @@ describe('computeTopSurnames', () => {
     expect(result.totalSurnames).toBe(2)
   })
 
-  it('kasus 6: clamp topN 999 menjadi 50', () => {
+  it('case 6: topN 999 clamped to 50', () => {
     const members: SurnameMember[] = []
     for (let i = 1; i <= 60; i += 1) {
       const label = `${i}`.padStart(2, '0')
@@ -79,7 +79,7 @@ describe('computeTopSurnames', () => {
     expect(result.totalSurnames).toBe(60)
   })
 
-  it('kasus 7: normalisasi trim dan fold case', () => {
+  it('case 7: trim and case-fold normalisation', () => {
     const result = computeTopSurnames([
       member('1961-01-01', '  Harahap  '),
       member('1962-02-02', 'HARAHAP'),
@@ -89,7 +89,7 @@ describe('computeTopSurnames', () => {
     expect(result.totalSurnames).toBe(1)
   })
 
-  it('kasus 8: aksen dihapus, varian aksen sama dengan bentuk polos', () => {
+  it('case 8: accents removed, accented variants equal the plain form', () => {
     const result = computeTopSurnames([
       member('1970-01-01', 'S\u00edma'),
       member('1971-01-01', 'S\u012bma'),
@@ -99,7 +99,7 @@ describe('computeTopSurnames', () => {
     expect(result.totalSurnames).toBe(1)
   })
 
-  it('kasus 9: tanda baca dan apostrof dihapus', () => {
+  it('case 9: punctuation and apostrophe marks removed', () => {
     const result = computeTopSurnames([
       member('1971-04-05', "O'Brien"),
       member('1972-05-06', 'obrien'),
@@ -112,7 +112,7 @@ describe('computeTopSurnames', () => {
     expect(result.totalSurnames).toBe(2)
   })
 
-  it('kasus 10: placeholder @P.N. dan hasil kosong gugur tanpa error', () => {
+  it('case 10: the @P.N. placeholder and empty results dropped without error', () => {
     const result = computeTopSurnames([
       member('1970-01-01', '@P.N.'),
       member('1971-01-01', '@a@'),
@@ -126,13 +126,13 @@ describe('computeTopSurnames', () => {
     expect(result.window).toEqual({ decade: '1970s', count: 1 })
   })
 
-  it('kasus 11: format birthDate salah dilempar berprefiks top-surnames', () => {
+  it('case 11: a wrong birthDate format throws with the top-surnames prefix', () => {
     expect(() => computeTopSurnames([member('1970-13-01', 'Harahap')])).toThrowError(/top-surnames/)
     expect(() => computeTopSurnames([member('abc', 'Harahap')])).toThrowError(/top-surnames/)
     expect(() => computeTopSurnames([member('1970-1-1', 'Harahap')])).toThrowError(/top-surnames/)
   })
 
-  it('kasus 12: kalender invalid termasuk 29 Feb non kabisat dilempar', () => {
+  it('case 12: invalid calendar dates including 29 Feb in a non leap year throw', () => {
     expect(() => computeTopSurnames([member('1970-02-30', 'Harahap')])).toThrowError(/top-surnames/)
     expect(() => computeTopSurnames([member('1971-02-29', 'Harahap')])).toThrowError(/top-surnames/)
     expect(() => computeTopSurnames([member('1970-00-10', 'Harahap')])).toThrowError(/top-surnames/)
@@ -140,13 +140,13 @@ describe('computeTopSurnames', () => {
     expect(() => computeTopSurnames([member('1972-02-29', 'Harahap')])).not.toThrow()
   })
 
-  it('kasus 13: birthDate null atau tipe salah dilempar kontrak anchored strict', () => {
+  it('case 13: birthDate null or the wrong type throws the anchored strict contract', () => {
     expect(() => computeTopSurnames([{ birthDate: null, surname: 'Harahap' } as unknown as SurnameMember])).toThrowError(/top-surnames/)
     expect(() => computeTopSurnames([{ birthDate: 19700101, surname: 'Harahap' } as unknown as SurnameMember])).toThrowError(/top-surnames/)
     expect(() => computeTopSurnames([{ surname: 'Harahap' } as unknown as SurnameMember])).toThrowError(/top-surnames/)
   })
 
-  it('kasus 14: window dekade agregat tertinggi', () => {
+  it('case 14: the window aggregates the highest decade', () => {
     const result = computeTopSurnames([
       member('1951-01-01', 'Harahap'),
       member('1970-01-02', 'Harahap'),
@@ -157,7 +157,7 @@ describe('computeTopSurnames', () => {
     expect(result.window).toEqual({ decade: '1970s', count: 4 })
   })
 
-  it('kasus 15: tie window memilih dekade lebih awal', () => {
+  it('case 15: window ties pick the earlier decade', () => {
     const result = computeTopSurnames([
       member('1951-01-01', 'Harahap'),
       member('1955-01-01', 'Simatupang'),
@@ -167,7 +167,7 @@ describe('computeTopSurnames', () => {
     expect(result.window).toEqual({ decade: '1950s', count: 2 })
   })
 
-  it('kasus 15b: tie window deterministik lintas urutan input (regresi insertion-order Map)', () => {
+  it('case 15b: window ties deterministic across input order (Map insertion-order regression)', () => {
     const base: SurnameMember[] = [
       member('1951-01-01', 'A'),
       member('1955-01-01', 'B'),
@@ -180,14 +180,14 @@ describe('computeTopSurnames', () => {
     expect(desc.window).toEqual(asc.window)
   })
 
-  it('kasus 16: semua valid memastikan window non-null', () => {
+  it('case 16: all valid entries guarantee a non-null window', () => {
     const result = computeTopSurnames([member('1999-12-31', 'Harahap')])
     expect(result.window).toEqual({ decade: '1990s', count: 1 })
     expect(result.surnames).toEqual([{ surname: 'harahap', count: 1 }])
     expect(result.totalSurnames).toBe(1)
   })
 
-  it('kasus 17: determinisme dua urutan input hasil identik', () => {
+  it('case 17: determinism, two input orders yield identical results', () => {
     const members: SurnameMember[] = [
       member('1970-01-01', 'Harahap'),
       member('1971-02-02', 'Simatupang'),

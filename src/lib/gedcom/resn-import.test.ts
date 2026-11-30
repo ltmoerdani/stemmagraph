@@ -27,7 +27,7 @@ describe('privacyStatusFromResn', () => {
     expect(privacyStatusFromResn(undefined)).toBeNull();
   });
 
-  it('string kosong ke null', () => {
+  it('an empty string maps to null', () => {
     expect(privacyStatusFromResn('')).toBeNull();
   });
 

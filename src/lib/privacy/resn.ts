@@ -1,16 +1,16 @@
 /**
- * Pemetaan RESN GEDCOM 7 ke privacyStatus Stemmagraph (v128-i).
+ * Mapping GEDCOM 7 RESN to Stemmagraph privacyStatus (v128-i).
  *
- * RESN pada GEDCOM 7 adalah enumset dengan TEPAT tiga nilai:
- *   CONFIDENTIAL, PRIVACY, LOCKED (lihat notes/269).
+ * RESN in GEDCOM 7 is an enumset with EXACTLY three values:
+ *   CONFIDENTIAL, PRIVACY, LOCKED (see notes/269).
  *
- * privacyStatus Stemmagraph fase ini hanya dua nilai:
- *   'shared' | 'private' (schema baris 130; NULL berarti belum dicatat,
- *   dan gerbang ekspor memperlakukan NULL pada anggota hidup sebagai
- *   redact, lihat exportPrivacyGate.ts).
+ * Stemmagraph privacyStatus only has two values in this phase:
+ *   'shared' | 'private' (schema line 130; NULL means not recorded yet, and the
+ *   export gate treats NULL on a living member as redact, see
+ *   exportPrivacyGate.ts).
  *
- * Urutan evaluasi mengikuti pola webtrees (notes/269): RESN eksplisit
- * pada individu menang atas preferensi global.
+ * The evaluation order follows the webtrees pattern (notes/269): an explicit
+ * RESN on the individual wins over the global preference.
  */
 
 export type ResnLevel = 'CONFIDENTIAL' | 'PRIVACY' | 'LOCKED'
@@ -22,16 +22,14 @@ export const RESN_LEVELS: readonly ResnLevel[] = [
 ]
 
 /**
- * Konversi privacyStatus internal ke nilai RESN untuk output GEDCOM.
+ * Convert the internal privacyStatus to a RESN value for GEDCOM output.
  *
- * - 'shared' mengembalikan null: consent eksplisit diberikan, sehingga
- *   nihil RESN ditulis ke output (tidak ada pembatasan yang perlu
- *   diumumkan ke penerima berkas).
- * - 'private' mengembalikan 'PRIVACY'.
- * - null/undefined mengembalikan 'PRIVACY' sebagai default aman,
- *   konsisten dengan gerbang ekspor yang meredaksi NULL living.
- * - Nilai tak dikenal apapun mengembalikan 'PRIVACY': data malformed
- *   tidak pernah melebarkan akses.
+ * - 'shared' returns null: explicit consent was given, so no RESN is written
+ *   to the output (there is no restriction to announce to the file recipient).
+ * - 'private' returns 'PRIVACY'.
+ * - null/undefined returns 'PRIVACY' as the safe default, consistent with the
+ *   export gate that redacts NULL living members.
+ * - Any unknown value returns 'PRIVACY': malformed data never widens access.
  */
 export function privacyStatusToResn(
   status: string | null | undefined,
@@ -41,24 +39,23 @@ export function privacyStatusToResn(
 }
 
 /**
- * Konversi nilai RESN dari berkas GEDCOM ke privacyStatus internal.
+ * Convert a RESN value from a GEDCOM file to the internal privacyStatus.
  *
- * - Nilai RESN valid apapun dari tiga nilai enumset mengembalikan
- *   'private'. Pencocokan case-sensitive sesuai spec; bentuk lowercase
- *   diterima secara toleran karena beberapa alat lama menulis demikian.
- * - null/undefined/empty mengembalikan null: status tidak diketahui,
- *   pemanggil menulis NULL ke DB.
+ * - Any valid RESN value of the three-value enumset returns 'private'.
+ *   Matching is case-sensitive per the spec; lowercase forms are tolerated
+ *   because some older tools write them that way.
+ * - null/undefined/empty returns null: status unknown, the caller writes NULL
+ *   to the DB.
  *
- * CATATAN ARAH PEMETAAN (intentional safe default):
- * Pemetaan dua arah ini SALAH ARAH untuk 'shared'. Round-trip
- * shared menghasilkan NULL, bukan kembali ke 'shared', karena tidak
- * ada cara merekonstruksi consent dari berkas tanpa RESN. Import balik
- * tanpa RESN jatuh ke NULL, dan NULL pada anggota hidup direduksi oleh
- * gerbang ekspor, sehingga tidak pernah bocor.
+ * MAPPING DIRECTION NOTE (intentional safe default):
+ * This two-way mapping is ONE-WAY for 'shared'. A shared round-trip yields
+ * NULL, not 'shared' again, because there is no way to reconstruct consent
+ * from a file without RESN. An import back without RESN falls to NULL, and
+ * NULL on a living member is reduced by the export gate, so it never leaks.
  *
- * LOCKED, CONFIDENTIAL, dan PRIVACY semuanya dipetakan ke 'private'
- * karena Stemmagraph fase ini hanya memiliki dua nilai privacyStatus.
- * Penyempurnaan granular menunggu iterasi consent berikutnya.
+ * LOCKED, CONFIDENTIAL, and PRIVACY all map to 'private' because Stemmagraph
+ * only has two privacyStatus values in this phase. Granular refinement waits
+ * for the next consent iteration.
  */
 export function resnToPrivacyStatus(
   resn: string | null | undefined,
@@ -75,25 +72,25 @@ export function resnToPrivacyStatus(
 }
 
 /**
- * Komposit resolver RESN multi nilai (GOAL v423 AC1).
+ * Multi-value RESN composite resolver (GOAL v423 AC1).
  *
- * Input kumpulan nilai RESN hasil List of Enum GEDCOM 7, dipisah koma
- * atau spasi, sudah diurai memakai parseResnList (resn-list.ts v130).
- * Output komposit paling membatasi dengan merge OR per axis:
- *   hidden: true bila ada CONFIDENTIAL atau lebih ketat (LOCKED);
- *   locked: true bila ada LOCKED.
- * Kontrak evidence Gramps:
- *   LOCKED OR PRIVACY      = LOCKED (axis locked naik, hidden ikut
- *     karena LOCKED sendiri sudah hidden)
- *   kosong OR PRIVACY      = PRIVACY (hidden false, locked false)
- *   LOCKED OR CONFIDENTIAL = LOCKED untuk axis mutasi, sementara
- *     CONFIDENTIAL tetap hidden untuk axis baca: dua axis independen,
- *     merge OR menghasilkan { hidden: true, locked: true }.
+ * Input is a set of RESN values from a GEDCOM 7 List of Enum, comma or
+ * space separated, already parsed using parseResnList (resn-list.ts v130).
+ * The composite output is the most restrictive, with an OR merge per axis:
+ *   hidden: true when there is CONFIDENTIAL or stricter (LOCKED);
+ *   locked: true when there is LOCKED.
+ * Gramps evidence contract:
+ *   LOCKED OR PRIVACY      = LOCKED (locked axis rises, hidden follows
+ *     because LOCKED is already hidden)
+ *   empty OR PRIVACY      = PRIVACY (hidden false, locked false)
+ *   LOCKED OR CONFIDENTIAL = LOCKED for the mutation axis, while
+ *     CONFIDENTIAL stays hidden for the read axis: two independent axes,
+ *     the OR merge yields { hidden: true, locked: true }.
  *
- * Pure: tanpa I/O, tanpa dependensi, tidak pernah memutasi input.
- * Item string kosong di daftar ditolak dengan error jelas; duplikat
- * dedupe idempoten; PRIVACY tidak menambah logika di luar gerbang
- * existing (ikon kebijakan).
+ * Pure: no I/O, no dependencies, never mutates the input.
+ * An empty string item in the list is rejected with a clear error; duplicates
+ * are deduped idempotently; PRIVACY adds no logic beyond the existing gate
+ * (the policy icon).
  */
 export interface ResnComposite {
   hidden: boolean
@@ -105,7 +102,7 @@ export function resolveResnComposite(levels: ResnLevel[]): ResnComposite {
   for (const level of levels) {
     if (level == null || (typeof level === 'string' && level.trim() === '')) {
       throw new Error(
-        'RESN item kosong ditolak: setiap item harus berupa nilai enumset CONFIDENTIAL, PRIVACY, atau LOCKED',
+        'RESN with an empty item rejected: each item must be one of the enumset values CONFIDENTIAL, PRIVACY, or LOCKED',
       )
     }
     seen.add(level)

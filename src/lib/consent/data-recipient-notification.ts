@@ -1,43 +1,43 @@
 /**
- * Modul pure pemberitahuan penerima data fase II (STG v127-ii).
- * Sumber: VISION-stemmagraph gap 3 (alur consent penuh) dan catatan
- * riset notes/289 (ICO backup beyond use, Recital 27 deceased, GDPR
- * Art. 44.7.a isi pemberitahuan, Art. 44.7.b exemption disproportionate
- * effort). Modul ini murni menilai apakah pemegang data wajib
- * memberitahu penerima data, dibebaskan, atau ditunda. Tanpa import
- * eksternal selain konstanta staleness dari backup-policy.
+ * Pure module for phase II data recipient notification (STG v127-ii).
+ * Source: VISION-stemmagraph gap 3 (full consent flow) and research note
+ * notes/289 (ICO backup beyond use, Recital 27 deceased, GDPR
+ * Art. 44.7.a notification content, Art. 44.7.b disproportionate effort
+ * exemption). This module purely decides whether a data holder must
+ * notify data recipients, is exempt, or is deferred. No external imports
+ * other than the staleness constant from backup-policy.
  */
 
 import { BACKUP_STALENESS_THRESHOLD_DAYS } from './backup-policy';
 
-/** Input penilaian pemberitahuan penerima data. Timestamp berformat ISO 8601. */
+/** Data recipient notification assessment input. Timestamps are ISO 8601. */
 export interface DataRecipientNotificationInput {
-  /** Jumlah penerima data yang terdampak. */
+  /** Number of affected data recipients. */
   recipientCount: number;
-  /** Timestamp backup terakhir, opsional. Absen berarti tidak ada dasar penilaian usang. */
+  /** Timestamp of the last backup, optional. Absent means there is no basis for a staleness assessment. */
   lastBackupAt?: string;
-  /** true bila subjek data sudah meninggal (Recital 27). */
+  /** true when the data subject is deceased (Recital 27). */
   deceasedFlag: boolean;
-  /** Titik waktu penilaian, agar fungsi deterministik. */
+  /** Assessment point in time, so the function stays deterministic. */
   nowIso: string;
 }
 
-/** Hasil penilaian untuk satu titik waktu. */
+/** Assessment result for a single point in time. */
 export interface Verdict {
-  /** notify: wajib beritahu; exempt: dibebaskan; defer: ditunda. */
+  /** notify: must notify; exempt: exempted; defer: deferred. */
   decision: 'notify' | 'exempt' | 'defer';
-  /** Alasan singkat, selalu terisi, merujuk dasar aturannya. */
+  /** Short reason, always present, referring to the governing rule. */
   reason: string;
 }
 
 const MS_PER_DAY = 86_400_000;
 
 /**
- * Nilai true bila backup terakhir sudah usang relatif terhadap nowIso.
- * Ambang hari diimpor dari backup-policy agar tidak ada konstanta ganda.
- * Timestamp yang rusak tidak dianggap usang di sini karena staleness
- * tidak dapat dibuktikan, berbeda dengan modul backup yang memilih sisi
- * konservatif untuk keamanan pemulihan.
+ * True when the last backup is stale relative to nowIso.
+ * The day threshold is imported from backup-policy so there is no duplicate
+ * constant. A corrupt timestamp is not treated as stale here because
+ * staleness cannot be proven, unlike the backup module which picks the
+ * conservative side for restore safety.
  */
 function isBackupStaleForNotification(lastBackupAt: string, nowIso: string): boolean {
   const lastMs = Date.parse(lastBackupAt);
@@ -50,41 +50,41 @@ function isBackupStaleForNotification(lastBackupAt: string, nowIso: string): boo
 }
 
 /**
- * Nilai true bila jumlah penerima mencapai ambang upaya tidak proporsional.
- * Ambang 100 penerima (Art. 44.7.b): tepat 100 sudah memenuhi ambang,
- * di bawahnya pemberitahuan masih dianggap layak dilakukan.
+ * True when the recipient count reaches the disproportionate effort threshold.
+ * The threshold is 100 recipients (Art. 44.7.b): exactly 100 already meets
+ * the threshold, below it notification is still considered feasible.
  */
 function reachesEffortThreshold(recipientCount: number): boolean {
   return recipientCount >= 100;
 }
 
 /**
- * Nilai keputusan pemberitahuan penerima data. Urutan prioritas:
- * (a) deceased exempt per Recital 27, (b) ambang effort exempt per
- * Art. 44.7.b, (c) backup usang ditunda, (d) sisanya notify per
- * Art. 44.7.a. Fungsi murni: input sama menghasilkan verdict sama.
+ * Compute the data recipient notification decision. Priority order:
+ * (a) deceased exempt per Recital 27, (b) effort threshold exempt per
+ * Art. 44.7.b, (c) stale backup deferred, (d) the rest notify per
+ * Art. 44.7.a. Pure function: the same input yields the same verdict.
  */
 export function evaluateRecipientNotification(input: DataRecipientNotificationInput): Verdict {
   if (input.deceasedFlag) {
     return {
       decision: 'exempt',
-      reason: 'Recital 27 GDPR: data pribadi orang yang sudah meninggal bukan subjek data GDPR, kewajiban pemberitahuan penerima data gugur',
+      reason: 'Recital 27 GDPR: personal data of a deceased person is not subject to GDPR, the data recipient notification obligation lapses',
     };
   }
   if (reachesEffortThreshold(input.recipientCount)) {
     return {
       decision: 'exempt',
-      reason: 'Art. 44.7.b GDPR: pemberitahuan memerlukan upaya tidak proporsional karena jumlah penerima mencapai ambang 100 penerima',
+      reason: 'Art. 44.7.b GDPR: notification would require disproportionate effort because the recipient count reaches the 100-recipient threshold',
     };
   }
   if (input.lastBackupAt !== undefined && isBackupStaleForNotification(input.lastBackupAt, input.nowIso)) {
     return {
       decision: 'defer',
-      reason: 'Backup usang melebihi threshold BACKUP_STALENESS_THRESHOLD_DAYS, pemberitahuan ditunda sampai backup ditinjau ulang',
+      reason: 'Backup stale beyond the BACKUP_STALENESS_THRESHOLD_DAYS threshold, notification deferred until the backup is reviewed',
     };
   }
   return {
     decision: 'notify',
-    reason: 'Art. 44.7.a GDPR: pemberitahuan wajib memuat data apa yang diberikan, tujuan pemberian, sumber data, dan hak subjek',
+    reason: 'Art. 44.7.a GDPR: notification must state what data was given, the purpose of giving it, the data source, and the data subject rights',
   };
 }

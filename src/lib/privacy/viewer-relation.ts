@@ -1,25 +1,25 @@
 /**
- * Resolusi relasi viewer terhadap satu anggota target, berbasis email.
- * Modul PURE: tanpa import eksternal, tanpa efek samping.
+ * Resolve the viewer's relation to one target member, based on email.
+ * A PURE module: no external imports, no side effects.
  *
- * Fondasi feasibility first-hand 16 Okt 2026:
- * - Tidak ada kolom linkage User ke FamilyMember di schema; identitas
- *   viewer dicocokkan lewat email (FamilyMember.email vs User.email).
- * - Nilai type relasi yang benar-benar dipakai sistem (src/types/family.ts
+ * First-hand feasibility foundation (16 Oct 2026):
+ * - There is no linkage column from User to FamilyMember in the schema; the
+ *   viewer identity is matched through email (FamilyMember.email vs User.email).
+ * - The relationship type values the system actually uses (src/types/family.ts
  *   RelationshipType): 'parent' | 'child' | 'spouse' | 'sibling' |
- *   'grandparent' | 'grandchild'. Kontrak bicara partner; dipetakan dari
- *   'spouse' karena data nyata memakai spouse (exportGedcom70.ts baris 15).
- * - Arah baris relasi (exportGedcom70.ts baris 16-18):
- *   type 'parent' = memberId adalah orang tua dari relatedId;
- *   type 'child'  = memberId adalah anak dari relatedId (invers);
- *   type 'spouse' = simetris.
+ *   'grandparent' | 'grandchild'. The contract speaks of partner; it is mapped
+ *   from 'spouse' because the real data uses spouse (exportGedcom70.ts line 15).
+ * - Relationship row direction (exportGedcom70.ts lines 16-18):
+ *   type 'parent' = memberId is the parent of relatedId;
+ *   type 'child'  = memberId is the child of relatedId (inverse);
+ *   type 'spouse' = symmetric.
  *
- * Keputusan konservatif:
- * - Email kosong, tanpa match, atau ambigu (lebih dari satu anggota
- *   dengan email sama) = 'other'.
- * - Nilai type tak dikenal (termasuk grandparent/grandchild) diabaikan.
- * - Bila beberapa relasi menghubungkan viewer dan target, prioritas
- *   core: partner > parent > child > sibling.
+ * Conservative decisions:
+ * - An empty email, no match, or ambiguity (more than one member with the same
+ *   email) = 'other'.
+ * - An unknown type value (including grandparent/grandchild) is ignored.
+ * - When several relationships connect the viewer and the target, the core
+ *   priority is: partner > parent > child > sibling.
  */
 
 import type { ViewerRelation } from './relationship-privacy';
@@ -53,7 +53,7 @@ export function resolveViewerRelation(input: ResolveViewerRelationInput): Viewer
   const matches = input.members.filter(
     (m) => normalizeEmail(m.email) === viewerEmail,
   );
-  if (matches.length !== 1) return 'other'; // tanpa match atau ambigu
+  if (matches.length !== 1) return 'other'; // no match or ambiguous
   const viewerId = matches[0].id;
   if (viewerId === input.targetMemberId) return 'self';
 
@@ -72,15 +72,15 @@ export function resolveViewerRelation(input: ResolveViewerRelationInput): Viewer
         relations.push('sibling');
         break;
       case 'parent':
-        // memberId adalah orang tua dari relatedId.
+        // memberId is the parent of relatedId.
         relations.push(rel.memberId === viewerId ? 'parent' : 'child');
         break;
       case 'child':
-        // memberId adalah anak dari relatedId (invers parent).
+        // memberId is the child of relatedId (the parent inverse).
         relations.push(rel.memberId === viewerId ? 'child' : 'parent');
         break;
       default:
-        // grandparent, grandchild, atau nilai asing: diabaikan (other).
+        // grandparent, grandchild, or a foreign value: ignored (other).
         break;
     }
   }

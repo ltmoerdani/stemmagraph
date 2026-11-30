@@ -1,13 +1,13 @@
 /**
- * Test dedikasi v409 AC5: route read consent self-service.
+ * Dedicated v409 AC5 tests: consent self-service read routes.
  *
- * Cakupan: GET /api/v1/consent/self/members (cocok satu member, kosong,
- * multi member lintas pohon), GET /api/v1/members/:memberId/consent/self
- * (200 replay oldest first, 403 SELF_ONLY, 404 NOT_FOUND, 401 tanpa JWT).
+ * Coverage: GET /api/v1/consent/self/members (one matching member, empty,
+ * multiple members across trees), GET /api/v1/members/:memberId/consent/self
+ * (200 replay oldest first, 403 SELF_ONLY, 404 NOT_FOUND, 401 without JWT).
  *
- * Pola persis consent-self-api.test.ts (v408) dan calendar-ics-api.test.ts
- * (v394): prisma di-mock penuh lewat vi.hoisted, server express asli di
- * port ephemeral, JWT dev secret, fetch native.
+ * Mirrors consent-self-api.test.ts (v408) and calendar-ics-api.test.ts
+ * (v394): prisma is fully mocked via vi.hoisted, the real express server
+ * listens on an ephemeral port, with the dev JWT secret and native fetch.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -66,7 +66,7 @@ beforeAll(async () => {
   for (;;) {
     try { await fetch(`${BASE}/`); break; }
     catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -94,7 +94,7 @@ async function getSelfConsent(memberId: string, withAuth = true): Promise<Res> {
 }
 
 describe('GET /api/v1/consent/self/members (v409 AC1)', () => {
-  it('satu member cocok: list berisi memberId, treeName, granted, lastAction', async () => {
+  it('one matching member: the list holds memberId, treeName, granted, lastAction', async () => {
     prismaMock.familyMember.findMany.mockResolvedValue([
       { id: MEMBER_ID, treeId: TREE_ID, email: ' Self@Keluarga.id ' },
     ]);
@@ -112,7 +112,7 @@ describe('GET /api/v1/consent/self/members (v409 AC1)', () => {
     expect(members[0].lastAction).toBe('revoke');
   });
 
-  it('email user kosong: members kosong tanpa query member', async () => {
+  it('empty user email: members is empty with no member query', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ id: USER_ID, email: null });
     const r = await getSelfMembers();
     expect(r.status).toBe(200);
@@ -120,7 +120,7 @@ describe('GET /api/v1/consent/self/members (v409 AC1)', () => {
     expect(prismaMock.familyMember.findMany).not.toHaveBeenCalled();
   });
 
-  it('nihil member cocok: members kosong', async () => {
+  it('no matching member: members is empty', async () => {
     prismaMock.familyMember.findMany.mockResolvedValue([
       { id: 'm-lain', treeId: TREE_ID, email: 'orang-lain@keluarga.id' },
     ]);
@@ -129,7 +129,7 @@ describe('GET /api/v1/consent/self/members (v409 AC1)', () => {
     expect(r.json.members).toEqual([]);
   });
 
-  it('multi member lintas pohon: semua anggota diri tercantum', async () => {
+  it('multiple members across trees: every self member is listed', async () => {
     prismaMock.familyMember.findMany.mockResolvedValue([
       { id: 'm-a', treeId: 'tree-1', email: 'self@keluarga.id' },
       { id: 'm-b', treeId: 'tree-2', email: 'self@keluarga.id' },
@@ -162,21 +162,21 @@ describe('GET /api/v1/members/:memberId/consent/self (v409 AC2)', () => {
     expect(r.json.granted).toBe(true);
   });
 
-  it('non-self: 403 SELF_ONLY identik tanpa membocorkan member', async () => {
+  it('non-self: 403 SELF_ONLY identical without leaking the member', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ id: USER_ID, email: 'orang-lain@keluarga.id' });
     const r = await getSelfConsent(MEMBER_ID);
     expect(r.status).toBe(403);
     expect(r.json.code).toBe('SELF_ONLY');
   });
 
-  it('member nihil: 404 NOT_FOUND', async () => {
+  it('missing member: 404 NOT_FOUND', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue(null);
     const r = await getSelfConsent('m-hilang');
     expect(r.status).toBe(404);
     expect(r.json.code).toBe('NOT_FOUND');
   });
 
-  it('tanpa JWT: 401', async () => {
+  it('without JWT: 401', async () => {
     const r = await getSelfConsent(MEMBER_ID, false);
     expect(r.status).toBe(401);
   });

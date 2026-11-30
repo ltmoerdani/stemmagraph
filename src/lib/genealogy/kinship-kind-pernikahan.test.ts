@@ -23,15 +23,15 @@ const FALLBACK_ID = 'hubungan tidak dikenal';
 const FALLBACK_EN = 'unknown relationship';
 
 describe('kinship kind pernikahan', () => {
-  it('t1: pernikahan terdaftar di KINSHIP_LABELS', () => {
+  it('t1: pernikahan is registered in KINSHIP_LABELS', () => {
     expect(Object.keys(KINSHIP_LABELS)).toContain('pernikahan');
   });
 
-  it('t2: jumlah kind kini 15', () => {
+  it('t2: the kind count is now 15', () => {
     expect(Object.keys(KINSHIP_LABELS)).toHaveLength(15);
   });
 
-  it('t3: 13 kind lama plus property semua masih utuh', () => {
+  it('t3: the 13 old kinds plus property are all still intact', () => {
     expect(OLD_KINDS).toHaveLength(13);
     const keys = Object.keys(KINSHIP_LABELS);
     for (const kind of OLD_KINDS) {
@@ -42,25 +42,25 @@ describe('kinship kind pernikahan', () => {
     expect(KINSHIP_LABELS.property.en).toBe('bridewealth property');
   });
 
-  it('t4: label id pernikahan persis relasi karena perkawinan', () => {
+  it('t4: the pernikahan id-locale label is exactly "relasi karena perkawinan"', () => {
     expect(KINSHIP_LABELS.pernikahan.id).toBe('relasi karena perkawinan');
     expect(kinshipLabel('pernikahan', 'id')).toBe('relasi karena perkawinan');
   });
 
-  it('t5: label en pernikahan persis affinal relation', () => {
+  it('t5: the pernikahan en label is exactly affinal relation', () => {
     expect(KINSHIP_LABELS.pernikahan.en).toBe('affinal relation');
     expect(kinshipLabel('pernikahan', 'en')).toBe('affinal relation');
   });
 
-  it('t6: kinshipPhrase pernikahan id tanpa depth', () => {
+  it('t6: kinshipPhrase pernikahan id without depth', () => {
     expect(kinshipPhrase({ kind: 'pernikahan' }, 'id')).toBe('relasi karena perkawinan');
   });
 
-  it('t7: kinshipPhrase pernikahan en tanpa depth', () => {
+  it('t7: kinshipPhrase pernikahan en without depth', () => {
     expect(kinshipPhrase({ kind: 'pernikahan' }, 'en')).toBe('affinal relation');
   });
 
-  it('t8: RelationshipResult pernikahan depth undefined tidak melempar', () => {
+  it('t8: a RelationshipResult with kind pernikahan and undefined depth does not throw', () => {
     const result: RelationshipResult = { kind: 'pernikahan', depth: undefined };
     expect(() => kinshipPhrase(result, 'id')).not.toThrow();
     expect(() => kinshipPhrase(result, 'en')).not.toThrow();
@@ -68,7 +68,7 @@ describe('kinship kind pernikahan', () => {
     expect(kinshipPhrase(result, 'en')).not.toBe(FALLBACK_EN);
   });
 
-  it('t9: frasa pernikahan tidak bergantung depth', () => {
+  it('t9: the pernikahan phrase does not depend on depth', () => {
     const base = {
       id: kinshipPhrase({ kind: 'pernikahan' }, 'id'),
       en: kinshipPhrase({ kind: 'pernikahan' }, 'en'),
@@ -79,7 +79,7 @@ describe('kinship kind pernikahan', () => {
     }
   });
 
-  it('t10: label pernikahan tidak bentrok dengan 14 kind lain', () => {
+  it('t10: the pernikahan label does not clash with the 14 other kinds', () => {
     const others = [...OLD_KINDS, 'property' as KinshipKind];
     const ids = others.map((k) => KINSHIP_LABELS[k].id);
     const ens = others.map((k) => KINSHIP_LABELS[k].en);
@@ -87,7 +87,7 @@ describe('kinship kind pernikahan', () => {
     expect(ens).not.toContain(KINSHIP_LABELS.pernikahan.en);
   });
 
-  it('t11: kind asing mirip pernikahan jatuh ke fallback', () => {
+  it('t11: a foreign kind resembling pernikahan falls back', () => {
     const alien = { kind: 'Pernikahan' } as unknown as RelationshipResult;
     expect(kinshipPhrase(alien, 'id')).toBe(FALLBACK_ID);
     expect(kinshipPhrase(alien, 'en')).toBe(FALLBACK_EN);

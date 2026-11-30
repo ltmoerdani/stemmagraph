@@ -1,55 +1,55 @@
 /**
- * Modul pure kebijakan staleness backup fase I (STG v127-i).
- * Backup hasil merge/purge tetap boleh disimpan selamaauapun asalkan
- * diletakkan di luar sistem produksi (ICO, backup beyond use; riset
- * notes/289, merujuk Recital 27 dan Art. 44 GDPR). Modul ini hanya
- * menilai secara murni: seberapa usang sebuah backup, apakah masih
- * di dalam batas retensi, dan berapa jaraknya sejak merge point.
- * Tanpa import eksternal, konsisten dengan modul consent lain.
+ * Pure module for backup staleness policy phase I (STG v127-i).
+ * Backups produced by merge/purge may be kept for as long as needed as long as
+ * they are stored outside the production system (ICO, backup beyond use; research in
+ * notes/289, referencing Recital 27 and Art. 44 GDPR). This module only
+ * evaluates purely: how stale a backup is, whether it is still
+ * within the retention limit, and how far it is from the merge point.
+ * No external imports, consistent with the other consent modules.
  */
 
 /**
- * Batas umur backup dianggap usang, dalam hari.
- * Merujuk catatan riset ICO backup beyond use di notes/289: backup yang
- * lebih tua dari 30 hari harus dianggap usang dan tidak layak dipulihkan
- * ke sistem produksi tanpa peninjauan ulang.
+ * Age limit at which a backup is considered stale, in days.
+ * References the ICO backup beyond use research note in notes/289: a backup
+ * older than 30 days must be considered stale and not fit to restore
+ * into the production system without a re-review.
  */
 export const BACKUP_STALENESS_THRESHOLD_DAYS = 30;
 
 /**
- * Batas atas retensi backup, dalam hari. Setelah lewat umur ini backup
- * wajib dihapus dari lokasi arsip, bukan sekadar ditandai usang.
- * Nilainya 3x threshold staleness sebagai ruang peninjauan.
+ * Upper limit of backup retention, in days. Once past this age the backup
+ * must be deleted from the archive location, not merely flagged as stale.
+ * The value is 3x the staleness threshold as a review window.
  */
 export const BACKUP_RETENTION_CAP_DAYS = 90;
 
-/** Input penilaian kebijakan backup. Semua timestamp berformat ISO 8601. */
+/** Backup policy evaluation input. All timestamps are in ISO 8601 format. */
 export interface BackupPolicyInput {
-  /** Timestamp backup terakhir. */
+  /** Timestamp of the last backup. */
   lastBackupAt: string;
-  /** Timestamp merge point pembatas versi data, optional. */
+  /** Timestamp of the merge point bounding the data version, optional. */
   mergePointAt?: string;
 }
 
-/** Hasil penilaian kebijakan backup untuk satu titik waktu. */
+/** Backup policy verdict for a single time point. */
 export interface BackupPolicyVerdict {
-  /** true bila umur backup mencapai atau melewati threshold staleness. */
+  /** true when the backup age reaches or exceeds the staleness threshold. */
   isStale: boolean;
-  /** Umur backup dalam hari penuh (dibulatkan ke bawah). */
+  /** Backup age in whole days (rounded down). */
   ageDays: number;
-  /** true bila umur backup masih di dalam batas retensi. */
+  /** true when the backup age is still within the retention limit. */
   withinRetention: boolean;
-  /** Hari penuh sejak merge point, atau null bila merge point tidak ada. */
+  /** Whole days since the merge point, or null when there is no merge point. */
   deltaSinceMergePointDays: number | null;
 }
 
 const MS_PER_DAY = 86_400_000;
 
 /**
- * Hitung umur backup dalam hari penuh relatif terhadap nowIso.
- * Input timestamp yang rusak tidak dilempar sebagai error; umur
- * dikembalikan sebagai Infinity sehingga penilai bersikap konservatif
- * (backup tanpa waktu yang jelas diperlakukan usang).
+ * Compute the backup age in whole days relative to nowIso.
+ * A broken timestamp input is not thrown as an error; the age
+ * is returned as Infinity so the evaluator behaves conservatively
+ * (a backup without a clear time is treated as stale).
  */
 export function backupStalenessDays(lastBackupAt: string, nowIso: string): number {
   const lastMs = Date.parse(lastBackupAt);
@@ -61,9 +61,9 @@ export function backupStalenessDays(lastBackupAt: string, nowIso: string): numbe
 }
 
 /**
- * Nilai umur mentah dalam milidetik, atau Infinity bila parse gagal.
- * Perhitungan boolean memakai nilai mentah agar batas tepat 30 hari
- * tidak tergeser oleh pembulatan.
+ * Raw age value in milliseconds, or Infinity when parsing fails.
+ * Boolean computations use the raw value so the exact 30-day boundary
+ * is not shifted by rounding.
  */
 function rawAgeMs(timestamp: string, nowIso: string): number {
   const tsMs = Date.parse(timestamp);
@@ -75,8 +75,8 @@ function rawAgeMs(timestamp: string, nowIso: string): number {
 }
 
 /**
- * Backup dianggap usang bila umurnya mencapai atau melewati 30 hari
- * (threshold, bukan di atasnya). Timestamp rusak juga dianggap usang.
+ * A backup is considered stale when its age reaches or exceeds 30 days
+ * (the threshold itself, not only above it). Broken timestamps are also treated as stale.
  */
 export function isBackupStale(lastBackupAt: string, nowIso: string): boolean {
   const ageMs = rawAgeMs(lastBackupAt, nowIso);
@@ -87,11 +87,11 @@ export function isBackupStale(lastBackupAt: string, nowIso: string): boolean {
 }
 
 /**
- * Nilai satu kebijakan backup pada titik waktu nowIso. Fungsi murni:
- * hasil hanya bergantung pada input, tanpa IO dan tanpa jam sistem.
- * Merge point yang tidak diberikan atau rusak menghasilkan null pada
- * delta, bukan exception, supaya pemanggil fase II bisa memakai hasil
- * apa adanya.
+ * Evaluate one backup policy at the time point nowIso. Pure function:
+ * the result depends only on the inputs, with no IO and no system clock.
+ * A merge point that is missing or broken yields null in the
+ * delta, not an exception, so phase II callers can use the result
+ * as-is.
  */
 export function evaluateBackupPolicy(
   input: BackupPolicyInput,

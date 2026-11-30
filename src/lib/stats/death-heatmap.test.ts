@@ -11,13 +11,13 @@ function fullPipe(raw: unknown): DeathHeatmapPayload {
   return computeDeathHeatmap(parseDeathHeatmapEntries(raw))
 }
 
-describe('boundary periode 25 tahun', () => {
-  it('tahun 1949 masuk periode 1925-1949', () => {
+describe('25 year period boundary', () => {
+  it('year 1949 lands in period 1925-1949', () => {
     const out = fullPipe([{ yearStart: 1949, monthStart: 6 }])
     expect(out.periods).toEqual([{ start: 1925, label: '1925-1949' }])
   })
 
-  it('tahun 1950 masuk periode 1950-1974, span 25 dan tuple months tetap', () => {
+  it('year 1950 lands in period 1950-1974, span 25 and month tuple unchanged', () => {
     expect(DEATH_HEATMAP_PERIOD_SPAN).toBe(25)
     expect(DEATH_HEATMAP_MONTHS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
     const out = fullPipe([{ yearStart: 1950, monthStart: 3 }])
@@ -25,32 +25,32 @@ describe('boundary periode 25 tahun', () => {
   })
 })
 
-describe('domain bulan', () => {
-  it('bulan 1 masuk kolom pertama', () => {
+describe('month domain', () => {
+  it('month 1 enters the first column', () => {
     const out = fullPipe([{ yearStart: 1960, monthStart: 1 }])
     expect(out.matrix).toEqual([[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]])
   })
 
-  it('bulan 12 masuk kolom terakhir', () => {
+  it('month 12 enters the last column', () => {
     const out = fullPipe([{ yearStart: 1960, monthStart: 12 }])
     expect(out.matrix).toEqual([[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]])
   })
 
-  it('bulan 0 invalid, dihitung invalidDeaths', () => {
+  it('month 0 invalid, counted in invalidDeaths', () => {
     const out = fullPipe([{ yearStart: 1960, monthStart: 0 }])
     expect(out.validDeaths).toBe(0)
     expect(out.invalidDeaths).toBe(1)
     expect(out.periods).toEqual([])
   })
 
-  it('bulan 13 invalid, dihitung invalidDeaths', () => {
+  it('month 13 invalid, counted in invalidDeaths', () => {
     const out = fullPipe([{ yearStart: 1960, monthStart: 13 }])
     expect(out.validDeaths).toBe(0)
     expect(out.invalidDeaths).toBe(1)
   })
 })
 
-describe('domain tahun', () => {
+describe('year domain', () => {
   it('yearStart null invalid', () => {
     const out = fullPipe([{ yearStart: null, monthStart: 5 }])
     expect(out.invalidDeaths).toBe(1)
@@ -67,28 +67,28 @@ describe('domain tahun', () => {
     expect(out.invalidDeaths).toBe(1)
   })
 
-  it('yearStart negatif invalid (guard BCE)', () => {
+  it('negative yearStart invalid (BCE guard)', () => {
     const out = fullPipe([{ yearStart: -50, monthStart: 5 }])
     expect(out.invalidDeaths).toBe(1)
   })
 })
 
 describe('parser strict', () => {
-  it('payload bukan array melempar Error', () => {
+  it('a payload that is not an array throws an Error', () => {
     expect(() => parseDeathHeatmapEntries({ yearStart: 1960 })).toThrow(Error)
   })
 
-  it('elemen bukan objek melempar Error dengan indeks', () => {
+  it('non-object element throws an Error with index', () => {
     expect(() => parseDeathHeatmapEntries([{ yearStart: 1960, monthStart: 5 }, 42])).toThrow(
       'entry[1]'
     )
   })
 
-  it('field hilang melempar Error dengan nama field', () => {
+  it('missing field throws an Error with the field name', () => {
     expect(() => parseDeathHeatmapEntries([{ yearStart: 1960 }])).toThrow('monthStart')
   })
 
-  it('tipe field salah melempar Error dengan nama field di pesan', () => {
+  it('wrong field type throws an Error with the field name in the message', () => {
     expect(() => parseDeathHeatmapEntries([{ yearStart: '1960', monthStart: 5 }])).toThrow(
       'yearStart'
     )
@@ -98,8 +98,8 @@ describe('parser strict', () => {
   })
 })
 
-describe('bentuk output', () => {
-  it('input kosong tetap payload utuh tanpa throw', () => {
+describe('output shape', () => {
+  it('empty input keeps the payload intact without throw', () => {
     const out = fullPipe([])
     expect(out).toEqual({
       months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
@@ -110,7 +110,7 @@ describe('bentuk output', () => {
     })
   })
 
-  it('semua invalid tetap payload utuh dengan invalidDeaths N', () => {
+  it('all invalid still keeps the payload intact with invalidDeaths N', () => {
     const out = fullPipe([
       { yearStart: null, monthStart: null },
       { yearStart: 1960, monthStart: 0 },
@@ -120,7 +120,7 @@ describe('bentuk output', () => {
     expect(out.invalidDeaths).toBe(2)
   })
 
-  it('multi periode urut ascending by start, baris matrix sejajar periods', () => {
+  it('multiple periods ascending by start, matrix rows aligned with periods', () => {
     const out = fullPipe([
       { yearStart: 1960, monthStart: 4 },
       { yearStart: 1901, monthStart: 2 },
@@ -137,8 +137,8 @@ describe('bentuk output', () => {
   })
 })
 
-describe('agregat dan determinisme', () => {
-  it('hitungan agregat benar untuk kasus campur valid dan invalid', () => {
+describe('aggregate and determinism', () => {
+  it('aggregate counts correct for mixed valid and invalid cases', () => {
     const out = fullPipe([
       { yearStart: 1955, monthStart: 7 },
       { yearStart: 1955, monthStart: 7 },
@@ -156,7 +156,7 @@ describe('agregat dan determinisme', () => {
     expect(out.matrix[0][6]).toBe(1)
   })
 
-  it('determinisme: dua run identik meski urutan input diacak', () => {
+  it('determinism: two runs identical even with shuffled input order', () => {
     const a = [
       { yearStart: 1910, monthStart: 9 },
       { yearStart: 1985, monthStart: 1 },

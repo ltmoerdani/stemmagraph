@@ -1,8 +1,8 @@
 /**
- * Express adapter untuk withdrawal routes (S-115-ii-b-a).
- * Tugasnya satu: memetakan Express req/res ke WithdrawalRouteContext,
- * lalu mendelegasikan seluruh logika ke registerWithdrawalRoutes.
- * Prisma di-inject lewat parameter, tidak ada koneksi baru di sini.
+ * Express adapter for the withdrawal routes (S-115-ii-b-a).
+ * It does one thing: map the Express req/res to WithdrawalRouteContext,
+ * then delegate all logic to registerWithdrawalRoutes.
+ * Prisma is injected via a parameter; there is no new connection here.
  */
 
 import type { Request, RequestHandler, Response } from 'express';
@@ -16,13 +16,13 @@ import {
 } from '../../lib/consent/withdrawal-router';
 import type { WithdrawalEvent, WithdrawalEventType } from '../../lib/consent/withdrawal-tracking';
 
-/** Path withdrawal yang sama dengan yang dipakai withdrawal-router. */
+/** Withdrawal path, identical to the one used by withdrawal-router. */
 const WITHDRAWAL_PATH = '/api/v1/members/:memberId/withdrawal';
 
 /**
- * Host minimal yang dibutuhkan: aplikasi Express atau subrouter.
- * Handler variadic supaya adapter bisa menyisipkan middleware penjaga
- * (autentikasi + otorisasi) sebelum handler route.
+ * Minimal host required: an Express application or subrouter.
+ * Handlers are variadic so the adapter can insert guard middleware
+ * (authentication + authorization) before the route handler.
  */
 export interface WithdrawalExpressHost {
   get(path: string, ...handlers: RequestHandler[]): unknown;
@@ -31,12 +31,12 @@ export interface WithdrawalExpressHost {
 }
 
 /**
- * Bentuk prisma minimal untuk ledger Event. Struktural, jadi client
- * prisma apa pun yang punya event.findMany dan event.create diterima.
- * `familyMember` WAJIB (bukan opsional): resolveTreeIdForMember selalu
- * memanggil findUnique, jadi klien tanpa familyMember akan gagal saat
- * runtime. Sebelumnya kolom ini opsional dan menghasilkan type error
- * struktural pada dua pemanggilan resolveTreeIdForMember.
+ * Minimal prisma shape for the Event ledger. Structural, so any prisma
+ * client with event.findMany and event.create is accepted.
+ * `familyMember` is REQUIRED (not optional): resolveTreeIdForMember always
+ * calls findUnique, so a client without familyMember fails at runtime.
+ * It used to be optional, which produced a structural type error at the
+ * two resolveTreeIdForMember call sites.
  */
 export interface WithdrawalPrismaClient {
   familyMember: ErasureCryptoPrismaClient['familyMember'];
@@ -58,29 +58,29 @@ export interface WithdrawalPrismaClient {
   };
 }
 
-/** Parameter adapter: host Express plus client prisma yang sudah tersambung. */
+/** Adapter options: the Express host plus an already-connected prisma client. */
 export interface WithdrawalExpressAdapterOptions {
   app: WithdrawalExpressHost;
   prisma: WithdrawalPrismaClient;
   /**
-   * Middleware yang dijalankan sebelum handler route (urutan dijaga).
-   * Route withdrawal membuka status kepatuhan level member, jadi pemanggil
-   * WAJIB mengisi requireAuth + otorisasi per-member (pemilik tree atau
-   * subjek data itu sendiri). Opsional hanya untuk harness uji lama.
+   * Middleware run before the route handler (order preserved).
+   * The withdrawal routes expose member-level compliance status, so the caller
+   * MUST fill this with requireAuth + per-member authorization (the tree owner
+   * or the data subject itself). Optional only for the legacy test harness.
    */
   authorize?: RequestHandler[];
 }
 
 interface WithdrawalExpressRequest extends Request {
   params: { memberId?: string } & Request['params'];
-  /** Diisi requireAuth server; `user` dipertahankan untuk harness uji lama. */
+  /** Filled by server requireAuth; `user` is kept for the legacy test harness. */
   userId?: string;
   user?: { id?: string };
 }
 
 const WITHDRAWAL_EVENT_TYPES = ['request', 'extend', 'refuse', 'resolve'];
 
-/** Petakan hasil router ke respons HTTP: payload untuk 200/201, sisanya kode pesan. */
+/** Map the router result to an HTTP response: payload for 200/201, else a code message. */
 function sendResult(res: Response, result: WithdrawalRouteResult): void {
   if (result.code === 'get' || result.code === 'write') {
     res.status(result.status).json(result.payload);
@@ -89,20 +89,20 @@ function sendResult(res: Response, result: WithdrawalRouteResult): void {
   res.status(result.status).json({ code: result.code, message: result.message });
 }
 
-/** Bungkus handler router menjadi RequestHandler Express. */
+/** Wrap a router handler into an Express RequestHandler. */
 function toRequestHandler(handler: WithdrawalRouteHandler): RequestHandler {
   return (req, res) => {
     const withdrawalReq = req as WithdrawalExpressRequest;
     const ctx = {
       memberId: String(withdrawalReq.params.memberId ?? ''),
-      // requireAuth mengisi req.userId; `user` hanya jalur lama.
+      // requireAuth fills req.userId; `user` is only the legacy path.
       userId: String(withdrawalReq.userId ?? withdrawalReq.user?.id ?? ''),
       body: withdrawalReq.body,
     };
     handler(ctx)
       .then((result) => sendResult(res, result))
       .catch(() => {
-        res.status(500).json({ code: 'internal', message: 'kegagalan internal' });
+        res.status(500).json({ code: 'internal', message: 'internal failure' });
       });
   };
 }
@@ -112,8 +112,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Normalisasi aktor: string kosong (ctx.userId default saat requireAuth tidak
- * terpasang) tidak boleh masuk kolom FK actorUserId, jadi dipetakan ke null.
+ * Normalize the actor: an empty string (the ctx.userId default when requireAuth
+ * is not mounted) must not enter the actorUserId FK column, so it maps to null.
  */
 function normalizeActorUserId(actorUserId: string | undefined): string | null {
   if (typeof actorUserId !== 'string') return null;
@@ -122,13 +122,13 @@ function normalizeActorUserId(actorUserId: string | undefined): string | null {
 }
 
 /**
- * Urai payloadJson ledger menjadi WithdrawalEvent. memberId disimpan
- * di dalam payload untuk filter contains, lalu dicopot saat dibaca.
+ * Parse ledger payloadJson into a WithdrawalEvent. memberId is stored
+ * inside the payload for a contains filter, then stripped when read.
  */
 function parseLedgerEvent(type: string, payloadJson: string): WithdrawalEvent {
   const parsed: unknown = JSON.parse(payloadJson);
   if (!isRecord(parsed)) {
-    throw new Error('payloadJson ledger withdrawal bukan objek');
+    throw new Error('withdrawal ledger payloadJson is not an object');
   }
   const rest = parsed as Omit<Record<string, string>, "memberId">;
   return {
@@ -141,9 +141,9 @@ function parseLedgerEvent(type: string, payloadJson: string): WithdrawalEvent {
 }
 
 /**
- * Pasang tiga route withdrawal pada aplikasi Express. Router entri
- * tetap registerWithdrawalRoutes; adapter hanya menyediakan jembatan
- * req/res dan deps ledger berbasis prisma yang di-inject.
+ * Mount the three withdrawal routes on an Express application. The entry
+ * router is still registerWithdrawalRoutes; the adapter only provides the
+ * req/res bridge and the injected prisma-backed ledger deps.
  */
 export function createWithdrawalExpressAdapter(options: WithdrawalExpressAdapterOptions): void {
   const { app, prisma } = options;
@@ -158,9 +158,9 @@ export function createWithdrawalExpressAdapter(options: WithdrawalExpressAdapter
       });
       const treeId = await resolveTreeIdForMember(prisma, memberId);
       const key = treeId ? resolveDekOrNull(treeId) : null;
-      // Sejak v423 slice 3b2: resolver DEK per keyId diteruskan bila treeId
-      // tersedia sehingga baris keyId generasi lama tetap terbaca setelah
-      // rotasi kunci; bila treeId null, jalur lama dipertahankan.
+      // Since v423 slice 3b2: the per-keyId DEK resolver is passed when treeId
+      // is available so rows with an older-generation keyId remain readable
+      // after key rotation; when treeId is null, the old path is preserved.
       return listMemberEventRows(
         rawRows,
         key?.dek ?? null,
@@ -170,14 +170,16 @@ export function createWithdrawalExpressAdapter(options: WithdrawalExpressAdapter
       ).map((row) => parseLedgerEvent(row.type, row.payloadJson));
     },
     appendEvent: async (memberId, event, actorUserId) => {
-      // Enkripsi fail-open terkontrol: bila treeId member tidak ada atau
-      // resolve DEK gagal, payload diteruskan plaintext apa adanya; bila
-      // treeId tersedia, payloadJson disimpan sebagai envelope terenkripsi.
+      // Controlled fail-open encryption: when the member's treeId does not
+      // exist or resolving the DEK fails, the payload is passed through as
+      // plaintext; when treeId is available, payloadJson is stored as an
+      // encrypted envelope.
       const payloadObject = { ...event, memberId };
       let payloadJson = JSON.stringify(payloadObject);
-      // treeId dipakai dua kali: DEK enkripsi payload dan kolom
-      // familyTreeId di ledger Event agar event terproyeksi ke admin/feed
-      // (ADR 0003: event tanpa familyTreeId tidak muncul di proyeksi).
+      // treeId is used twice: the DEK for payload encryption and the
+      // familyTreeId column in the Event ledger so the event is projected into
+      // the admin/feed (ADR 0003: an event without familyTreeId does not appear
+      // in the projection).
       let treeId: string | null = null;
       try {
         treeId = await resolveTreeIdForMember(prisma, memberId);
@@ -191,8 +193,8 @@ export function createWithdrawalExpressAdapter(options: WithdrawalExpressAdapter
           payloadJson = JSON.stringify(payloadObject);
         }
       }
-      // actorUserId diteruskan dari WithdrawalRouteContext.userId supaya
-      // ledger withdrawal punya jejak aktor (bukan anonim) untuk audit.
+      // actorUserId is passed from WithdrawalRouteContext.userId so the
+      // withdrawal ledger keeps an actor trace (not anonymous) for audit.
       await prisma.event.create({
         data: {
           type: event.type,
@@ -205,8 +207,8 @@ export function createWithdrawalExpressAdapter(options: WithdrawalExpressAdapter
     now: () => new Date().toISOString(),
   };
 
-  // Middleware penjaga (requireAuth + otorisasi per-member) membungkus
-  // ketiga route; urutannya dijaga persis seperti yang diberikan.
+  // Guard middleware (requireAuth + per-member authorization) wraps the
+  // three routes; the order is preserved exactly as provided.
   const guards: RequestHandler[] = options.authorize ?? [];
 
   const router: WithdrawalRouter = {

@@ -42,7 +42,7 @@ function fixturePhotos(): Map<string, Uint8Array> {
     ['m1', photoBytes(1)],
     ['m2', photoBytes(2)],
     ['m3', photoBytes(3)],
-    // m4 sengaja tidak ada di map: simulasi file hilang di disk
+    // m4 is deliberately absent from the map: simulating a file missing on disk
   ])
 }
 
@@ -59,7 +59,7 @@ describe('buildPhotoZipManifest (v403 AC1)', () => {
     expect(result.manifest.schemaVersion).toBe('stemmagraph-photo-export/1')
   })
 
-  it('deterministik: dua panggilan input sama menghasilkan bytes zip identik', () => {
+  it('deterministic: two calls with the same input produce identical zip bytes', () => {
     const a = buildPhotoZipManifest({
       members: [...FIXTURE_MEMBERS].reverse(),
       photos: fixturePhotos(),
@@ -76,7 +76,7 @@ describe('buildPhotoZipManifest (v403 AC1)', () => {
     expect(Buffer.from(a.zip).equals(Buffer.from(b.zip))).toBe(true)
   })
 
-  it('mode clean: penyaringan berasal dari exportPrivacyGate (hidup private/tanpa consent direduksi)', () => {
+  it('clean mode: filtering comes from exportPrivacyGate (living private/no consent are reduced)', () => {
     const result = buildPhotoZipManifest({
       members: FIXTURE_MEMBERS,
       photos: fixturePhotos(),
@@ -84,21 +84,21 @@ describe('buildPhotoZipManifest (v403 AC1)', () => {
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    // m2 mendiang, m3 shared: masuk. m1 hidup tanpa flag: direduksi.
-    // m4 hidup private: direduksi.
+    // m2 deceased, m3 shared: included. m1 living without the flag: reduced.
+    // m4 living private: reduced.
     const exportedIds = result.manifest.exported.map((e) => e.memberId)
     expect(exportedIds).toEqual(['m2', 'm3'])
     const redactedIds = result.manifest.skipped
       .filter((s) => s.reason === 'redacted')
       .map((s) => s.memberId)
-    // m5 juga direduksi: cek gate lebih dulu sebelum cek foto.
+    // m5 is also reduced: the gate is checked before the photo check.
     expect(redactedIds).toEqual(['m1', 'm4', 'm5'])
     expect(result.manifest.privacy.mode).toBe('clean')
     expect(result.manifest.privacy.livingRedacted).toBe(3)
     expect(result.manifest.privacy.deceased).toBe(1)
   })
 
-  it('mode clean: anggota hidup consent shared tetap diekspor', () => {
+  it('clean mode: a living member with shared consent is still exported', () => {
     const result = buildPhotoZipManifest({
       members: FIXTURE_MEMBERS,
       photos: fixturePhotos(),
@@ -111,7 +111,7 @@ describe('buildPhotoZipManifest (v403 AC1)', () => {
     expect(m3?.filename).toBe('photos/m3.webp')
   })
 
-  it('mode full: gate tidak menyaring apa pun, hanya file yang benar-benar hilang yang di-skip', () => {
+  it('full mode: the gate filters nothing, only genuinely missing files are skipped', () => {
     const result = buildPhotoZipManifest({
       members: FIXTURE_MEMBERS,
       photos: fixturePhotos(),
@@ -122,14 +122,14 @@ describe('buildPhotoZipManifest (v403 AC1)', () => {
     if (!result.ok) return
     const exportedIds = result.manifest.exported.map((e) => e.memberId)
     expect(exportedIds).toEqual(['m1', 'm2', 'm3'])
-    // m4 punya pointer foto tapi bytes tidak tersedia: skip jujur.
+    // m4 has a photo pointer but the bytes are unavailable: honestly skipped.
     const missing = result.manifest.skipped.find((s) => s.memberId === 'm4')
     expect(missing?.reason).toBe('file_not_found')
     const noPhoto = result.manifest.skipped.find((s) => s.memberId === 'm5')
     expect(noPhoto?.reason).toBe('missing_photo')
   })
 
-  it('entry name deterministik berbasis id + manifest.json di akar arsip', () => {
+  it('deterministic entry names based on id plus manifest.json at the archive root', () => {
     const result = buildPhotoZipManifest({
       members: FIXTURE_MEMBERS,
       photos: fixturePhotos(),
@@ -150,7 +150,7 @@ describe('buildPhotoZipManifest (v403 AC1)', () => {
     expect(manifest.schemaVersion).toBe('stemmagraph-photo-export/1')
   })
 
-  it('batas agregat: melewati bound menghasilkan AGGREGATE_LIMIT tanpa zip', () => {
+  it('aggregate limit: exceeding the bound yields AGGREGATE_LIMIT without a zip', () => {
     const result = buildPhotoZipManifest({
       members: FIXTURE_MEMBERS,
       photos: fixturePhotos(),
@@ -164,7 +164,7 @@ describe('buildPhotoZipManifest (v403 AC1)', () => {
     expect(result.totalBytes).toBeGreaterThan(10)
   })
 
-  it('guard agregat tidak termasuk foto yang direduksi di mode clean', () => {
+  it('the aggregate guard does not include photos reduced in clean mode', () => {
     const result = buildPhotoZipManifest({
       members: FIXTURE_MEMBERS,
       photos: fixturePhotos(),

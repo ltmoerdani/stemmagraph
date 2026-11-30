@@ -35,28 +35,28 @@ function cancelledRow(at: string): ErasureEventRow {
 }
 
 describe('requestErasure', () => {
-  it('happy path: status REQUESTED dan dueAt tepat 30 hari', () => {
+  it('happy path: status REQUESTED and dueAt exactly 30 days', () => {
     const req = requestErasure('m1', T0);
     expect(req.status).toBe('REQUESTED');
     expect(req.memberId).toBe('m1');
     expect(req.dueAt).toBe(DUE);
   });
 
-  it('memberId kosong ditolak sebagai Error validasi', () => {
-    expect(() => requestErasure('   ', T0)).toThrow('memberId wajib diisi');
+  it('an empty memberId is rejected as a validation Error', () => {
+    expect(() => requestErasure('   ', T0)).toThrow('memberId is required');
   });
 
-  it('timestamp tidak valid ditolak sebagai Error validasi', () => {
+  it('an invalid timestamp is rejected as a validation Error', () => {
     expect(() => requestErasure('m1', 'bukan-iso')).toThrow();
   });
 });
 
 describe('erasureStateFromEvents', () => {
-  it('array kosong menghasilkan null karena belum ada permintaan', () => {
+  it('an empty array yields null because no request exists yet', () => {
     expect(erasureStateFromEvents([])).toBeNull();
   });
 
-  it('replay requested saja menghasilkan status REQUESTED', () => {
+  it('replaying requested alone yields status REQUESTED', () => {
     const state = erasureStateFromEvents([requestedRow()]);
     expect(state).not.toBeNull();
     expect(state?.status).toBe('REQUESTED');
@@ -64,51 +64,51 @@ describe('erasureStateFromEvents', () => {
     expect(state?.dueAt).toBe(DUE);
   });
 
-  it('replay requested lalu completed menghasilkan status COMPLETED', () => {
+  it('replaying requested then completed yields status COMPLETED', () => {
     const state = erasureStateFromEvents([requestedRow(), completedRow(T1)]);
     expect(state?.status).toBe('COMPLETED');
     expect(state?.completedAt).toBe(T1);
   });
 
-  it('replay requested lalu cancelled menghasilkan status CANCELLED', () => {
+  it('replaying requested then cancelled yields status CANCELLED', () => {
     const state = erasureStateFromEvents([requestedRow(), cancelledRow(T1)]);
     expect(state?.status).toBe('CANCELLED');
     expect(state?.cancelledAt).toBe(T1);
   });
 
-  it('urutan terbalik (completed sebelum requested) ditolak ErasureError', () => {
+  it('reverse order (completed before requested) is rejected with ErasureError', () => {
     expect(() => erasureStateFromEvents([completedRow(T1), requestedRow()])).toThrowError(
-      /belum ada permintaan erasure/,
+      /no erasure request exists/,
     );
   });
 
-  it('requested ganda ditolak ErasureError', () => {
-    expect(() => erasureStateFromEvents([requestedRow(), requestedRow()])).toThrowError(/sudah ada/);
+  it('duplicate requested is rejected with ErasureError', () => {
+    expect(() => erasureStateFromEvents([requestedRow(), requestedRow()])).toThrowError(/already exists/);
   });
 
-  it('cancel atas permintaan yang sudah COMPLETED ditolak ErasureError', () => {
+  it('cancel over an already COMPLETED request is rejected with ErasureError', () => {
     const rows = [requestedRow(), completedRow(T1), cancelledRow(T2)];
-    expect(() => erasureStateFromEvents(rows)).toThrowError(/cancel ditolak/);
+    expect(() => erasureStateFromEvents(rows)).toThrowError(/cancel rejected/);
   });
 
-  it('payloadJson bukan JSON valid ditolak sebagai Error validasi', () => {
-    const rows: ErasureEventRow[] = [{ type: 'erasure.requested', payloadJson: '{tidak json' }];
-    expect(() => erasureStateFromEvents(rows)).toThrowError(/bukan JSON valid/);
+  it('payloadJson that is not valid JSON is rejected as a validation Error', () => {
+    const rows: ErasureEventRow[] = [{ type: 'erasure.requested', payloadJson: '{not json' }];
+    expect(() => erasureStateFromEvents(rows)).toThrowError(/is not valid JSON/);
   });
 
-  it('tipe event tidak dikenal ditolak sebagai Error validasi', () => {
+  it('an unknown event type is rejected as a validation Error', () => {
     const rows: ErasureEventRow[] = [{ type: 'erasure.deleted' as never, payloadJson: '{}' }];
-    expect(() => erasureStateFromEvents(rows)).toThrowError(/tidak dikenal/);
+    expect(() => erasureStateFromEvents(rows)).toThrowError(/unknown erasure event type/);
   });
 
-  it('state hasil replay terlihat due ketika waktu lewat tenggat', () => {
+  it('the replayed state is reported due once the deadline has passed', () => {
     const state = erasureStateFromEvents([requestedRow()]);
     expect(state).not.toBeNull();
     expect(isErasureDue(state as NonNullable<typeof state>, AFTER_DUE)).toBe(true);
     expect(isErasureDue(state as NonNullable<typeof state>, DUE)).toBe(false);
   });
 
-  it('state CANCELLED hasil replay tidak pernah due', () => {
+  it('a replayed CANCELLED state is never due', () => {
     const state = erasureStateFromEvents([requestedRow(), cancelledRow(T1)]);
     expect(state?.status).toBe('CANCELLED');
     expect(isErasureDue(state as NonNullable<typeof state>, AFTER_DUE)).toBe(false);
@@ -116,7 +116,7 @@ describe('erasureStateFromEvents', () => {
 });
 
 describe('mapErasureError', () => {
-  it('ErasureError dari transisi invalid dipetakan ke 409 ERASURE_CONFLICT', () => {
+  it('an ErasureError from an invalid transition is mapped to 409 ERASURE_CONFLICT', () => {
     let caught: unknown;
     try {
       erasureStateFromEvents([completedRow(T1)]);
@@ -129,14 +129,14 @@ describe('mapErasureError', () => {
     expect(typeof mapped.message).toBe('string');
   });
 
-  it('Error validasi biasa dipetakan ke 400 ERASURE_VALIDATION', () => {
-    const mapped = mapErasureError(new Error('memberId wajib diisi'));
+  it('a plain validation Error is mapped to 400 ERASURE_VALIDATION', () => {
+    const mapped = mapErasureError(new Error('memberId is required'));
     expect(mapped.status).toBe(400);
     expect(mapped.code).toBe('ERASURE_VALIDATION');
-    expect(mapped.message).toBe('memberId wajib diisi');
+    expect(mapped.message).toBe('memberId is required');
   });
 
-  it('nilai bukan Error dipetakan ke 500 dengan pesan generik', () => {
+  it('a non-Error value is mapped to 500 with a generic message', () => {
     const mapped = mapErasureError('kabut');
     expect(mapped.status).toBe(500);
     expect(mapped.code).toBe('ERASURE_INTERNAL');

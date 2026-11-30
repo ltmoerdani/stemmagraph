@@ -6,8 +6,8 @@ import {
   resolveAlias,
 } from './kinship-aliases'
 
-describe('alias Karo kelompok kekerabatan (v186-i)', () => {
-  it('sembuyak resolve ke sibling depth 1 region Karo', () => {
+describe('alias Karo group kinship (v186-i)', () => {
+  it('sembuyak resolve to sibling depth 1 region Karo', () => {
     const e = resolveAlias('sembuyak')
     expect(e).not.toBeNull()
     expect(e?.kind).toBe('sibling')
@@ -15,7 +15,7 @@ describe('alias Karo kelompok kekerabatan (v186-i)', () => {
     expect(e?.region).toBe('Karo')
   })
 
-  it('senina resolve ke sibling depth 1 region Karo', () => {
+  it('senina resolve to sibling depth 1 region Karo', () => {
     const e = resolveAlias('senina')
     expect(e).not.toBeNull()
     expect(e?.kind).toBe('sibling')
@@ -23,55 +23,55 @@ describe('alias Karo kelompok kekerabatan (v186-i)', () => {
     expect(e?.region).toBe('Karo')
   })
 
-  it('sembuyak ter-normalisasi case-insensitive dan trim', () => {
+  it('sembuyak normalized case-insensitive and trim', () => {
     expect(resolveAlias('Sembuyak')).not.toBeNull()
     expect(resolveAlias(' Sembuyak ')).not.toBeNull()
   })
 
-  it('senina ter-normalisasi case-insensitive dan trim', () => {
+  it('senina normalized case-insensitive and trim', () => {
     expect(resolveAlias('Senina')).not.toBeNull()
     expect(resolveAlias(' Senina ')).not.toBeNull()
   })
 
-  it('sembuyak dan senina dua key terpisah', () => {
+  it('sembuyak and senina two separate key', () => {
     const keys = Object.keys(KINSHIP_ALIASES).filter(
       (k) => k === 'sembuyak' || k === 'senina',
     )
     expect(keys).toEqual(['sembuyak', 'senina'])
   })
 
-  it('negatif: ersemina nihil, istilah kekerabatan Karo berbeda tidak terdaftar', () => {
+  it('negative: ersemina none, kinship term Karo different unregistered', () => {
     expect(resolveAlias('ersemina')).toBeNull()
   })
 
-  it('negatif: sembuyak2 (gelar marga fiktif) nihil', () => {
+  it('negative: sembuyak2 (gelar marga fictitious) none', () => {
     expect(resolveAlias('sembuyak2')).toBeNull()
   })
 
-  it('negatif: kalin tidak terdaftar (potongan lemma kalin bukan key; kalimbubu penuh live sejak v222-i)', () => {
+  it('negative: kalin unregistered (truncated lemma kalin not key; kalimbubu full live since v222-i)', () => {
     expect(resolveAlias('kalin')).toBeNull()
   })
 
-  it('entri punya note evidence notes 440 dan jangkar kelompok', () => {
+  it('entry has note evidence notes 440 and anchor group', () => {
     expect(resolveAlias('sembuyak')?.note).toContain('segalur')
     expect(resolveAlias('sembuyak')?.note).toContain('evidence notes/440')
     expect(resolveAlias('senina')?.note).toContain('silima')
     expect(resolveAlias('senina')?.note).toContain('evidence notes/440')
   })
 
-  it('struktur entri sembuyak persis 4 field kind depth region note', () => {
+  it('structure entry sembuyak exactly 4 field kind depth region note', () => {
     const e = resolveAlias('sembuyak')
     expect(e).not.toBeNull()
     expect(Object.keys(e as object).sort()).toEqual(['depth', 'kind', 'note', 'region'])
   })
 
-  it('struktur entri senina persis 4 field kind depth region note', () => {
+  it('structure entry senina exactly 4 field kind depth region note', () => {
     const e = resolveAlias('senina')
     expect(e).not.toBeNull()
     expect(Object.keys(e as object).sort()).toEqual(['depth', 'kind', 'note', 'region'])
   })
 
-  it('aliasKinds memuat sembuyak dan senina, tetap sorted', () => {
+  it('aliasKinds contains sembuyak and senina, remains sorted', () => {
     const kinds = aliasKinds()
     expect(kinds).toContain('sembuyak')
     expect(kinds).toContain('senina')

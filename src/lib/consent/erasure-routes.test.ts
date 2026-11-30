@@ -10,7 +10,7 @@ import {
 } from './erasure-routes';
 
 const T0 = '2026-09-17T00:00:00.000Z';
-const DUE = '2026-10-17T00:00:00.000Z'; // T0 + 30 hari
+const DUE = '2026-10-17T00:00:00.000Z'; // T0 + 30 days
 const T1 = '2026-09-20T00:00:00.000Z';
 
 function toRouteRow(event: ErasureEventRow, createdAt: string): ErasureRouteRow {
@@ -34,11 +34,11 @@ function completedRow(): ErasureRouteRow {
 }
 
 describe('erasure-routes', () => {
-  it('ERASURE_DUE_DAYS bernilai 30', () => {
+  it('ERASURE_DUE_DAYS has the value 30', () => {
     expect(ERASURE_DUE_DAYS).toBe(30);
   });
 
-  it('buildErasureRequestEvent: payloadJson JSON valid berisi memberId dan dueAt tepat 30 hari', () => {
+  it('buildErasureRequestEvent: valid JSON payloadJson containing memberId and dueAt exactly 30 days', () => {
     const event = buildErasureRequestEvent('m-1', T0);
     expect(event.type).toBe('erasure.requested');
     const payload = JSON.parse(event.payloadJson) as Record<string, unknown>;
@@ -46,7 +46,7 @@ describe('erasure-routes', () => {
     expect(payload.dueAt).toBe(DUE);
   });
 
-  it('buildErasureCancelEvent: payloadJson JSON valid berisi memberId dan cancelledAt', () => {
+  it('buildErasureCancelEvent: valid JSON payloadJson containing memberId and cancelledAt', () => {
     const event = buildErasureCancelEvent('m-1', T1);
     expect(event.type).toBe('erasure.cancelled');
     const payload = JSON.parse(event.payloadJson) as Record<string, unknown>;
@@ -54,7 +54,7 @@ describe('erasure-routes', () => {
     expect(payload.cancelledAt).toBe(T1);
   });
 
-  it('write request saat nihil state diterima sebagai 201', () => {
+  it('a write request over an empty state is accepted as 201', () => {
     const result = erasureWriteOutcome([requestRow('m-2')], 'request');
     expect(result.status).toBe(201);
     if (result.status === 201) {
@@ -64,7 +64,7 @@ describe('erasure-routes', () => {
     }
   });
 
-  it('GET dengan rows terisi merekonstruksi state sebagai 200', () => {
+  it('GET with populated rows reconstructs the state as 200', () => {
     const result = erasureGetResponse([requestRow()]);
     expect(result.status).toBe(200);
     if (result.status === 200) {
@@ -75,12 +75,12 @@ describe('erasure-routes', () => {
     }
   });
 
-  it('GET tanpa rows mengembalikan 404 ERASURE_NOT_FOUND', () => {
+  it('GET without rows returns 404 ERASURE_NOT_FOUND', () => {
     const result = erasureGetResponse([]);
     expect(result).toEqual({ status: 404, code: 'ERASURE_NOT_FOUND' });
   });
 
-  it('cancel dari REQUESTED diterima sebagai 200', () => {
+  it('cancel from REQUESTED is accepted as 200', () => {
     const result = erasureWriteOutcome([requestRow(), cancelRow()], 'cancel');
     expect(result.status).toBe(200);
     if (result.status === 200) {
@@ -89,7 +89,7 @@ describe('erasure-routes', () => {
     }
   });
 
-  it('cancel dari COMPLETED ditolak sebagai 409 ERASURE_CONFLICT', () => {
+  it('cancel from COMPLETED is rejected as 409 ERASURE_CONFLICT', () => {
     const result = erasureWriteOutcome([requestRow(), completedRow(), cancelRow()], 'cancel');
     expect(result.status).toBe(409);
     if (result.status === 409) {
@@ -97,7 +97,7 @@ describe('erasure-routes', () => {
     }
   });
 
-  it('cancel tanpa request ditolak sebagai 409 ERASURE_CONFLICT (kontrak konsisten)', () => {
+  it('cancel without a request is rejected as 409 ERASURE_CONFLICT (consistent contract)', () => {
     const result = erasureWriteOutcome([], 'cancel');
     expect(result.status).toBe(409);
     if (result.status === 409) {
@@ -105,7 +105,7 @@ describe('erasure-routes', () => {
     }
   });
 
-  it('double request ditolak sebagai 409 ERASURE_CONFLICT', () => {
+  it('double request is rejected as 409 ERASURE_CONFLICT', () => {
     const result = erasureWriteOutcome([requestRow(), requestRow()], 'request');
     expect(result.status).toBe(409);
     if (result.status === 409) {
@@ -113,7 +113,7 @@ describe('erasure-routes', () => {
     }
   });
 
-  it('urutan rows dihormati: requested lalu completed menghasilkan COMPLETED', () => {
+  it('row order is respected: requested then completed yields COMPLETED', () => {
     const result = erasureGetResponse([requestRow(), completedRow()]);
     expect(result.status).toBe(200);
     if (result.status === 200) {
@@ -122,7 +122,7 @@ describe('erasure-routes', () => {
     }
   });
 
-  it('urutan rows dihormati: completed sebelum requested membuat replay gagal', () => {
+  it('row order is respected: completed before requested makes the replay fail', () => {
     const result = erasureGetResponse([completedRow(), requestRow()]);
     expect(result.status).toBe(409);
     if (result.status === 409) {
@@ -130,7 +130,7 @@ describe('erasure-routes', () => {
     }
   });
 
-  it('pemetaan error konsisten dengan mapErasureError dari erasure-wiring', () => {
+  it('error mapping is consistent with mapErasureError from erasure-wiring', () => {
     const broken: ErasureRouteRow[] = [
       { type: 'erasure.requested', payloadJson: '{bukan json', createdAt: new Date(T0) },
     ];

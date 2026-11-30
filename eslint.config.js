@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   // .worktrees/** excluded so parallel git worktrees never produce false lint errors
-  // S-04: arsip/scratch non-produksi di-ignore agar lint hanya menyapu kode sumber
+  // S-04: non-production archives/scratch are ignored so lint only sweeps source code
   { ignores: ['dist', 'src/lib/gedcom/vendor/**', '.worktrees/**', '.qa-worktree/**', '.qa-archive/**', '.probe-wake/**', '.tmp-*/**', 'tmp*/**', '*.log'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -21,7 +21,7 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // Prefix underscore = param sengaja tidak dipakai (compat signature, mock rest args).
+      // Underscore prefix = parameter intentionally unused (signature compat, mock rest args).
       '@typescript-eslint/no-unused-vars': [
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },

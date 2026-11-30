@@ -1,47 +1,40 @@
 /**
- * Record inventory (v361 fase i): modul PURE untuk inventaris
- * tipe rekaman Tree-health tab, pilar statistik keluarga
- * VISION-stemmagraph. Jangkar: wt_statistic.php baris 614
- * getRecordInventory(): menghitung rekaman inti person/family
- * versus tiap tipe enrichment (sources, media, shared notes,
- * repositories, shared locations), plus enrichment density per
- * 100 individu, sinyal pohon telanjang versus pohon ter-sumber
- * baik. Rujukan pola struktur: media-by-type.ts v360 (parsing
- * strict ber-prefiks, union type kind), bukan salinan kode.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa I/O:
- * murni transformasi array menjadi angka.
+ * Record inventory (v361 phase i): pure module for the Tree-health tab record
+ * type inventory, family statistics pillar of VISION-stemmagraph. Anchor:
+ * wt_statistic.php line 614 getRecordInventory(): counts the core
+ * person/family records versus each enrichment type (sources, media, shared
+ * notes, repositories, shared locations), plus enrichment density per 100
+ * individuals, a signal of bare trees versus well-sourced trees. Structural
+ * pattern reference: media-by-type.ts v360 (strict parsing with a prefix,
+ * union type kind), not a code copy. No server/ imports, no prisma, no fetch,
+ * no I/O: a pure transformation of an array into numbers.
  *
- * Kontrak: computeRecordInventory(entries) menerima daftar
- * entri { recordId: string; kind: RecordKind } dengan
- * RecordKind = person | family | source | media | note |
- * repository | location (7 nilai enum). Output urutan field
- * tetap:
- *   persons, families, core, sources, media, notes,
- *   repositories, locations, enrichment, total, densityPer100
- * dengan core = persons + families; enrichment = sources +
- * media + notes + repositories + locations; total = panjang
- * input (sama dengan core + enrichment).
+ * Contract: computeRecordInventory(entries) accepts a list of entries { recordId:
+ * string; kind: RecordKind } with RecordKind = person | family | source |
+ * media | note | repository | location (7 enum values). Fixed output field
+ * order:
+ *   persons, families, core, sources, media, notes, repositories, locations,
+ *   enrichment, total, densityPer100
+ * with core = persons + families; enrichment = sources + media + notes +
+ * repositories + locations; total = input length (equal to core +
+ * enrichment).
  *
- * densityPer100 = enrichment / persons * 100 dibulatkan 1
- * desimal via Math.round(enrichment * 1000 / persons) / 10.
- * persons = 0 menghasilkan densityPer100 null: rasio tak
- * terdefinisi tanpa individu, baik saat input kosong maupun
- * saat hanya ada rekaman enrichment.
+ * densityPer100 = enrichment / persons * 100 rounded to 1 decimal via
+ * Math.round(enrichment * 1000 / persons) / 10. persons = 0 yields
+ * densityPer100 null: the ratio is undefined without individuals, both when
+ * the input is empty and when only enrichment records are present.
  *
- * recordId duplikat lintas entri SAH dan tetap dihitung per
- * entri: inventaris menghitung rekaman per entri input, bukan
- * id unik.
+ * A duplicate recordId across entries is VALID and still counted per entry:
+ * the inventory counts records per input entry, not unique ids.
  *
- * Parsing strict ber-index (prefiks record-inventory, pola
- * v349 sampai v360): entries bukan array, entri bukan objek,
- * recordId bukan string atau string kosong, kind bukan string
- * atau bukan salah satu dari 7 nilai enum DILEMPAR Error
- * ber-index, bukan difilter diam-diam.
+ * Strict indexed parsing (prefix record-inventory, pattern v349 through
+ * v360): entries not an array, entry not an object, recordId not a string or
+ * an empty string, kind not a string or not one of the 7 enum values all
+ * THROW an indexed Error instead of being silently filtered.
  *
- * Deterministik: hanya hitungan per kategori, nihil pengurutan
- * list, sehingga dua urutan input berbeda menghasilkan objek
- * output identik. Nihil randomness, nihil jam sistem, nihil
- * I/O di jalur data.
+ * Deterministic: only per-category counts, no list ordering, so two different
+ * input orders produce an identical output object. No randomness, no system
+ * clock, no I/O on the data path.
  */
 
 export type RecordKind =
@@ -88,7 +81,7 @@ export function computeRecordInventory(
   entries: unknown,
 ): RecordInventoryResult {
   if (!Array.isArray(entries)) {
-    throw new Error(`${ERROR_PREFIX}: input entries harus array`)
+    throw new Error(`${ERROR_PREFIX}: input entries must be an array`)
   }
 
   const counts: Record<RecordKind, number> = {
@@ -103,27 +96,27 @@ export function computeRecordInventory(
 
   entries.forEach((entry, index) => {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} bukan objek`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} is not an object`)
     }
     const item = entry as Record<string, unknown>
     if (typeof item.recordId !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} recordId harus string`,
+        `${ERROR_PREFIX}: entry at index ${index} recordId must be a string`,
       )
     }
     if (item.recordId.length === 0) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} recordId tidak boleh string kosong`,
+        `${ERROR_PREFIX}: entry at index ${index} recordId must not be an empty string`,
       )
     }
     if (typeof item.kind !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} kind harus string salah satu 7 nilai enum`,
+        `${ERROR_PREFIX}: entry at index ${index} kind must be a string matching one of the 7 enum values`,
       )
     }
     if (!VALID_KINDS.has(item.kind as RecordKind)) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} kind "${String(item.kind)}" bukan salah satu 7 nilai enum`,
+        `${ERROR_PREFIX}: entry at index ${index} kind "${String(item.kind)}" is not one of the 7 enum values`,
       )
     }
     const kind = item.kind as RecordKind

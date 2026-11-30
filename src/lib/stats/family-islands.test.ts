@@ -15,8 +15,8 @@ function chain(nodes: number): ParentageEdge[] {
   return edges
 }
 
-describe('computeFamilyIslands v358 fase i', () => {
-  it('kasus 1: edges kosong, islandCount 0, distribution kosong, largest 0', () => {
+describe('computeFamilyIslands v358 phase i', () => {
+  it('case 1: empty edges, islandCount 0, empty distribution, largest 0', () => {
     const result = computeFamilyIslands([])
     expect(result.islandCount).toBe(0)
     expect(result.largestIslandSize).toBe(0)
@@ -24,7 +24,7 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.nodeCount).toBe(0)
   })
 
-  it('kasus 2: satu pulau dua node', () => {
+  it('case 2: one island with two nodes', () => {
     const result = computeFamilyIslands([e('b', 'a')])
     expect(result.islandCount).toBe(1)
     expect(result.largestIslandSize).toBe(2)
@@ -32,7 +32,7 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.nodeCount).toBe(2)
   })
 
-  it('kasus 3: satu pulau rantai 4 node', () => {
+  it('case 3: one island, a 4 node chain', () => {
     const result = computeFamilyIslands(chain(4))
     expect(result.islandCount).toBe(1)
     expect(result.largestIslandSize).toBe(4)
@@ -40,7 +40,7 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.nodeCount).toBe(4)
   })
 
-  it('kasus 4: dua pulau terpisah', () => {
+  it('case 4: two separate islands', () => {
     const result = computeFamilyIslands([e('b', 'a'), e('d', 'c')])
     expect(result.islandCount).toBe(2)
     expect(result.largestIslandSize).toBe(2)
@@ -48,14 +48,14 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.nodeCount).toBe(4)
   })
 
-  it('kasus 5: rantai konektivitas transitif 5 node satu pulau', () => {
+  it('case 5: transitive connectivity chain, 5 nodes in one island', () => {
     const result = computeFamilyIslands(chain(5))
     expect(result.islandCount).toBe(1)
     expect(result.largestIslandSize).toBe(5)
     expect(result.nodeCount).toBe(5)
   })
 
-  it('kasus 6: diamond parentage, satu pulau 4 node', () => {
+  it('case 6: parentage diamond, one island with 4 nodes', () => {
     const result = computeFamilyIslands([
       e('p1', 'g'),
       e('p2', 'g'),
@@ -68,7 +68,7 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.nodeCount).toBe(4)
   })
 
-  it('kasus 7: anak bersama dua ortu menyatukan dua keluarga asal jadi satu pulau', () => {
+  it('case 7: a shared child of two parents joins two origins into one island', () => {
     const result = computeFamilyIslands([
       e('ayah', 'kakekAyah'),
       e('ibu', 'kakekIbu'),
@@ -81,7 +81,7 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.nodeCount).toBe(5)
   })
 
-  it('kasus 8: edge duplikat didedupe, hasil tetap satu pulau dua node', () => {
+  it('case 8: duplicate edges deduped, the result stays one island with two nodes', () => {
     const result = computeFamilyIslands([e('b', 'a'), e('b', 'a')])
     expect(result.islandCount).toBe(1)
     expect(result.largestIslandSize).toBe(2)
@@ -89,14 +89,14 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.distribution).toEqual([{ size: 2, count: 1 }])
   })
 
-  it('kasus 9: edge berlawanan arah dianggap satu edge tak berarah', () => {
+  it('case 9: opposite direction edges treated as one undirected edge', () => {
     const result = computeFamilyIslands([e('b', 'a'), e('a', 'b')])
     expect(result.islandCount).toBe(1)
     expect(result.largestIslandSize).toBe(2)
     expect(result.nodeCount).toBe(2)
   })
 
-  it('kasus 10: urutan input acak tetap deterministik', () => {
+  it('case 10: shuffled input order stays deterministic', () => {
     const edgesA = [
       e('anak', 'ayah'),
       e('anak', 'ibu'),
@@ -112,33 +112,33 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(computeFamilyIslands(edgesA)).toEqual(computeFamilyIslands(edgesB))
   })
 
-  it('kasus 11: childId string kosong melempar Error ber-index 0', () => {
+  it('case 11: empty childId string throws an Error with index 0', () => {
     expect(() => computeFamilyIslands([e('', 'a')])).toThrowError(
       /family-islands\[0\]/,
     )
   })
 
-  it('kasus 12: parentId string kosong melempar Error ber-index 0', () => {
+  it('case 12: empty parentId string throws an Error with index 0', () => {
     expect(() => computeFamilyIslands([e('a', '')])).toThrowError(
       /family-islands\[0\]/,
     )
   })
 
-  it('kasus 13: entri bukan objek melempar Error ber-index', () => {
+  it('case 13: non-object entry throws an Error with index', () => {
     const edges = ['bukan objek'] as unknown as ParentageEdge[]
     expect(() => computeFamilyIslands(edges)).toThrowError(
       /family-islands\[0\]/,
     )
   })
 
-  it('kasus 14: edges bukan array melempar Error', () => {
+  it('case 14: non-array edges throws an Error', () => {
     const edges = 'bukan array' as unknown as ParentageEdge[]
     expect(() => computeFamilyIslands(edges)).toThrowError(
       /family-islands\[0\]/,
     )
   })
 
-  it('kasus 15: pulau ukuran 3 dan ukuran 2, distribution ascending', () => {
+  it('case 15: islands of size 3 and size 2, distribution ascending', () => {
     const result = computeFamilyIslands([
       e('n2', 'n1'),
       e('n3', 'n2'),
@@ -153,7 +153,7 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.nodeCount).toBe(5)
   })
 
-  it('kasus 16: 200 node satu rantai, satu pulau nodeCount 200', () => {
+  it('case 16: 200 nodes in one chain, one island with nodeCount 200', () => {
     const result = computeFamilyIslands(chain(200))
     expect(result.islandCount).toBe(1)
     expect(result.largestIslandSize).toBe(200)
@@ -161,21 +161,21 @@ describe('computeFamilyIslands v358 fase i', () => {
     expect(result.nodeCount).toBe(200)
   })
 
-  it('kasus 17: childId bukan string melempar Error ber-index 0', () => {
+  it('case 17: non-string childId throws an Error with index 0', () => {
     const edges = [{ childId: 123, parentId: 'a' }] as unknown as ParentageEdge[]
     expect(() => computeFamilyIslands(edges)).toThrowError(
       /family-islands\[0\]/,
     )
   })
 
-  it('kasus 18: parentId bukan string melempar Error ber-index 0', () => {
+  it('case 18: non-string parentId throws an Error with index 0', () => {
     const edges = [{ childId: 'a', parentId: null }] as unknown as ParentageEdge[]
     expect(() => computeFamilyIslands(edges)).toThrowError(
       /family-islands\[0\]/,
     )
   })
 
-  it('kasus 19: entri tidak valid pada index 1 dilaporkan ber-index 1', () => {
+  it('case 19: an invalid entry at index 1 is reported with index 1', () => {
     const edges = [e('b', 'a'), { childId: '', parentId: 'x' }] as ParentageEdge[]
     expect(() => computeFamilyIslands(edges)).toThrowError(
       /family-islands\[1\]/,

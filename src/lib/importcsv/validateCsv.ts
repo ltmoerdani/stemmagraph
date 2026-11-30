@@ -1,11 +1,11 @@
 /**
- * v386 Import CSV Anggota Fase 1: validator + normalizer pure.
+ * v386 Member CSV Import Phase 1: pure validator + normalizer.
  *
- * Header tetap (fixed template): name, nickname, marga, gender,
+ * Fixed template header: name, nickname, marga, gender,
  * birthDate, deathDate, birthPlace, isAlive, generation, maritalStatus.
- * Setiap baris data dinilai: valid jadi draft member, invalid masuk
- * daftar penolakan dengan nomor baris dan alasan. Tidak ada data loss
- * diam-diam: baris valid tidak pernah dibuang tanpa laporan.
+ * Each data row is assessed: valid becomes a member draft, invalid goes into the
+ * rejection list with its row number and reason. No silent data
+ * loss: valid rows are never dropped without a report.
  */
 import { parseCsv } from './parseCsv';
 

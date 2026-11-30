@@ -1,11 +1,11 @@
 /**
- * Express adapter untuk erasure routes (S-09b-vi-ii-a).
- * Tugasnya satu: memetakan Express req/res ke ErasureRouteContext,
- * lalu mendelegasikan seluruh logika ke registerErasureRoutes.
- * Prisma di-inject lewat parameter, tidak ada koneksi baru di sini.
- * GOAL v421 SLICE 2: setelah prisma.event.create sukses di appendEvent,
- * emisi notifikasi owner dijalankan fire-and-log (kegagalan emisi tidak
- * boleh menggagalkan appendEvent maupun respons route).
+ * Express adapter for the erasure routes (S-09b-vi-ii-a).
+ * It does one thing: map the Express req/res to ErasureRouteContext,
+ * then delegate all logic to registerErasureRoutes.
+ * Prisma is injected via a parameter; there is no new connection here.
+ * GOAL v421 SLICE 2: after prisma.event.create succeeds in appendEvent,
+ * owner notification emission runs fire-and-log (an emission failure must
+ * not fail appendEvent or the route response).
  */
 
 import type { Request, RequestHandler, Response } from 'express';
@@ -30,13 +30,13 @@ import {
   type ErasureNotificationPrismaClient,
 } from './erasure-notify-wiring';
 
-/** Path erasure yang sama dengan yang dipakai erasure-router. */
+/** Erasure path, identical to the one used by erasure-router. */
 const ERASURE_PATH = '/api/v1/members/:memberId/erasure';
 
 /**
- * Host minimal yang dibutuhkan: aplikasi Express atau subrouter.
- * Handler bersifat variadic supaya adapter bisa menyisipkan middleware
- * penjaga (autentikasi + otorisasi) sebelum handler route.
+ * Minimal host required: an Express application or subrouter.
+ * Handlers are variadic so the adapter can insert guard middleware
+ * (authentication + authorization) before the route handler.
  */
 export interface ErasureExpressHost {
   get(path: string, ...handlers: RequestHandler[]): unknown;
@@ -45,8 +45,8 @@ export interface ErasureExpressHost {
 }
 
 /**
- * Bentuk prisma minimal untuk ledger Event dan emisi notifikasi.
- * Struktural, jadi client prisma apa pun yang punya model-model ini diterima.
+ * Minimal prisma shape for the Event ledger and notification emission.
+ * Structural, so any prisma client that has these models is accepted.
  */
 export interface ErasurePrismaClient extends ErasureNotificationPrismaClient {
   event: {
@@ -67,28 +67,28 @@ export interface ErasurePrismaClient extends ErasureNotificationPrismaClient {
   };
 }
 
-/** Parameter adapter: host Express plus client prisma yang sudah tersambung. */
+/** Adapter options: the Express host plus an already-connected prisma client. */
 export interface ErasureExpressAdapterOptions {
   app: ErasureExpressHost;
   prisma: ErasurePrismaClient;
   /**
-   * Middleware yang dijalankan sebelum handler route (urutan dijaga).
-   * Route erasure menulis/membaca PII level member, jadi pemanggil WAJIB
-   * mengisi ini dengan requireAuth + otorisasi per-member (pemilik tree
-   * atau subjek data itu sendiri). Tanpa middleware, route tetap terpasang
-   * terbuka; nilainya opsional semata untuk harness uji lama.
+   * Middleware run before the route handler (order preserved).
+   * The erasure routes write/read member-level PII, so the caller MUST
+   * fill this with requireAuth + per-member authorization (the tree owner
+   * or the data subject itself). Without middleware the routes stay mounted
+   * open; the field is optional only for the legacy test harness.
    */
   authorize?: RequestHandler[];
 }
 
 interface ErasureExpressRequest extends Request {
   params: { memberId?: string } & Request['params'];
-  /** Diisi requireAuth server; `user` dipertahankan untuk harness uji lama. */
+  /** Filled by server requireAuth; `user` is kept for the legacy test harness. */
   userId?: string;
   user?: { id?: string };
 }
 
-/** Petakan hasil router ke respons HTTP: payload untuk 200/201, sisanya kode pesan. */
+/** Map the router result to an HTTP response: payload for 200/201, else a code message. */
 function sendResult(res: Response, result: ErasureRouteResult): void {
   if (result.code === 'get' || result.code === 'write') {
     res.status(result.status).json(result.payload);
@@ -97,28 +97,28 @@ function sendResult(res: Response, result: ErasureRouteResult): void {
   res.status(result.status).json({ code: result.code, message: result.message });
 }
 
-/** Bungkus handler router menjadi RequestHandler Express. */
+/** Wrap a router handler into an Express RequestHandler. */
 function toRequestHandler(handler: ErasureRouteHandler): RequestHandler {
   return (req, res) => {
     const erasureReq = req as ErasureExpressRequest;
     const ctx = {
       memberId: String(erasureReq.params.memberId ?? ''),
-      // requireAuth mengisi req.userId; `user` hanya jalur lama.
+      // requireAuth fills req.userId; `user` is only the legacy path.
       userId: String(erasureReq.userId ?? erasureReq.user?.id ?? ''),
       body: erasureReq.body,
     };
     handler(ctx)
       .then((result) => sendResult(res, result))
       .catch(() => {
-        res.status(500).json({ code: 'internal', message: 'kegagalan internal' });
+        res.status(500).json({ code: 'internal', message: 'internal failure' });
       });
   };
 }
 
 /**
- * Pasang tiga route erasure pada aplikasi Express. Router entri
- * tetap registerErasureRoutes; adapter hanya menyediakan jembatan
- * req/res dan deps ledger berbasis prisma yang di-inject.
+ * Mount the three erasure routes on an Express application. The entry
+ * router is still registerErasureRoutes; the adapter only provides the
+ * req/res bridge and the injected prisma-backed ledger deps.
  */
 export function createErasureExpressAdapter(options: ErasureExpressAdapterOptions): void {
   const { app, prisma } = options;
@@ -135,9 +135,9 @@ export function createErasureExpressAdapter(options: ErasureExpressAdapterOption
       });
       const treeId = await resolveTreeIdForMember(prisma, memberId);
       const key = treeId ? resolveDekOrNull(treeId) : null;
-      // Sejak v423 slice 3b2: resolver DEK per keyId diteruskan bila treeId
-      // tersedia sehingga baris keyId generasi lama tetap terbaca setelah
-      // rotasi kunci; bila treeId null, jalur lama dipertahankan.
+      // Since v423 slice 3b2: the per-keyId DEK resolver is passed when treeId
+      // is available so rows with an older-generation keyId remain readable
+      // after key rotation; when treeId is null, the old path is preserved.
       return listMemberEventRows(
         rawRows,
         key?.dek ?? null,
@@ -150,17 +150,17 @@ export function createErasureExpressAdapter(options: ErasureExpressAdapterOption
       }));
     },
     appendEvent: async (row, ctxExtra) => {
-      // Enkripsi fail-open terkontrol: bila treeId member tidak ada atau
-      // resolve DEK gagal (termasuk payload bukan JSON valid), payload
-      // diteruskan plaintext apa adanya; bila treeId tersedia, payloadJson
-      // disimpan sebagai envelope terenkripsi.
+      // Controlled fail-open encryption: when the member's treeId does not
+      // exist or resolving the DEK fails (including a payload that is not
+      // valid JSON), the payload is passed through as plaintext; when treeId
+      // is available, payloadJson is stored as an encrypted envelope.
       const payloadMemberId = erasureMemberIdFromPayload(
         row.payloadJson,
         ctxExtra?.memberId ?? '',
       );
-      // treeId dipakai dua kali: DEK untuk enkripsi payload dan kolom
-      // familyTreeId di ledger Event (ADR 0003: event tanpa tree tidak
-      // terproyeksi ke admin/activity feed).
+      // treeId is used twice: the DEK for payload encryption and the
+      // familyTreeId column in the Event ledger (ADR 0003: an event without
+      // a tree is not projected into the admin/activity feed).
       let treeId: string | null = null;
       try {
         treeId = await resolveTreeIdForMember(prisma, payloadMemberId);
@@ -185,10 +185,10 @@ export function createErasureExpressAdapter(options: ErasureExpressAdapterOption
         },
       });
 
-      // Emisi notifikasi owner fire-and-log: seluruh kegagalan ditelan
-      // di dalam emitErasureOwnerNotifications, jadi respons route dan
-      // ledger tetap sukses meskipun emisi gagal. memberId dari payload
-      // asli dipakai apa adanya, terenkripsi atau tidak.
+      // Owner notification emission is fire-and-log: every failure is
+      // swallowed inside emitErasureOwnerNotifications, so the route response
+      // and the ledger still succeed even if emission fails. The memberId from
+      // the original payload is used as is, encrypted or not.
       await emitErasureOwnerNotifications({
         prisma,
         memberId: payloadMemberId,
@@ -199,8 +199,8 @@ export function createErasureExpressAdapter(options: ErasureExpressAdapterOption
     },
   };
 
-  // Middleware penjaga (requireAuth + otorisasi per-member) membungkus
-  // ketiga route; urutannya dijaga persis seperti yang diberikan.
+  // Guard middleware (requireAuth + per-member authorization) wraps the
+  // three routes; the order is preserved exactly as provided.
   const guards: RequestHandler[] = options.authorize ?? [];
 
   const router: ErasureRouter = {

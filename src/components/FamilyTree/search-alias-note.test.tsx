@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test UI alias v179-ii: catatan alias yang sama seperti sidebar (v179-i)
- * ditampilkan di area hasil pencarian FamilyTable dan MemberCardGrid.
- * Pola mock persis src/components/Sidebar/alias-ui.test.tsx: vi.hoisted,
- * render/cleanup dari @testing-library/react, mock react-i18next,
- * mock store lewat vi.mock, mock kinship-alias-note lewat importOriginal.
+ * Alias UI test v179-ii: the same alias note as the sidebar (v179-i)
+ * rendered in the FamilyTable and MemberCardGrid search results area.
+ * Exactly the src/components/Sidebar/alias-ui.test.tsx mock pattern: vi.hoisted,
+ * render/cleanup from @testing-library/react, react-i18next mock,
+ * store mock via vi.mock, kinship-alias-note mock via importOriginal.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -92,27 +92,27 @@ afterEach(() => {
 });
 
 describe('FamilyTable alias search note (v179-ii)', () => {
-  it('kasus 1: query alias dikenali dengan note, catatan tampil', () => {
+  it('case 1: an alias query is recognized with a note, the note renders', () => {
     mockState.searchQuery = 'buyut';
     render(<FamilyTable />);
     const note = screen.getByTestId('family-table-search-alias-note');
     expect(note.textContent).toContain('dua arah');
   });
 
-  it('kasus 2: query alias tidak dikenali, nihil span catatan', () => {
-    mockState.searchQuery = 'zzz-tidak-dikenal';
+  it('case 2: an unrecognized alias query, no note span', () => {
+    mockState.searchQuery = 'zzz-unknown';
     render(<FamilyTable />);
     expect(screen.queryByTestId('family-table-search-alias-note')).toBeNull();
   });
 
-  it('kasus 3: label baku tidak tertimpa saat catatan tampil', () => {
+  it('case 3: the standard label is not overwritten while the note renders', () => {
     mockState.searchQuery = 'aki';
     render(<FamilyTable />);
     const note = screen.getByTestId('family-table-search-alias-note');
     expect(note.textContent).toContain('kakek nenek');
   });
 
-  it('kasus 4: prioritas note di atas region bila keduanya ada', () => {
+  it('case 4: note takes priority over region when both exist', () => {
     mockState.searchQuery = 'eyang';
     mocks.aliasStub = (phrase) =>
       phrase === 'eyang'
@@ -124,7 +124,7 @@ describe('FamilyTable alias search note (v179-ii)', () => {
     expect(note.textContent).not.toContain('Jawa');
   });
 
-  it('kasus 5: query nama anggota biasa (bukan alias), dedup hasil tidak rusak, nihil catatan', () => {
+  it('case 5: an ordinary member name query (not an alias), result dedup intact, no note', () => {
     mockState.searchQuery = 'budi';
     render(<FamilyTable />);
     expect(screen.queryByTestId('family-table-search-alias-note')).toBeNull();
@@ -132,7 +132,7 @@ describe('FamilyTable alias search note (v179-ii)', () => {
     expect(container.textContent).toContain('Budi Santoso');
   });
 
-  it('kasus 6: locale en, label dan catatan mengikuti locale', () => {
+  it('case 6: locale en, labels and notes follow the locale', () => {
     mocks.language = 'en';
     mockState.searchQuery = 'kakek atau nenek';
     mocks.aliasStub = (phrase, locale) =>
@@ -150,7 +150,7 @@ describe('FamilyTable alias search note (v179-ii)', () => {
     expect(note.textContent).toContain('Sunda');
   });
 
-  it('kasus 7: query kosong, nihil catatan (guard homonim aliasDisplay null)', () => {
+  it('case 7: empty query, no note (aliasDisplay null homonym guard)', () => {
     mockState.searchQuery = '';
     render(<FamilyTable />);
     expect(screen.queryByTestId('family-table-search-alias-note')).toBeNull();
@@ -158,7 +158,7 @@ describe('FamilyTable alias search note (v179-ii)', () => {
 });
 
 describe('MemberCardGrid alias search note (v179-ii)', () => {
-  it('kasus 8: query alias dikenali di grid, catatan tampil dan kartu hasil tetap tampil', () => {
+  it('case 8: an alias query is recognized in the grid, the note renders and result cards still render', () => {
     mockState.searchQuery = 'misan';
     render(<MemberCardGrid />);
     const note = screen.getByTestId('member-card-grid-search-alias-note');

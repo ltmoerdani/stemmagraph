@@ -37,15 +37,15 @@ function App() {
     fetchTrees();
   }, [initialize, fetchTrees]);
 
-  // v109: autosave offline, satu langganan untuk seluruh siklus aplikasi.
+  // v109: offline autosave, a single listener for the whole app lifecycle.
   useEffect(() => {
     const unsub = subscribeAutoSave();
     return () => unsub();
   }, []);
 
-  // v111 slice 2: refresh reconnect, satu langganan untuk seluruh siklus
-  // aplikasi, pola sama dengan autosave di atasnya. Sumber data disuntik
-  // lewat deps supaya modul reconnect tetap bisa diuji terpisah.
+  // v111 slice 2: reconnect refresh, a single listener for the whole app
+  // lifecycle, same pattern as the autosave above. Data sources are injected
+  // through deps so the reconnect module stays independently testable.
   useEffect(() => {
     const getLocalTree = async (treeId: string) => {
       const raw = await getTree(treeId);
@@ -65,14 +65,14 @@ function App() {
 
     const refreshMembers = async (treeId: string) => {
       const state = useFamilyStore.getState();
-      // Hanya pohon aktif yang boleh memuat ulang; pohon lain dilempar
-      // agar reconnect menandai 'kept', data lokal dipertahankan.
+      // Only the active tree may reload; other trees are rejected
+      // so reconnect marks 'kept' and local data is preserved.
       if (state.currentFamilyTreeId !== treeId) {
         throw new Error('reconnect_refresh_inactive_tree');
       }
       await state.fetchMembers(treeId);
-      // fetchMembers menelan error adapter ke fallback offline v109;
-      // fallback itulah tanda server belum benar-benar terjangkau.
+      // fetchMembers swallows adapter errors into the v109 offline fallback;
+      // that fallback is the sign the server is not truly reachable.
       if (useFamilyStore.getState().offlineLoaded) {
         throw new Error('reconnect_refresh_offline_fallback');
       }
@@ -89,8 +89,9 @@ function App() {
           state.setReconnectStatus(status);
         }
       },
-      // v112 slice 3: saat server terkonfirmasi reachable, tawarkan kirim
-      // outbox lewat dialog konfirmasi. Tanpa entry, alur berhenti diam.
+      // v112 slice 3: once the server is confirmed reachable, offer to send
+      // the outbox through a confirmation dialog. With no entries, the flow
+      // stops quietly.
       onServerReachable: async () => {
         const count = await countOutbox();
         if (count === 0) {
@@ -100,11 +101,11 @@ function App() {
         s.setOutboxPendingCount(count);
         s.setOutboxConfirmOpen(true);
       },
-      // Snapshot offline untuk pohon yang sudah dihapus di server membuat
-      // setiap siklus reconnect menembak GET /trees/<id> dan menerima 404
-      // berulang. Buang snapshot yatim itu, tetapi HANYA bila tidak ada
-      // pekerjaan belum terkirim sama sekali: OutboxEntry tidak membawa
-      // treeId sehingga kita tidak bisa memilah per pohon.
+      // An offline snapshot for a tree already deleted on the server makes
+      // every reconnect cycle hit GET /trees/<id> and receive a repeated 404.
+      // Drop that orphaned snapshot, but ONLY when there is no unsent work
+      // at all: OutboxEntry does not carry a treeId, so we cannot split
+      // work per tree.
       onTreeMissing: async (treeId) => {
         const pending = await countOutbox();
         if (pending > 0) return;
@@ -114,10 +115,10 @@ function App() {
     return () => unsub();
   }, []);
 
-  // v112 slice 3: alur konfirmasi kirim outbox dari dialog.
-  // Dialog hanya membuka jalan; pemanggilan flush terjadi di sini agar
-  // modul dialog tetap presentational. Status dan sisa count diperbarui
-  // lewat onStatus flushOutbox.
+  // v112 slice 3: outbox send confirmation flow from the dialog.
+  // The dialog only opens the way; the flush call happens here so the
+  // dialog module stays presentational. Status and the remaining count are
+  // updated through flushOutbox's onStatus.
   const handleOutboxConfirm = async () => {
     const state = useFamilyStore.getState();
     state.setOutboxConfirmOpen(false);
@@ -143,7 +144,7 @@ function App() {
   };
 
   const handleOutboxCancel = () => {
-    // Batal: dialog tutup, outbox tidak disentuh.
+    // Cancel: the dialog closes, the outbox is left untouched.
     useFamilyStore.getState().setOutboxConfirmOpen(false);
   };
 

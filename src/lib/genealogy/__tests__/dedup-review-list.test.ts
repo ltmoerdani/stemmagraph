@@ -11,7 +11,7 @@ function cand(idA: string, idB: string, score: number, reasons: string[] = ["nam
 }
 
 describe("buildDedupReviewList", () => {
-  it("memisahkan dua zona sesuai ambang", () => {
+  it("splits two zones by threshold", () => {
     const list = buildDedupReviewList([
       cand("a", "b", 95),
       cand("c", "d", 70),
@@ -23,32 +23,32 @@ describe("buildDedupReviewList", () => {
     expect(list.review[0].idA).toBe("c");
   });
 
-  it("boundary tepat 80 masuk zona kuat", () => {
+  it("boundary exactly 80 enters the strong zone", () => {
     const list = buildDedupReviewList([cand("a", "b", 80)]);
     expect(list.strong).toHaveLength(1);
     expect(list.review).toHaveLength(0);
   });
 
-  it("boundary tepat 79 masuk zona review", () => {
+  it("boundary exactly 79 enters the review zone", () => {
     const list = buildDedupReviewList([cand("a", "b", 79)]);
     expect(list.strong).toHaveLength(0);
     expect(list.review).toHaveLength(1);
   });
 
-  it("boundary tepat 60 masuk zona review", () => {
+  it("boundary exactly 60 enters the review zone", () => {
     const list = buildDedupReviewList([cand("a", "b", 60)]);
     expect(list.strong).toHaveLength(0);
     expect(list.review).toHaveLength(1);
     expect(list.review[0].score).toBe(60);
   });
 
-  it("di bawah 60 diabaikan", () => {
+  it("below 60 is ignored", () => {
     const list = buildDedupReviewList([cand("a", "b", 59), cand("c", "d", 0)]);
     expect(list.strong).toHaveLength(0);
     expect(list.review).toHaveLength(0);
   });
 
-  it("urutan stabil deterministik dalam tiap zona", () => {
+  it("stable deterministic order within each zone", () => {
     const list = buildDedupReviewList([
       cand("p2", "q2", 85),
       cand("p1", "q1", 90),
@@ -59,13 +59,13 @@ describe("buildDedupReviewList", () => {
     expect(list.review.map((c) => c.idA)).toEqual(["r2", "r1"]);
   });
 
-  it("list kosong menghasilkan zona kosong", () => {
+  it("an empty list yields empty zones", () => {
     const list = buildDedupReviewList([]);
     expect(list.strong).toEqual([]);
     expect(list.review).toEqual([]);
   });
 
-  it("tidak mengubah array input", () => {
+  it("does not mutate the input array", () => {
     const input = [cand("a", "b", 80), cand("c", "d", 60)];
     const snapshot = [...input];
     buildDedupReviewList(input);
@@ -74,21 +74,21 @@ describe("buildDedupReviewList", () => {
 });
 
 describe("applyReviewerDecision", () => {
-  it("menerima keputusan ACCEPT (merge)", () => {
+  it("accepts decision ACCEPT (merge)", () => {
     expect(applyReviewerDecision("pair-1", "ACCEPT")).toEqual({ pairId: "pair-1", decision: "ACCEPT" });
   });
 
-  it("menerima keputusan REJECT (bukan duplikat)", () => {
+  it("accepts decision REJECT (not a duplicate)", () => {
     expect(applyReviewerDecision("pair-2", "REJECT")).toEqual({ pairId: "pair-2", decision: "REJECT" });
   });
 
-  it("menerima keputusan SKIP (tunda)", () => {
+  it("accepts decision SKIP (defer)", () => {
     expect(applyReviewerDecision("pair-3", "SKIP")).toEqual({ pairId: "pair-3", decision: "SKIP" });
   });
 });
 
 describe("reviewQueueSummary", () => {
-  it("summary konsisten dengan isi list", () => {
+  it("summary is consistent with the list contents", () => {
     const list = buildDedupReviewList([
       cand("a", "b", 81),
       cand("c", "d", 90),
@@ -99,7 +99,7 @@ describe("reviewQueueSummary", () => {
     expect(summary).toEqual({ strongCount: 2, reviewCount: 2, total: 4 });
   });
 
-  it("summary list kosong nol semua", () => {
+  it("empty-list summary is all zero", () => {
     const summary = reviewQueueSummary(buildDedupReviewList([]));
     expect(summary).toEqual({ strongCount: 0, reviewCount: 0, total: 0 });
   });

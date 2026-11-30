@@ -1,23 +1,23 @@
 /**
- * Test dedikasi route tree-health v293 fase ii
+ * Dedicated tree-health route tests v293 phase ii
  * (GET /api/v1/trees/:treeId/stats/tree-health).
  *
- * Pola persis src/server/stats/marriage-months-api.test.ts (v291):
- * prisma di-mock penuh lewat vi.hoisted supaya server/index.ts bisa
- * diimpor tanpa DATABASE_URL dan tanpa generated prisma client.
- * Server express asli dilisten di port ephemeral (API_PORT) lalu
- * diakses via fetch native. Modul pure tree-health (v292) TIDAK
- * diubah; pemetaan graph dikerjakan server-side dari baris
- * relationship type 'parent', baris spouse diabaikan.
+ * Mirrors src/server/stats/marriage-months-api.test.ts (v291): prisma is
+ * fully mocked via vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL and without a generated prisma client. The real express
+ * server listens on an ephemeral port (API_PORT) and is reached through
+ * native fetch. The pure tree-health module (v292) is NOT changed; the
+ * graph mapping is done server-side from relationship rows of type
+ * 'parent', spouse rows are ignored.
  *
- * AC kontrak kukuh v293: 401 challenge Bearer, 403 FORBIDDEN_TREE
- * tanpa WWW-Authenticate, 400 TREE_HEALTH_ROOT_REQUIRED untuk
- * rootId hilang atau kosong, 400 TREE_HEALTH_MAXGEN_INVALID untuk
- * maxGenerations 0, 21, atau non-integer, 404 ROOT_NOT_FOUND untuk
- * rootId nihil di tree, depth tunggal {0,0}, completeness per
- * generasi slot 2^g, collapse DAG dihitung per individu unik,
- * 304 mengulang ETag dan Cache-Control, 500 TREE_HEALTH_ERROR,
- * keys respons persis empat agregat tanpa field individu.
+ * Firm contract ACs v293: 401 Bearer challenge, 403 FORBIDDEN_TREE
+ * without WWW-Authenticate, 400 TREE_HEALTH_ROOT_REQUIRED when rootId is
+ * missing or empty, 400 TREE_HEALTH_MAXGEN_INVALID for maxGenerations 0,
+ * 21, or non-integer, 404 ROOT_NOT_FOUND when rootId is absent from the
+ * tree, single-member depth {0,0}, completeness per generation over 2^g
+ * slots, DAG collapse counted per unique individual, 304 replaying ETag
+ * and Cache-Control, 500 TREE_HEALTH_ERROR, and a response whose keys are
+ * exactly the four aggregates with no per-individual fields.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -117,7 +117,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -131,7 +131,7 @@ afterAll(async () => {
 });
 
 describe('v293 tree-health endpoint', () => {
-  it('401 tanpa kredensial dengan header WWW-Authenticate: Bearer', async () => {
+  it('401 without credentials with a WWW-Authenticate: Bearer header', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     const { status, wwwAuthenticate } = await get(`${PATH}?rootId=r`);
@@ -139,7 +139,7 @@ describe('v293 tree-health endpoint', () => {
     expect(wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 bukan anggota tanpa header WWW-Authenticate', async () => {
+  it('403 for a non-member without a WWW-Authenticate header', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -149,14 +149,14 @@ describe('v293 tree-health endpoint', () => {
     expect(wwwAuthenticate).toBeNull();
   });
 
-  it('400 rootId hilang: code TREE_HEALTH_ROOT_REQUIRED', async () => {
+  it('400 missing rootId: code TREE_HEALTH_ROOT_REQUIRED', async () => {
     mockGuardAman();
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
     expect(status).toBe(400);
     expect(body['code']).toBe('TREE_HEALTH_ROOT_REQUIRED');
   });
 
-  it('400 rootId kosong: code TREE_HEALTH_ROOT_REQUIRED', async () => {
+  it('400 for an empty rootId: code TREE_HEALTH_ROOT_REQUIRED', async () => {
     mockGuardAman();
     const { status, body } = await get(`${PATH}?rootId=`, { authorization: authHeader('user-1') });
     expect(status).toBe(400);
@@ -184,7 +184,7 @@ describe('v293 tree-health endpoint', () => {
     expect(body['code']).toBe('TREE_HEALTH_MAXGEN_INVALID');
   });
 
-  it('404 rootId tidak ada di tree: code ROOT_NOT_FOUND', async () => {
+  it('404 when rootId does not exist in the tree: code ROOT_NOT_FOUND', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue(memberRows(['a', 'b']));
     prismaMock.familyRelationship.findMany.mockResolvedValue([]);
@@ -193,7 +193,7 @@ describe('v293 tree-health endpoint', () => {
     expect(body['code']).toBe('ROOT_NOT_FOUND');
   });
 
-  it('200 pohon 1 orang: depth {0,0} dan rows gen1 sampai gen8 known 0', async () => {
+  it('200 for a one-person tree: depth {0,0} and rows gen1..gen8 known 0', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue(memberRows(['r']));
     prismaMock.familyRelationship.findMany.mockResolvedValue([]);
@@ -206,10 +206,11 @@ describe('v293 tree-health endpoint', () => {
     expect(payload.pedigreeCompleteness[7]).toEqual({ generation: 8, known: 0, total: 256, fraction: 0 });
   });
 
-  it('200 keluarga inti: gen1 2/2, gen2 3/4, baris spouse diabaikan', async () => {
+  it('200 nuclear family: gen1 2/2, gen2 3/4, spouse rows ignored', async () => {
     mockGuardAman();
-    // anak punya ortu ayah dan ibu; ayah berortu kakek nenek; ibu
-    // berortu mdb saja sehingga gen2 known 3 dari 4 slot.
+    // The child has father and mother as parents; the father has
+    // grandfather and grandmother; the mother only has mdb, so gen2 has
+    // 3 of 4 slots known.
     prismaMock.familyMember.findMany.mockResolvedValue(
       memberRows(['anak', 'ayah', 'ibu', 'kakek', 'nenek', 'mdb'])
     );
@@ -231,10 +232,10 @@ describe('v293 tree-health endpoint', () => {
     expect(rows[2]).toEqual({ generation: 3, known: 0, total: 8, fraction: 0 });
   });
 
-  it('200 jangkar Wikipedia: gen3 6 dari 8 slot terisi', async () => {
+  it('200 Wikipedia anchor: gen3 has 6 of 8 slots filled', async () => {
     mockGuardAman();
-    // anak, ortu p1 p2, kakek-nenek g1 sampai g4, buyut gg1 sampai
-    // gg6 hanya di sisi g1 g2 g3; sisi g4 kosong, gen3 known 6 dari 8.
+    // child, parents p1 p2, grandparents g1 through g4, great-grandparents gg1 through
+    // gg6 exists only on the g1 g2 g3 side; the g4 side is empty, gen3 known 6 of 8.
     prismaMock.familyMember.findMany.mockResolvedValue(
       memberRows(['anak', 'p1', 'p2', 'g1', 'g2', 'g3', 'g4', 'gg1', 'gg2', 'gg3', 'gg4', 'gg5', 'gg6'])
     );
@@ -260,10 +261,10 @@ describe('v293 tree-health endpoint', () => {
     expect(rows[2]).toEqual({ generation: 3, known: 6, total: 8, fraction: 0.75 });
   });
 
-  it('200 leluhur duplikat DAG collapse: known ukuran set, bukan jumlah edge', async () => {
+  it('200 duplicate-ancestor DAG collapse: known counts the set, not the edge count', async () => {
     mockGuardAman();
-    // anak dari sepupu pertama: f dan m berortu sama gf gm, gen2
-    // punya 4 slot tapi hanya 2 individu unik.
+    // Child of a first cousin: f and m share the same parents gf gm, so
+    // gen2 has 4 slots but only 2 unique individuals.
     prismaMock.familyMember.findMany.mockResolvedValue(
       memberRows(['anak', 'f', 'm', 'gf', 'gm'])
     );
@@ -285,7 +286,7 @@ describe('v293 tree-health endpoint', () => {
     expect(rows[2]).toEqual({ generation: 3, known: 0, total: 8, fraction: 0 });
   });
 
-  it('304 mengulang ETag dan Cache-Control saat If-None-Match cocok', async () => {
+  it('304 replays ETag and Cache-Control when If-None-Match matches', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue(memberRows(['r']));
     prismaMock.familyRelationship.findMany.mockResolvedValue([]);
@@ -299,7 +300,7 @@ describe('v293 tree-health endpoint', () => {
     expect(second.cacheControl).toBe('private, no-cache');
   });
 
-  it('200 determinisme: rows generation urut 1 sampai maxGenerations', async () => {
+  it('200 determinism: rows generation ordered 1 through maxGenerations', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue(memberRows(['r']));
     prismaMock.familyRelationship.findMany.mockResolvedValue([]);
@@ -310,7 +311,7 @@ describe('v293 tree-health endpoint', () => {
     expect(payload.maxGenerations).toBe(5);
   });
 
-  it('200 keys respons persis empat agregat tanpa field individu', async () => {
+  it('200 response keys are exactly the four aggregates with no per-individual fields', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue(memberRows(['root-utama', 'member-rahasia']));
     prismaMock.familyRelationship.findMany.mockResolvedValue([]);
@@ -320,7 +321,7 @@ describe('v293 tree-health endpoint', () => {
     expect(JSON.stringify(body)).not.toContain('member-rahasia');
   });
 
-  it('500 path error mengembalikan code TREE_HEALTH_ERROR', async () => {
+  it('500 on an error path returns code TREE_HEALTH_ERROR', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockRejectedValueOnce(new Error('db boom'));
     const { status, body } = await get(`${PATH}?rootId=r`, { authorization: authHeader('user-1') });
@@ -329,7 +330,7 @@ describe('v293 tree-health endpoint', () => {
     expect(body['message']).toContain('db boom');
   });
 
-  it('200 membawa Cache-Control eksak private no-cache dan ETag strong 64 hex', async () => {
+  it('200 carries the exact Cache-Control private no-cache and a strong 64-hex ETag', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue(memberRows(['r']));
     prismaMock.familyRelationship.findMany.mockResolvedValue([]);

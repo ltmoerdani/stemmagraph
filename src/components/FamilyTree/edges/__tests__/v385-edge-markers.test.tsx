@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * v385 Edge Markers Arah Relasi: kontrak marker panah pada canvas silsilah.
+ * v385 Edge Markers Relation Direction: arrow marker contract on the lineage canvas.
  *
- * Semantik: konvensi top-down, panah menunjuk anak (parent-child);
- * pasangan dan sibling garis tanpa panah. Model hub GEDCOM 7 (FAMC/FAMS)
- * tidak mendefinisikan arah visual; preseden Gramps menjadikan arah panah
- * opsi pengguna.
+ * Semantics: top-down convention, the arrow points to the child (parent-child);
+ * spouses and siblings are lines without arrows. The GEDCOM 7 hub model (FAMC/FAMS)
+ * does not define a visual direction; the Gramps precedent makes arrow direction
+ * a user option.
  */
 import { render } from '@testing-library/react';
 import { MarkerType, Position, type EdgeProps } from '@xyflow/react';
@@ -28,8 +28,8 @@ const baseProps: EdgeProps = {
   targetPosition: Position.Top,
 };
 
-describe('v385 edge markers arah relasi', () => {
-  it('helper pure parentChildMarkerEnd menghasilkan kontrak v385', () => {
+describe('v385 edge markers relation direction', () => {
+  it('the pure helper parentChildMarkerEnd produces the v385 contract', () => {
     const marker = parentChildMarkerEnd();
     expect(marker.type).toBe(MarkerType.ArrowClosed);
     expect(marker.color).toBeNull();
@@ -37,9 +37,9 @@ describe('v385 edge markers arah relasi', () => {
     expect(marker.height).toBe(18);
   });
 
-  it('ParentChildEdge dengan markerEnd string url(#) merender atribut marker-end', () => {
-    // Di runtime React Flow v12, objek EdgeMarker di spec dikonversi framework
-    // menjadi string url(#markerId) sebelum sampai ke komponen custom edge.
+  it('ParentChildEdge with a url(#) markerEnd string renders the marker-end attribute', () => {
+    // At React Flow v12 runtime, the EdgeMarker object in the spec is converted by the framework
+    // into a url(#markerId) string before it reaches the custom edge component.
     const { container } = render(
       <ParentChildEdge {...baseProps} markerEnd="url(#v385-test-marker)" />,
     );
@@ -50,11 +50,11 @@ describe('v385 edge markers arah relasi', () => {
     expect(markerAttr).toContain('url(#');
   });
 
-  it('ParentChildEdge meneruskan markerEnd hasil resolusi React Flow apa adanya', () => {
-    // Kontrak @xyflow/react v12: EdgeProps.markerEnd bertipe string. Objek
-    // EdgeMarker dari parentChildMarkerEnd() diresolusi framework menjadi
-    // url(#markerId) SEBELUM sampai ke custom edge, jadi yang diuji di sini
-    // adalah penerusan string hasil resolusi itu tanpa perubahan.
+  it('ParentChildEdge forwards the markerEnd resolved by React Flow as-is', () => {
+    // @xyflow/react v12 contract: EdgeProps.markerEnd is a string. The
+    // EdgeMarker object from parentChildMarkerEnd() is resolved by the framework into
+    // url(#markerId) BEFORE it reaches the custom edge, so what is tested here
+    // is the forwarding of that resolved string without changes.
     const marker = parentChildMarkerEnd();
     expect(marker.type).toBe(MarkerType.ArrowClosed);
     const resolved = 'url(#v385-resolved-marker)';
@@ -66,21 +66,21 @@ describe('v385 edge markers arah relasi', () => {
     expect(path?.getAttribute('marker-end')).toBe(resolved);
   });
 
-  it('MarriageEdge tanpa markerEnd: path tidak ber-atribut marker-end', () => {
+  it('MarriageEdge without markerEnd: the path has no marker-end attribute', () => {
     const { container } = render(<MarriageEdge {...baseProps} />);
     const path = container.querySelector('path.react-flow__edge-path');
     expect(path).not.toBeNull();
     expect(path?.getAttribute('marker-end')).toBeNull();
   });
 
-  it('SiblingEdge tanpa markerEnd: path tidak ber-atribut marker-end', () => {
+  it('SiblingEdge without markerEnd: the path has no marker-end attribute', () => {
     const { container } = render(<SiblingEdge {...baseProps} />);
     const path = container.querySelector('path.react-flow__edge-path');
     expect(path).not.toBeNull();
     expect(path?.getAttribute('marker-end')).toBeNull();
   });
 
-  it('ParentChildEdge tetap memakai className react-flow__edge-path (regresi styling)', () => {
+  it('ParentChildEdge still uses the react-flow__edge-path className (styling regression)', () => {
     const { container } = render(
       <ParentChildEdge {...baseProps} markerEnd="url(#v385-test-marker)" />,
     );

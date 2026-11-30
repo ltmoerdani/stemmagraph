@@ -1,17 +1,18 @@
 /**
- * Test dedikasi pencarian dan filter anggota sisi server v401
- * (GET /api/v1/trees/:treeId/members dengan query q, living, marga, sort).
+ * Dedicated server-side member search and filter tests v401
+ * (GET /api/v1/trees/:treeId/members with query q, living, marga, sort).
  *
- * Pola persis src/server/duplicates-api.test.ts (v388): prisma di-mock
- * penuh lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL dan tanpa generated prisma client. Server express asli
- * dilisten di port ephemeral lalu diakses via fetch native.
+ * Mirrors src/server/duplicates-api.test.ts (v388): prisma is fully mocked
+ * via vi.hoisted so server/index.ts can be imported without DATABASE_URL
+ * and without a generated prisma client. The real express server listens on
+ * an ephemeral port and is reached through native fetch.
  *
- * AC kontrak v401: filter di level database (where findMany diverifikasi
- * lewat argumen panggilan), tanpa parameter respons identik baseline,
- * q substring case-insensitive nama depan dan belakang (LIKE SQLite),
- * marga exact match, living true false konsisten isAlive, sort=name
- * localeCompare id dengan tie-break id, 422 untuk nilai param tidak valid.
+ * v401 contract ACs: filtering happens at the database level (the findMany
+ * where clause is verified through the call arguments), with no parameters
+ * the response is identical to baseline, q is a case-insensitive substring
+ * over first and last name (SQLite LIKE), marga is an exact match, living
+ * true/false matches isAlive consistently, sort=name uses localeCompare
+ * 'id' with an id tie-break, and an invalid param value yields 422.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -55,7 +56,7 @@ async function get(path: string): Promise<GetResult> {
   };
 }
 
-/** mock guard lolos: user owner tree, anggota role viewer. */
+/** Passing mock guard: the user owns the tree, the member role is viewer. */
 function mockGuardAman(): void {
   prismaMock.user.findUnique.mockResolvedValue(USER);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
@@ -118,7 +119,7 @@ beforeAll(async () => {
       await fetch(BASE + '/');
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -131,11 +132,12 @@ afterAll(async () => {
   });
 });
 
-describe('GET /api/v1/trees/:treeId/members dengan query v401', () => {
-  it('tanpa parameter: where hanya treeId, respons identik baseline', async () => {
+describe('GET /api/v1/trees/:treeId/members with query params v401', () => {
+  it('no parameters: where holds only treeId, response identical to baseline', async () => {
     mockGuardAman();
-    // self (email = viewer) dan mendiang keduanya dapat full visibility,
-    // jadi bentuk respons deterministik tanpa menyentuh relasi.
+    // the self member (email = viewer) and the deceased both get full
+    // visibility, so the response shape is deterministic without touching
+    // relationships.
     const rows = [
       makeMember({ id: 'm-self', name: 'Siti Mariam', email: 'u@example.test', isAlive: true, privacyStatus: 'private' }),
       makeMember({ id: 'm-dead', name: 'Wahyu Sakti', isAlive: false }),
@@ -151,18 +153,18 @@ describe('GET /api/v1/trees/:treeId/members dengan query v401', () => {
     expect(arr[0]!['birthDate']).toBe('1950-01-01');
   });
 
-  it('q parsial diteruskan ke database sebagai contains nama depan', async () => {
+  it('a partial q is forwarded to the database as a first-name contains', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     await get(PATH + '?q=And');
     expect(lastFindManyWhere()).toEqual({ treeId: 'tree-1', name: { contains: 'And' } });
   });
 
-  it('q parsial cocok nama belakang: contains dipakai di kolom name utuh', async () => {
+  it('a partial q matching the surname: contains is used on the whole name column', async () => {
     mockGuardAman();
-    // DB (LIKE SQLite) yang memfilter; mock mengembalikan satu baris hasil
-    // filter nama belakang untuk memastikan jalur respons tidak mengubah
-    // hasil query.
+    // The DB (SQLite LIKE) does the filtering; the mock returns one row from
+    // a surname filter to prove the response path does not alter the query
+    // result.
     prismaMock.familyMember.findMany.mockResolvedValue([
       makeMember({ id: 'm-1', name: 'Andi Sitompul', isAlive: false }),
     ]);
@@ -173,7 +175,7 @@ describe('GET /api/v1/trees/:treeId/members dengan query v401', () => {
     expect(arr.map((m) => m['id'])).toEqual(['m-1']);
   });
 
-  it('q kosong atau whitespace: tanpa filter name', async () => {
+  it('empty or whitespace q: no name filter', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     await get(PATH + '?q=');
@@ -182,14 +184,14 @@ describe('GET /api/v1/trees/:treeId/members dengan query v401', () => {
     expect(lastFindManyWhere()).toEqual({ treeId: 'tree-1' });
   });
 
-  it('marga exact match: equals dipakai, bukan contains', async () => {
+  it('marga exact match: equals is used, not contains', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     await get(PATH + '?marga=Sitompul');
     expect(lastFindManyWhere()).toEqual({ treeId: 'tree-1', marga: { equals: 'Sitompul' } });
   });
 
-  it('living true dan living false: isAlive diteruskan sebagai boolean', async () => {
+  it('living true and living false: isAlive is forwarded as a boolean', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     await get(PATH + '?living=true');
@@ -198,7 +200,7 @@ describe('GET /api/v1/trees/:treeId/members dengan query v401', () => {
     expect(lastFindManyWhere()).toEqual({ treeId: 'tree-1', isAlive: false });
   });
 
-  it('kombinasi q living marga: semua masuk where sekali query', async () => {
+  it('combined q living marga: everything goes into where in a single query', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     await get(PATH + '?q=sit&living=false&marga=Sitompul');
@@ -210,7 +212,7 @@ describe('GET /api/v1/trees/:treeId/members dengan query v401', () => {
     });
   });
 
-  it('sort=name: urutan localeCompare id deterministik dengan tie-break id', async () => {
+  it('sort=name: deterministic localeCompare id ordering with an id tie-break', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       makeMember({ id: 'a-5', name: 'Budi Santoso', isAlive: false }),
@@ -220,14 +222,15 @@ describe('GET /api/v1/trees/:treeId/members dengan query v401', () => {
     ]);
     const first = (await get(PATH + '?sort=name')).body as unknown as Array<Record<string, unknown>>;
     const second = (await get(PATH + '?sort=name')).body as unknown as Array<Record<string, unknown>>;
-    // andi < Budi < candra pada locale id; dua Budi Santoso identik penuh
-    // dipecah lewat tie-break id leksikograf (a-5 sebelum z-9).
+    // andi < Budi < candra in locale 'id'; the two fully identical Budi
+    // Santoso entries are split by the lexicographic id tie-break (a-5
+    // before z-9).
     expect(first.map((m) => m['id'])).toEqual(['m-3', 'a-5', 'z-9', 'c-2']);
-    // stabil: dua permintaan hasil identik persis
+    // stable: two requests produce exactly identical results
     expect(first).toEqual(second);
   });
 
-  it('tanpa sort: urutan hasil mengikuti query (generation asc) seperti baseline', async () => {
+  it('no sort: result order follows the query (generation asc) as in baseline', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       makeMember({ id: 'gen-2', name: 'Anak', generation: 2, isAlive: false }),
@@ -238,7 +241,7 @@ describe('GET /api/v1/trees/:treeId/members dengan query v401', () => {
     expect(arr.map((m) => m['id'])).toEqual(['gen-2', 'gen-1']);
   });
 
-  it('422 nilai param tidak valid: living di luar true false, sort asing, q array', async () => {
+  it('422 for invalid param values: living outside true/false, unknown sort, q as an array', async () => {
     mockGuardAman();
     const badLiving = await get(PATH + '?living=yes');
     expect(badLiving.status).toBe(422);

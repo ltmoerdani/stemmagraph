@@ -10,15 +10,15 @@ import { expandAliasQuery } from './search-filter'
 
 /**
  * v253-xviii: atuk (datuk Kupang, kind grandparent depth 1 qualifier cak,
- * dua sumber, kontrak PM v253-xviii ATUK TUNGGAL revisi 11 Okt 2026).
- * mbah GUGUR anti-dup (live key jw Jawa), papah dan datuk DITAHAN
- * keputusan scope lemma umum. Entri masuk map GLOBAL pola andung inyik;
- * blok KINSHIP_ALIASES_REGIONAL tidak dibuat. Homonim a.tuk2 Btk atap
- * daun nipah atau sagu TIDAK dipetakan (kasus negatif).
- * Total key global naik PERSIS 1 (95 jadi 96).
+ * TWO SOURCES, PM contract v253-xviii ATUK TUNGGAL revision 11 Oct 2026).
+ * mbah DROPPED anti-dup (live key jw Jawa), papah and datuk HELD BACK
+ * decision scope lemma general. Entry enters global map pattern andung inyik;
+ * block KINSHIP_ALIASES_REGIONAL not created. Homonym a.tuk2 Btk atap
+ * daun nipah or sagu not mapped (negative case).
+ * Total global key up exactly 1 (95 becomes 96).
  */
 describe('kinship-aliases atuk (v253-xviii, grandparent depth 1 Kupang)', () => {
-  it('1. entri live: atuk di map global, kind grandparent, depth 1, qualifier cak, region Kupang', () => {
+  it('1. live entry: atuk in global map, kind grandparent, depth 1, qualifier cak, region Kupang', () => {
     const e = KINSHIP_ALIASES['atuk']
     expect(e).toBeDefined()
     expect(e.kind).toBe('grandparent')
@@ -28,7 +28,7 @@ describe('kinship-aliases atuk (v253-xviii, grandparent depth 1 Kupang)', () => 
     expect(e.register).toBeUndefined()
   })
 
-  it('2. resolveAlias atuk positif tanpa region, normalisasi huruf besar dan spasi pinggir', () => {
+  it('2. resolveAlias atuk positive without a region, normalization uppercase and edge whitespace', () => {
     const r = resolveAlias('atuk')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
@@ -37,25 +37,25 @@ describe('kinship-aliases atuk (v253-xviii, grandparent depth 1 Kupang)', () => 
     expect(resolveAlias('  Atuk ')).toEqual(r)
   })
 
-  it('3. resolveAlias region lain tetap resolve via global (semantik resolver aktual: regional prioritas, global fallback)', () => {
+  it('3. resolveAlias other region remains resolve via global (actual resolver semantics: regional priority, global fallback)', () => {
     const r = resolveAlias('atuk', 'Jawa')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
     expect(r?.region).toBe('Kupang')
   })
 
-  it('4. kinshipAliasPhrase id dan en untuk key baru: kakek nenek depth 1', () => {
+  it('4. kinshipAliasPhrase id and en for new key: kakek nenek depth 1', () => {
     expect(kinshipAliasPhrase('atuk', 'id')).toBe('kakek nenek (1 generasi)')
     expect(kinshipAliasPhrase('atuk', 'en')).toBe('grandparent (1 generations)')
   })
 
-  it('5. expandAliasQuery dari search-filter memuat atuk', () => {
+  it('5. expandAliasQuery from search-filter contains atuk', () => {
     const ex = expandAliasQuery('atuk')
     expect(ex).toContain('atuk')
     expect(ex.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('6. note memuat dua sumber: KBBI VI a.tuk1 cak kp datuk, revid 1141273, tanggal akses 12 Okt 2026', () => {
+  it('6. note contains TWO SOURCES: KBBI VI a.tuk1 cak kp datuk, revid 1141273, access date 12 Oct 2026', () => {
     const note = resolveAlias('atuk')?.note ?? ''
     expect(note).toContain('a.tuk1')
     expect(note).toContain('cak kp')
@@ -66,7 +66,7 @@ describe('kinship-aliases atuk (v253-xviii, grandparent depth 1 Kupang)', () => 
     expect(note).toContain('api.php')
   })
 
-  it('7. guard homonim a.tuk2: atap daun nipah atau sagu tidak dipetakan, kasus negatif', () => {
+  it('7. guard homonym a.tuk2: atap daun nipah or sagu not mapped, negative case', () => {
     const note = resolveAlias('atuk')?.note ?? ''
     expect(note).toContain('a.tuk2')
     expect(note).toContain('atap')
@@ -76,12 +76,12 @@ describe('kinship-aliases atuk (v253-xviii, grandparent depth 1 Kupang)', () => 
     expect(resolveAlias('atuk')?.kind).toBe('grandparent')
   })
 
-  it('8. negatif: typo nihil', () => {
+  it('8. negative: typo none', () => {
     expect(resolveAlias('atukk')).toBeNull()
     expect(resolveAlias('atuk datuk')).toBeNull()
   })
 
-  it('9. non-regresi tetangga gugus grandparent regional: atok datuk Melayu, opa oma Betawi, inyik mk, embah eyang Jawa', () => {
+  it('9. non-regression neighbor grandparent group regional: atok datuk Melayu, opa oma Betawi, inyik mk, embah eyang Jawa', () => {
     expect(resolveAlias('atok')?.region).toBe('Melayu')
     expect(resolveAlias('datuk')?.region).toBe('Melayu')
     expect(resolveAlias('opa')?.region).toBe('Betawi')
@@ -93,12 +93,12 @@ describe('kinship-aliases atuk (v253-xviii, grandparent depth 1 Kupang)', () => 
     expect(resolveAlias('nenek')?.kind).toBe('grandparent')
   })
 
-  it('10. guard bump total key: Object.keys(KINSHIP_ALIASES) PERSIS 100 pasca v253-xviii', () => {
+  it('10. guard bump total key: Object.keys(KINSHIP_ALIASES) exactly 100 after v253-xviii', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('11. daftar key gugus grandparent global toEqual pasca v253xxx gelombang sebelas (18 key, atuk menyisip setelah atok sebelum opa, simbah menyisip setelah embah sebelum engkong)', () => {
+  it('11. list key grandparent group global toEqual after v253xxx wave eleven (18 keys, atuk inserted after atok before opa, simbah inserted after embah before engkong)', () => {
     const gp = Object.keys(KINSHIP_ALIASES).filter(
       (k) => KINSHIP_ALIASES[k]?.kind === 'grandparent'
     )
@@ -125,7 +125,7 @@ describe('kinship-aliases atuk (v253-xviii, grandparent depth 1 Kupang)', () => 
     expect(gp).toHaveLength(18)
   })
 
-  it('12. anti-dup: atuk tepat satu kali, nihil di blok regional mana pun, nihil region baru Kupang di KINSHIP_ALIASES_REGIONAL', () => {
+  it('12. anti-dup: atuk exactly once, none in any other regional block, none region new Kupang in KINSHIP_ALIASES_REGIONAL', () => {
     const all = Object.keys(KINSHIP_ALIASES)
     expect(all.filter((k) => k === 'atuk')).toHaveLength(1)
     for (const region of Object.keys(KINSHIP_ALIASES_REGIONAL)) {

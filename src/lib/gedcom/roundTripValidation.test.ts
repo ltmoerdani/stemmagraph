@@ -5,7 +5,7 @@ import { detectUploadKind, extractGedcom } from './importPipeline';
 // Round-trip validation for GOAL v119 GEDCOM 7.0 + GEDZIP
 //
 // Validates parser GEDCOM 7 + GEDZIP round-trip using research fixtures.
-// Verifikasi dengan fixture research dan third-party validator.
+// Verification with research fixtures and a third-party validator.
 //
 // Evidence basis: 11 case classes from Sena research + GEDZIP packaging.
 //
@@ -19,7 +19,7 @@ const TRLR = '0 TRLR\n'
 
 /** Round-trip fixture with invariant strings that must survive export-import cycle. */
 export interface RoundTripFixture {
-  /** Slug kelas kasus, used by tests to select fixture. */
+  /** Case class slug, used by tests to select fixture. */
   readonly id: string
   /** Case class label according to research evidence. */
   readonly kelas: string
@@ -121,7 +121,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'famc-dua-level-chil-kronologis',
-    kelas: 'FAMC dua level plus urutan CHIL kronologis',
+    kelas: 'FAMC two levels plus chronological CHIL order',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Kakek /Kasis/\n1 SEX M\n1 FAMS @F2@\n' +
@@ -182,13 +182,13 @@ export const GEDZIP_FIXTURES: readonly RoundTripFixture[] = [
 // Export the entry name constant for GEDZIP guard testing
 export const GEDZIP_ENTRY_NAME = 'gedcom.ged'
 
-/** Total jumlah kelas kasus wajib 11 sesuai evidence riset tercatat. */
+/** Total case classes required: 11 per the recorded research evidence. */
 export const JUMLAH_KELAS_KASUS = 11
 
-/** Total jumlah fixture termasuk GEDZIP. */
+/** Total fixture count including GEDZIP. */
 export const JUMLAH_TOTAL_FIXTURES = ROUND_TRIP_FIXTURES.length + GEDZIP_FIXTURES.length
 
-// Pure validator per fixture: verifikasi invariants tetap ada setelah extractGedcom.
+  // Pure validator per fixture: verifies the invariants still exist after extractGedcom.
 function validateFixtureRoundTrip(fixture: RoundTripFixture): { valid: boolean; missing: string[] } {
   const payload = new TextEncoder().encode(fixture.gedcom);
   const bytes = fixture.id === 'gedzip-minimal' || fixture.id === 'full-suite' ? zipSync({ [GEDZIP_ENTRY_NAME]: payload }) : payload;
@@ -198,8 +198,8 @@ function validateFixtureRoundTrip(fixture: RoundTripFixture): { valid: boolean; 
 }
 
 describe('GOAL v119: Round-trip GEDCOM 7.0 + GEDZIP Validation', () => {
-  /** Setiap kelas kasus wajib lulus validasi invariants. */
-  it('11 kelas kasus research evidence lulus validasi', () => {
+  /** Every case class must pass the invariants validation. */
+  it('11 research-evidence case classes pass validation', () => {
     let passed = 0;
     for (const fixture of ROUND_TRIP_FIXTURES) {
       const result = validateFixtureRoundTrip(fixture);
@@ -212,8 +212,8 @@ describe('GOAL v119: Round-trip GEDCOM 7.0 + GEDZIP Validation', () => {
     expect(passed).toBe(ROUND_TRIP_FIXTURES.length);
   });
 
-  /** Semua fixture (11 kelas + GEDZIP) harus lulus. */
-  it('Semua fixture round-trip lulus (11 kelas + GEDZIP)', () => {
+  /** All fixtures (11 classes + GEDZIP) must pass. */
+  it('All round-trip fixtures pass (11 classes + GEDZIP)', () => {
     let passed = 0;
     const allFixtures = [...ROUND_TRIP_FIXTURES, ...GEDZIP_FIXTURES];
      
@@ -228,37 +228,37 @@ describe('GOAL v119: Round-trip GEDCOM 7.0 + GEDZIP Validation', () => {
     expect(passed).toBe(allFixtures.length);
   });
 
-  /** Total jumlah fixture wajib sesuai evidence riset. */
-  it('Jumlah fixture total sesuai evidence riset (11 + GEDZIP)', () => {
+  /** Total fixture count must match the research evidence. */
+  it('total fixture count matches the research evidence (11 + GEDZIP)', () => {
     expect(ROUND_TRIP_FIXTURES.length).toBe(JUMLAH_KELAS_KASUS);
     expect(JUMLAH_TOTAL_FIXTURES).toBeGreaterThan(JUMLAH_KELAS_KASUS);
   });
 
-  /** Deteksi upload kind: GEDZIP harus dideteksi dengan magic bytes. */
-  it('detectUploadKind mengenali GEDZIP melalui magic bytes ZIP', () => {
-    // Deteksi upload kind: GEDZIP dikenali melalui magic bytes ZIP pada raw input
+  /** Upload kind detection: GEDZIP must be detected by its magic bytes. */
+  it('detectUploadKind recognizes GEDZIP through the ZIP magic bytes', () => {
+    // Upload kind detection: GEDZIP is recognized through the ZIP magic bytes on the raw input
     const gedcomText = '0 HEAD\n1 GEDC\n2 VERS 7.0\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Test /Kasis/\n1 SEX M\n1 BIRT\n2 DATE 3 FEB 1920\n0 TRLR\n';
 
     // Test via the function
     expect(detectUploadKind(new TextEncoder().encode(gedcomText))).toBe('gedcom');
     expect(detectUploadKind(zipSync({ [GEDZIP_ENTRY_NAME]: new TextEncoder().encode(gedcomText) }))).toBe('gedzip');
-    // Jalur unpack GEDZIP teruji eksplisit: extractGedcom mengembalikan teks asli dari arsip ZIP.
+    // The GEDZIP unpack path is explicitly covered: extractGedcom returns the original text from the ZIP archive.
     expect(extractGedcom(zipSync({ [GEDZIP_ENTRY_NAME]: new TextEncoder().encode(gedcomText) })).text).toBe(gedcomText);
   });
 
-  /** Validasi bahwa parse round-trip tidak kehilangan data material inti. */
-  it('Round-trip tidak kehilangan data material inti (core model)', () => {
-    // Gunakan fixture date-eksak sebagai tes dasar
+  /** Validate that the round trip loses no core material data. */
+  it('Round trip loses no core material data (core model)', () => {
+    // Use the date-eksak fixture as the base case
     const fixture = ROUND_TRIP_FIXTURES.find((f) => f.id === 'date-eksak');
     expect(fixture).toBeDefined();
      
     const result = validateFixtureRoundTrip(fixture!);
-    // Invariant '2 DATE 2 OCT 1889' harus tetap ada
+    // The invariant '2 DATE 2 OCT 1889' must still be present
     expect(result.missing).not.toContain('2 DATE 2 OCT 1889');
     expect(result.valid).toBe(true);
   });
 });
 
-// Catatan: Validasi third-party Gramp akan dilakukan setelah
-// modul validator terintegrasi. Struktur ini siap menerima
-// fungsi validateRoundTrip dari library pihak ketiga.
+// Note: third-party Gramps validation will be performed after
+// the validator module is integrated. This structure is ready to accept
+// the library's validateRoundTrip function from the third party.

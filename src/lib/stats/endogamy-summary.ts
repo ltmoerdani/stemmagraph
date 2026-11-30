@@ -1,25 +1,25 @@
 /**
- * Endogamy summary (v349 fase i): modul PURE statistik endogami
- * keluarga. Jangkar riset: getEndogamySummary wt_statistic.php
- * baris 743. Saudara consanguinity.ts (v326) dan modul stats lain.
+ * Endogamy summary (v349 phase i): pure module for family endogamy
+ * statistics. Research anchor: getEndogamySummary wt_statistic.php line 743.
+ * Sibling of consanguinity.ts (v326) and the other stats modules.
  *
- * METRIK: proporsi pasangan satu union yang berbagi leluhur dalam
- * kedalaman generasi tertentu (default 4).
+ * METRIC: the proportion of spouse pairs within one union that share
+ * ancestors within a given generation depth (default 4).
  *
- * DEFINISI (kontrak drafts/kontrak-stg-v349-endogamy-summary):
- * - Union testable: tepat 2 spouse id berbeda dan KEDUA id punya
- *   jejak parentage (muncul sebagai edge.child di parentEdges).
- *   Id tanpa jejak parentage tidak testable.
- * - Leluhur termasuk diri per spouse: BFS naik via peta child ->
- *   parents (dedup ortu per child), dist diri = 0, visited per
- *   akar sehingga siklus dan jalur ganda terpotong.
- * - Union shared: ada common ancestor c dengan
- *   distA(c) + distB(c) <= maxDepth.
- * - proportionPct = 100 * shared / testable round 1 desimal,
- *   testable 0 -> 0.
- * - Validasi input strict ber-index, prefiks endogamy-summary.
- * - Deterministik: tanpa I/O, tanpa Date, tanpa random. Graph
- *   kosong atau tanpa union valid, hasil nol tanpa throw.
+ * DEFINITION (contract drafts/kontrak-stg-v349-endogamy-summary):
+ * - Testable union: exactly 2 distinct spouse ids and BOTH ids leave a
+ * parentage trace (they appear as edge.child in parentEdges). An id without a
+ * parentage trace is not testable.
+ * - Ancestors including self per spouse: BFS walks up via the child ->
+ * parents map (dedup parents per child), self distance = 0, visited per root
+ * so cycles and duplicate paths are cut.
+ * - Shared union: there is a common ancestor c with distA(c) + distB(c) <=
+ * maxDepth.
+ * - proportionPct = 100 * shared / testable rounded to 1 decimal, testable 0
+ * -> 0.
+ * - Strict indexed input validation, prefix endogamy-summary.
+ * - Deterministic: no I/O, no Date, no random. An empty graph or no valid
+ * union yields a zero result without throwing.
  */
 
 import type { FamilyGraph, ParentEdge, UnionNode } from '../genealogy/family-graph'
@@ -28,18 +28,18 @@ const ERROR_PREFIX = 'endogamy-summary'
 const DEFAULT_MAX_DEPTH = 4
 
 export interface EndogamySummaryResult {
-  /** Union dengan 2 spouse berbeda yang punya jejak parentage. */
+  /** Union with 2 distinct spouses that leave a parentage trace. */
   testable: number
-  /** Union testable yang punya common ancestor dalam maxDepth. */
+  /** Testable union that has a common ancestor within maxDepth. */
   shared: number
-  /** 100 * shared / testable, round 1 desimal; 0 bila nihil testable. */
+  /** 100 * shared / testable, rounded to 1 decimal; 0 when nothing is testable. */
   proportionPct: number
-  /** Batas kedalaman generasi efektif (default 4). */
+  /** Effective generation depth limit (default 4). */
   maxDepth: number
 }
 
 export interface EndogamySummaryOptions {
-  /** Batas kedalaman generasi, integer >= 1, default 4. */
+  /** Generation depth limit, integer >= 1, default 4. */
   maxDepth?: number
 }
 
@@ -47,7 +47,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** Bangun peta anak -> daftar ortu (urut input, tanpa duplikat ortu). */
+/** Build the child -> parent list map (input order, no duplicate parents). */
 function buildParentMap(edges: ParentEdge[]): Map<string, string[]> {
   const map = new Map<string, string[]>()
   for (const edge of edges) {
@@ -64,9 +64,9 @@ function buildParentMap(edges: ParentEdge[]): Map<string, string[]> {
 }
 
 /**
- * Himpunan leluhur (termasuk diri) dengan jarak generasi minimum.
- * BFS naik via peta ortu; kunci peta dist dipakai sebagai visited
- * sehingga siklus dan jalur ganda otomatis terpotong (aman per akar).
+ * Set of ancestors (including self) with the minimum generation distance. BFS
+ * walks up via the parent map; the dist map keys act as visited so cycles and
+ * duplicate paths are cut automatically (safe per root).
  */
 function ancestorDistances(
   start: string,
@@ -90,30 +90,30 @@ function ancestorDistances(
 }
 
 /**
- * Ringkasan endogami pasangan per union.
- * Input kosong atau tanpa union valid: hasil nol tanpa throw.
+ * Union-level spousal endogamy summary. Empty input or no valid union: zero
+ * result without throwing.
  */
 export function analyzeEndogamy(
   graph: FamilyGraph,
   options?: EndogamySummaryOptions,
 ): EndogamySummaryResult {
   if (!isRecord(graph)) {
-    throw new Error(`${ERROR_PREFIX}: graph harus objek`)
+    throw new Error(`${ERROR_PREFIX}: graph must be an object`)
   }
   if (!Array.isArray(graph.personIds)) {
-    throw new Error(`${ERROR_PREFIX}: graph.personIds harus array`)
+    throw new Error(`${ERROR_PREFIX}: graph.personIds must be an array`)
   }
   if (!Array.isArray(graph.unions)) {
-    throw new Error(`${ERROR_PREFIX}: graph.unions harus array`)
+    throw new Error(`${ERROR_PREFIX}: graph.unions must be an array`)
   }
   if (!Array.isArray(graph.parentEdges)) {
-    throw new Error(`${ERROR_PREFIX}: graph.parentEdges harus array`)
+    throw new Error(`${ERROR_PREFIX}: graph.parentEdges must be an array`)
   }
 
   const maxDepth = options?.maxDepth ?? DEFAULT_MAX_DEPTH
   if (!Number.isInteger(maxDepth) || maxDepth < 1) {
     throw new Error(
-      `${ERROR_PREFIX}: options.maxDepth harus integer >= 1, diterima ${String(options?.maxDepth)}`,
+      `${ERROR_PREFIX}: options.maxDepth must be an integer >= 1, received ${String(options?.maxDepth)}`,
     )
   }
 
@@ -121,17 +121,17 @@ export function analyzeEndogamy(
   for (let i = 0; i < rawUnions.length; i += 1) {
     const raw = rawUnions[i]
     if (!isRecord(raw)) {
-      throw new Error(`${ERROR_PREFIX}: union index ${i} bukan objek`)
+      throw new Error(`${ERROR_PREFIX}: union index ${i} is not an object`)
     }
     if (!Array.isArray(raw.spouses)) {
-      throw new Error(`${ERROR_PREFIX}: union index ${i} spouses harus array`)
+      throw new Error(`${ERROR_PREFIX}: union index ${i} spouses must be an array`)
     }
     const spouses = raw.spouses as unknown[]
     for (let j = 0; j < spouses.length; j += 1) {
       const s = spouses[j]
       if (typeof s !== 'string' || s.length === 0) {
         throw new Error(
-          `${ERROR_PREFIX}: union index ${i} spouse index ${j} harus string tidak kosong`,
+          `${ERROR_PREFIX}: union index ${i} spouse index ${j} must be a non-empty string`,
         )
       }
     }
@@ -141,21 +141,21 @@ export function analyzeEndogamy(
   for (let i = 0; i < rawEdges.length; i += 1) {
     const raw = rawEdges[i]
     if (!isRecord(raw)) {
-      throw new Error(`${ERROR_PREFIX}: parentEdges index ${i} bukan objek`)
+      throw new Error(`${ERROR_PREFIX}: parentEdges index ${i} is not an object`)
     }
     if (typeof raw.child !== 'string' || raw.child.length === 0) {
       throw new Error(
-        `${ERROR_PREFIX}: parentEdges index ${i} child harus string tidak kosong`,
+        `${ERROR_PREFIX}: parentEdges index ${i} child must be a non-empty string`,
       )
     }
     if (!Array.isArray(raw.parents)) {
-      throw new Error(`${ERROR_PREFIX}: parentEdges index ${i} parents harus array`)
+      throw new Error(`${ERROR_PREFIX}: parentEdges index ${i} parents must be an array`)
     }
     const parentsList = raw.parents as unknown[]
     for (let j = 0; j < parentsList.length; j += 1) {
       if (typeof parentsList[j] !== 'string') {
         throw new Error(
-          `${ERROR_PREFIX}: parentEdges index ${i} parents index ${j} harus string`,
+          `${ERROR_PREFIX}: parentEdges index ${i} parents index ${j} must be a string`,
         )
       }
     }

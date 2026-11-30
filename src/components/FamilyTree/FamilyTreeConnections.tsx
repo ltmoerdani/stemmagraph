@@ -568,8 +568,8 @@ const FamilyTreeConnectionsImpl: React.FC<FamilyTreeConnectionsProps> = ({
     </svg>
   );
 };
-// v446 C-01: koneksi dibungkus memo agar perhitungan 569 baris path SVG
-// tidak dijalankan ulang saat parent re-render tanpa perubahan props.
+// v446 C-01: connections are wrapped in memo so the 569-line SVG path computation
+// is not re-run when a parent re-renders without prop changes.
 const FamilyTreeConnectionsMemo = memo(FamilyTreeConnectionsImpl);
 FamilyTreeConnectionsMemo.displayName = 'FamilyTreeConnections';
 export const FamilyTreeConnections = FamilyTreeConnectionsMemo;

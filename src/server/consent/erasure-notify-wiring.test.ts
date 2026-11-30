@@ -3,9 +3,9 @@ import { emitErasureOwnerNotifications } from './erasure-notify-wiring';
 import type { ErasureNotificationPrismaClient } from './erasure-notify-wiring';
 
 /**
- * Test wiring IO emisi notifikasi erasure (GOAL v421 SLICE 2).
- * Prisma struktural di-mock in-memory tanpa database nyata: fokus pada
- * fire-and-log, guard idempoten replay, dan pemetaan action purge.
+ * IO wiring tests for erasure notification emission (GOAL v421 SLICE 2).
+ * Structural Prisma is mocked in-memory without a real database: the focus is
+ * fire-and-log, the idempotent replay guard, and the purge action mapping.
  */
 
 function buildMockPrisma() {
@@ -45,7 +45,7 @@ function buildMockPrisma() {
 }
 
 describe('emitErasureOwnerNotifications (GOAL v421 SLICE 2)', () => {
-  it('AC1 happy path: owner aktif menerima draft, owner nonaktif dan aktor dikecualikan', async () => {
+  it('AC1 happy path: active owners receive a draft, inactive owners and the actor are excluded', async () => {
     const { prisma, notifications } = buildMockPrisma();
     await emitErasureOwnerNotifications({
       prisma,
@@ -65,7 +65,7 @@ describe('emitErasureOwnerNotifications (GOAL v421 SLICE 2)', () => {
     });
   });
 
-  it('AC2 idempoten: replay evidence sama tidak menggandakan baris (purge scheduler replay)', async () => {
+  it('AC2 idempotent: replaying the same evidence does not duplicate rows (purge scheduler replay)', async () => {
     const { prisma, notifications } = buildMockPrisma();
     const input = {
       prisma,
@@ -85,7 +85,7 @@ describe('emitErasureOwnerNotifications (GOAL v421 SLICE 2)', () => {
     }
   });
 
-  it('fire-and-log: kegagalan prisma ditelan, fungsi tidak melempar', async () => {
+  it('fire-and-log: a prisma failure is swallowed, the function does not throw', async () => {
     const broken = {
       familyMember: {
         findUnique: async () => {
@@ -106,7 +106,7 @@ describe('emitErasureOwnerNotifications (GOAL v421 SLICE 2)', () => {
     errSpy.mockRestore();
   });
 
-  it('member tanpa treeId atau nihil: emisi berhenti tanpa error', async () => {
+  it('member without a treeId or a missing member: emission stops without an error', async () => {
     const { prisma, notifications } = buildMockPrisma();
     await emitErasureOwnerNotifications({
       prisma,

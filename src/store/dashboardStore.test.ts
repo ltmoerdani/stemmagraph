@@ -1,19 +1,19 @@
 /**
- * Unit test dashboardStore (fix/v471 P0/P2 — kebocoran cache tree).
+ * dashboardStore unit test (fix/v471 P0/P2: tree cache leak).
  *
- * Kontrak yang dijaga modul ini:
- * 1. fetch sukses bersifat otoritatif: entri cache yang tidak lagi
- *    dikembalikan server ikut terbuang dari state DAN localStorage, supaya
- *    dashboard tidak memanggil GET /api/v1/trees/<id> untuk tree yang sudah
- *    dihapus (404 berulang).
- * 2. fetch gagal TIDAK menyajikan cache sebagai data segar; cache hanya
- *    dipertahankan sebagai fallback offline dengan penanda `isStale`.
- * 3. clearCache() (dipanggil jalur logout) mengosongkan state dan
- *    localStorage, sehingga nama tree akun sebelumnya tidak tertinggal di
- *    perangkat bersama.
+ * Contract this module guards:
+ * 1. a successful fetch is authoritative: cache entries no longer returned by
+ *    the server are discarded from state AND localStorage, so the dashboard
+ *    stops calling GET /api/v1/trees/<id> for an already deleted tree
+ *    (repeated 404).
+ * 2. a failed fetch does NOT serve the cache as fresh data; the cache is kept
+ *    only as an offline fallback with the `isStale` marker.
+ * 3. clearCache() (called from the logout path) empties state and
+ *    localStorage, so the previous account's tree names are not left on a
+ *    shared device.
  *
- * zustand persist v5 mengambil `window.localStorage`, jadi kedua global
- * dipasang sebelum modul store diimpor (dynamic import di bawah).
+ * zustand persist v5 takes `window.localStorage`, so both globals are stubbed
+ * before the store module is imported (dynamic import below).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FamilyTreeRecord } from '../lib/adapters';
@@ -77,10 +77,10 @@ interface PersistedShape {
   version: number;
 }
 
-/** State yang benar-benar tertulis di localStorage (bukan hanya state memori). */
+/** State actually written to localStorage (not just in-memory state). */
 function persisted(): PersistedShape {
   const raw = hoisted.map.get(STORAGE_KEY);
-  if (raw === undefined) throw new Error('state persist dashboard belum tertulis');
+  if (raw === undefined) throw new Error('dashboard persist state is not written yet');
   return JSON.parse(raw) as PersistedShape;
 }
 
@@ -100,22 +100,22 @@ beforeEach(() => {
   hoisted.map.delete(STORAGE_KEY);
 });
 
-describe('fetchTrees: hasil server otoritatif', () => {
-  it('memangkas entri cache yang tidak lagi dikembalikan server (state + localStorage)', async () => {
-    useDashboardStore.setState({ familyTrees: [tree('t-lama'), tree('t-tetap')] });
-    hoisted.adapter.trees = [tree('t-tetap')];
+describe('fetchTrees: server result is authoritative', () => {
+  it('prunes cache entries no longer returned by the server (state + localStorage)', async () => {
+    useDashboardStore.setState({ familyTrees: [tree('t-old'), tree('t-kept')] });
+    hoisted.adapter.trees = [tree('t-kept')];
 
     await useDashboardStore.getState().fetchTrees();
 
-    expect(treeIds()).toEqual(['t-tetap']);
-    expect(persisted().state.familyTrees.map((t) => t.id)).toEqual(['t-tetap']);
-    expect(hoisted.map.get(STORAGE_KEY)).not.toContain('t-lama');
+    expect(treeIds()).toEqual(['t-kept']);
+    expect(persisted().state.familyTrees.map((t) => t.id)).toEqual(['t-kept']);
+    expect(hoisted.map.get(STORAGE_KEY)).not.toContain('t-old');
     expect(useDashboardStore.getState().isStale).toBe(false);
     expect(useDashboardStore.getState().isLoading).toBe(false);
   });
 
-  it('fetch sukses pada daftar kosong juga mengosongkan cache lama', async () => {
-    useDashboardStore.setState({ familyTrees: [tree('t-lama')] });
+  it('a successful fetch on an empty list also clears the old cache', async () => {
+    useDashboardStore.setState({ familyTrees: [tree('t-old')] });
     hoisted.adapter.trees = [];
 
     await useDashboardStore.getState().fetchTrees();
@@ -125,10 +125,10 @@ describe('fetchTrees: hasil server otoritatif', () => {
   });
 });
 
-describe('fetchTrees: kegagalan tidak menyajikan cache sebagai data segar', () => {
-  it('cache dipertahankan sebagai fallback offline dengan isStale true', async () => {
+describe('fetchTrees: a failure does not serve the cache as fresh data', () => {
+  it('the cache is kept as an offline fallback with isStale true', async () => {
     useDashboardStore.setState({ familyTrees: [tree('t-cache')] });
-    hoisted.adapter.fail = new Error('jaringan putus');
+    hoisted.adapter.fail = new Error('network down');
 
     await useDashboardStore.getState().fetchTrees();
 
@@ -138,8 +138,8 @@ describe('fetchTrees: kegagalan tidak menyajikan cache sebagai data segar', () =
     expect(persisted().state.isStale).toBe(true);
   });
 
-  it('kegagalan tanpa cache tidak memberi label stale pada daftar kosong', async () => {
-    hoisted.adapter.fail = new Error('jaringan putus');
+  it('a failure without cache does not mark an empty list as stale', async () => {
+    hoisted.adapter.fail = new Error('network down');
 
     await useDashboardStore.getState().fetchTrees();
 
@@ -147,7 +147,7 @@ describe('fetchTrees: kegagalan tidak menyajikan cache sebagai data segar', () =
     expect(useDashboardStore.getState().isStale).toBe(false);
   });
 
-  it('fetch sukses setelah kegagalan membersihkan penanda stale', async () => {
+  it('a successful fetch after a failure clears the stale marker', async () => {
     useDashboardStore.setState({ familyTrees: [tree('t-cache')], isStale: true });
     hoisted.adapter.trees = [tree('t-cache')];
 
@@ -158,13 +158,13 @@ describe('fetchTrees: kegagalan tidak menyajikan cache sebagai data segar', () =
   });
 });
 
-describe('clearCache: pembersihan saat logout', () => {
-  it('mengosongkan state dan menghapus nama tree dari localStorage', () => {
+describe('clearCache: cleanup on logout', () => {
+  it('empties state and removes tree names from localStorage', () => {
     useDashboardStore.setState({
-      familyTrees: [tree('t-1', 'Keluarga Rahasia')],
+      familyTrees: [tree('t-1', 'Secret Family')],
       viewMode: 'list',
     });
-    expect(hoisted.map.get(STORAGE_KEY)).toContain('Keluarga Rahasia');
+    expect(hoisted.map.get(STORAGE_KEY)).toContain('Secret Family');
 
     useDashboardStore.getState().clearCache();
 
@@ -172,10 +172,10 @@ describe('clearCache: pembersihan saat logout', () => {
     expect(useDashboardStore.getState().isStale).toBe(false);
     expect(useDashboardStore.getState().isLoading).toBe(false);
     expect(persisted().state.familyTrees).toEqual([]);
-    expect(hoisted.map.get(STORAGE_KEY)).not.toContain('Keluarga Rahasia');
+    expect(hoisted.map.get(STORAGE_KEY)).not.toContain('Secret Family');
   });
 
-  it('mempertahankan preferensi tampilan yang bukan data privat', () => {
+  it('keeps the view preference, which is not private data', () => {
     useDashboardStore.setState({ familyTrees: [tree('t-1')], viewMode: 'list' });
 
     useDashboardStore.getState().clearCache();
@@ -184,7 +184,7 @@ describe('clearCache: pembersihan saat logout', () => {
     expect(persisted().state.viewMode).toBe('list');
   });
 
-  it('idempoten: dipanggil dua kali tetap menghasilkan state kosong', () => {
+  it('idempotent: calling it twice still yields empty state', () => {
     useDashboardStore.setState({ familyTrees: [tree('t-1')] });
 
     useDashboardStore.getState().clearCache();

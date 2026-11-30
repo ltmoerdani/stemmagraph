@@ -5,13 +5,13 @@ import { MockAdapter } from './mock.adapter';
 import { AdapterError } from './types';
 
 /**
- * v420 AC5: pin permukaan penghapusan data mandiri adapter REST. Fokus
- * uji: kontrak factory getErasureApi (null untuk adapter non-server,
- * instance untuk RestAdapter), routing tiga metode ke /members/:id/erasure
- * dengan metode HTTP benar, normalisasi status server (REQUESTED jadi
- * pending, COMPLETED jadi completed, selain itu none), 404 pada GET
- * diterjemahkan jadi view none alih-alih melempar, dan statusCode
- * diteruskan dari body respons write.
+ * v420 AC5: pin the REST adapter's self-service data erasure surface. Test
+ * focus: the factory contract of getErasureApi (null for non-server
+ * adapters, an instance for RestAdapter), routing of the three methods to
+ * /members/:id/erasure with the correct HTTP methods, server status
+ * normalization (REQUESTED to pending, COMPLETED to completed, anything
+ * else to none), 404 on GET translated into a none view instead of a
+ * throw, and statusCode passed through from the write response body.
  */
 
 const json = (status: number, payload: unknown) =>
@@ -28,12 +28,12 @@ afterEach(() => {
 });
 
 describe('getErasureApi (factory)', () => {
-  it('null untuk mock adapter tanpa server backend', () => {
+  it('null for a mock adapter without a server backend', () => {
     setAdapter(new MockAdapter());
     expect(getErasureApi()).toBeNull();
   });
 
-  it('bukan null untuk RestAdapter dan mengembalikan instance aktif', () => {
+  it('not null for RestAdapter and returns the active instance', () => {
     const rest = makeRest();
     setAdapter(rest);
     const api = getErasureApi();
@@ -43,7 +43,7 @@ describe('getErasureApi (factory)', () => {
 });
 
 describe('RestAdapter erasure surface', () => {
-  it('getErasure memanggil GET /members/:id/erasure dan memetakan REQUESTED jadi pending', async () => {
+  it('getErasure calls GET /members/:id/erasure and maps REQUESTED to pending', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       json(200, {
         status: 200,
@@ -64,7 +64,7 @@ describe('RestAdapter erasure surface', () => {
     });
   });
 
-  it('getErasure 404 diterjemahkan jadi view none tanpa melempar error', async () => {
+  it('getErasure translates 404 into a none view without throwing', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(404, { code: 'ERASURE_NOT_FOUND', message: 'erasure request not found' }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -73,7 +73,7 @@ describe('RestAdapter erasure surface', () => {
     expect(view).toEqual({ status: 'none', requestedAt: null, completedAt: null });
   });
 
-  it('getErasure COMPLETED dipetakan jadi completed dengan completedAt', async () => {
+  it('getErasure maps COMPLETED to completed with completedAt', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       json(200, {
         status: 200,
@@ -91,7 +91,7 @@ describe('RestAdapter erasure surface', () => {
     });
   });
 
-  it('getErasure tanpa state ledger dipetakan none dari body tanpa request', async () => {
+  it('getErasure without ledger state maps to none from a body with no request', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(200, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -100,7 +100,7 @@ describe('RestAdapter erasure surface', () => {
     expect(view).toEqual({ status: 'none', requestedAt: null, completedAt: null });
   });
 
-  it('requestErasure memanggil POST /members/:id/erasure dan meneruskan statusCode 201', async () => {
+  it('requestErasure calls POST /members/:id/erasure and passes statusCode 201 through', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       json(201, {
         status: 201,
@@ -119,7 +119,7 @@ describe('RestAdapter erasure surface', () => {
     expect(result.view.requestedAt).toBe('2026-10-01T00:00:00.000Z');
   });
 
-  it('requestErasure konflik 409 dilempar sebagai AdapterError bawaan request()', async () => {
+  it('requestErasure throws a 409 conflict as the AdapterError built by request()', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(409, { code: 'ERASURE_CONFLICT', message: 'request ditolak' }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -129,7 +129,7 @@ describe('RestAdapter erasure surface', () => {
     });
   });
 
-  it('cancelErasure memanggil DELETE /members/:id/erasure dan meneruskan statusCode 200', async () => {
+  it('cancelErasure calls DELETE /members/:id/erasure and passes statusCode 200 through', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       json(200, {
         status: 200,
@@ -148,7 +148,7 @@ describe('RestAdapter erasure surface', () => {
     expect(result.view.completedAt).toBeNull();
   });
 
-  it('cancelErasure error 500 tetap naik sebagai AdapterError (tidak ditelan)', async () => {
+  it('a 500 error on cancelErasure still surfaces as an AdapterError (not swallowed)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(500, { code: 'internal', message: 'kegagalan internal' }));
     vi.stubGlobal('fetch', fetchMock);
 

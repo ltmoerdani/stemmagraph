@@ -1,5 +1,5 @@
--- V116-II: normalisasi gender M/F/X/U plus kolom tanggal GEDCOM.
--- Tanpa DELETE, tanpa DROP, tabel lain tidak disentuh.
+-- V116-II: gender M/F/X/U normalization plus GEDCOM date columns.
+-- No DELETE, no DROP, other tables untouched.
 
 ALTER TABLE "FamilyMember" ADD COLUMN "birthDateGed" TEXT;
 ALTER TABLE "FamilyMember" ADD COLUMN "deathDateGed" TEXT;

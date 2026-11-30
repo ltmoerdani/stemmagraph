@@ -1,26 +1,26 @@
-// Formatter murni: ParsedEventDate -> payload DateValue GEDCOM 7 (S1F4-A).
+// Pure formatter: ParsedEventDate -> GEDCOM 7 DateValue payload (S1F4-A).
 //
-// Prinsip "persisi tersimpan tidak pernah lebih tegas daripada sumber"
-// (ADR 0011 keputusan 1): presisi hasil parseEventDate dipertahankan
-// persis seperti sumbernya. Tahun saja tetap tahun saja, bulan+tahun
-// tetap tanpa hari, dan rentang BET..AND menjaga presisi masing-masing
-// sisi. Formatter tidak pernah menambah komponen yang tidak ada pada
-// hasil parser dan tidak pernah mengarang presisi dari teks yang tidak
-// dikenali.
+// Principle: "the stored precision is never sharper than the source"
+// (ADR 0011 decision 1): the precision of the parseEventDate result is preserved
+// exactly as the source. Year only stays year only, month+year
+// stays dayless, and BET..AND ranges keep the precision of each
+// side. The formatter never adds a component absent from the
+// parser result and never invents precision from text that does not
+// exist in the source.
 //
-// Pemetaan (payload sah untuk tag DATE pada export GEDCOM 7):
-//   EXACT  : "12 MAR 1945" | "MAR 1945" | "1945" (sesuai komponen ada)
-//   ABOUT  : "ABT " + nilai exact setara
-//   BEFORE : "BEF " + nilai exact setara
-//   AFTER  : "AFT " + nilai exact setara
-//   RANGE  : "BET <from> AND <to>" (presisi tiap sisi dijaga)
+// Mapping (valid payloads for the DATE tag in GEDCOM 7 export):
+//   EXACT  : "12 MAR 1945" | "MAR 1945" | "1945" (per the components present)
+//   ABOUT  : "ABT " + the equivalent exact value
+//   BEFORE : "BEF " + the equivalent exact value
+//   AFTER  : "AFT " + the equivalent exact value
+//   RANGE  : "BET <from> AND <to>" (each side keeps its precision)
 //
-// Hasil parser yang tidak mewakili tanggal sah (ABOUT tanpa komponen,
-// hasil gagal urai parseEventDate) kembali null sehingga pemanggil
-// bisa memakai fallback string mentah.
+// Parser results that do not represent a valid date (ABOUT without components,
+// a failed parseEventDate parse) return null so the caller
+// can fall back to the raw string.
 //
-// Murni fungsi: satu-satunya import adalah tipe dari parseEventDate,
-// tanpa I/O, tanpa process.env, tanpa state.
+// Pure functions: the only import is a type from parseEventDate,
+// with no I/O, no process.env, no state.
 
 import type {
   EventDateComponents,
@@ -29,8 +29,8 @@ import type {
 import type { ParsedEventDateExt } from './parseEventDateExt'
 
 /**
- * Nama bulan singkat DateExact GEDCOM 7 (tiga huruf kapital Inggris),
- * diindeks 1..12; indeks 0 sengaja kosong karena bulan mulai dari 1.
+ * GEDCOM 7 DateExact short month names (three uppercase English letters),
+ * indexed 1..12; index 0 is intentionally empty because months start at 1.
  */
 const MONTH_NAMES: readonly string[] = [
   '', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
@@ -38,9 +38,9 @@ const MONTH_NAMES: readonly string[] = [
 ]
 
 /**
- * Validasi defensif komponen tanggal. Parser sudah menjamin rentang ini,
- * tetapi formatter tetap menolak komponen mustahil agar tidak pernah
- * menghasilkan payload GEDCOM yang salah bentuk (mis. bulan 13).
+ * Defensive date component validation. The parser already guarantees this range,
+ * but the formatter still rejects impossible components so it never
+ * produces a malformed GEDCOM payload (e.g. month 13).
  */
 function isValidComponents(c: EventDateComponents): boolean {
   if (!Number.isInteger(c.year) || c.year < 1) return false
@@ -50,9 +50,9 @@ function isValidComponents(c: EventDateComponents): boolean {
 }
 
 /**
- * Format satu komponen tanggal mengikuti presisi yang tersedia:
- * hari+bulan+tahun, bulan+tahun, atau tahun saja. Komponen yang tidak
- * sah kembali null.
+ * Formats one date component following the precision available:
+ * day+month+year, month+year, or year only. Components that are not
+ * valid return null.
  */
 function formatComponents(c: EventDateComponents): string | null {
   if (!isValidComponents(c)) return null
@@ -66,9 +66,9 @@ function formatComponents(c: EventDateComponents): string | null {
 }
 
 /**
- * Memetakan hasil parseEventDate ke payload DateValue GEDCOM 7.
- * Tidak pernah melempar: input null, dateKind tak dikenal, atau
- * komponen tidak sah kembali null.
+ * Maps the parseEventDate result to a GEDCOM 7 DateValue payload.
+ * Never throws: a null input, an unknown dateKind, or
+ * invalid components return null.
  */
 export function formatGedcomDateValue(parsed: ParsedEventDate): string | null {
   if (parsed === null || typeof parsed !== 'object') return null
@@ -106,26 +106,26 @@ export function formatGedcomDateValue(parsed: ParsedEventDate): string | null {
 }
 
 /**
- * Format satu sisi periode (FROM/TO) dari komponen. Sisi null berarti
- * sisi itu tidak ada dan kembali undefined, bukan string kosong.
+ * Formats one period side (FROM/TO) from components. A null side means
+ * that side is absent and returns undefined, not an empty string.
  */
 function formatPeriodSide(c: EventDateComponents | null): string | undefined {
   if (c === null) return undefined
-  // formatComponents mengembalikan null untuk komponen tak sah; sisi itu
-  // diperlakukan sebagai "tidak ada" agar periode jatuh ke FROM saja.
+  // formatComponents returns null for invalid components; that side is
+  // treated as "absent" so the period falls back to FROM only.
   return formatComponents(c) ?? undefined
 }
 
 /**
- * Format hasil urai diperluas (ParsedEventDateExt) ke payload DateValue
- * GEDCOM 7 (v459b). Prinsip sama dengan formatGedcomDateValue: presisi
- * sumber dipertahankan, formatter tidak pernah menambah komponen.
- * Pemetaan tambahan:
- *   PERIOD   : "FROM x [TO y]" | "TO y" (sisi kosong tak ditulis)
- *   PHRASE   : null di level ini (substructure PHRASE tugas pemanggil)
- *   CALENDAR : prefix + epoch + badan verbatim, bentuk semula.
- * Hasil parseEventDate lama didelegasikan ke formatGedcomDateValue.
- * Tidak pernah melempar; bentuk tak sah kembali null.
+ * Formats the extended parse result (ParsedEventDateExt) into a DateValue
+ * payload for GEDCOM 7 (v459b). Same principle as formatGedcomDateValue: source
+ * precision is preserved, the formatter never adds components.
+ * Additional mapping:
+ *   PERIOD   : "FROM x [TO y]" | "TO y" (an empty side is not written)
+ *   PHRASE   : null at this level (the PHRASE substructure is the caller's job)
+ *   CALENDAR : prefix + epoch + verbatim body, in its original shape.
+ * Old parseEventDate results are delegated to formatGedcomDateValue.
+ * Never throws; an invalid shape returns null.
  */
 export function formatGedcomDateValueExt(parsed: ParsedEventDateExt): string | null {
   if (parsed === null || typeof parsed !== 'object') return null
@@ -141,15 +141,15 @@ export function formatGedcomDateValueExt(parsed: ParsedEventDateExt): string | n
     }
 
     case 'CALENDAR': {
-      // Badan dan prefix dipertahankan verbatim (termasuk bulan HEBREW
-      // yang tidak dipetakan di fase ini) agar round-trip identik.
+      // Body and prefix are kept verbatim (including HEBREW months
+      // that are not mapped in this phase) so the round trip stays identical.
       const epoch = parsed.epoch !== undefined ? ` ${parsed.epoch}` : ''
       return `${parsed.prefixVerbatim} ${parsed.body}${epoch}`
     }
 
     case 'PHRASE':
-      // Phrase (INT) tidak punya komponen tanggal; payload aslinya dipakai
-      // apa adanya, mengikuti konvensi exporter raw v459b.
+      // a phrase (INT) has no date components; its original payload is used
+      // as-is, following the v459b raw exporter convention.
       return parsed.originalDateString
 
     default:

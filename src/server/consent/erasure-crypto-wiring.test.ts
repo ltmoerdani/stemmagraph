@@ -20,17 +20,18 @@ import {
 } from '../../lib/crypto/event-payload-cipher';
 
 /**
- * Test wiring crypto erasure (GOAL v422 SLICE 2C bagian 1). Prisma struktural
- * di-mock in-memory, kunci diarahkan ke direktori sementara agar test tidak
- * menyentuh .keys-data repo. Cakupan: resolve treeId, fail-open tanpa env,
- * round-trip terenkripsi, passthrough legacy, filter member, row tampered
- * dan row terenkripsi tanpa DEK di-skip tanpa melempar.
+ * Erasure crypto wiring tests (GOAL v422 SLICE 2C part 1). Structural Prisma
+ * is mocked in-memory and keys are pointed at a temporary directory so the
+ * test never touches the repo's .keys-data. Coverage: treeId resolution,
+ * fail-open without env, encrypted round-trip, legacy passthrough, member
+ * filtering, tampered rows, and encrypted rows without a DEK being skipped
+ * without throwing.
  */
 
 const TREE_ID = 'tree1';
 const MEMBER_ID = 'm1';
 
-// Mock prisma minimal: hanya familyMember.findUnique yang dibutuhkan wiring.
+// Minimal prisma mock: wiring only needs familyMember.findUnique.
 function buildMockPrisma(
   member: { treeId?: string } | null,
 ): ErasureCryptoPrismaClient {
@@ -42,7 +43,7 @@ function buildMockPrisma(
 }
 
 describe('resolveTreeIdForMember', () => {
-  it('mengembalikan null bila member tidak ada', async () => {
+  it('returns null when the member does not exist', async () => {
     const prisma = buildMockPrisma(null);
     await expect(resolveTreeIdForMember(prisma, MEMBER_ID)).resolves.toBeNull();
     expect(prisma.familyMember.findUnique).toHaveBeenCalledWith({
@@ -51,12 +52,12 @@ describe('resolveTreeIdForMember', () => {
     });
   });
 
-  it('mengembalikan null bila treeId kosong', async () => {
+  it('returns null when treeId is empty', async () => {
     const prisma = buildMockPrisma({ treeId: '' });
     await expect(resolveTreeIdForMember(prisma, MEMBER_ID)).resolves.toBeNull();
   });
 
-  it('path biasa mengembalikan treeId member', async () => {
+  it('normal path returns the member treeId', async () => {
     const prisma = buildMockPrisma({ treeId: 't9' });
     await expect(resolveTreeIdForMember(prisma, MEMBER_ID)).resolves.toBe('t9');
   });
@@ -82,7 +83,7 @@ describe('encryptEventForWrite', () => {
     rmSync(keyDir, { recursive: true, force: true });
   });
 
-  it('fail-open tanpa env: plaintext JSON dengan encrypted false', () => {
+  it('fail-open without env: plaintext JSON with encrypted false', () => {
     delete process.env.STMG_MASTER_KEY;
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const payload = { memberId: MEMBER_ID, note: 'isi sensitif' };
@@ -91,7 +92,7 @@ describe('encryptEventForWrite', () => {
       expect(result.encrypted).toBe(false);
       expect(result.stored).toBe(JSON.stringify(payload));
       expect(warnSpy).toHaveBeenCalledOnce();
-      // Peringatan tidak boleh memuat isi payload.
+      // The warning must not include the payload contents.
       const warnText = warnSpy.mock.calls.map((c) => String(c[0])).join(' ');
       expect(warnText).not.toContain('isi sensitif');
     } finally {
@@ -99,7 +100,7 @@ describe('encryptEventForWrite', () => {
     }
   });
 
-  it('round-trip terenkripsi dengan master key 32 byte acak', () => {
+  it('encrypted round-trip with a random 32-byte master key', () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const payload = { memberId: MEMBER_ID, action: 'erase', n: 42 };
     const result = encryptEventForWrite(TREE_ID, payload);
@@ -126,7 +127,7 @@ describe('filterEventsByMember', () => {
     payloadJson: JSON.stringify(payload),
   });
 
-  it('row legacy plaintext lolos tanpa DEK', () => {
+  it('legacy plaintext row passes through without a DEK', () => {
     const rowM1 = legacyRow({ memberId: MEMBER_ID, a: 1 });
     const rowM2 = legacyRow({ memberId: 'm2', a: 2 });
     const result = filterEventsByMember([rowM1, rowM2], null, keyId, MEMBER_ID);
@@ -135,7 +136,7 @@ describe('filterEventsByMember', () => {
     expect(result[0].payloadJson).toBe(rowM1.payloadJson);
   });
 
-  it('row terenkripsi terfilter benar, payloadJson asli dipertahankan', () => {
+  it('encrypted row is filtered correctly, the original payloadJson is preserved', () => {
     const rowM1 = encRow({ memberId: MEMBER_ID, a: 1 });
     const rowM2 = encRow({ memberId: 'm2', a: 2 });
     const result = filterEventsByMember([rowM1, rowM2], dek, keyId, MEMBER_ID);
@@ -145,10 +146,10 @@ describe('filterEventsByMember', () => {
     expect(result[0].payloadJson.startsWith('v1:')).toBe(true);
   });
 
-  it('row tampered di-skip tanpa melempar, row lain tetap lolos', () => {
+  it('tampered row is skipped without throwing, other rows still pass', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const intact = encRow({ memberId: MEMBER_ID, a: 1 }).payloadJson;
-    // Rusak 4 karakter terakhir segmen cipher supaya auth tag GCM gagal.
+    // Corrupt the last 4 characters of the cipher segment so the GCM auth tag fails.
     const tampered = intact.slice(0, -4) + 'AAAA';
     expect(tampered).not.toBe(intact);
     const rowGood = legacyRow({ memberId: MEMBER_ID, a: 9 });
@@ -170,7 +171,7 @@ describe('filterEventsByMember', () => {
     }
   });
 
-  it('row terenkripsi dengan dek null di-skip', () => {
+  it('encrypted row with a null dek is skipped', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const rowEnc = encRow({ memberId: MEMBER_ID, a: 1 });
     try {
@@ -203,24 +204,24 @@ describe('resolveDekOrNull', () => {
     rmSync(keyDir, { recursive: true, force: true });
   });
 
-  it('sukses: mengembalikan dek dan keyId saat master key tersedia', () => {
+  it('success: returns dek and keyId when the master key is available', () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const resolved = resolveDekOrNull(TREE_ID);
     expect(resolved).not.toBeNull();
     expect(resolved?.dek.length).toBe(32);
     expect(resolved?.keyId).toBe('k1');
-    // Konsisten dengan getOrCreateDek untuk treeId yang sama.
+    // Consistent with getOrCreateDek for the same treeId.
     const direct = getOrCreateDek(TREE_ID);
     expect(resolved?.dek.equals(direct.dek)).toBe(true);
     expect(resolved?.keyId).toBe(direct.keyId);
   });
 
-  it('null saat gagal: master key kosong tidak melempar', () => {
+  it('null on failure: an empty master key does not throw', () => {
     delete process.env.STMG_MASTER_KEY;
     expect(resolveDekOrNull(TREE_ID)).toBeNull();
   });
 
-  it('null saat treeId tidak valid pola', () => {
+  it('null when treeId does not match the pattern', () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     expect(resolveDekOrNull('tree invalid!')).toBeNull();
   });
@@ -239,7 +240,7 @@ describe('listMemberEventRows', () => {
     payloadJson: JSON.stringify(payload),
   });
 
-  it('row terenkripsi milik member dikembalikan sebagai JSON plaintext', () => {
+  it('encrypted row owned by the member is returned as plaintext JSON', () => {
     const rowM1 = encRow({ memberId: MEMBER_ID, note: 'rahasia' });
     const result = listMemberEventRows([rowM1], dek, keyId, MEMBER_ID);
     expect(result).toHaveLength(1);
@@ -251,13 +252,13 @@ describe('listMemberEventRows', () => {
     });
   });
 
-  it('row terenkripsi bukan milik member di-skip', () => {
+  it('encrypted row not owned by the member is skipped', () => {
     const rowM2 = encRow({ memberId: 'm2', note: 'orang lain' });
     const result = listMemberEventRows([rowM2], dek, keyId, MEMBER_ID);
     expect(result).toHaveLength(0);
   });
 
-  it('row v1 dengan dek null di-skip dengan console.error', () => {
+  it('v1 row with a null dek is skipped with console.error', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const rowEnc = encRow({ memberId: MEMBER_ID, a: 1 });
     try {
@@ -269,7 +270,7 @@ describe('listMemberEventRows', () => {
     }
   });
 
-  it('row legacy milik member lolos apa adanya dengan payloadJson asli', () => {
+  it('legacy row owned by the member passes through unchanged with the original payloadJson', () => {
     const rowLegacy = legacyRow({ memberId: MEMBER_ID, a: 1 });
     const result = listMemberEventRows([rowLegacy], dek, keyId, MEMBER_ID);
     expect(result).toHaveLength(1);
@@ -277,7 +278,7 @@ describe('listMemberEventRows', () => {
     expect(result[0].payloadJson).toBe(rowLegacy.payloadJson);
   });
 
-  it('row legacy bukan JSON valid di-skip dengan console.error', () => {
+  it('legacy row that is not valid JSON is skipped with console.error', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const rowBroken = { type: 'erasure.requested', payloadJson: 'bukan json' };
     const rowGood = legacyRow({ memberId: MEMBER_ID, a: 2 });
@@ -297,10 +298,11 @@ describe('listMemberEventRows', () => {
   });
 });
 
-// Kasus multi-key read v423 slice 3b1: keyId dibaca dari envelope row
-// sehingga event generasi kunci lama tetap terbaca lewat resolver DEK per
-// keyId, dengan fallback ke pasangan dek dan keyId parameter.
-describe('multi-key read dengan resolver DEK per keyId', () => {
+// Multi-key read cases v423 slice 3b1: the keyId is read from the row
+// envelope so events written under an older key generation still read back
+// through a per-keyId DEK resolver, falling back to the dek/keyId parameter
+// pair.
+describe('multi-key read with a per-keyId DEK resolver', () => {
   let keyDir = '';
   let originalMaster: string | undefined;
   let originalKeyDir: string | undefined;
@@ -326,7 +328,7 @@ describe('multi-key read dengan resolver DEK per keyId', () => {
     rmSync(keyDir, { recursive: true, force: true });
   });
 
-  it('(a) dua row keyId beda hasil rotasi terbaca satu pemanggilan listMemberEventRows', () => {
+  it('(a) two rows with different keyIds from a rotation read back in one listMemberEventRows call', () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const lama = getOrCreateDek(TREE_ID);
     expect(lama.keyId).toBe('k1');
@@ -365,9 +367,9 @@ describe('multi-key read dengan resolver DEK per keyId', () => {
     });
   });
 
-  it('(b) resolver null untuk keyId tak dikenal: skip tanpa crash, fallback lama tetap membaca', () => {
+  it('(b) resolver null for an unknown keyId: skipped without crashing, the legacy fallback still reads', () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
-    // Pastikan k1 ada di disk, k99 sengaja tidak pernah dibuat.
+    // Make sure k1 exists on disk; k99 is deliberately never created.
     getOrCreateDek(TREE_ID);
     const dekLiar = randomBytes(32);
     const rowMisterius = {
@@ -380,7 +382,7 @@ describe('multi-key read dengan resolver DEK per keyId', () => {
     const resolver = resolveDekForKeyId(TREE_ID);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      // Tanpa dek param: row di-skip dengan console.error, tidak melempar.
+      // Without a dek param: the row is skipped with console.error, no throw.
       const skipped = listMemberEventRows(
         [rowMisterius],
         null,
@@ -390,7 +392,7 @@ describe('multi-key read dengan resolver DEK per keyId', () => {
       );
       expect(skipped).toHaveLength(0);
       expect(errorSpy).toHaveBeenCalled();
-      // Dengan dek param dan keyId param yang cocok: fallback jalur lama.
+      // With a matching dek param and keyId param: the legacy fallback path.
       errorSpy.mockClear();
       const fallback = listMemberEventRows(
         [rowMisterius],
@@ -410,7 +412,7 @@ describe('multi-key read dengan resolver DEK per keyId', () => {
     }
   });
 
-  it('(c) filterEventsByMember dengan resolver membaca dua generasi kunci sekaligus', () => {
+  it('(c) filterEventsByMember with the resolver reads two key generations at once', () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const lama = getOrCreateDek(TREE_ID);
     const baru = rotateDek(TREE_ID);
@@ -443,7 +445,7 @@ describe('multi-key read dengan resolver DEK per keyId', () => {
     expect(result[1].payloadJson.startsWith('v1:')).toBe(true);
   });
 
-  it('row v2 dengan resolver dan memberId cocok terbaca sebagai JSON plaintext', () => {
+  it('v2 row with the resolver and a matching memberId reads back as plaintext JSON', () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const { dek, keyId } = getOrCreateDek(TREE_ID);
     const rowV2 = {
@@ -469,7 +471,7 @@ describe('multi-key read dengan resolver DEK per keyId', () => {
     });
   });
 
-  it('(d) row v2 dengan memberId salah di-skip tanpa crash, row lain tetap lolos', () => {
+  it('(d) v2 row with the wrong memberId is skipped without crashing, other rows still pass', () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const { dek, keyId } = getOrCreateDek(TREE_ID);
     const rowV2Salah = {
@@ -486,8 +488,9 @@ describe('multi-key read dengan resolver DEK per keyId', () => {
     const resolver = resolveDekForKeyId(TREE_ID);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      // memberId pemanggil m9 berbeda dari MEMBER_ID saat enkripsi, AAD
-      // GCM pasti gagal: row di-skip, bukan crash, row aman tetap lolos.
+      // The caller memberId m9 differs from the MEMBER_ID used at encryption
+      // time, so the GCM AAD must fail: the row is skipped, not a crash, and
+      // the safe row still passes.
       const result = listMemberEventRows(
         [rowV2Salah, rowAman],
         dek,

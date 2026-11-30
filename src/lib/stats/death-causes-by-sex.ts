@@ -1,48 +1,47 @@
 /**
- * Death causes by sex (v334 fase i): modul PURE untuk frekuensi
- * penyebab kematian (2 CAUS di bawah 1 DEAT) dipecah per sex.
- * Perluasan alami v332 death-causes-topn (1a5502d), kalibrasi
- * eksternal WHO Global Health Estimates: top penyebab kematian
- * berbeda per sex. Banding WHO opsional, top-N andalkan data
- * pohon sendiri.
+ * Death causes by sex (v334 phase i): pure module for the frequency of death
+ * causes (2 CAUS under 1 DEAT) split per sex. A natural extension of v332
+ * death-causes-topn (1a5502d); external calibration is the WHO Global Health
+ * Estimates, where top causes of death differ by sex. The WHO comparison is
+ * optional, top-N relies on the tree's own data.
  *
- * DEFINISI: input array item { cause: string, sex: string },
- * satu entri per kematian ber-CAUS. Normalisasi cause case-folded
- * pola jangkar v332: trim, lowercase, collapse whitespace beruntun
- * jadi satu spasi. Sex: trim lalu uppercase; sex selain F dan M
- * (termasuk sex kosong atau whitespace) masuk seri U.
+ * DEFINITION: input is an array of items { cause: string, sex: string }, one
+ * entry per death with CAUS. Cause normalization is case-folded with the v332
+ * anchor pattern: trim, lowercase, collapse consecutive whitespace into one
+ * space. Sex: trim then uppercase; a sex other than F and M (including an
+ * empty or whitespace sex) goes into the U series.
  *
- * Cause kosong atau whitespace saja dibuang diam dan dihitung di
- * excludedEmpty; entri dengan keduanya kosong dihitung excludedEmpty
- * saja (keputusan buang ditentukan cause, bukan dua-duanya).
+ * An empty or whitespace-only cause is dropped silently and counted in
+ * excludedEmpty; an entry where both are empty is counted in excludedEmpty
+ * once (the drop decision is driven by cause, not by both).
  *
- * TIGA seri independen F, M, U SELALU ada di output walau kosong.
- * Setiap seri: items urut count desc, tie-break alphabetical asc
- * locale-independent, dipotong limit yang sama, plus totalValid
- * per seri. distinctCount = cause normalized unik LINTAS seri.
- * totalValid global = entri yang masuk hitung.
+ * THREE independent series F, M, U are ALWAYS present in the output even when
+ * empty. Each series: items ordered count desc, tie-break alphabetical asc,
+ * locale-independent, truncated by the same limit, plus totalValid per
+ * series. distinctCount = unique normalized causes ACROSS series. Global
+ * totalValid = entries that entered the count.
  *
- * Parser strict (pola v332): input bukan array, elemen bukan
- * objek, cause hilang bukan string, atau sex hilang bukan string
- * LEMPAR Error ber-index dengan prefiks death-causes-by-sex.
- * limit wajib integer >= 1 selain itu LEMPAR Error, tanpa default.
+ * Strict parser (pattern v332): input not an array, element not an object,
+ * cause missing or not a string, or sex missing or not a string THROWS an
+ * indexed Error prefixed with death-causes-by-sex. limit must be an integer
+ * >= 1, otherwise it THROWS, with no default.
  *
- * Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random.
+ * Purely deterministic: no I/O, no Date.now, no random.
  */
 
-/** Satu baris hasil: penyebab kematian ternormalisasi plus jumlah. */
+/** One result row: normalized death cause plus its count. */
 export interface DeathCauseRow {
   cause: string
   count: number
 }
 
-/** Satu seri sex: top-N items plus total entri valid seri itu. */
+/** One sex series: top-N items plus the number of valid entries in that series. */
 export interface DeathCausesBySexSeries {
   items: DeathCauseRow[]
   totalValid: number
 }
 
-/** Hasil lengkap top-N penyebab kematian dipecah per sex. */
+/** Full top-N death cause result split per sex. */
 export interface DeathCausesBySexResult {
   series: {
     F: DeathCausesBySexSeries
@@ -54,66 +53,66 @@ export interface DeathCausesBySexResult {
   excludedEmpty: number
 }
 
-/** Kunci seri yang selalu hadir di output. */
+/** Series keys that are always present in the output. */
 const SERIES_KEYS = ['F', 'M', 'U'] as const
 type SeriesKey = (typeof SERIES_KEYS)[number]
 
 /**
- * Normalisasi cause case-folded pola jangkar v332: trim, lowercase,
- * collapse whitespace beruntun jadi satu spasi.
+ * Normalize cause case-folded per the v332 anchor pattern: trim, lowercase,
+ * collapse consecutive whitespace into a single space.
  */
 function normalizeCause(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
-/** Normalisasi sex: trim lalu uppercase. */
+/** Normalize sex: trim then uppercase. */
 function normalizeSex(raw: string): string {
   return raw.trim().toUpperCase()
 }
 
-/** Petakan sex ternormalisasi ke kunci seri: F dan M apa adanya, lainnya U. */
+/** Map a normalized sex to a series key: F and M as is, anything else U. */
 function seriesKeyOf(sex: string): SeriesKey {
   return sex === 'F' || sex === 'M' ? sex : 'U'
 }
 
-/** Validasi limit: integer >= 1 selain itu lempar Error. */
+/** Validate the limit: an integer >= 1, otherwise throw an Error. */
 function assertLimit(limit: number): void {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-    throw new Error('death-causes-by-sex: limit wajib integer >= 1')
+    throw new Error('death-causes-by-sex: limit must be an integer >= 1')
   }
 }
 
-/** Validasi satu item cause plus sex ber-index; bentuk salah LEMPAR Error. */
+/** Validate one indexed cause plus sex item; a malformed shape THROWS. */
 function assertItem(raw: unknown, index: number): { cause: string; sex: string } {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`death-causes-by-sex item[${index}]: hilang atau bukan objek`)
+    throw new Error(`death-causes-by-sex item[${index}]: missing or not an object`)
   }
   const item = raw as Record<string, unknown>
   if (typeof item.cause !== 'string') {
-    throw new Error(`death-causes-by-sex item[${index}].cause: hilang atau bukan string`)
+    throw new Error(`death-causes-by-sex item[${index}].cause: missing or not a string`)
   }
   if (typeof item.sex !== 'string') {
-    throw new Error(`death-causes-by-sex item[${index}].sex: hilang atau bukan string`)
+    throw new Error(`death-causes-by-sex item[${index}].sex: missing or not a string`)
   }
   return { cause: item.cause, sex: item.sex }
 }
 
 /**
- * Parser strict: menerima array objek berpasangan cause plus sex.
- * Payload salah LEMPAR Error ber-index dengan prefiks
- * death-causes-by-sex, tidak pernah silent-filter.
+ * Strict parser: accepts an array of objects pairing cause plus sex. A
+ * malformed payload THROWS an indexed Error prefixed with
+ * death-causes-by-sex, never a silent filter.
  */
 export function parseDeathCausesBySex(payload: unknown): Array<{ cause: string; sex: string }> {
   if (!Array.isArray(payload)) {
-    throw new Error('death-causes-by-sex: payload bukan array')
+    throw new Error('death-causes-by-sex: payload is not an array')
   }
   return payload.map((item, index) => assertItem(item, index))
 }
 
 /**
- * Top-N penyebab kematian per sex: agregasi frekuensi case-folded
- * dalam tiga seri independen F, M, U, urutan count desc tie-break
- * alphabetical asc, tiap seri dipotong limit yang sama.
+ * Top-N death causes per sex: case-folded frequency aggregation across three
+ * independent series F, M, U, order count desc tie-break alphabetical asc,
+ * each series truncated by the same limit.
  */
 export function deathCausesBySex(input: unknown, limit: number): DeathCausesBySexResult {
   assertLimit(limit)

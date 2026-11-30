@@ -1,11 +1,11 @@
 /**
- * Stub tipe ambient untuk self-check TS tests/perf (test-only).
+ * Ambient type stub for the tests/perf TS self-check (test-only).
  *
- * Program TS perf sengaja TIDAK menarik src/ (ratusan error type
- * pra-eksisting di luar cakupan baseline ini, dilarang disentuh).
- * Alias @ dinonaktifkan di tsconfig.json perf sehingga import
- * runtime vitest tetap menunjuk fixture asli lewat alias di
- * vitest.perf.config.ts, sementara tsc memakai stub di bawah.
+ * The perf TS program deliberately does NOT pull in src/ (hundreds of
+ * pre-existing type errors outside this baseline scope, which must not be touched).
+ * The @ alias is disabled in the perf tsconfig.json so vitest runtime imports
+ * still point at the real fixture through the alias in
+ * vitest.perf.config.ts, while tsc uses the stub below.
  */
 declare module '@/components/FamilyTree/__perf__/perf-graph-fixtures' {
   /* eslint-disable @typescript-eslint/no-explicit-any */

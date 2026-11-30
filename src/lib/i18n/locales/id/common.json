@@ -2,6 +2,10 @@
   "app": {
     "brand": "FamilyTree"
   },
+  "common": {
+    "close": "Tutup",
+    "done": "Selesai"
+  },
   "offline": {
     "banner": "Data dimuat dari perangkat karena koneksi terputus",
     "reconnect": {
@@ -200,6 +204,41 @@
       }
     },
     "gedcom": {
+      "title": "Impor GEDCOM Silsilah (.ged / .gdz)",
+      "dropTitle": "Seret & letakkan file GEDCOM di sini",
+      "dropSubtitle": "Mendukung format file .ged dan arsip terkompresi .gdz (maks 15MB)",
+      "fileInput": "Pilih file GEDCOM",
+      "browse": "Pilih dari Komputer",
+      "chooseAnother": "Ganti File",
+      "applyButton": "Terapkan Impor ke Pohon",
+      "cancel": "Batal",
+      "successTitle": "Impor Silsilah Berhasil!",
+      "successSubtitle": "Data silsilah telah berhasil dimasukkan ke dalam basis data pohon aktif.",
+      "createdMembers": "Individu Dibuat:",
+      "createdRelations": "Relasi Dibuat:",
+      "problemsTitle": "Peringatan Struktur Baris",
+      "problemLine": "Baris {{line}}",
+      "stats": {
+        "individuals": "Individu",
+        "families": "Famili",
+        "notes": "Catatan",
+        "problems": "Baris Bermasalah"
+      },
+      "progress": {
+        "parsing": "Menyiapkan plan impor...",
+        "writing": "Menerapkan data ke database pohon...",
+        "done": "Impor selesai dengan sukses!"
+      },
+      "errors": {
+        "invalidExtension": "Ekstensi file harus .ged atau .gdz",
+        "tooLarge": "Ukuran file melebihi batas maksimal 15MB",
+        "archiveUnreadable": "Gagal membaca arsip GEDCOM/GEDZIP",
+        "parseFailed": "Gagal mem-parsing isi file GEDCOM",
+        "readFailed": "Gagal membaca file",
+        "empty": "Tidak ada individu valid ditemukan dalam file GEDCOM",
+        "applyFailed": "Terjadi kesalahan saat menerapkan impor",
+        "problemLineStructure": "Struktur baris tidak lengkap (level tanpa tag)"
+      },
       "server": {
         "apply": "Terapkan impor ke server",
         "applySummary": "{{members}} anggota dan {{relations}} relasi dibuat, {{skipped}} relasi dilewati, {{failed}} anggota gagal.",
@@ -291,7 +330,13 @@
     "created": "Dibuat {{date}}",
     "emptyTitle": "Belum Ada Silsilah",
     "emptyDesc": "Mulai dengan membuat silsilah pertama Anda",
-    "createFirst": "Buat Silsilah Pertama"
+    "createFirst": "Buat Silsilah Pertama",
+    "seedTemplateUnavailable": "Template data tidak tersedia: penyimpanan ini tidak mendukung pengisian contoh.",
+    "seedPartialFailure_one": "Sebagian data contoh gagal dibuat ({{count}} masalah); sisa pohon tetap bisa dipakai",
+    "seedPartialFailure_other": "Sebagian data contoh gagal dibuat ({{count}} masalah); sisa pohon tetap bisa dipakai",
+    "seedFailed": "Gagal membuat pohon dari template. Coba lagi.",
+    "seedPickBusy": "Menyiapkan contoh silsilah...",
+    "dedupMergeReason": "Merge duplikat hasil review: pasangan {{pairId}} diterima reviewer (ACCEPT)"
   },
   "createModal": {
     "title": "Buat Silsilah Keluarga Baru",
@@ -607,7 +652,30 @@
     "proposeFailed": "Gagal mengirim usulan."
   },
   "dedupReview": {
-    "open": "Cek Duplikat"
+    "open": "Cek Duplikat",
+    "score": "skor",
+    "decision": {
+      "accept": "Terima",
+      "reject": "Bukan orang sama",
+      "skip": "Ragu"
+    },
+    "reason": {
+      "sameFirstName": "nama depan sama",
+      "sameLastName": "nama belakang sama",
+      "sameBirthYear": "tahun lahir sama"
+    },
+    "section": {
+      "strong": "Kemiripan kuat",
+      "review": "Perlu ditinjau"
+    },
+    "empty": {
+      "strong": "tidak ada kandidat kemiripan kuat",
+      "review": "tidak ada kandidat yang perlu ditinjau"
+    },
+    "summary": {
+      "strong": "kuat",
+      "review": "tinjau"
+    }
   },
   "dedup": {
     "entry": {
@@ -738,7 +806,19 @@
   "memberEdit": {
     "privacyStatus": "Status Privasi",
     "privacyShared": "Dibagikan, sertakan dalam ekspor silsilah publik",
-    "privacyPrivate": "Privat, samarkan dalam ekspor silsilah publik"
+    "privacyPrivate": "Privat, samarkan dalam ekspor silsilah publik",
+    "dedup": {
+      "title": "Kemungkinan data duplikat terdeteksi",
+      "closeAria": "Tutup peringatan duplikat",
+      "score": "skor",
+      "ack": "Saya sudah memeriksa, data ini memang berbeda",
+      "nonBlocking": "Simpan tetap dapat dilanjutkan, dengan atau tanpa centang di atas.",
+      "reason": {
+        "SAME_FIRST_NAME": "Nama depan sama",
+        "SAME_LAST_NAME": "Nama belakang sama",
+        "SAME_BIRTH_YEAR": "Tahun lahir sama"
+      }
+    }
   },
   "consent": {
     "title": "Persetujuan",
@@ -859,6 +939,9 @@
     "deleteConfirm": "Hapus",
     "deleting": "Menghapus",
     "deleteSukses": "Komentar telah dihapus."
+  },
+  "kinship": {
+    "noOther": "tidak ada hubungan lain"
   },
   "relationshipPrivacy": {
     "title": "Privasi relasi keluarga",

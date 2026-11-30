@@ -1,7 +1,7 @@
 /**
- * Modul pure alur consent withdrawal tracking (STG v115-i).
+ * Pure module for the consent withdrawal tracking flow (STG v115-i).
  * GDPR Art. 12(3) & Art. 17(3).
- * Tanpa import dari server, prisma, atau store.
+ * No imports from server, prisma, or store.
  */
 
 export type WithdrawalEventType = 'request' | 'extend' | 'refuse' | 'resolve';
@@ -22,14 +22,14 @@ export interface WithdrawalState {
   complaintInfo: string | null;
 }
 
-/** Tenggat pemenuhan penarikan consent: 30 hari (GDPR Art. 12(3)). */
+/** Compliance deadline for consent withdrawal: 30 days (GDPR Art. 12(3)). */
 export const WITHDRAWAL_DUE_DAYS = 30;
 
 const DUE_MS = WITHDRAWAL_DUE_DAYS * 24 * 60 * 60 * 1000;
 
 function requireIso(value: string, label: string): void {
   if (Number.isNaN(Date.parse(value))) {
-    throw new Error(`${label} bukan timestamp ISO 8601 yang valid: ${String(value)}`);
+    throw new Error(`${label} is not a valid ISO 8601 timestamp: ${String(value)}`);
   }
 }
 
@@ -46,7 +46,7 @@ export function recordWithdrawalRequest(now: string): WithdrawalEvent {
 export function extendWithdrawalWindow(now: string, reason: string, currentDueAt?: string): WithdrawalEvent {
   requireIso(now, 'now');
   if (!reason || typeof reason !== 'string' || reason.trim() === '') {
-    throw new Error('Alasan perpanjangan wajib diisi');
+    throw new Error('Extension reason is required');
   }
   const baseMs = currentDueAt && !Number.isNaN(Date.parse(currentDueAt)) ? Date.parse(currentDueAt) : Date.parse(now);
   const due = new Date(baseMs + DUE_MS).toISOString();
@@ -60,10 +60,10 @@ export function extendWithdrawalWindow(now: string, reason: string, currentDueAt
 
 export function recordWithdrawalRefusal(reason: string, complaintInfo: string): WithdrawalEvent {
   if (!reason || typeof reason !== 'string' || reason.trim() === '') {
-    throw new Error('Alasan penolakan wajib diisi');
+    throw new Error('Refusal reason is required');
   }
   if (!complaintInfo || typeof complaintInfo !== 'string' || complaintInfo.trim() === '') {
-    throw new Error('Informasi hak komplain wajib diisi (GDPR Art. 17(3))');
+    throw new Error('Complaint rights information is required (GDPR Art. 17(3))');
   }
   const now = new Date().toISOString();
   return {

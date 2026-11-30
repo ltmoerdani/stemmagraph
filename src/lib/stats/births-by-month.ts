@@ -1,34 +1,32 @@
 /**
- * Births by month (v339 fase i): modul PURE untuk agregasi kelahiran
- * per bulan kalender dan identifikasi bulan puncak kelahiran, pilar
- * statistik pohon VISION-stemmagraph. Jangkar: magicsunday/
- * webtrees-statistics getBirthsByMonth (baris 381,
- * translateMonthKeys(eventRepository->eventsByMonth('BIRT'))),
- * pasangan simetris death-seasonality v312 (getDeathsByMonth baris
- * 422). Rujukan pola, bukan salinan kode. Tanpa import server/,
- * tanpa prisma, tanpa fetch: murni transformasi array entri menjadi
- * angka.
+ * Births by month (v339 phase i): pure module for birth aggregation per
+ * calendar month plus identification of the peak birth month, tree statistics
+ * pillar of VISION-stemmagraph. Anchor: magicsunday/webtrees-statistics
+ * getBirthsByMonth (line 381,
+ * translateMonthKeys(eventRepository->eventsByMonth('BIRT'))), the symmetric
+ * counterpart of death-seasonality v312 (getDeathsByMonth line 422). Pattern
+ * reference, not a code copy. No server/ imports, no prisma, no fetch: a pure
+ * transformation of an entry array into numbers.
  *
- * Kontrak: computeBirthsByMonth(entries) menerima daftar entri
- * { birthDate: string } (dated-only) dan menghasilkan:
- *   birthsByMonth: 12 angka, indeks 0 = Januari sampai 11 = Desember;
- *   total: jumlah seluruh kelahiran terhitung;
- *   peakMonth: indeks bulan dengan count tertinggi, tie memilih
- *   indeks terkecil; peakCount: count pada bulan tersebut; keduanya
- *   NULL saat total 0 (pola nullable jangkar).
+ * Contract: computeBirthsByMonth(entries) accepts a list of { birthDate:
+ * string } entries (dated-only) and produces:
+ *   birthsByMonth: 12 numbers, index 0 = January through 11 = December;
+ *   total: sum of all counted births;
+ *   peakMonth: index of the month with the highest count, ties pick the
+ *   smallest index; peakCount: the count in that month; both are NULL when
+ *   total is 0 (anchor nullable pattern).
  *
- * Parsing strict ber-index pola v338 (prefiks births-by-month):
- * input bukan array, entri bukan objek, birthDate hilang atau bukan
- * string, format bukan YYYY-MM-DD, bulan di luar 1 sampai 12, atau
- * tanggal tidak valid secara kalender (termasuk 29 Feb non-kabisat)
- * DILEMPAR Error ber-index, bukan difilter diam-diam (preseden
- * koreksi QA v308). Tanggal BCE atau non-Gregorian yang gagal parse
- * juga melempar Error dengan pesan eksplisit; dukungan penuhnya di
- * luar scope fase i.
+ * Strict indexed parsing pattern v338 (prefix births-by-month): input not an
+ * array, entry not an object, birthDate missing or not a string, format not
+ * YYYY-MM-DD, month outside 1 to 12, or a calendar-invalid date (including 29
+ * Feb in a non-leap year) THROW an indexed Error instead of being silently
+ * filtered (QA correction precedent v308). A BCE or non-Gregorian date that
+ * fails to parse also throws an Error with an explicit message; full support
+ * is outside the scope of phase i.
  *
- * Deterministik: nihil randomness, nihil jam sistem di jalur data.
- * Akumulasi dilakukan per indeks bulan sehingga urutan input tidak
- * memengaruhi output.
+ * Deterministic: no randomness, no system clock on the data path.
+ * Accumulation happens per month index so input order does not affect the
+ * output.
  */
 
 export interface BirthsByMonthRecord {
@@ -58,12 +56,12 @@ function daysInMonth(year: number, month: number): number {
 function parseStrictIsoDateMonth(raw: unknown, index: number): number {
   if (typeof raw !== 'string') {
     throw new Error(
-      `${ERROR_PREFIX}: entri index ${index} birthDate harus string`,
+      `${ERROR_PREFIX}: entry at index ${index} birthDate must be a string`,
     )
   }
   if (!DATE_PATTERN.test(raw)) {
     throw new Error(
-      `${ERROR_PREFIX}: entri index ${index} birthDate format bukan YYYY-MM-DD`,
+      `${ERROR_PREFIX}: entry at index ${index} birthDate format is not YYYY-MM-DD`,
     )
   }
   const year = Number(raw.slice(0, 4))
@@ -71,12 +69,12 @@ function parseStrictIsoDateMonth(raw: unknown, index: number): number {
   const day = Number(raw.slice(8, 10))
   if (month < 1 || month > 12) {
     throw new Error(
-      `${ERROR_PREFIX}: entri index ${index} birthDate bulan di luar 1 sampai 12`,
+      `${ERROR_PREFIX}: entry at index ${index} birthDate month out of range 1..12`,
     )
   }
   if (day < 1 || day > daysInMonth(year, month)) {
     throw new Error(
-      `${ERROR_PREFIX}: entri index ${index} birthDate bukan tanggal kalender valid`,
+      `${ERROR_PREFIX}: entry at index ${index} birthDate is not a valid calendar date`,
     )
   }
   return month
@@ -88,14 +86,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function computeBirthsByMonth(entries: unknown): BirthsByMonthResult {
   if (!Array.isArray(entries)) {
-    throw new Error(`${ERROR_PREFIX}: input harus array`)
+    throw new Error(`${ERROR_PREFIX}: input must be an array`)
   }
 
   const birthsByMonth: number[] = new Array<number>(12).fill(0)
   for (let index = 0; index < entries.length; index += 1) {
     const entry: unknown = entries[index]
     if (!isRecord(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} harus objek`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} must be an object`)
     }
     const month = parseStrictIsoDateMonth(entry.birthDate, index)
     birthsByMonth[month - 1] += 1

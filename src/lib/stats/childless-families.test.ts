@@ -6,13 +6,13 @@ import {
 const entry = (label: string, value: number) => ({ label, value })
 
 describe('computeChildlessFamilies', () => {
-  it('array kosong menghasilkan total 0 dan classes kosong tanpa throw', () => {
+  it('empty array yields total 0 and empty classes without throw', () => {
     const res = computeChildlessFamilies([])
     expect(res.total).toBe(0)
     expect(res.classes).toEqual([])
   })
 
-  it('satu entri: total dan classes mengikuti input', () => {
+  it('single entry: total and classes follow the input', () => {
     const res = computeChildlessFamilies([entry('No children', 5)])
     expect(res.total).toBe(5)
     expect(res.classes).toEqual([
@@ -20,7 +20,7 @@ describe('computeChildlessFamilies', () => {
     ])
   })
 
-  it('dua entri: urutan dipertahankan apa adanya', () => {
+  it('two entries: order preserved as given', () => {
     const res = computeChildlessFamilies([
       entry('Family childless', 3),
       entry('Have children', 7),
@@ -32,7 +32,7 @@ describe('computeChildlessFamilies', () => {
     ])
   })
 
-  it('total akurat menjumlahkan seluruh value', () => {
+  it('total sums every value accurately', () => {
     const res = computeChildlessFamilies([
       entry('Have children', 12),
       entry('Childless', 4),
@@ -41,17 +41,17 @@ describe('computeChildlessFamilies', () => {
     expect(res.total).toBe(25)
   })
 
-  it('pemetaan kind childless: label berisi childless tanpa kualifikasi', () => {
+  it('childless kind mapping: the label contains childless with no qualifier', () => {
     const res = computeChildlessFamilies([entry('Childless family', 2)])
     expect(res.classes[0].kind).toBe('childless')
   })
 
-  it('pemetaan kind withChildren: varian have children', () => {
+  it('withChildren kind mapping: the have children variant', () => {
     const res = computeChildlessFamilies([entry('Have children', 1)])
     expect(res.classes[0].kind).toBe('withChildren')
   })
 
-  it('pemetaan kind withChildren: varian with children dan has children', () => {
+  it('withChildren kind mapping: the with children and has children variants', () => {
     const res = computeChildlessFamilies([
       entry('With children', 1),
       entry('Has children', 1),
@@ -62,17 +62,17 @@ describe('computeChildlessFamilies', () => {
     ])
   })
 
-  it('pemetaan kind huruf besar campuran: case-insensitive', () => {
+  it('mixed-case kind mapping: case-insensitive', () => {
     const res = computeChildlessFamilies([entry('HAVE CHILDREN', 2)])
     expect(res.classes[0].kind).toBe('withChildren')
   })
 
-  it('pemetaan kind other: label lain netral', () => {
+  it('other kind mapping: any other label stays neutral', () => {
     const res = computeChildlessFamilies([entry('No children', 2)])
     expect(res.classes[0].kind).toBe('other')
   })
 
-  it('normalisasi tanda hubung dan spasi berlebih', () => {
+  it('normalises hyphens and excess whitespace', () => {
     const res = computeChildlessFamilies([
       entry('Childless   family', 1),
       entry('With  children', 1),
@@ -83,35 +83,35 @@ describe('computeChildlessFamilies', () => {
     ])
   })
 
-  it('input bukan array melempar Error ber-prefiks', () => {
+  it('non-array input throws a prefixed Error', () => {
     expect(() => computeChildlessFamilies('nope')).toThrowError(
       /^childless-families:/,
     )
   })
 
-  it('entri bukan objek melempar Error ber-prefiks', () => {
+  it('non-object entry throws a prefixed Error', () => {
     expect(() => computeChildlessFamilies([42])).toThrowError(
       /^childless-families:/,
     )
   })
 
-  it('label kosong melempar Error ber-prefiks', () => {
+  it('empty label throws a prefixed Error', () => {
     expect(() => computeChildlessFamilies([entry('   ', 1)]))
       .toThrowError(/^childless-families:/)
   })
 
-  it('label bukan string melempar Error ber-prefiks', () => {
+  it('a non-string label throws a prefixed Error', () => {
     expect(() =>
       computeChildlessFamilies([{ label: 7, value: 1 }]),
     ).toThrowError(/^childless-families:/)
   })
 
-  it('value negatif melempar Error ber-prefiks', () => {
+  it('negative value throws a prefixed Error', () => {
     expect(() => computeChildlessFamilies([entry('Childless', -1)]))
       .toThrowError(/^childless-families:/)
   })
 
-  it('value pecahan melempar Error ber-prefiks', () => {
+  it('a fractional value throws a prefixed Error', () => {
     expect(() => computeChildlessFamilies([entry('Childless', 1.5)]))
       .toThrowError(/^childless-families:/)
   })

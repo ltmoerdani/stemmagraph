@@ -1,105 +1,105 @@
-# Peta Spek Sourcing GEDCOM 7 untuk Model Data Stemmagraph
+# GEDCOM 7 Sourcing Spec Map for the Stemmagraph Data Model
 
-Dokumen ini memetakan struktur sourcing GEDCOM 7.0 ke model data Stemmagraph, mencakup SOURCE_RECORD, SOURCE_CITATION, QUAY, dan PLAC beserta dua edge kasus spek dan aturan parity round-trip. Peta ini menjadi acuan desain skema entitas Source/Citation sebelum implementasi parser import dan export dimulai.
+This document maps the GEDCOM 7.0 sourcing structure onto the Stemmagraph data model, covering SOURCE_RECORD, SOURCE_CITATION, QUAY, and PLAC along with the two spec edge cases and the round-trip parity rules. This map is the reference for designing the schema of the Source/Citation entities before implementation of the import and export parser begins.
 
-## AC1: Pemetaan SOURCE_RECORD
+## AC1: SOURCE_RECORD Mapping
 
-SOURCE_RECORD (tag `SOUR` pada level record) membawa metadata satu sumber genealogi. Tabel berikut merinci substructure yang diizinkan beserta kardinalitasnya sesuai spek GEDCOM 7.
+SOURCE_RECORD (the `SOUR` tag at record level) carries the metadata of a single genealogical source. The following table details the substructures it allows along with their cardinality per the GEDCOM 7 spec.
 
-| Substructure | Kardinalitas | Keterangan |
+| Substructure | Cardinality | Description |
 |---|---|---|
-| ABBR | {0:1} | Nama singkat sumber |
-| AUTH | {0:1} | Pembuat sumber |
-| PUBL | {0:1} | Keterangan publikasi |
-| TEXT | {0:1} | Kutipan teks dari sumber |
-| TITL | {0:1} | Judul sumber |
-| DATA | {0:1} | Data yang diambil dari sumber |
-| REPO | {0:M} | Arsip tempat sumber disimpan |
-| EXID | {0:M} | Identifier eksternal |
-| NOTE | {0:M} | Catatan lokal |
+| ABBR | {0:1} | Short name of the source |
+| AUTH | {0:1} | Creator of the source |
+| PUBL | {0:1} | Publication details |
+| TEXT | {0:1} | Text excerpt from the source |
+| TITL | {0:1} | Title of the source |
+| DATA | {0:1} | Data taken from the source |
+| REPO | {0:M} | Repository where the source is held |
+| EXID | {0:M} | External identifier |
+| NOTE | {0:M} | Local note |
 | SNOTE | {0:M} | Shared note |
-| OBJE | {0:M} | Objek multimedia |
-| UID | {0:M} | Identifier unik stabil |
-| CHAN | {0:1} | Timestamp perubahan terakhir |
-| CREA | {0:1} | Timestamp pembuatan record |
+| OBJE | {0:M} | Multimedia object |
+| UID | {0:M} | Stable unique identifier |
+| CHAN | {0:1} | Last-change timestamp |
+| CREA | {0:1} | Record creation timestamp |
 
-Sumber: https://gedcom.io/terms/v7/record-SOUR.html
+Source: https://gedcom.io/terms/v7/record-SOUR.html
 
-## AC2: Pemetaan SOURCE_CITATION
+## AC2: SOURCE_CITATION Mapping
 
-SOURCE_CITATION (tag `SOUR` bersarang di dalam record atau event lain) menautkan data klaim ke sumbernya. Payload citation berupa pointer ke sebuah SOURCE_RECORD.
+SOURCE_CITATION (the `SOUR` tag nested inside another record or event) links a claim's data to its source. The citation payload is a pointer to a SOURCE_RECORD.
 
-| Substructure | Kardinalitas | Keterangan |
+| Substructure | Cardinality | Description |
 |---|---|---|
-| PAGE | {0:1} | Lokasi rujukan di dalam sumber, misalnya halaman atau entri |
-| QUAY | {0:1} | Peringkat keandalan data dari citation ini |
-| SOUR-DATA | {0:1} | Detail data yang diperoleh dari sumber pada citation ini |
-| SOUR-EVEN | {0:1} | Event yang dicatat sumber tersebut |
-| NOTE | {0:M} | Catatan lokal pada citation |
-| OBJE | {0:M} | Objek multimedia pada citation |
-| SNOTE | {0:M} | Shared note pada citation |
+| PAGE | {0:1} | Reference location inside the source, for example a page or entry |
+| QUAY | {0:1} | Reliability ranking of the data from this citation |
+| SOUR-DATA | {0:1} | Detail of the data obtained from the source at this citation |
+| SOUR-EVEN | {0:1} | The event that source records |
+| NOTE | {0:M} | Local note on the citation |
+| OBJE | {0:M} | Multimedia object on the citation |
+| SNOTE | {0:M} | Shared note on the citation |
 
-Untuk citation tanpa SOURCE_RECORD, spek menyediakan pola voidPtr: payload pointer dibiarkan kosong dan informasi lokasi dituliskan lewat PAGE. Rekomendasi spek tetap menyarankan setiap citation menunjuk sebuah SOURCE_RECORD, sehingga pola voidPtr plus PAGE hanya untuk data lama atau kasus khusus.
+For a citation without a SOURCE_RECORD, the spec provides the voidPtr pattern: the pointer payload is left empty and the location information is written through PAGE. The spec recommendation still suggests that every citation point to a SOURCE_RECORD, so the voidPtr plus PAGE pattern is only for legacy data or special cases.
 
-Sumber: https://gedcom.io/terms/v7/SOUR.html
+Source: https://gedcom.io/terms/v7/SOUR.html
 
-## AC3: QUAY sebagai Enum 0-3
+## AC3: QUAY as a 0-3 Enum
 
-Nilai QUAY mengikuti enumset-QUAY berupa empat angka pilihan: 0, 1, 2, 3. Maknanya adalah peringkat kredibilitas (credibility ranking) yang dipakai untuk urutan tampilan di antarmuka. Pembaca tetap melakukan evaluasi sumbernya sendiri; nilai ini hanya penunjuk awal.
+QUAY values follow enumset-QUAY, four selectable numbers: 0, 1, 2, 3. Their meaning is a credibility ranking used for display order in the interface. Readers still evaluate the source themselves; this value is only an initial pointer.
 
-| Nilai | Makna |
+| Value | Meaning |
 |---|---|
-| 0 | Bukti tidak dapat dipercaya, estimasi bisa salah |
-| 1 | Keandalan dipertanyakan |
-| 2 | Bukti tidak langsung |
-| 3 | Bukti langsung dan jelas |
+| 0 | Evidence cannot be trusted, the estimate may be wrong |
+| 1 | Reliability is questionable |
+| 2 | Indirect evidence |
+| 3 | Direct and clear evidence |
 
-Sumber: https://gedcom.io/terms/v7/QUAY.html dan https://gedcom.io/types/enumset-QUAY.html
+Source: https://gedcom.io/terms/v7/QUAY.html and https://gedcom.io/types/enumset-QUAY.html
 
-## AC4: Pemetaan PLAC
+## AC4: PLAC Mapping
 
-Payload PLAC berupa daftar yurisdiksi yang dipisah koma, terurut dari wilayah terkecil ke terbesar (contoh: kelurahan, kota, provinsi, negara). Aturan pemetaannya sebagai berikut.
+The PLAC payload is a comma-separated list of jurisdictions, ordered from the smallest area to the largest (for example: subdistrict, city, province, country). The mapping rules are as follows.
 
-| Substructure | Kardinalitas | Keterangan |
+| Substructure | Cardinality | Description |
 |---|---|---|
-| FORM | {0:1} | Menentukan tipe setiap elemen dalam daftar yurisdiksi |
-| TRAN | {0:M} | Terjemahan nama tempat ke bahasa lain |
-| MAP | {0:1} | Koordinat (latitude dan longitude) |
+| FORM | {0:1} | Determines the type of each element in the jurisdiction list |
+| TRAN | {0:M} | Translation of the place name into another language |
+| MAP | {0:1} | Coordinates (latitude and longitude) |
 
-Nama wilayah yang mengandung koma dilarang karena akan merusak parsing daftar yurisdiksi. Spek juga mencatat deprecation: penggunaan EXID pada PLAC tanpa TYPE sudah tidak disarankan.
+Region names containing a comma are FORBIDDEN because they would break parsing of the jurisdiction list. The spec also notes a deprecation: using EXID on PLAC without TYPE is no longer recommended.
 
-Sumber: https://gedcom.io/terms/v7/PLAC.html
+Source: https://gedcom.io/terms/v7/PLAC.html
 
-## AC5: Dua Edge Kasus Spek
+## AC5: Two Spec Edge Cases
 
-### Nesting NOTE berisi SOURCE_CITATION
+### NOTE Nesting Containing SOURCE_CITATION
 
-NOTE boleh berisi SOURCE_CITATION, dan citation itu sendiri boleh berisi NOTE lagi, sehingga kedalaman nesting berpotensi tak berbatas secara spek. Strategi parser kami memberi batas depth eksplisit lewat konstanta `MAX_CITATION_DEPTH`; nilainya ditentukan saat implementasi.
+NOTE may contain SOURCE_CITATION, and that citation may itself contain NOTE again, so nesting depth is potentially unbounded per the spec. Our parser strategy imposes an explicit depth limit through the `MAX_CITATION_DEPTH` constant; its value is decided at implementation time.
 
-### Keterbatasan model sourcing
+### Sourcing Model Limitations
 
-Spek record-SOUR memperingatkan bahwa model sourcing GEDCOM diketahui insufficient untuk sebagian use case. Implikasinya untuk desain skema Stemmagraph: entitas Source dan Citation memakai superset kolom di atas struktur GEDCOM dengan nullability longgar, agar data yang tidak tercakup model tetap bisa ditampung tanpa migrasi besar.
+The record-SOUR spec warns that the GEDCOM sourcing model is known to be insufficient for some use cases. The implication for the Stemmagraph schema design: the Source and Citation entities use a superset of columns over the GEDCOM structure with loose nullability, so data the model does not cover can still be accommodated without a large migration.
 
-## AC6: Aturan Parity Round-Trip
+## AC6: Round-Trip Parity Rules
 
-Field berikut wajib lolos parity round-trip per field (nilai identik sebelum export dan sesudah import):
+The following fields are MANDATORY to pass per-field round-trip parity (identical value before export and after import):
 
 - AUTH
 - TITL
 - PAGE
 - QUAY
 - MAP
-- isi PLAC
-- urutan REPO/CALN
+- PLAC contents
+- REPO/CALN order
 
-Aturan validasi import:
+Import validation rules:
 
-1. Citation tanpa SOURCE_RECORD tetap sah selama memakai pola voidPtr plus PAGE.
-2. PLAC tanpa FORM tetap sah selama urutan yurisdisinya lowest-to-highest.
+1. A citation without a SOURCE_RECORD is still valid as long as it uses the voidPtr plus PAGE pattern.
+2. PLAC without FORM is still valid as long as its jurisdiction order is lowest-to-highest.
 
 ## References
 
-Semua URL diakses 2026-11-27, pembacaan first-hand oleh Sena.
+All URLs accessed 2026-11-27, first-hand reading by Sena.
 
 - https://gedcom.io/terms/v7/record-SOUR.html
 - https://gedcom.io/terms/v7/SOUR.html

@@ -1,22 +1,22 @@
-# KONTRAK V336-FIX-STG-DEATHS-BY-COUNTRY (PERBAIKAN QA)
+# CONTRACT V336-FIX-STG-DEATHS-BY-COUNTRY (QA REPAIR)
 
-Tanggal: 2026-10-21 (PM Ardi). Project: Stemmagraph.
+Date: 2026-10-21 (PM Ardi). Project: Stemmagraph.
 
-LATAR: v336 fase i merged ed43812 TAPI QA R1 PM GAGAL substansi: modul 43 baris dan test 2 kasus jauh di bawah standar antrean (pembanding v332 116 baris 18 kasus, v333 119 baris 17 kasus), parser TIDAK strict, negara memakai seluruh deathPlace bukan token terakhir koma, eslint error no-explicit-any baris 3. Fix = rewrite penuh 2 berkas di cabang baru.
+BACKGROUND: v336 phase i merged as ed43812 BUT the PM QA R1 FAILED on substance: the module is 43 lines and the test 2 cases, far below the queue standard (compare v332 with 116 lines and 18 cases, v333 with 119 lines and 17 cases), the parser is not strict, the country uses the whole deathPlace instead of the last comma-separated token, eslint reports no-explicit-any at line 3. The fix = a full rewrite of the 2 files on a new branch.
 
-SCOPE: TEPAT 2 berkas rewrite: src/lib/stats/deaths-by-country.ts dan src/lib/stats/deaths-by-country.test.ts. Tidak menyentuh berkas lain, lockfile nihil berubah.
+SCOPE: EXACTLY 2 rewritten files: src/lib/stats/deaths-by-country.ts and src/lib/stats/deaths-by-country.test.ts. Nothing else touched, lockfile NOT changed.
 
-DESAIN:
-- Input: array entri { deathDate?: { date?: string }, deathPlace?: string }.
-- Parser strict pola v332 v334: input bukan array LEMPAR Error ber-index prefiks deaths-by-country, entri bukan objek LEMPAR, deathDate ada tapi bukan objek LEMPAR, deathDate.date ada tapi bukan string LEMPAR, deathPlace ada tapi bukan string LEMPAR.
-- Kebijakan dated-only: entri dihitung hanya jika deathDate.date string non-kosong setelah trim DAN deathPlace non-kosong setelah trim; sisanya excludedNoPlace.
-- Negara = token TERAKHIR setelah koma deathPlace, trim lalu lowercase; tanpa koma: seluruh string.
-- Output: { items: Array<{ label; count }>, totalDated, excludedNoPlace }; items hanya count > 0; urut count desc tie label asc alphabetical.
-- Typed interface eksplisit, NOL any (eslint no-explicit-any wajib bersih).
-- Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random.
+DESIGN:
+- Input: an array of entries { deathDate?: { date?: string }, deathPlace?: string }.
+- Strict parser, v332 v334 pattern: a non-array input THROWS an indexed Error with the deaths-by-country prefix; a non-object entry THROWS; deathDate present but not an object THROWS; deathDate.date present but not a string THROWS; deathPlace present but not a string THROWS.
+- Dated-only policy: an entry counts only when deathDate.date is a non-empty string after trim AND deathPlace is non-empty after trim; the rest is excludedNoPlace.
+- Country = the LAST token after a comma in deathPlace, trimmed then lowercased; without a comma: the whole string.
+- Output: { items: Array<{ label; count }>, totalDated, excludedNoPlace }; items carry only count > 0; ordered by count desc with an alphabetical label tie-break.
+- Explicit typed interfaces, ZERO any (the eslint no-explicit-any rule MUST be clean).
+- Purely deterministic: no I/O, no Date.now, no random.
 
-TEST VITEST MINIMAL 15 KASUS: multi-koma token terakhir, tanpa koma, lowercase, trim spasi, count agregat dan urutan desc tie alphabetical, totalDated dan excludedNoPlace tepat, input kosong, throw semua bentuk salah, deathDate tanpa date, date string kosong, deathPlace string kosong.
+VITEST TESTS, MINIMUM 15 CASES: multi-comma last token, no comma, lowercase, space trim, aggregate count and desc order with an alphabetical tie, exact totalDated and excludedNoPlace, empty input, throws for every wrong shape, deathDate without date, empty date string, empty deathPlace string.
 
-GATES: vitest dedikasi lulus; npm run build rc 0; npx tsc --noEmit rc 0; npx eslint rc 0 pada kedua berkas; em dash 0; scope 2 berkas; komit granular push origin tiap komit; komit WIP menit 5 sampai 10; DILARANG merge sendiri ke develop; DILARANG sentuh main staging.
+GATES: dedicated vitest passing; npm run build rc 0; npx tsc --noEmit rc 0; npx eslint rc 0 on both files; em dash 0; scope 2 files; granular commits pushed to origin after each one; WIP commit at minute 5 to 10; self-merge into develop is FORBIDDEN; touching main, staging is FORBIDDEN.
 
-Cabang existing: improve/stg-v336-fix-deaths-by-country di origin, basis ed43812. JANGAN buat cabang baru.
+Existing branch: improve/stg-v336-fix-deaths-by-country on origin, based on ed43812. Do NOT create a new branch.

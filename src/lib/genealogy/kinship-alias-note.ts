@@ -2,9 +2,9 @@ import { resolveAlias, type AliasEntry } from './kinship-aliases'
 import { KINSHIP_LABELS } from './kinship-labels'
 import type { KinshipKind } from './kinship-calc'
 /**
- * Catatan alias regional: frasa sapaan daerah dipetakan ke label baku
- * nasional plus metadata region/register dari tabel alias (v176-ii).
- * Pure module: nihil import i18n, store, react. Konsumen UI memformat sendiri.
+ * Regional alias note: local forms of address are mapped to the standard
+ * national label plus region/register metadata from the alias table (v176-ii).
+ * Pure module: no i18n, store, or react imports. UI consumers format it themselves.
  */
 export interface AliasDisplay {
   label: string
@@ -14,26 +14,26 @@ export interface AliasDisplay {
 }
 
 /**
- * Kembalikan catatan alias untuk frasa kekerabatan, atau null bila frasa
- * adalah label baku itu sendiri atau tidak dikenali.
+ * Return the alias note for a kinship phrase, or null when the phrase
+ * is the standard label itself or is not recognized.
  */
-export function aliasNoteForPhrase(phrase: string): string | null {
+export function aliasNoteForPhrase(phrase: string, locale: 'id' | 'en' = 'id'): string | null {
   const entry: AliasEntry | null = resolveAlias(phrase)
   if (entry === null) return null
   if (!isRegionalAlias(entry)) return null
 
-  const label = labelFor(entry.kind, 'id')
-  // Region hanya tampil di catatan untuk register hormat (kontrak test komit dini:
-  // aki netral tanpa region di teks, eyang hormat dengan region Jawa).
-  const parts: string[] = [entry.register === 'hormat' ? 'istilah hormat' : 'istilah regional']
+  const label = labelFor(entry.kind, locale)
+  // Region appears in the note only for the honorific register (early commit test contract:
+  // neutral aki without a region in the text, honorific eyang with the Java region).
+  const parts: string[] = [entry.register === 'hormat' ? 'honorific term' : 'regional term']
   if (entry.register === 'hormat' && entry.region !== undefined) {
     parts.push(`(${entry.region})`)
   }
 
-  return `${parts.join(' ')} untuk ${label}`
+  return `${parts.join(' ')} for ${label}`
 }
 
-/** Entri dianggap alias regional bila punya region atau qualifier atau register. */
+/** An entry counts as a regional alias when it carries a region, qualifier, or register. */
 function isRegionalAlias(entry: AliasEntry): boolean {
   return (
     entry.region !== undefined ||
@@ -42,24 +42,24 @@ function isRegionalAlias(entry: AliasEntry): boolean {
   )
 }
 
-/** Label baku untuk kind dan locale, jangkar KINSHIP_LABELS. */
+/** Standard label for a kind and locale, anchored on KINSHIP_LABELS. */
 function labelFor(kind: KinshipKind, locale: 'id' | 'en'): string {
   const key: 'id' | 'en' = locale === 'en' ? 'en' : 'id'
   return KINSHIP_LABELS[kind][key]
 }
 
 /**
- * Susun struktur tampilan alias: label baku nasional sebagai utama,
- * catatan regional sebagai pelengkap.
+ * Build the alias display structure: the standard national label as the main
+ * value, the regional note as a complement.
  */
 export function aliasDisplay(phrase: string, locale: 'id' | 'en' = 'id'): AliasDisplay | null {
   const entry: AliasEntry | null = resolveAlias(phrase)
   if (entry === null) return null
 
   const regional = isRegionalAlias(entry)
-  // Catatan eksplisit (mis. homonim) lebih diutamakan; catatan regional hanya
-  // pengisi bila nihil note eksplisit.
-  const note = entry.note ?? (regional ? aliasNoteForPhrase(phrase) : null)
+  // An explicit note (e.g. a homonym) takes precedence; a regional note only
+  // fills in when there is no explicit note.
+  const note = entry.note ?? (regional ? aliasNoteForPhrase(phrase, locale) : null)
   return {
     label: labelFor(entry.kind, locale),
     note,

@@ -46,11 +46,11 @@ function completedRow(): ErasureRouteRow {
 }
 
 describe('parseErasureAction', () => {
-  it('body { action: cancel } diterima', () => {
+  it('accepts body { action: cancel }', () => {
     expect(parseErasureAction({ action: 'cancel' })).toEqual({ action: 'cancel' });
   });
 
-  it('bukan object menghasilkan null (null, string, angka, array, boolean)', () => {
+  it('a non-object yields null (null, string, number, array, boolean)', () => {
     expect(parseErasureAction(null)).toBeNull();
     expect(parseErasureAction('cancel')).toBeNull();
     expect(parseErasureAction(42)).toBeNull();
@@ -58,32 +58,32 @@ describe('parseErasureAction', () => {
     expect(parseErasureAction(true)).toBeNull();
   });
 
-  it('object tanpa action menghasilkan null', () => {
+  it('an object without action yields null', () => {
     expect(parseErasureAction({})).toBeNull();
     expect(parseErasureAction({ member: 'm-1' })).toBeNull();
   });
 
-  it('action selain cancel menghasilkan null', () => {
+  it('an action other than cancel yields null', () => {
     expect(parseErasureAction({ action: 'request' })).toBeNull();
     expect(parseErasureAction({ action: 'CANCEL' })).toBeNull();
   });
 });
 
 describe('planErasureRequest', () => {
-  it('event bertipe erasure.requested dengan payload memberId', () => {
+  it('an event of type erasure.requested with a memberId payload', () => {
     const { event } = planErasureRequest('m-7', T0);
     expect(event.type).toBe('erasure.requested');
     const payload = JSON.parse(event.payloadJson) as Record<string, unknown>;
     expect(payload.memberId).toBe('m-7');
   });
 
-  it('createdAt berupa Date sesuai nowIso', () => {
+  it('createdAt is a Date matching nowIso', () => {
     const { event } = planErasureRequest('m-7', T0);
     expect(event.createdAt).toBeInstanceOf(Date);
     expect(event.createdAt).toEqual(new Date(T0));
   });
 
-  it('dueAt pada payload tepat 30 hari sesuai ERASURE_DUE_DAYS', () => {
+  it('dueAt in the payload is exactly 30 days per ERASURE_DUE_DAYS', () => {
     expect(ERASURE_DUE_DAYS).toBe(30);
     const { event } = planErasureRequest('m-7', T0);
     const payload = JSON.parse(event.payloadJson) as Record<string, unknown>;
@@ -92,29 +92,29 @@ describe('planErasureRequest', () => {
 });
 
 describe('summarizeErasure', () => {
-  it('rows kosong: state none dan dueAt null', () => {
+  it('empty rows: state none and dueAt null', () => {
     expect(summarizeErasure([])).toEqual({ state: 'none', dueAt: null });
   });
 
-  it('request aktif: state requested dengan dueAt ISO', () => {
+  it('active request: state requested with an ISO dueAt', () => {
     const summary = summarizeErasure([requestRow()]);
     expect(summary.state).toBe('requested');
     expect(summary.dueAt).toBe(DUE);
   });
 
-  it('sudah completed: state completed', () => {
+  it('already completed: state completed', () => {
     const summary = summarizeErasure([requestRow(), completedRow()]);
     expect(summary.state).toBe('completed');
   });
 
-  it('sudah cancelled: state cancelled', () => {
+  it('already cancelled: state cancelled', () => {
     const summary = summarizeErasure([requestRow(), cancelRow()]);
     expect(summary.state).toBe('cancelled');
   });
 });
 
 describe('decideErasureCancel', () => {
-  it('nihil event: kind not-found dengan 404 ERASURE_NOT_FOUND', () => {
+  it('no events: kind not-found with 404 ERASURE_NOT_FOUND', () => {
     const decision = decideErasureCancel([], T1);
     expect(decision.kind).toBe('not-found');
     if (decision.kind === 'not-found') {
@@ -123,7 +123,7 @@ describe('decideErasureCancel', () => {
     }
   });
 
-  it('request aktif: kind ok dengan event erasure.cancelled', () => {
+  it('active request: kind ok with an erasure.cancelled event', () => {
     const decision = decideErasureCancel([requestRow()], T1);
     expect(decision.kind).toBe('ok');
     if (decision.kind === 'ok') {
@@ -134,7 +134,7 @@ describe('decideErasureCancel', () => {
     }
   });
 
-  it('sudah completed: kind conflict 409 ERASURE_CONFLICT', () => {
+  it('already completed: kind conflict 409 ERASURE_CONFLICT', () => {
     const decision = decideErasureCancel([requestRow(), completedRow()], T1);
     expect(decision.kind).toBe('conflict');
     if (decision.kind === 'conflict') {
@@ -143,7 +143,7 @@ describe('decideErasureCancel', () => {
     }
   });
 
-  it('sudah cancelled: kind conflict 409 ERASURE_CONFLICT', () => {
+  it('already cancelled: kind conflict 409 ERASURE_CONFLICT', () => {
     const decision = decideErasureCancel([requestRow(), cancelRow()], T1);
     expect(decision.kind).toBe('conflict');
     if (decision.kind === 'conflict') {
@@ -152,7 +152,7 @@ describe('decideErasureCancel', () => {
     }
   });
 
-  it('payload korup: kind conflict lewat mapErasureError dengan status 409', () => {
+  it('corrupt payload: kind conflict via mapErasureError with status 409', () => {
     const corrupt: ErasureRouteRow = {
       type: 'erasure.requested',
       payloadJson: 'bukan-json',

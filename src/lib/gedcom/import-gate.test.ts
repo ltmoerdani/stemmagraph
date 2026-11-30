@@ -15,7 +15,7 @@ function ent(
 }
 
 describe('import-gate', () => {
-  it('input kosong menghasilkan laporan kosong tanpa reject', () => {
+  it('empty input yields an empty report with no rejects', () => {
     const result = runImportGate([]);
     expect(result.report).toEqual({
       issues: [],
@@ -25,7 +25,7 @@ describe('import-gate', () => {
     expect(result.rejects).toEqual([]);
   });
 
-  it('struktur legal lolos tanpa reject palsu', () => {
+  it('legal structures pass without false rejects', () => {
     const result = runImportGate([
       ent(1, ROOT, 'HEAD'),
       ent(2, ROOT, 'INDI'),
@@ -37,13 +37,13 @@ describe('import-gate', () => {
     expect(result.report.checkedCount).toBe(4);
   });
 
-  it('HEAD sekali di root tidak menghasilkan reject', () => {
+  it('a single HEAD at root produces no rejects', () => {
     const result = runImportGate([ent(1, ROOT, 'HEAD')]);
     expect(result.rejects).toEqual([]);
     expect(result.report.checkedCount).toBe(1);
   });
 
-  it('tag underscore ditandai extension, tidak ditolak (GEDCOM 7 Bab 1.5)', () => {
+  it('underscore tags are flagged as extensions, not rejected (GEDCOM 7 chapter 1.5)', () => {
     const result = runImportGate([ent(3, INDI, '_CUSTOM')]);
     expect(result.rejects).toEqual([]);
     expect(result.report.issues).toEqual([]);
@@ -51,7 +51,7 @@ describe('import-gate', () => {
     expect(result.report.checkedCount).toBe(0);
   });
 
-  it('extension campur struktur legal: nihil reject, keduanya terhitung', () => {
+  it('extensions mixed with legal structures: no rejects, both counted', () => {
     const result = runImportGate([
       ent(1, ROOT, 'INDI'),
       ent(2, INDI, '_NOTE'),
@@ -62,7 +62,7 @@ describe('import-gate', () => {
     expect(result.report.checkedCount).toBe(2);
   });
 
-  it('struktur salah tempat menghasilkan reject: baris, URI induk, alasan', () => {
+  it('a misplaced structure produces a reject: line, parent URI, reason', () => {
     const result = runImportGate([ent(7, INDI, 'MARR')]);
     expect(result.rejects).toEqual([
       {
@@ -73,7 +73,7 @@ describe('import-gate', () => {
     ]);
   });
 
-  it('struktur tak dikenal tanpa underscore tetap ditolak, bukan extension', () => {
+  it('an unknown structure without an underscore is still rejected, not an extension', () => {
     const result = runImportGate([ent(4, ROOT, 'XXXX')]);
     expect(result.report.extensionCount).toBe(0);
     expect(result.rejects).toHaveLength(1);
@@ -81,7 +81,7 @@ describe('import-gate', () => {
     expect(result.rejects[0].line).toBe(4);
   });
 
-  it('kardinalitas {1:1} dilanggar: reject di kemunculan kedua', () => {
+  it('cardinality {1:1} violated: rejected at second occurrence', () => {
     const result = runImportGate([ent(1, ROOT, 'HEAD'), ent(9, ROOT, 'HEAD')]);
     expect(result.rejects).toEqual([
       {
@@ -93,7 +93,7 @@ describe('import-gate', () => {
     expect(result.report.checkedCount).toBe(1);
   });
 
-  it('reject memetakan isu satu-satu dengan urutan yang sama', () => {
+  it('rejects map issues one-to-one in the same order', () => {
     const result = runImportGate([
       ent(2, INDI, 'MARR'),
       ent(3, ROOT, 'HEAD'),
@@ -106,7 +106,7 @@ describe('import-gate', () => {
     ]);
   });
 
-  it(' banyak reject unknown: urutan baris parse dipertahankan', () => {
+  it(' many unknown rejects: parse line order preserved', () => {
     const result = runImportGate([
       ent(5, INDI, 'MARR'),
       ent(6, INDI, 'DIV'),
@@ -118,7 +118,7 @@ describe('import-gate', () => {
     );
   });
 
-  it('laporan ringkas benar: gabungan checked, extension, issues', () => {
+  it('the summary report is correct: combined checked, extension, issues', () => {
     const result = runImportGate([
       ent(1, ROOT, 'HEAD'),
       ent(2, ROOT, 'INDI'),
@@ -148,7 +148,7 @@ describe('import-gate', () => {
     expect(result.rejects).toHaveLength(2);
   });
 
-  it('pure: input sama dua kali panggil menghasilkan hasil identik', () => {
+  it('pure: the same input called twice produces an identical result', () => {
     const entries = [
       ent(1, ROOT, 'HEAD'),
       ent(2, INDI, 'NAME'),
@@ -157,7 +157,7 @@ describe('import-gate', () => {
     expect(runImportGate(entries)).toEqual(runImportGate(entries));
   });
 
-  it('reject tidak membawa field tag (bentuk ringkas sesuai kontrak)', () => {
+  it('a reject carries no tag field (compact shape per contract)', () => {
     const result = runImportGate([ent(2, INDI, 'MARR')]);
     expect(Object.keys(result.rejects[0]).sort()).toEqual([
       'line',

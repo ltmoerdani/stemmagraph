@@ -1,7 +1,7 @@
-// Unit test perencana backfill murni (S1F2-B): pemisahan aksi vs skip,
-// idempotensi (skip already-exists), sumber kosong, jaminan
-// originalDateString verbatim, dan konversi kolom PartialDate
-// termasuk RANGE. Tanpa DB sama sekali.
+// Unit test for the pure backfill planner (S1F2-B): action vs skip
+// separation, idempotency (skip already-exists), empty source, the verbatim
+// originalDateString guarantee, and PartialDate column conversion including
+// RANGE. No DB at all.
 
 import { describe, expect, it } from 'vitest'
 import { buildBackfillPlan, toPartialDateColumns } from './backfillPlan'
@@ -19,8 +19,8 @@ function member(overrides: Partial<BackfillMemberInput> = {}): BackfillMemberInp
   }
 }
 
-describe('buildBackfillPlan - aksi', () => {
-  it('member lengkap tanpa event: dua aksi BIRTH dan DEATH dengan hasil parse', () => {
+describe('buildBackfillPlan - actions', () => {
+  it('complete member without events: two actions, BIRTH and DEATH, with parse results', () => {
     const plan = buildBackfillPlan([member()])
     expect(plan.actions).toHaveLength(2)
     const birth = plan.actions.find((a) => a.eventType === 'BIRTH')
@@ -31,7 +31,7 @@ describe('buildBackfillPlan - aksi', () => {
     expect(death?.memberId).toBe('m1')
   })
 
-  it('hasil parse membawa originalDateString verbatim, tidak dirapikan', () => {
+  it('the parse result carries originalDateString verbatim, untrimmed', () => {
     const plan = buildBackfillPlan([member({ birthDate: '  abt   1900  ', deathDate: null })])
     expect(plan.actions).toHaveLength(1)
     expect(plan.actions[0]?.eventType).toBe('BIRTH')
@@ -39,7 +39,7 @@ describe('buildBackfillPlan - aksi', () => {
     expect(plan.actions[0]?.date).toMatchObject({ dateKind: 'ABOUT', yearStart: 1900 })
   })
 
-  it('teks tak terurai tetap jadi aksi ABOUT tanpa mengarang presisi', () => {
+  it('unparseable text still yields an ABOUT action without inventing precision', () => {
     const plan = buildBackfillPlan([member({ birthDate: 'zaman belanda' })])
     expect(plan.actions).toHaveLength(2)
     const birth = plan.actions.find((a) => a.eventType === 'BIRTH')
@@ -48,22 +48,22 @@ describe('buildBackfillPlan - aksi', () => {
     expect(birth?.date.originalDateString).toBe('zaman belanda')
   })
 
-  it('RENCANA RANGE: BET 1900 AND 1910 terurai dua ujung', () => {
+  it('RANGE plan: BET 1900 AND 1910 parses both ends', () => {
     const plan = buildBackfillPlan([member({ deathDate: 'BET 1900 AND 1910', birthDate: '' })])
     const death = plan.actions.find((a) => a.eventType === 'DEATH')
     expect(death?.date).toMatchObject({ dateKind: 'RANGE' })
     expect(plan.actions).toHaveLength(1)
   })
 
-  it('deterministik: input sama menghasilkan rencana sama (murni)', () => {
+  it('deterministic: the same input yields the same plan (pure)', () => {
     const first = buildBackfillPlan([member()])
     const second = buildBackfillPlan([member()])
     expect(first).toEqual(second)
   })
 })
 
-describe('buildBackfillPlan - skip dan idempotensi', () => {
-  it('member yang sudah punya BIRTH hanya mendapat aksi DEATH', () => {
+describe('buildBackfillPlan - skips and idempotency', () => {
+  it('a member that already has BIRTH only gets a DEATH action', () => {
     const plan = buildBackfillPlan([member({ existingEventTypes: ['BIRTH'] })])
     expect(plan.actions.map((a) => a.eventType)).toEqual(['DEATH'])
     expect(plan.skips).toEqual([
@@ -71,13 +71,13 @@ describe('buildBackfillPlan - skip dan idempotensi', () => {
     ])
   })
 
-  it('member yang sudah punya keduanya: nol aksi, dua skip already-exists', () => {
+  it('a member that already has both: zero actions, two already-exists skips', () => {
     const plan = buildBackfillPlan([member({ existingEventTypes: ['BIRTH', 'DEATH', 'MARR'] })])
     expect(plan.actions).toHaveLength(0)
     expect(plan.skips.map((s) => s.reason)).toEqual(['already-exists', 'already-exists'])
   })
 
-  it('birthDate string kosong: skip empty-source, tidak mengarang event', () => {
+  it('empty birthDate string: skip empty-source, no invented event', () => {
     const plan = buildBackfillPlan([member({ birthDate: '' })])
     expect(plan.actions.map((a) => a.eventType)).toEqual(['DEATH'])
     expect(plan.skips).toEqual([
@@ -85,7 +85,7 @@ describe('buildBackfillPlan - skip dan idempotensi', () => {
     ])
   })
 
-  it('deathDate null dan whitespace: keduanya skip empty-source', () => {
+  it('deathDate null and whitespace: both skip empty-source', () => {
     const plan = buildBackfillPlan([
       member({ deathDate: null }),
       member({ id: 'm2', name: 'Nenek Wati', deathDate: '   ' }),
@@ -98,7 +98,7 @@ describe('buildBackfillPlan - skip dan idempotensi', () => {
 })
 
 describe('toPartialDateColumns', () => {
-  it('EXACT lengkap: kolom start terisi, end null, original verbatim', () => {
+  it('full EXACT: start columns filled, end null, original verbatim', () => {
     const plan = buildBackfillPlan([member()])
     const cols = plan.actions[0]?.date as PartialDateColumns
     expect(cols).toEqual({
@@ -113,7 +113,7 @@ describe('toPartialDateColumns', () => {
     })
   })
 
-  it('RANGE: from ke kolom start, to ke kolom end', () => {
+  it('RANGE: from maps to the start columns, to to the end columns', () => {
     const cols = toPartialDateColumns({
       dateKind: 'RANGE',
       from: { year: 1900 },
@@ -127,7 +127,7 @@ describe('toPartialDateColumns', () => {
     expect(cols.originalDateString).toBe('BET 1900 AND JUN 1910')
   })
 
-  it('ABOUT tanpa komponen: semua kolom tanggal null, kind ABOUT', () => {
+  it('ABOUT without components: all date columns null, kind ABOUT', () => {
     const cols = toPartialDateColumns({ dateKind: 'ABOUT', originalDateString: 'zaman belanda' })
     expect(cols).toEqual({
       dateKind: 'ABOUT',

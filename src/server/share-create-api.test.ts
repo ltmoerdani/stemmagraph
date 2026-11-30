@@ -1,14 +1,14 @@
 /**
- * Test route create share link (S-05b): POST /api/v1/trees/:treeId/share-links.
+ * Share link creation route tests (S-05b): POST /api/v1/trees/:treeId/share-links.
  *
- * Pola persis src/server/members-search-api.test.ts (v401): prisma di-mock
- * penuh lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL dan tanpa generated prisma client. Server express asli
- * dilisten di port ephemeral lalu diakses via fetch native.
+ * Mirrors src/server/members-search-api.test.ts (v401): prisma is fully
+ * mocked via vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL and without a generated prisma client. The real express
+ * server listens on an ephemeral port and is reached through native fetch.
  *
- * AC S-05b: 201 mode public tanpa hash, 201 mode password dengan hash
- * bcrypt (bukan plaintext) dan token base64url penuh, 400 mode asing,
- * 400 password di bawah batas, 401 tanpa auth, 403 non-owner.
+ * S-05b ACs: 201 public mode without a hash, 201 password mode with a bcrypt
+ * hash (not plaintext) and a full base64url token, 400 for an unknown mode,
+ * 400 for a password below the limit, 401 without auth, 403 for a non-owner.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -59,14 +59,14 @@ async function post(path: string, payload: unknown, withAuth = true): Promise<Po
   };
 }
 
-/** mock guard lolos sebagai owner lewat membership pohon. */
+/** passing mock guard as owner through tree membership. */
 function mockGuardOwner(): void {
   prismaMock.user.findUnique.mockResolvedValue(USER);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
   prismaMock.treeMember.findUnique.mockResolvedValue({ id: 'tm-1', userId: 'user-1', treeId: 'tree-1', role: 'owner' });
 }
 
-/** mock guard untuk role viewer: lolos tree, ditolak matrix aksi. */
+/** mock guard for the viewer role: passes the tree check, rejected by the action matrix. */
 function mockGuardViewer(): void {
   prismaMock.user.findUnique.mockResolvedValue(USER);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
@@ -106,7 +106,7 @@ beforeAll(async () => {
       await fetch(BASE + '/');
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -120,7 +120,7 @@ afterAll(async () => {
 });
 
 describe('POST /api/v1/trees/:treeId/share-links (S-05b)', () => {
-  it('201 mode public: tanpa hash, token penuh sekali, bentuk respons lengkap', async () => {
+  it('201 public mode: no hash, a single full token, complete response shape', async () => {
     mockGuardOwner();
     prismaMock.treeShareLink.create.mockImplementation(async () => rowFromArgs());
     const out = await post(PATH, { mode: 'public' });
@@ -142,7 +142,7 @@ describe('POST /api/v1/trees/:treeId/share-links (S-05b)', () => {
     expect(out.body['createdAt']).toBe('2026-10-30T08:00:00.000Z');
   });
 
-  it('201 mode password: hash tersimpan bukan plaintext dan terverifikasi, token base64url', async () => {
+  it('201 password mode: the stored hash is not plaintext and verifies, token is base64url', async () => {
     mockGuardOwner();
     prismaMock.treeShareLink.create.mockImplementation(async () => rowFromArgs());
     const plain = 'rahasia-ku-2026';
@@ -162,7 +162,7 @@ describe('POST /api/v1/trees/:treeId/share-links (S-05b)', () => {
     expect(out.body['state']).toBe('active');
   });
 
-  it('201 mode public mengabaikan field password yang menyusup', async () => {
+  it('201 public mode ignores an injected password field', async () => {
     mockGuardOwner();
     prismaMock.treeShareLink.create.mockImplementation(async () => rowFromArgs());
     const out = await post(PATH, { mode: 'public', password: 'stray-pass-123' });
@@ -172,7 +172,7 @@ describe('POST /api/v1/trees/:treeId/share-links (S-05b)', () => {
     expect(data['passwordHash']).toBeNull();
   });
 
-  it('400 mode selain public password: VALIDATION_ERROR, tanpa create', async () => {
+  it('400 for a mode other than public/password: VALIDATION_ERROR, no create', async () => {
     mockGuardOwner();
     const before = prismaMock.treeShareLink.create.mock.calls.length;
     const out = await post(PATH, { mode: 'link' });
@@ -181,7 +181,7 @@ describe('POST /api/v1/trees/:treeId/share-links (S-05b)', () => {
     expect(prismaMock.treeShareLink.create.mock.calls.length).toBe(before);
   });
 
-  it('400 mode password tanpa password dan password pendek: VALIDATION_ERROR', async () => {
+  it('400 for password mode without a password and for a short password: VALIDATION_ERROR', async () => {
     mockGuardOwner();
     const noPassword = await post(PATH, { mode: 'password' });
     expect(noPassword.status).toBe(400);
@@ -193,14 +193,14 @@ describe('POST /api/v1/trees/:treeId/share-links (S-05b)', () => {
     expect(prismaMock.treeShareLink.create.mock.calls.length).toBe(before);
   });
 
-  it('401 tanpa auth header', async () => {
+  it('401 without an auth header', async () => {
     mockGuardOwner();
     const out = await post(PATH, { mode: 'public' }, false);
     expect(out.status).toBe(401);
     expect((out.body as { code?: string }).code).toBe('UNAUTHORIZED');
   });
 
-  it('403 non-owner: FORBIDDEN_TREE, tanpa create', async () => {
+  it('403 for a non-owner: FORBIDDEN_TREE, no create', async () => {
     mockGuardViewer();
     const before = prismaMock.treeShareLink.create.mock.calls.length;
     const out = await post(PATH, { mode: 'public' });

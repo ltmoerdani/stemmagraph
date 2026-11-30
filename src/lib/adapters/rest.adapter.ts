@@ -105,10 +105,10 @@ import type { FamilyPrivacySettingsValue } from '../privacy/family-privacy-setti
 const ACCOUNT_STATE_ERROR_CODES = new Set(['ACCOUNT_PENDING', 'ACCOUNT_DISABLED']);
 
 /**
- * Kunci localStorage khusus token sesi REST. Terpisah dari `auth-storage`
- * zustand: flag isAuthenticated dipersist, dan token yang ikut hilang saat
- * reload membuat shell tampak login padahal setiap panggilan API 401.
- * Kunci khusus ini juga memudahkan logout pembersihan.
+ * localStorage key dedicated to the REST session token. Separate from the
+ * zustand `auth-storage`: isAuthenticated is persisted there, and a token
+ * that vanishes on reload makes the shell look logged in while every API
+ * call returns 401. This dedicated key also makes logout cleanup easier.
  */
 const AUTH_TOKEN_STORAGE_KEY = 'stemmagraph.auth-token';
 
@@ -125,7 +125,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
   readonly description = 'Generic REST API adapter (MySQL / PostgreSQL / etc.)';
 
   private token: string | null = null;
-  /** Guard rekursi: request di dalam onTokenRefresh tidak memicu refresh lagi. */
+  /** Recursion guard: a request inside onTokenRefresh does not trigger another refresh. */
   private refreshing = false;
   private options: RestAdapterOptions;
 
@@ -134,18 +134,18 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
       headers: { 'Content-Type': 'application/json' },
       ...options,
     };
-    // Pulihkan token persist supaya reload tidak kehilangan sesi.
+    // Restore the persisted token so a reload does not lose the session.
     this.token = this.readStoredToken();
   }
 
-  /** Token yang sedang dipakai (dipulihkan dari localStorage saat constructor). */
+  /** The token currently in use (restored from localStorage in the constructor). */
   getAuthToken(): string | null {
     return this.token;
   }
 
   // ── Token persistence ───────────────────────────────────
-  // localStorage bisa tidak ada (test node, SSR): semua akses dibuat
-  // defensif dan gagal diam-diam ke memori saja.
+  // localStorage may not exist (node tests, SSR): every access is
+  // defensive and falls back silently to memory only.
 
   private readStoredToken(): string | null {
     try {
@@ -156,7 +156,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     }
   }
 
-  /** Set/hapus token di memori dan localStorage; null menghapus keduanya. */
+  /** Set/clear the token in memory and localStorage; null clears both. */
   private setToken(token: string | null): void {
     this.token = token;
     try {
@@ -164,7 +164,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
       if (token === null) localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       else localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
     } catch {
-      // Mode privat / kuota penuh: token tetap hidup di memori.
+      // Private mode / full quota: the token still lives in memory.
     }
   }
 
@@ -188,8 +188,8 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
       body: body ? JSON.stringify(body) : undefined,
     });
 
-    // Auto-refresh token on 401, sekali saja. Guard `refreshing` menahan
-    // rekursi saat onTokenRefresh sendiri memvalidasi lewat getSession().
+    // Auto-refresh the token on 401, once. The `refreshing` guard suppresses
+    // recursion when onTokenRefresh itself validates via getSession().
     if (res.status === 401) {
       const newToken = this.refreshing ? null : await this.runTokenRefresh();
       if (newToken) {
@@ -200,8 +200,8 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
           headers,
           body: body ? JSON.stringify(body) : undefined,
         });
-        // Retry yang masih 401 berarti sesi benar-benar mati: buang token
-        // agar reload berikutnya tidak menampilkan shell login palsu.
+        // A retry that is still 401 means the session is truly dead: drop the
+        // token so the next reload does not show a fake logged-in shell.
         if (retry.status === 401) this.setToken(null);
         if (!retry.ok) {
           const err = await retry.json().catch(() => ({}));
@@ -215,7 +215,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
         if (retry.status === 204) return undefined as T;
         return retry.json();
       }
-      // Tidak ada refresher atau refresh gagal: token lama tidak layak pakai.
+      // No refresher or the refresh failed: the old token is unusable.
       this.setToken(null);
     }
 
@@ -235,8 +235,8 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
   }
 
   /**
-   * Jalankan onTokenRefresh sekali, tanpa melempar: kegagalan refresh
-   * diperlakukan sebagai "tidak ada token baru" oleh request().
+   * Run onTokenRefresh once, without throwing: a refresh failure is treated
+   * as "no new token" by request().
    */
   private async runTokenRefresh(): Promise<string | null> {
     if (!this.options.onTokenRefresh) return null;
@@ -289,8 +289,8 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     try {
       await this.request<void>('POST', '/auth/logout');
     } finally {
-      // Logout lokal selalu berhasil: token tidak boleh tertinggal di
-      // localStorage meski server menjawab error.
+      // Local logout always succeeds: the token must not linger in
+      // localStorage even when the server answers with an error.
       this.setToken(null);
     }
   }
@@ -299,10 +299,10 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     try {
       return await this.request<AuthSession>('GET', '/auth/session');
     } catch (e) {
-      // 401/403/404 = sesi pasti tidak valid; null adalah jawaban jujur.
-      // Error transport (fetch reject, 5xx, jaringan putus) tetap dilempar
-      // supaya authStore bisa membedakan "sesi mati" dari "server tak
-      // terjangkau" dan tidak menghapus identitas cache karena gangguan.
+      // 401/403/404 = the session is definitely invalid; null is the honest answer.
+      // Transport errors (fetch reject, 5xx, dropped network) still propagate
+      // so authStore can tell "dead session" apart from "server unreachable"
+      // and does not wipe the cached identity because of a glitch.
       if (e instanceof AdapterError && (e.statusCode === 401 || e.statusCode === 403 || e.statusCode === 404)) {
         return null;
       }
@@ -530,11 +530,11 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     await this.request<void>('DELETE', `/trees/${treeId}/membership/${membershipId}`);
   }
 
-  // ── Family relationship privacy settings (v445 fase 2) ──
-  // Pure routing: GET boleh dibaca seluruh anggota tree, PUT dijaga
-  // server untuk owner/editor. Validasi rentang dan mode tetap di modul
-  // pure server; 422 { code, errors: string[] } naik sebagai AdapterError
-  // dengan `serverErrors` sehingga panel bisa memetakan per field.
+  // ── Family relationship privacy settings (v445 phase 2) ──
+  // Pure routing: GET may be read by every tree member, PUT is guarded by the
+  // server for owner/editor. Range and mode validation stays in the server's
+  // pure module; 422 { code, errors: string[] } surfaces as an AdapterError
+  // with `serverErrors` so the panel can map per field.
 
   async getPrivacySettings(treeId: string): Promise<FamilyPrivacySettingsValue> {
     return this.request<FamilyPrivacySettingsValue>(
@@ -588,10 +588,10 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     );
   }
 
-  // ── Upcoming anniversaries (v277 fase ii) ──────────────
+  // ── Upcoming anniversaries (v277 phase ii) ──────────────
   // Read-only routing to the server v275 endpoint. The server computes
-  // everything (jendela days default 30, rentang 1..365) and returns
-  // ready entries, so the adapter only forwards the optional query.
+  // everything (window days default 30, range 1..365) and returns ready
+  // entries, so the adapter only forwards the optional query.
   // Network errors and non-OK responses propagate via this.request
   // without a local catch.
 
@@ -603,7 +603,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     );
   }
 
-  // ── Generations count (v285 fase iii) ──────────────────
+  // ── Generations count (v285 phase iii) ──────────────────
   // Read-only routing to the server v284 aggregate endpoint. The server
   // computes the generation depth, so the adapter only carries the tree
   // id. Network errors and non-OK responses propagate via this.request
@@ -616,7 +616,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     );
   }
 
-  // ── Family size stats (v289 fase iii) ──────────────────
+  // ── Family size stats (v289 phase iii) ──────────────────
   // Read-only routing to the server v288 aggregate endpoint. The server
   // computes the family size distribution, so the adapter only carries
   // the tree id. Network errors and non-OK responses propagate via
@@ -629,10 +629,10 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     );
   }
 
-  // Read-only routing ke endpoint agregat server v302. Server menghitung
-  // peringkat oldest living, adapter hanya membawa tree id. Error jaringan
-  // dan respons non-OK naik via this.request tanpa penangkap lokal,
-  // pola persis getFamilySizeStats.
+  // Read-only routing to the server v302 aggregate endpoint. The server
+  // computes the oldest-living ranking, so the adapter only carries the tree
+  // id. Network errors and non-OK responses propagate via this.request
+  // without a local catch, exactly the getFamilySizeStats pattern.
 
   async getOldestLiving(treeId: string): Promise<OldestLivingEntryDto[]> {
     return this.request<OldestLivingEntryDto[]>(
@@ -641,10 +641,10 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     );
   }
 
-  // Read-only routing ke endpoint peta sebaran place (v399). Server
-  // mengagregasi sel 2 desimal murni {lat,lng,count}, adapter hanya
-  // membawa tree id. Error jaringan dan respons non-OK naik via
-  // this.request tanpa penangkap lokal, pola persis getOldestLiving.
+  // Read-only routing to the place-distribution map endpoint (v399). The
+  // server aggregates pure 2-decimal cells {lat,lng,count}, so the adapter
+  // only carries the tree id. Network errors and non-OK responses propagate
+  // via this.request without a local catch, exactly the getOldestLiving pattern.
   async getPlaceDistribution(treeId: string): Promise<PlaceDistributionDto> {
     return this.request<PlaceDistributionDto>(
       'GET',
@@ -652,11 +652,11 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     );
   }
 
-  // Read-only routing ke endpoint agregat sebaran negara/wilayah (v413).
-  // Server menghitung generalisasi dua level dan suppression k-anonymity
-  // k = 3, adapter hanya membawa tree id. Error jaringan dan respons
-  // non-OK naik via this.request tanpa penangkap lokal, pola persis
-  // getPlaceDistribution.
+  // Read-only routing to the country/region distribution aggregate endpoint
+  // (v413). The server computes the two-level generalization and k-anonymity
+  // suppression k = 3, so the adapter only carries the tree id. Network
+  // errors and non-OK responses propagate via this.request without a local
+  // catch, exactly the getPlaceDistribution pattern.
   async getFamilyDistribution(treeId: string): Promise<FamilyDistributionDto> {
     return this.request<FamilyDistributionDto>(
       'GET',
@@ -736,7 +736,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     );
   }
 
-  // ── Guided member merge (v390 fase 1) ──────────────────
+  // ── Guided member merge (v390 phase 1) ──────────────────
   // One POST per execution; server holds the transaction. Errors come
   // back as 4xx { code, message } and are surfaced to the dialog inline.
   // v392: the server answers 202 NEEDS_APPROVAL when the merge is risky;
@@ -763,7 +763,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     };
   }
 
-  // ── Un-merge from journal (v391 fase 1) ────────────────
+  // ── Un-merge from journal (v391 phase 1) ────────────────
   // One POST per execution; server reverses exactly from the merge
   // journal inside one transaction. 422 { code, message } when the
   // member is not merged, the merge predates the journal, or current
@@ -821,11 +821,11 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     );
   }
 
-  // -- Member photo (v398 fase 1) --------------------------
-  // Unggah multipart FormData (hindari limit express.json global), hapus
-  // via DELETE, dan muat byte berotorisasi untuk object URL (elemen img
-  // tidak bisa membawa header Authorization). Strip EXIF terjadi di
-  // client sebelum bytes sampai di sini (AC2, canvas toBlob).
+  // -- Member photo (v398 phase 1) --------------------------
+  // Multipart FormData upload (avoids the global express.json limit), delete
+  // via DELETE, and load authorized bytes for an object URL (an img element
+  // cannot carry an Authorization header). EXIF stripping happens on the
+  // client before the bytes reach here (AC2, canvas toBlob).
   async uploadMemberPhoto(
     memberId: string,
     bytes: Uint8Array,
@@ -906,8 +906,8 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
   }
 
   // ── Consent self-service (v409) ────────────────────────
-  // Subject data surface: pure routing ke route /consent/self v408-v409.
-  // Bentuk respons dipagari minimal valid sama seperti jalur owner.
+  // Subject data surface: pure routing to the /consent/self routes (v408-v409).
+  // The response shape is fenced to a minimally valid shape, same as the owner path.
 
   async listSelfConsent(): Promise<SelfConsentOverview> {
     const body = await this.request<SelfConsentOverview>('GET', '/consent/self/members');
@@ -939,11 +939,11 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
   }
 
   // ── Erasure self-service (v420) ────────────────────────
-  // Pure routing ke route /members/:id/erasure (S-09b-vi-ii). Bentuk
-  // respons server dipagari minimal valid: field status berisi kode HTTP
-  // dan field request memuat state replay ledger. Status server
-  // dinormalisasi ke view tiga nilai; 404 dianggap belum ada pengajuan
-  // (none), bukan error bagi pemanggil UI.
+  // Pure routing to the /members/:id/erasure routes (S-09b-vi-ii). The server
+  // response shape is fenced to a minimally valid shape: the status field
+  // carries an HTTP code and the request field carries the ledger replay
+  // state. Server status is normalized into a three-value view; 404 means no
+  // request yet (none), not an error for the UI caller.
 
   async getErasure(memberId: string): Promise<ErasureStatusView> {
     try {
@@ -976,7 +976,7 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
     return { view: RestAdapter.toErasureView(body.request), statusCode: body.status ?? 200 };
   }
 
-  /** Normalisasi state replay server ke view tiga nilai (v420 AC1). */
+  /** Normalize the server replay state into a three-value view (v420 AC1). */
   private static toErasureView(request?: {
     status?: string;
     requestedAt?: string;
@@ -992,9 +992,9 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
   }
 
   // ── Citation surface (v155-iii-a) ───────────────────────
-  // Pure routing ke route /api/v1 di belakang CitationApplyIO: pointer
-  // dan spec diteruskan verbatim, bentuk return dipagari minimal valid,
-  // dan kegagalan jaringan tidak pernah naik ke pemanggil.
+  // Pure routing to the /api/v1 routes behind CitationApplyIO: the pointer
+  // and spec are passed through verbatim, the return shape is fenced to a
+  // minimally valid shape, and network failures never propagate to the caller.
 
   async upsertSource(treeId: string, pointer: string): Promise<string> {
     try {
@@ -1035,8 +1035,8 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
   }
 
   // -- Member comments (v416) -------------------------------
-  // Pure routing ke route /api/v1 (sudah termasuk di baseUrl):
-  // list cursor-style, post satu komentar, hapus lewat 204.
+  // Pure routing to the /api/v1 routes (already included in baseUrl):
+  // cursor-style list, post one comment, delete via 204.
 
   async listComments(memberId: string, after?: string): Promise<{ comments: CommentItem[]; nextCursor: string | null }> {
     const query = after === undefined ? '' : `?after=${encodeURIComponent(after)}`;
@@ -1056,22 +1056,22 @@ export class RestAdapter implements DataAdapter, AccountAdminApi, InvitationAdmi
   }
 
   // -- GEDCOM import server (v461) --------------------------
-  // Pure routing ke route /trees/:treeId/gedcom/{preview,apply,undo}.
-  // Upload multipart FormData field `file` (pola uploadMemberPhoto):
-  // Content-Type tidak diset manual supaya boundary FormData terpasang.
-  // Kode error stabil dari body diteruskan verbatim ke AdapterError
-  // bersama status HTTP (INVALID_GEDCOM, GEDCOM_TOO_LARGE,
-  // GEDCOM_INVALID_ARCHIVE, GEDCOM_MALFORMED, UNDO_EXPIRED,
+  // Pure routing to the /trees/:treeId/gedcom/{preview,apply,undo} routes.
+  // Multipart FormData upload on field `file` (the uploadMemberPhoto pattern):
+  // Content-Type is not set manually so the FormData boundary is attached.
+  // Stable error codes from the body are passed through verbatim to
+  // AdapterError together with the HTTP status (INVALID_GEDCOM,
+  // GEDCOM_TOO_LARGE, GEDCOM_INVALID_ARCHIVE, GEDCOM_MALFORMED, UNDO_EXPIRED,
   // NO_PENDING_UNDO, UNDO_TOKEN_MISMATCH).
 
-  /** Bentuk FormData satu file GEDCOM (.ged/.gdz) field `file`. */
+  /** FormData shape for one GEDCOM file (.ged/.gdz) on field `file`. */
   private gedcomForm(bytes: Uint8Array, fileName: string): FormData {
     const form = new FormData();
     form.append('file', new Blob([bytes as BlobPart]), fileName);
     return form;
   }
 
-  /** POST multipart sekali coba plus retry 401, pola uploadMemberPhoto. */
+  /** Single-attempt multipart POST plus 401 retry, the uploadMemberPhoto pattern. */
   private async sendGedcomMultipart<T>(path: string, form: FormData): Promise<T> {
     const url = `${this.options.baseUrl}${path}`;
     const headers: Record<string, string> = {};

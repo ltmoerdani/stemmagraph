@@ -26,7 +26,7 @@ describe('KINSHIP_ALIASES', () => {
     expect(resolveAlias('kakek')).toEqual({ kind: 'grandparent' })
   })
 
-  it('frasa sub-entri nenek moyang resolve ancestor', () => {
+  it('phrase sub-entry nenek moyang resolve ancestor', () => {
     expect(resolveAlias('nenek moyang')).toEqual({ kind: 'ancestor' })
   })
 
@@ -38,7 +38,7 @@ describe('KINSHIP_ALIASES', () => {
     expect(resolveAlias('keponakan')).toEqual({ kind: 'sibling-child' })
   })
 
-  it('normalisasi titik tengah mo·yang sama dengan moyang', () => {
+  it('normalization middle dot mo·which equal to moyang', () => {
     expect(resolveAlias('mo·yang')).toEqual(resolveAlias('moyang'))
     expect(resolveAlias('mo·yang')).toEqual({
       kind: 'ancestor',
@@ -46,7 +46,7 @@ describe('KINSHIP_ALIASES', () => {
     })
   })
 
-  it('normalisasi titik tengah po·yang sama dengan poyang', () => {
+  it('normalization middle dot po·which equal to poyang', () => {
     expect(resolveAlias('po·yang')).toEqual(resolveAlias('poyang'))
     expect(resolveAlias('po·yang')).toEqual({
       kind: 'ancestor',
@@ -76,7 +76,7 @@ describe('KINSHIP_ALIASES', () => {
     })
   })
 
-  it('buyut membawa note arah dua terjaga plus pengayaan gel27 rev 2', () => {
+  it('buyut membawa note direction two terjaga plus pengayaan gel27 rev 2', () => {
     const r = resolveAlias('buyut')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('descendant')
@@ -97,7 +97,7 @@ describe('KINSHIP_ALIASES', () => {
     expect(resolveAlias(phrase)).toBeNull()
   })
 
-  it('aliasKinds terurut alfabetis dan deterministik', () => {
+  it('aliasKinds terurut alphabetical and deterministik', () => {
     const kinds = aliasKinds()
     expect(kinds).toEqual([...kinds].sort())
     expect(kinds).toEqual(Object.keys(KINSHIP_ALIASES).sort())

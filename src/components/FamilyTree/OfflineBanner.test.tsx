@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v109 slice 2: fallback offline fetchMembers + banner offline.
- * (a) adapter gagal + getTree sukses: offlineLoaded true, members terisi
- *     lewat deserializeTree asli (payload SerializedTree valid).
- * (b) getTree null atau payload rusak: offlineLoaded false, tanpa crash.
- * (c) OfflineBanner: null saat offlineLoaded false, teks i18n saat true.
+ * GOAL v109 slice 2: offline fetchMembers fallback + offline banner.
+ * (a) adapter fails + getTree succeeds: offlineLoaded true, members filled
+ *     through the real deserializeTree (valid SerializedTree payload).
+ * (b) getTree null or a corrupt payload: offlineLoaded false, no crash.
+ * (c) OfflineBanner: null when offlineLoaded is false, i18n text when true.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, act, fireEvent } from '@testing-library/react';
@@ -55,9 +55,9 @@ const mockedGetTree = vi.mocked(getTree);
 
 const validPayload = {
   treeId: 't1',
-  name: 'Keluarga Uji',
+  name: 'Test Family',
   savedAt: '2026-01-01T00:00:00.000Z',
-  members: [{ id: 'm1', name: 'Budi' }],
+  members: [{ id: 'm1', name: 'John' }],
   relationships: [],
 };
 
@@ -71,18 +71,18 @@ describe('fetchMembers fallback offline (GOAL v109 slice 2)', () => {
     cleanup();
   });
 
-  it('kasus a: adapter gagal + getTree sukses, offlineLoaded true dan members dari deserialize', async () => {
+  it('case a: adapter fails + getTree succeeds, offlineLoaded true and members from deserialize', async () => {
     mockedGetTree.mockResolvedValue(validPayload);
     await useFamilyStore.getState().fetchMembers('t1');
 
     const state = useFamilyStore.getState();
     expect(state.offlineLoaded).toBe(true);
     expect(state.members).toHaveLength(1);
-    expect(state.members[0].name).toBe('Budi');
+    expect(state.members[0].name).toBe('John');
     expect(state.isLoading).toBe(false);
   });
 
-  it('kasus b1: getTree null, offlineLoaded tetap false tanpa crash', async () => {
+  it('case b1: getTree null, offlineLoaded stays false without crashing', async () => {
     mockedGetTree.mockResolvedValue(null);
     await expect(useFamilyStore.getState().fetchMembers('t1')).resolves.toBeUndefined();
 
@@ -91,7 +91,7 @@ describe('fetchMembers fallback offline (GOAL v109 slice 2)', () => {
     expect(state.isLoading).toBe(false);
   });
 
-  it('kasus b2: payload rusak (deserialize lempar error), tertelan senyap offlineLoaded false', async () => {
+  it('case b2: corrupt payload (deserialize throws), swallowed silently with offlineLoaded false', async () => {
     mockedGetTree.mockResolvedValue({ tidakValid: true });
     await expect(useFamilyStore.getState().fetchMembers('t1')).resolves.toBeUndefined();
 
@@ -100,7 +100,7 @@ describe('fetchMembers fallback offline (GOAL v109 slice 2)', () => {
     expect(state.members).toHaveLength(0);
   });
 
-  it('kasus c: banner null saat offlineLoaded false, tampil teks i18n saat true', () => {
+  it('case c: banner null when offlineLoaded is false, i18n text renders when true', () => {
     useFamilyStore.setState({ offlineLoaded: false });
     const { container } = render(<OfflineBanner />);
 
@@ -128,7 +128,7 @@ describe('OfflineBanner status reconnect (GOAL v111 slice 2b)', () => {
     cleanup();
   });
 
-  it("status 'refreshed': tampil baris teks refreshed", () => {
+  it("status 'refreshed': the refreshed text row renders", () => {
     useFamilyStore.setState({ reconnectStatus: 'refreshed' });
     render(<OfflineBanner />);
 
@@ -138,7 +138,7 @@ describe('OfflineBanner status reconnect (GOAL v111 slice 2b)', () => {
     );
   });
 
-  it("status 'kept': tampil baris teks kept", () => {
+  it("status 'kept': the kept text row renders", () => {
     useFamilyStore.setState({ reconnectStatus: 'kept' });
     render(<OfflineBanner />);
 
@@ -178,7 +178,7 @@ describe('OfflineBanner outbox badge + dialog (GOAL v112 slice 3)', () => {
     cleanup();
   });
 
-  it('(a) count 0: badge outbox tidak tampil', () => {
+  it('(a) count 0: the outbox badge does not render', () => {
     useFamilyStore.setState({ outboxPendingCount: 0 });
     render(<OfflineBanner />);
 
@@ -187,7 +187,7 @@ describe('OfflineBanner outbox badge + dialog (GOAL v112 slice 3)', () => {
     expect(screen.queryByTestId('offline-outbox-flush')).toBeNull();
   });
 
-  it('(b) count 3: badge tampil dengan teks count tepat', () => {
+  it('(b) count 3: the badge renders with the exact count text', () => {
     useFamilyStore.setState({ outboxPendingCount: 3 });
     render(<OfflineBanner />);
 
@@ -196,7 +196,7 @@ describe('OfflineBanner outbox badge + dialog (GOAL v112 slice 3)', () => {
     expect(screen.getByTestId('offline-outbox-flush').textContent).toBe('Kirim ke server');
   });
 
-  it('(c) tombol Kirim membuka dialog konfirmasi', () => {
+  it('(c) the Send button opens the confirmation dialog', () => {
     useFamilyStore.setState({ outboxPendingCount: 2 });
     render(
       <>
@@ -212,7 +212,7 @@ describe('OfflineBanner outbox badge + dialog (GOAL v112 slice 3)', () => {
     expect(state.outboxConfirmOpen).toBe(true);
   });
 
-  it('(d) batal menutup tanpa flush, fokus kembali ke pemanggil', () => {
+  it('(d) cancel closes without flushing, focus returns to the caller', () => {
     const onCancel = vi.fn();
     render(
       <>
@@ -222,17 +222,17 @@ describe('OfflineBanner outbox badge + dialog (GOAL v112 slice 3)', () => {
     );
 
     expect(screen.getByRole('alertdialog')).toBeTruthy();
-    // Fokus awal di tombol Batal (pola APG alertdialog).
+    // Initial focus on the Cancel button (APG alertdialog pattern).
     expect(document.activeElement).toBe(screen.getByTestId('outbox-cancel'));
 
     fireEvent.click(screen.getByTestId('outbox-cancel'));
 
     expect(onCancel).toHaveBeenCalledTimes(1);
-    // Flush tidak boleh terpanggil saat batal.
+    // Flush must not be called when cancelling.
     expect(flushMock).not.toHaveBeenCalled();
   });
 
-  it('(e) Escape membatalkan dialog', () => {
+  it('(e) Escape cancels the dialog', () => {
     const onCancel = vi.fn();
     render(<OutboxConfirmDialog open count={1} onCancel={onCancel} onConfirm={() => {}} />);
 
@@ -241,7 +241,7 @@ describe('OfflineBanner outbox badge + dialog (GOAL v112 slice 3)', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('(f) setuju memanggil onConfirm (alur flush)', () => {
+  it('(f) confirming calls onConfirm (flush flow)', () => {
     const onConfirm = vi.fn();
     render(<OutboxConfirmDialog open count={4} onCancel={() => {}} onConfirm={onConfirm} />);
 
@@ -250,7 +250,7 @@ describe('OfflineBanner outbox badge + dialog (GOAL v112 slice 3)', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it('(g) status flushed tampil di banner', () => {
+  it('(g) the flushed status renders in the banner', () => {
     useFamilyStore.setState({ outboxStatus: 'flushed' });
     render(<OfflineBanner />);
 
@@ -259,7 +259,7 @@ describe('OfflineBanner outbox badge + dialog (GOAL v112 slice 3)', () => {
     );
   });
 
-  it('(h) status failed tampil di banner', () => {
+  it('(h) the failed status renders in the banner', () => {
     useFamilyStore.setState({ outboxStatus: 'failed' });
     render(<OfflineBanner />);
 

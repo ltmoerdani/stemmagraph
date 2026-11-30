@@ -13,7 +13,7 @@ export function detectDateSlash(payload: string | undefined): DateSlashError | n
   if (idx === -1) return null;
   return {
     code: 'DATE_SLASH_NOTATION',
-    message: `Payload DATE "${payload}" pada offset ${idx} ditolak: notasi tahun slash dihapus di GEDCOM 7, gunakan substructure PHRASE.`,
+    message: `DATE payload "${payload}" at offset ${idx} rejected: slash-year notation was removed in GEDCOM 7, use the PHRASE substructure.`,
     offset: idx,
     payload,
   };

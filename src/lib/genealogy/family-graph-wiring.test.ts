@@ -1,13 +1,13 @@
-// Test wiring buildFamilyGraph untuk GOAL v172-i STG T0D Phase 2.
+// Test wiring buildFamilyGraph for GOAL v172-i STG T0D Phase 2.
 //
-// Fokus: verifikasi pemakaian modul pure family-graph pada skenario
-// nyata (multi FAMS, multi FAMC, FAMC-only, MARR ganda, remarriage,
-// urutan deterministik, fixture resmi remarriage2.ged).
+// Focus: verify usage of the pure family-graph module on real
+// scenarios (multi FAMS, multi FAMC, FAMC-only, double MARR, remarriage,
+// deterministic order, official remarriage2.ged fixture).
 //
-// Kasus 7 memakai testfile publik gedcom.io. Pengambilan berkas hanya
-// lewat fetch + mirror GitHub dengan strip BOM; bila jaringan gagal di
-// kedua sumber test di-skip dengan pesan jelas. Pemetaan INDI ke
-// IndiInput memakai regex atas teks GEDCOM, tanpa import modul ../gedcom.
+// Case 7 uses the public gedcom.io testfile. The file is fetched only
+// via fetch + GitHub mirror with BOM stripping; if the network fails at
+// both sources the test is skipped with a clear message. The INDI-to-
+// IndiInput mapping uses a regex over the GEDCOM text, without importing ../gedcom.
 
 import { describe, expect, it } from 'vitest'
 import { buildFamilyGraph, type IndiInput } from './family-graph'
@@ -17,7 +17,7 @@ const SUMBER_REMARRIAGE2 = {
   mirror: 'https://raw.githubusercontent.com/FamilySearch/GEDCOM.io/master/testfiles/gedcom70/remarriage2.ged',
 } as const
 
-/** Ambil remarriage2.ged: URL utama dulu, mirror fallback bila gagal. */
+/** Fetch remarriage2.ged: primary URL first, mirror fallback on failure. */
 async function ambilRemarriage2(): Promise<string> {
   let pesanGagal = ''
   for (const url of [SUMBER_REMARRIAGE2.url, SUMBER_REMARRIAGE2.mirror]) {
@@ -32,17 +32,17 @@ async function ambilRemarriage2(): Promise<string> {
       pesanGagal += `${url}: ${String(err)}; `
     }
   }
-  throw new Error(`gagal jaringan ambil remarriage2.ged dari semua sumber (${pesanGagal})`)
+  throw new Error(`failed to fetch remarriage2.ged over the network from every source (${pesanGagal})`)
 }
 
-/** Strip BOM UTF-8 bila tiga byte pertama EF BB BF. */
+/** Strip the UTF-8 BOM when the first three bytes are EF BB BF. */
 function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
 }
 
 /**
- * Peta pointer FAMS/FAMC per INDI dari teks GEDCOM lewat regex.
- * Hasil dipakai langsung sebagai IndiInput[] untuk buildFamilyGraph.
+ * Map the FAMS/FAMC pointers per INDI from GEDCOM text via regex.
+ * The result is used directly as IndiInput[] for buildFamilyGraph.
  */
 function petakanIndi(teksGed: string): IndiInput[] {
   const bars = teksGed.split(/\r?\n/)
@@ -58,7 +58,7 @@ function petakanIndi(teksGed: string): IndiInput[] {
       continue
     }
     if (!indiAktif) continue
-    // Baris level 0 lain menutup blok INDI aktif.
+    // Another level-0 line closes the active INDI block.
     if (/^0 /.test(bar)) {
       indiAktif = undefined
       continue
@@ -71,7 +71,7 @@ function petakanIndi(teksGed: string): IndiInput[] {
     const famc = bar.match(/^1 FAMC @([^@]+)@/)
     if (famc) {
       const pointer: NonNullable<IndiInput['famc']>[number] = { fam: famc[1] }
-      // PEDI dan FAMC-STAT adalah baris level 2 tepat di bawah FAMC.
+      // PEDI and FAMC-STAT are level-2 lines directly under FAMC.
       const berikut = bars[idx + 1] ?? ''
       const pedi = berikut.match(/^2 PEDI (.+)$/)?.[1]
       const famcStat = berikut.match(/^2 FAMC-STAT (.+)$/)?.[1]
@@ -84,7 +84,7 @@ function petakanIndi(teksGed: string): IndiInput[] {
 }
 
 describe('family-graph wiring (v172-i phase 2)', () => {
-  it('kasus 1: satu INDI 3 FAMS menghasilkan 3 union terpisah tanpa overwrite', () => {
+  it('case 1: one INDI with 3 FAMS yields 3 separate unions without overwrite', () => {
     const hasil = buildFamilyGraph([
       { id: 'I1', fams: [{ fam: 'F1', marr: '1900' }, { fam: 'F2' }, { fam: 'F3', marr: '1930' }] },
       { id: 'I2', fams: ['F1'] },
@@ -97,12 +97,12 @@ describe('family-graph wiring (v172-i phase 2)', () => {
     expect(hasil.unions[0]).toMatchObject({ fam: 'F1', spouses: ['I1', 'I2'], marr: '1900' })
     expect(hasil.unions[1]).toMatchObject({ fam: 'F2', spouses: ['I1', 'I3'] })
     expect(hasil.unions[2]).toMatchObject({ fam: 'F3', spouses: ['I1', 'I4'], marr: '1930' })
-    // marr F1 dan F3 tidak tertukar antar union.
+    // the marr of F1 and F3 are not swapped between unions.
     expect(hasil.unions.filter((u) => u.marr === '1900')).toHaveLength(1)
     expect(hasil.unions.filter((u) => u.marr === '1930')).toHaveLength(1)
   })
 
-  it('kasus 2: satu INDI 2 FAMC menghasilkan 2 parentEdge, pedi dan famcStat verbatim', () => {
+  it('case 2: one INDI with 2 FAMC yields 2 parentEdges, pedi and famcStat verbatim', () => {
     const hasil = buildFamilyGraph([
       {
         id: 'I1',
@@ -118,7 +118,7 @@ describe('family-graph wiring (v172-i phase 2)', () => {
     expect(hasil.parentEdges[1]).toEqual({ child: 'I1', fam: 'F2', parents: [] })
   })
 
-  it('kasus 3: FAM hanya dirujuk FAMC tetap satu union dan edge, tanpa palsu', () => {
+  it('case 3: a FAM referenced only by FAMC still yields one union and edge, no phantom', () => {
     const hasil = buildFamilyGraph([
       { id: 'I1', famc: [{ fam: 'F9', pedi: 'birth' }] },
     ])
@@ -129,7 +129,7 @@ describe('family-graph wiring (v172-i phase 2)', () => {
     expect(hasil.personIds).toEqual(['I1'])
   })
 
-  it('kasus 4: dua MARR pada FAM sama, marr pertama menang, tetap satu union', () => {
+  it('case 4: two MARR on the same FAM, the first marr wins, still one union', () => {
     const hasil = buildFamilyGraph([
       { id: 'I1', fams: [{ fam: 'F1', marr: '1955-01-01' }] },
       { id: 'I2', fams: [{ fam: 'F1', marr: '1960-02-02' }] },
@@ -139,7 +139,7 @@ describe('family-graph wiring (v172-i phase 2)', () => {
     expect(hasil.unions[0]).toEqual({ fam: 'F1', spouses: ['I1', 'I2'], marr: '1955-01-01' })
   })
 
-  it('kasus 5: pasangan sama menikah ulang di F1 dan F3, dua union spouses sama', () => {
+  it('case 5: the same couple remarries in F1 and F3, two unions with the same spouses', () => {
     const hasil = buildFamilyGraph([
       { id: 'I1', fams: ['F1', 'F3'] },
       { id: 'I2', fams: ['F1', 'F3'] },
@@ -151,22 +151,22 @@ describe('family-graph wiring (v172-i phase 2)', () => {
     expect(hasil.unions[1].spouses).toEqual(['I1', 'I2'])
   })
 
-  it('kasus 6: urutan unions deterministik mengikuti pointer pertama', () => {
+  it('case 6: union order is deterministic following the first pointer', () => {
     const hasil = buildFamilyGraph([
-      // FAM pertama kali muncul lewat FAMC sebelum FAMS mana pun.
+      // FAM first appears via FAMC before any FAMS.
       { id: 'IA', famc: [{ fam: 'FC' }] },
       { id: 'IB', fams: ['FB'] },
       { id: 'IC', fams: ['FA'] },
       { id: 'ID', fams: ['FB'] },
     ])
 
-    // Urutan kemunculan pertama: FC (IA famc), FB (IB), FA (IC).
+    // First occurrence order: FC (IA famc), FB (IB), FA (IC).
     expect(hasil.unions.map((u) => u.fam)).toEqual(['FC', 'FB', 'FA'])
     expect(hasil.unions.map((u) => u.spouses)).toEqual([[], ['IB', 'ID'], ['IC']])
     expect(hasil.personIds).toEqual(['IA', 'IB', 'IC', 'ID'])
   })
 
-  it('kasus 7: fixture resmi remarriage2.ged, I1 dua pasangan sama di F1 dan F3', async () => { // timeout eksplisit 30 detik: fetch jaringan di bawah beban paralel bisa lewat default 5 detik
+  it('case 7: official remarriage2.ged fixture, I1 has two identical spouses in F1 and F3', async () => { // explicit 30s timeout: a network fetch under parallel load can exceed the default 5 seconds
     let teks: string
     try {
       teks = stripBom(await ambilRemarriage2())
@@ -192,14 +192,14 @@ describe('family-graph wiring (v172-i phase 2)', () => {
     expect(f1?.spouses).toEqual(['I1', 'I2'])
     expect(f3?.spouses).toEqual(['I1', 'I2'])
     expect(f1?.fam).not.toBe(f3?.fam)
-    // I3 hanya di F2, tidak mencemari F1/F3.
+    // I3 is only in F2, does not contaminate F1/F3.
     expect(f1?.spouses).not.toContain('I3')
     expect(f3?.spouses).not.toContain('I3')
   }, 30000)
 
-  it('kasus 8: multi anak campuran FAMS dan FAMC, union tidak duplikat', () => {
+  it('case 8: multiple children mixing FAMS and FAMC, unions are not duplicated', () => {
     const hasil = buildFamilyGraph([
-      // F1: pasangan tua, anak-anaknya I3 dan I4 (satu FAMC-only).
+      // F1: the parent couple, their children I3 and I4 (one FAMC-only).
       { id: 'I1', fams: [{ fam: 'F1', marr: '1970' }] },
       { id: 'I2', fams: [{ fam: 'F1', marr: '1970' }] },
       { id: 'I3', famc: [{ fam: 'F1', pedi: 'birth' }], fams: [{ fam: 'F2', marr: '1995' }] },
@@ -213,11 +213,11 @@ describe('family-graph wiring (v172-i phase 2)', () => {
     expect(hasil.unions[0]).toEqual({ fam: 'F1', spouses: ['I1', 'I2'], marr: '1970' })
     expect(hasil.unions[1]).toEqual({ fam: 'F2', spouses: ['I3', 'I4'], marr: '1995' })
 
-    // ParentEdge per anak benar, parents dua arah ke spouses F1.
+    // ParentEdge per child is correct, parents bidirectional to F1 spouses.
     expect(hasil.parentEdges).toHaveLength(2)
     expect(hasil.parentEdges[0]).toEqual({ child: 'I3', fam: 'F1', parents: ['I1', 'I2'], pedi: 'birth' })
     expect(hasil.parentEdges[1]).toEqual({ child: 'I4', fam: 'F1', parents: ['I1', 'I2'], famcStat: 'challenge' })
-    // Setiap orang tua muncul di sisi child dan parents.
+    // Every parent appears on both the child and parents side.
     expect(hasil.personIds).toEqual(['I1', 'I2', 'I3', 'I4'])
   })
 })

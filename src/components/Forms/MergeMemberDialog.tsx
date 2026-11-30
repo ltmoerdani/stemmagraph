@@ -1,17 +1,17 @@
 /**
- * MergeMemberDialog (v390 fase 1): dialog konfirmasi merge anggota
- * duplikat ke primary, dibuka dari panel peringatan duplikat
- * UnifiedMemberModal. Ringkasan side-by-side (nama, tanggal lahir,
- * marga, jumlah relasi kedua sisi), wajib ketik nama primary untuk
- * mengaktifkan tombol eksekusi. Sukses menampilkan pesan dan
- * menyegarkan data tree via fetchMembers. Tanpa merge satu-klik.
+ * MergeMemberDialog (v390 phase 1): confirmation dialog to merge a duplicate
+ * member into primary, opened from the UnifiedMemberModal duplicate
+ * warning panel. Side-by-side summary (name, birth date,
+ * marga, relation counts on both sides), the primary name must be typed to
+ * enable the execute button. Success shows a message and
+ * refreshes the tree data via fetchMembers. No one-click merge.
  *
- * Mode entry (satu-satunya pemanggil v390): sisi duplikat adalah entri
- * baru yang sedang dibuat (belum ada di store), sisi primary adalah
- * kandidat existing. Eksekusi: anggota baru dibuat dulu lalu di-merge
- * ke primary lewat API (jejak audit utuh: baris baru ditandai
- * mergedIntoId, tidak ada penghapusan). Adapter tanpa server
- * (getMergeApi null): dialog tidak dirender.
+ * Entry mode (the only caller in v390): the duplicate side is a new entry
+ * currently being created (not yet in the store), the primary side is an
+ * existing candidate. Execution: the new member is created first then merged
+ * into primary through the API (complete audit trail: the new row is marked
+ * mergedIntoId, nothing is deleted). Adapter without a server
+ * (getMergeApi null): the dialog is not rendered.
  */
 import React, { useMemo, useState } from 'react';
 import { X, AlertCircle, CheckCircle } from 'lucide-react';
@@ -20,7 +20,7 @@ import { useFamilyStore } from '../../store/familyStore';
 import { getMergeApi } from '../../lib/adapters';
 import type { MergeRiskReasonView } from '../../lib/adapters';
 
-/** Draft entri baru (sisi duplikat) dari form UnifiedMemberModal. */
+/** Draft of the new entry (duplicate side) from the UnifiedMemberModal form. */
 export interface MergeEntryDraft {
   name: string;
   birthDate: string;
@@ -30,11 +30,11 @@ export interface MergeEntryDraft {
 interface MergeMemberDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Entri baru yang akan dibuat lalu digabung (sisi duplikat). */
+  /** The new entry to be created then merged (duplicate side). */
   entryDraft: MergeEntryDraft;
-  /** Anggota primary tujuan merge (kandidat existing). */
+  /** The primary member that is the merge target (existing candidate). */
   primaryId: string;
-  /** Dipanggil setelah merge sukses, membawa id primary. */
+  /** Called after a successful merge, carrying the primary id. */
   onMerged?: (primaryId: string) => void;
 }
 
@@ -49,8 +49,8 @@ export function MergeMemberDialog({ isOpen, onClose, entryDraft, primaryId, onMe
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [done, setDone] = useState(false);
-  // v392: merge berisiko tidak dieksekusi; server menjawab 202 dengan
-  // daftar alasan berbahaya. Dialog berpindah ke status antrian persetujuan.
+  // v392: risky merges are not executed; the server answers 202 with
+  // a list of dangerous reasons. The dialog switches to the approval queue status.
   const [queuedReasons, setQueuedReasons] = useState<MergeRiskReasonView[] | null>(null);
 
   const primary = useMemo(() => members.find((m) => m.id === primaryId), [members, primaryId]);
@@ -71,7 +71,7 @@ export function MergeMemberDialog({ isOpen, onClose, entryDraft, primaryId, onMe
     setIsSubmitting(true);
     setErrorMsg('');
     try {
-      // 1) buat anggota baru persis jalur create biasa (baris audit).
+      // 1) create the new member exactly as the normal create path (audit row).
       const newId = await addMember({
         id: `member-${crypto.randomUUID()}`,
         name: entryDraft.name,
@@ -83,8 +83,8 @@ export function MergeMemberDialog({ isOpen, onClose, entryDraft, primaryId, onMe
         maritalStatus: 'single',
       });
       if (!newId) throw new Error(t('dedup.merge.failed'));
-      // 2) merge baris baru ke primary lewat API server. 202 berarti
-      // merge berisiko masuk antrian persetujuan (v392), bukan kegagalan.
+      // 2) merge the new row into primary through the server API. 202 means
+      // a risky merge entered the approval queue (v392), not a failure.
       const res = await mergeApi.mergeMember(currentFamilyTreeId, newId, {
         targetId: primaryId,
         confirmName: confirmName.trim(),
@@ -149,8 +149,8 @@ export function MergeMemberDialog({ isOpen, onClose, entryDraft, primaryId, onMe
             </div>
           ) : queuedReasons ? (
             <>
-              {/* v392: merge berisiko masuk antrian persetujuan; tampilkan
-                  alasan berbahaya tanpa mengeksekusi apa pun. */}
+              {/* v392: a risky merge enters the approval queue; show the
+                  dangerous reasons without executing anything. */}
               <div className="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-lg" role="status" data-testid="merge-approval-queued">
                 <div className="flex items-start space-x-3">
                   <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -180,7 +180,7 @@ export function MergeMemberDialog({ isOpen, onClose, entryDraft, primaryId, onMe
             </>
           ) : (
             <>
-              {/* Ringkasan side-by-side kedua sisi merge. */}
+              {/* Side-by-side summary of both merge sides. */}
               <div className="grid grid-cols-2 gap-4 mb-6">
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg" data-testid="merge-side-duplicate">
                   <p className="text-xs text-amber-700 font-medium mb-2">{t('dedup.merge.duplicateSide')}</p>
@@ -200,7 +200,7 @@ export function MergeMemberDialog({ isOpen, onClose, entryDraft, primaryId, onMe
 
               <p className="text-sm text-gray-700 mb-4">{t('dedup.merge.explain')}</p>
 
-              {/* Konfirmasi: ketik nama primary untuk mengaktifkan eksekusi. */}
+              {/* Confirmation: type the primary name to enable execution. */}
               <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="merge-confirm-name">
                 {t('dedup.merge.confirmLabel', { name: primary.name })}
               </label>

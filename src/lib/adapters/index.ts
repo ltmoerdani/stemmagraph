@@ -21,10 +21,10 @@ import { SupabaseAdapter } from './supabase.adapter';
 /**
  * Capability detection for optional API surfaces.
  *
- * Sengaja bukan `instanceof RestAdapter`: adapter pihak ketiga yang
- * di-inject lewat setAdapter() dan mengimplementasikan metode yang sama
- * harus ikut terekspos. Semua metode wajib ada dan berupa fungsi; bila
- * ada yang hilang hasilnya null supaya UI memilih state tidak tersedia.
+ * Deliberately not `instanceof RestAdapter`: third-party adapters injected
+ * through setAdapter() that implement the same methods must also be exposed.
+ * Every method must exist and be a function; if any is missing the result is
+ * null so the UI picks the unavailable state.
  */
 function pickApi<T>(adapter: DataAdapter, ...methods: string[]): T | null {
   const target = adapter as unknown as Record<string, unknown>;
@@ -99,7 +99,7 @@ export function getGedcomImportApi(): GedcomImportApi | null {
 }
 
 /**
- * Relationship privacy settings surface (v445 fase 2): only adapters
+ * Relationship privacy settings surface (v445 phase 2): only adapters
  * with a server backend implement it; mock/supabase adapters return null
  * and the panel renders an honest "not available" state instead of a
  * permanent fetch error.
@@ -131,11 +131,11 @@ export function getAdapter(): DataAdapter {
         return _adapter;
       }
       console.info(`[Adapter] Using REST adapter → ${baseUrl}`);
-      // Token persist bisa kedaluwarsa: pada 401 adapter meminta refresh,
-      // lalu kita validasi sesi sekali lewat getSession(). GET /auth/session
-      // tidak menerbitkan token baru, jadi sesi yang masih valid cukup
-      // mengembalikan token yang sedang dipakai. Guard rekursi (request di
-      // dalam refresh tidak memicu refresh lagi) ada di dalam adapter.
+      // The persisted token can expire: on 401 the adapter asks for a refresh,
+      // then we validate the session once via getSession(). GET /auth/session
+      // does not issue a new token, so a still-valid session is enough to
+      // return the token currently in use. The recursion guard (a request
+      // inside a refresh does not trigger another refresh) lives inside the adapter.
       _adapter = new RestAdapter({
         baseUrl,
         onTokenRefresh: async () => {
@@ -340,7 +340,7 @@ export function getCitationApi(): CitationApi | null {
   return pickApi<CitationApi>(getAdapter(), 'upsertSource', 'upsertCitation', 'upsertLifeEvent');
 }
 
-// ─── Server stats (v277 fase ii) ──────────────────────────
+// ─── Server stats (v277 phase ii) ─────────────────────────
 
 /**
  * Returns the server stats surface of the active adapter, or null when

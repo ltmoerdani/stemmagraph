@@ -14,7 +14,7 @@ function link(
 }
 
 describe('buildKinshipGraph', () => {
-  it('kasus 1: anak dengan dua orang tua, satu BIRTH satu ADOPTED', () => {
+  it('case 1: a child with two parents, one BIRTH one ADOPTED', () => {
     const g = buildKinshipGraph(
       ['anak', 'ayah', 'ibuAngkat'],
       [],
@@ -25,7 +25,7 @@ describe('buildKinshipGraph', () => {
     expect(g.childrenOf('ibuAngkat')).toEqual(['anak'])
   })
 
-  it('kasus 2: saudara via shared parent, anak lain ibu tetap saudara tiri', () => {
+  it('case 2: siblings via a shared parent, a child of a different mother is still a half-sibling', () => {
     const g = buildKinshipGraph(
       ['a1', 'a2', 'ibu', 'b1'],
       [],
@@ -39,7 +39,7 @@ describe('buildKinshipGraph', () => {
     expect(g.siblingsOf('a2')).toEqual(['a1', 'b1'])
   })
 
-  it('kasus 3: satu person punya dua PARTNER (legal remarriage)', () => {
+  it('case 3: one person has two PARTNERs (legal remarriage)', () => {
     const g = buildKinshipGraph(
       ['andi', 'beta', 'citra'],
       [makePartnerRelation('andi', 'beta'), makePartnerRelation('andi', 'citra')],
@@ -50,7 +50,7 @@ describe('buildKinshipGraph', () => {
     expect(g.partners.get('citra')).toEqual(['andi'])
   })
 
-  it('kasus 4: partner sama di-link dua kali tidak diduplikasi', () => {
+  it('case 4: the same partner linked twice is not duplicated', () => {
     const g = buildKinshipGraph(
       ['x', 'y'],
       [makePartnerRelation('x', 'y'), makePartnerRelation('x', 'y')],
@@ -60,7 +60,7 @@ describe('buildKinshipGraph', () => {
     expect(g.partners.get('y')).toEqual(['x'])
   })
 
-  it('kasus 5: child link duplikat tidak menduplikasi hasil', () => {
+  it('case 5: a duplicate child link does not duplicate the result', () => {
     const g = buildKinshipGraph(
       ['c', 'p'],
       [],
@@ -70,7 +70,7 @@ describe('buildKinshipGraph', () => {
     expect(g.childrenOf('p')).toEqual(['c'])
   })
 
-  it('kasus 6: ancestor chain 3 level dengan maxDepth 2 terbatas', () => {
+  it('case 6: a 3-level ancestor chain with maxDepth 2 bounded', () => {
     const g = buildKinshipGraph(
       ['c', 'p', 'gp', 'ggp'],
       [],
@@ -81,7 +81,7 @@ describe('buildKinshipGraph', () => {
     expect(g.ancestorsOf('c', 1)).toEqual(['p'])
   })
 
-  it('kasus 7: descendants 3 level dengan maxDepth bounded', () => {
+  it('case 7: 3-level descendants with a bounded maxDepth', () => {
     const g = buildKinshipGraph(
       ['root', 'a', 'b', 'x'],
       [],
@@ -92,14 +92,14 @@ describe('buildKinshipGraph', () => {
     expect(g.descendantsOf('a', 1)).toEqual(['x'])
   })
 
-  it('kasus 8: ancestors dan descendants tidak melingkar tanpa batas', () => {
-    // guard: siklus tak mungkin di data sah, tapi loop harus berhenti di maxDepth
+  it('case 8: ancestors and descendants do not loop without bound', () => {
+    // guard: a cycle cannot occur in valid data, but the loop must stop at maxDepth
     const g = buildKinshipGraph(['m', 'n'], [], [link('m', 'n')])
     expect(g.ancestorsOf('m', 99)).toEqual(['n'])
     expect(g.descendantsOf('n', 99)).toEqual(['m'])
   })
 
-  it('kasus 9: person tanpa relasi apa pun menghasilkan array kosong', () => {
+  it('case 9: a person with no relations yields an empty array', () => {
     const g = buildKinshipGraph(['solo'], [], [])
     expect(g.parentsOf('solo')).toEqual([])
     expect(g.childrenOf('solo')).toEqual([])
@@ -109,13 +109,13 @@ describe('buildKinshipGraph', () => {
     expect(g.partners.get('solo')).toBeUndefined()
   })
 
-  it('kasus 10: query person yang tidak ada di set tetap array kosong', () => {
+  it('case 10: querying a person not in the set still yields an empty array', () => {
     const g = buildKinshipGraph(['a'], [], [])
     expect(g.parentsOf('hantu')).toEqual([])
     expect(g.siblingsOf('hantu')).toEqual([])
   })
 
-  it('kasus 11: idempoten terhadap urutan input childLinks', () => {
+  it('case 11: idempotent against childLinks input order', () => {
     const persons = ['c', 'p1', 'p2']
     const l1 = [link('c', 'p1'), link('c', 'p2')]
     const l2 = [link('c', 'p2'), link('c', 'p1')]
@@ -125,7 +125,7 @@ describe('buildKinshipGraph', () => {
     expect(g1.siblingsOf('c')).toEqual(g2.siblingsOf('c'))
   })
 
-  it('kasus 12: idempoten terhadap urutan input partnerLinks', () => {
+  it('case 12: idempotent against partnerLinks input order', () => {
     const g1 = buildKinshipGraph(
       ['a', 'b'],
       [makePartnerRelation('a', 'b')],
@@ -141,7 +141,7 @@ describe('buildKinshipGraph', () => {
     )
   })
 
-  it('kasus 13: self link dan link ke person di luar set diabaikan', () => {
+  it('case 13: self links and links to a person outside the set are ignored', () => {
     const g = buildKinshipGraph(
       ['a'],
       [],
@@ -151,7 +151,7 @@ describe('buildKinshipGraph', () => {
     expect(g.childrenOf('a')).toEqual([])
   })
 
-  it('kasus 14: re-export tipe dan helper dari modul merged tetap hidup', async () => {
+  it('case 14: re-exported types and helpers from the merged module stay live', async () => {
     const mod = await import('./kinship')
     expect(mod.EVENT_TYPES).toContain('BIRT')
     expect(mod.makeEvent('MARR').type).toBe('MARR')

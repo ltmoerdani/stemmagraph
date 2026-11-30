@@ -2,19 +2,19 @@ import type { Connection } from '@xyflow/react';
 import type { FamilyMember } from '../../types/family';
 
 /**
- * BUG 1: makna garis hasil tarikan pengguna di canvas.
+ * BUG 1: the meaning of a line produced by a user drag on the canvas.
  *
- * Sebelumnya onConnect hanya memanggil addEdge pada state React Flow lokal,
- * sehingga garis yang digambar hilang pada recompute layout berikutnya
- * (setEdges(initialEdges)) dan tidak pernah sampai ke adapter. Modul ini
- * menerjemahkan handle → intent relasi murni (tanpa React) supaya bisa
- * diuji terpisah dan tidak menambah ekspor non-komponen di file komponen.
+ * Previously onConnect only called addEdge on local React Flow state,
+ * so the drawn line disappeared on the next layout recompute
+ * (setEdges(initialEdges)) and never reached the adapter. This module
+ * translates handle → relation intent purely (without React) so it can be
+ * tested separately and does not add non-component exports to the component file.
  */
 
-/** Jenis relasi yang bisa lahir dari tarikan garis di canvas. */
+/** The relation types that can be born from a line drag on the canvas. */
 export type ConnectIntentType = 'parent' | 'spouse' | 'sibling';
 
-/** Hasil terjemahan handle → relasi. memberId = ortu untuk type parent. */
+/** Result of handle → relation translation. memberId = parent for type parent. */
 export interface ConnectIntent {
   memberId: string;
   relatedId: string;
@@ -22,13 +22,13 @@ export interface ConnectIntent {
 }
 
 /**
- * Menerjemahkan satu Connection jadi intent relasi (pure, mudah diuji).
+ * Translate one Connection into a relation intent (pure, easy to test).
  *
- * Aturan (selaras layout TB top-down):
- * - handle bawah sumber -> sumber adalah ortu target
- * - handle atas sumber -> target adalah ortu sumber
- * - handle kiri/kanan -> pasangan (spouse)
- * - handle tidak dikenali (null, mis. node lama tanpa id) -> sumber ortu target
+ * Rules (aligned with the top-down TB layout):
+ * - source bottom handle -> the source is the target parent
+ * - source top handle -> the target is the source parent
+ * - left/right handle -> spouse
+ * - unrecognized handle (null, e.g. an old node without id) -> source as target parent
  */
 export const resolveConnectIntent = (
   connection: Pick<Connection, 'source' | 'target' | 'sourceHandle'>
@@ -50,10 +50,10 @@ export const resolveConnectIntent = (
 };
 
 /**
- * Deteksi relasi yang sudah ada untuk pasangan yang sama (dedup BUG 1).
- * Patokannya sama dengan createFamilyEdgeSpecs(): spouseIds untuk edge
- * marriage, parentIds untuk edge parentChild, siblingIds/ortu bersama untuk
- * edge sibling. Tanpa cek ini, satu pasangan bisa punya dua edge marriage.
+ * Detect a relation that already exists for the same pair (BUG 1 dedup).
+ * The reference is the same as createFamilyEdgeSpecs(): spouseIds for the marriage
+ * edge, parentIds for the parentChild edge, siblingIds/shared parent for the
+ * sibling edge. Without this check, one pair could get two marriage edges.
  */
 export const hasExistingRelation = (
   membersById: Map<string, FamilyMember>,
@@ -71,7 +71,7 @@ export const hasExistingRelation = (
     case 'spouse':
       return isSpouseOf(member, related) || isSpouseOf(related, member);
     case 'parent':
-      // Konvensi edge parentChild: memberId = ortu, relatedId = anak.
+      // parentChild edge convention: memberId = parent, relatedId = child.
       return (related.parentIds ?? []).includes(memberId);
     case 'sibling': {
       if (

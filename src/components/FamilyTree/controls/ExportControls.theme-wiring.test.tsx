@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring v404 AC4: dropdown tema poster di ExportControls.
- * Pilihan default/batik/songket harus mengubah argumen options.palette
- * yang dikirim ke renderPosterPdf, default tanpa sentuhan mengirim
- * palette gading S-10, dan pilihan tidak mengubah argumen paper.
- * Pola mock mengikuti ExportControls.json-wiring.test.tsx (v402).
+ * Wiring test v404 AC4: the poster theme dropdown in ExportControls.
+ * The default/batik/songket choices must change the options.palette argument
+ * sent to renderPosterPdf, the untouched default sends the
+ * S-10 ivory palette, and the choice does not change the paper argument.
+ * The mock pattern follows ExportControls.json-wiring.test.tsx (v402).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   currentFamilyTreeId: 'tree-1' as string | null,
   renderPosterPdf: vi.fn(),
   adapter: {
-    getTree: vi.fn(async () => ({ id: 'tree-1', name: 'Keluarga Besar' })),
+    getTree: vi.fn(async () => ({ id: 'tree-1', name: 'Big Family' })),
   },
 }));
 
@@ -85,14 +85,14 @@ vi.mock('../../../lib/adapters', () => ({
   getAdapter: () => mocks.adapter,
 }));
 
-/** Pilih tema pada dropdown lalu klik tombol export poster. */
+/** Select a theme in the dropdown then click the export poster button. */
 function pickThemeAndExport(theme: string) {
   const select = screen.getByTestId('poster-theme-kind') as HTMLSelectElement;
   fireEvent.change(select, { target: { value: theme } });
   fireEvent.click(screen.getByTestId('poster-export-button'));
 }
 
-/** Options.palette yang terkirim ke renderPosterPdf pada panggilan pertama. */
+/** The options.palette sent to renderPosterPdf on the first call. */
 function sentPalette(): unknown {
   const [, options] = mocks.renderPosterPdf.mock.calls[0] as [unknown, unknown];
   return (options as { palette?: unknown }).palette;

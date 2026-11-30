@@ -1,25 +1,25 @@
 /**
- * Deteksi kandidat duplikat anggota keluarga saat entri (pure, tanpa I/O).
- * Stemmagraph v388: peringatan duplikat sebelum simpan member baru.
+ * Detect possible duplicate family members at entry time (pure, no I/O).
+ * Stemmagraph v388: duplicate warning before saving a new member.
  *
- * Membandingkan satu calon anggota dengan anggota existing dan mengembalikan
- * kandidat berpotensi duplikat dengan skor komposit 0..100 (ambang 60).
+ * Compares one prospective member against existing members and returns
+ * potential duplicate candidates with a composite score 0..100 (threshold 60).
  *
- * Sinyal skor:
- * - Nama exact (raw trim): +65
- * - Nama normalized sama (lowercase, trim, spasi rapat): +60
- * - Levenshtein ternormalisasi nama (rasio >= 0.6): +0..40 (round(rasio*40))
- * - Marga sama: +20
- * - Tahun lahir sama (4 digit pertama YYYY-MM-DD): +15
- * - Rentang tahun lahir tumpang tindih (beda maks 5 tahun): +15
- * - Gender sama dan bukan U: +10
- * - Nickname sama exact/normalized: +25
+ * Scoring signals:
+ * - Exact name (raw trim): +65
+ * - Same normalized name (lowercase, trim, collapsed spaces): +60
+ * - Normalized Levenshtein of the name (ratio >= 0.6): +0..40 (round(ratio*40))
+ * - Same marga: +20
+ * - Same birth year (first 4 digits of YYYY-MM-DD): +15
+ * - Overlapping birth-year range (at most 5 years apart): +15
+ * - Same gender and not U: +10
+ * - Same nickname exact/normalized: +25
  *
- * GUARDRAIL: bila satu-satunya kecocokan adalah kemiripan nama (tanpa exact,
- * tanpa normalized) pada nama pendek (panjang <= 4 karakter atau memuat token
- * inisial bertitik seperti A.) TANPA sinyal sekunder (marga sama atau tahun
- * lahir cocok/tumpang tindih), pasangan diblokir (skor 0). Token inisial
- * bertitik tidak dihitung sebagai kesamaan token penuh. Deterministik.
+ * GUARDRAIL: when the only match is name similarity (no exact, no normalized)
+ * on a short name (length <= 4 characters or containing a dotted initial token
+ * such as A.) WITHOUT a secondary signal (same marga or matching/overlapping
+ * birth year), the pair is blocked (score 0). A dotted initial token does not
+ * count as a full token match. Deterministic.
  */
 
 export interface DuplicateCandidate {
@@ -71,30 +71,30 @@ export function findDuplicateCandidates(
   return results;
 }
 
-/** Normalisasi nama: trim, lowercase, spasi berlebih jadi satu. */
+/** Normalize a name: trim, lowercase, collapse repeated spaces into one. */
 function normalizeName(value: string | null | undefined): string {
   return (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-/** Token inisial bertitik, mis. A. atau B. */
+/** Dotted initial token, e.g. A. or B. */
 function isDottedInitialToken(token: string): boolean {
   return /^[a-z]\.$/.test(token);
 }
 
-/** Nama pendek: panjang <= 4 karakter atau memuat token inisial bertitik. */
+/** Short name: length <= 4 characters or contains a dotted initial token. */
 function isShortOrInitialForm(name: string): boolean {
   if (name.length <= 4) return true;
   return name.split(' ').some((token) => isDottedInitialToken(token));
 }
 
-/** Ambil 4 digit pertama dari tanggal YYYY-MM-DD; null bila tidak ada. */
+/** Take the first 4 digits of a YYYY-MM-DD date; null when absent. */
 function extractBirthYear(birthDate: string | null | undefined): string | null {
   if (!birthDate) return null;
   const match = birthDate.match(/^\d{4}/);
   return match ? match[0] : null;
 }
 
-/** Levenshtein distance, DP dua baris, implementasi sendiri tanpa dependency. */
+/** Levenshtein distance, two-row DP, own implementation with no dependency. */
 function levenshteinDistance(a: string, b: string): number {
   if (a === b) return 0;
   if (a.length === 0) return b.length;
@@ -119,7 +119,7 @@ function levenshteinDistance(a: string, b: string): number {
   return prev[b.length];
 }
 
-/** Rasio kemiripan 1 - jarak/panjang maksimum. */
+/** Similarity ratio 1 - distance/max length. */
 function levenshteinRatio(a: string, b: string): number {
   if (a.length === 0 || b.length === 0) return 0;
   return 1 - levenshteinDistance(a, b) / Math.max(a.length, b.length);
@@ -140,7 +140,7 @@ function scorePair(
   let hasNormalizedMatch = false;
   let fuzzyPoints = 0;
 
-  // Nama exact (raw setelah trim saja, peka kapital).
+  // Exact name (raw after trim only, case sensitive).
   const candRaw = (candidate.name ?? '').trim();
   const memRaw = (member.name ?? '').trim();
   if (hasName && candRaw === memRaw) {
@@ -149,14 +149,14 @@ function scorePair(
     hasExactName = true;
   }
 
-  // Nama normalized sama (beda kapitalisasi atau spasi).
+  // Same normalized name (different capitalization or spacing).
   if (!hasExactName && hasName && candName === memName) {
     score += 60;
     reasons.push('NORMALIZED_NAME');
     hasNormalizedMatch = true;
   }
 
-  // Levenshtein hanya bila belum exact atau normalized.
+  // Levenshtein only when not already exact or normalized.
   if (!hasExactName && !hasNormalizedMatch && hasName) {
     const ratio = levenshteinRatio(candName, memName);
     if (ratio >= 0.6) {
@@ -166,7 +166,7 @@ function scorePair(
     }
   }
 
-  // Sinyal sekunder: marga sama.
+  // Secondary signal: same marga.
   let hasSecondary = false;
   const candMarga = normalizeName(candidate.marga);
   const memMarga = normalizeName(member.marga);
@@ -176,7 +176,7 @@ function scorePair(
     hasSecondary = true;
   }
 
-  // Sinyal sekunder: tahun lahir sama atau rentang tumpang tindih.
+  // Secondary signal: same birth year or overlapping range.
   const candYear = extractBirthYear(candidate.birthDate);
   const memYear = extractBirthYear(member.birthDate);
   if (candYear !== null && memYear !== null) {
@@ -191,7 +191,7 @@ function scorePair(
     }
   }
 
-  // Gender sama dan bukan U.
+  // Same gender and not U.
   const candGender = (candidate.gender ?? '').trim().toUpperCase();
   const memGender = (member.gender ?? '').trim().toUpperCase();
   if (candGender.length > 0 && candGender === memGender && candGender !== 'U') {
@@ -199,7 +199,7 @@ function scorePair(
     reasons.push('SAME_GENDER');
   }
 
-  // Nickname sama exact/normalized.
+  // Nickname same exact/normalized.
   const candNick = normalizeName(candidate.nickname);
   const memNick = normalizeName(member.nickname);
   if (candNick.length > 0 && memNick.length > 0 && candNick === memNick) {
@@ -207,7 +207,7 @@ function scorePair(
     reasons.push('SAME_NICKNAME');
   }
 
-  // GUARDRAIL: fuzzy saja pada nama pendek/inisial tanpa sinyal sekunder.
+  // GUARDRAIL: fuzzy only on a short name/initial with no secondary signal.
   const shortOrInitial = isShortOrInitialForm(candName) || isShortOrInitialForm(memName);
   if (
     fuzzyPoints > 0 &&

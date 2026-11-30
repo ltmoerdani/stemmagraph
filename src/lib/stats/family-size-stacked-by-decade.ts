@@ -1,38 +1,38 @@
 /**
- * Family size stacked by decade (v369 fase i): modul PURE untuk pivot
- * ukuran keluarga per dekade, pilar statistik pohon VISION-stemmagraph.
- * Jangkar: wt_statistic.php getFamilySizeStackedByDecade (baris 987),
- * StackedBarPayload satu bar per dekade dengan segmen stack 1/2/3/4+
- * anak. Rujukan pola, bukan salinan kode. Tanpa import apa pun,
- * tanpa I/O, tanpa Date, tanpa random: murni transformasi array entri
- * menjadi angka.
+ * Family size stacked by decade (v369 phase i): pure module for the family
+ * size pivot per decade, tree statistics pillar of VISION-stemmagraph.
+ * Anchor: wt_statistic.php getFamilySizeStackedByDecade (line 987),
+ * StackedBarPayload with one bar per decade and stack segments 1/2/3/4+
+ * children. Pattern reference, not a code copy. No imports at all, no I/O, no
+ * Date, no random: a pure transformation of an entry array into numbers.
  *
- * Kontrak:
- *   computeFamilySizeStackedByDecade(entries) menerima array entri
- *   { referenceYear: number, childIds: string[] }. referenceYear adalah
- *   tahun acuan keluarga (mis. tahun pernikahan orang tua) dari lapisan
- *   data atas; childIds adalah daftar id anak (GEDCOM 7 term CHIL,
- *   pola v287). Dekade = floor(referenceYear / 10) * 10.
+ * Contract:
+ *   computeFamilySizeStackedByDecade(entries) accepts an array of entries { referenceYear:
+ *   number, childIds: string[] }. referenceYear is the family reference year
+ *   (e.g. the parents' marriage year) from the upper data layer; childIds is
+ *   the list of child ids (GEDCOM 7 term CHIL, pattern v287). Decade =
+ *   floor(referenceYear / 10) * 10.
  *
- *   Segmen per bar mengikuti jangkar: one = 1 anak, two = 2, three = 3,
- *   fourPlus = >= 4 anak. Keluarga 0 anak tidak masuk segmen stack;
- *   dihitung terpisah sebagai childless per bar (adaptasi konsisten
- *   bucket zero v287). total = one + two + three + fourPlus + childless.
+ *   Segments per bar follow the anchor: one = 1 child, two = 2, three = 3,
+ *   fourPlus = >= 4 children. A family with 0 children does not enter a stack
+ *   segment; it is counted separately as childless per bar (a consistent
+ *   adaptation of bucket zero v287). total = one + two + three + fourPlus +
+ *   childless.
  *
- *   Bars terurut decade ASC. Dekade kosong di depan (leading) dan di
- *   belakang (trailing) rentang terdata DIPANGKAS; dekade kosong di
- *   TENGAH (inner) DIPERTAHANKAN dengan semua segmen 0 agar gap
- *   historis terlihat, pola births-by-decade v352. Dekade berisi
- *   keluarga childless saja tetap terdata sehingga tidak dianggap
- *   kosong. Input kosong menghasilkan bars kosong tanpa throw.
+ *   Bars are sorted by decade ASC. Empty leading and trailing decades of the
+ *   dated range are TRIMMED; empty decades in the MIDDLE (inner) are KEPT
+ *   with every segment 0 so historical gaps stay visible, the
+ *   births-by-decade pattern v352. A decade holding only childless families
+ *   is still recorded so it is not treated as empty. An empty input yields
+ *   empty bars without throwing.
  *
- * Parsing strict pola v367 (prefiks family-size-stacked-by-decade):
- * input bukan array, entri bukan objek, referenceYear bukan integer
- * berhingga, childIds bukan array of string DILEMPAR Error
- * ber-prefiks, bukan difilter diam-diam.
+ * Strict parsing pattern v367 (prefix family-size-stacked-by-decade): input
+ * not an array, entry not an object, referenceYear not a finite integer,
+ * childIds not an array of strings all THROW a prefixed Error instead of
+ * being silently filtered.
  *
- * Deterministik: urutan input tidak memengaruhi output karena
- * agregasi dilakukan per kunci dekade sebelum pembentukan series.
+ * Deterministic: input order does not affect the output because accumulation
+ * happens per decade key before the series is built.
  */
 
 export interface FamilySizeStackedBar {
@@ -64,21 +64,20 @@ function emptyBucket(): DecadeBucket {
 }
 
 /**
- * Validasi input dan akumulasi keluarga per segmen ukuran pada
- * dekade masing-masing. Melempar Error ber-prefiks
- * family-size-stacked-by-decade untuk setiap pelanggaran kontrak
- * input.
+ * Validate the input and accumulate families per size segment within their
+ * own decade. Throws a prefixed family-size-stacked-by-decade Error for any
+ * input contract violation.
  */
 function aggregatePerDecade(entries: unknown): Map<number, DecadeBucket> {
   if (!Array.isArray(entries)) {
-    throw new Error(`${ERROR_PREFIX} input harus array`)
+    throw new Error(`${ERROR_PREFIX} input must be an array`)
   }
 
   const buckets = new Map<number, DecadeBucket>()
 
   for (const entry of entries) {
     if (entry === null || typeof entry !== 'object') {
-      throw new Error(`${ERROR_PREFIX} entri harus objek`)
+      throw new Error(`${ERROR_PREFIX} entry must be an object`)
     }
 
     const record = entry as Record<string, unknown>
@@ -87,17 +86,17 @@ function aggregatePerDecade(entries: unknown): Map<number, DecadeBucket> {
 
     if (typeof referenceYear !== 'number' || !Number.isInteger(referenceYear)) {
       throw new Error(
-        `${ERROR_PREFIX} referenceYear harus integer berhingga: ${String(referenceYear)}`,
+        `${ERROR_PREFIX} referenceYear must be a finite integer: ${String(referenceYear)}`,
       )
     }
 
     if (!Array.isArray(childIds)) {
-      throw new Error(`${ERROR_PREFIX} childIds harus array`)
+      throw new Error(`${ERROR_PREFIX} childIds must be an array`)
     }
 
     for (const childId of childIds) {
       if (typeof childId !== 'string') {
-        throw new Error(`${ERROR_PREFIX} childIds harus berisi string saja`)
+        throw new Error(`${ERROR_PREFIX} childIds must contain only strings`)
       }
     }
 
@@ -129,10 +128,10 @@ function aggregatePerDecade(entries: unknown): Map<number, DecadeBucket> {
 }
 
 /**
- * Bangun bars penuh dekade ASC dari dekade terdata terkecil sampai
- * terbesar, dekade kosong inner bernilai 0 di semua segmen, lalu
- * pangkas dekade tanpa terdata di ujung depan dan belakang. Idempoten:
- * memangkas bars yang sudah terpangkas menghasilkan bars yang sama.
+ * Build the full decade bars in ASC order from the smallest to the largest
+ * dated decade, inner empty decades with 0 in every segment, then trim
+ * decades without data at the leading and trailing ends. Idempotent: trimming
+ * already trimmed bars yields the same bars.
  */
 function buildTrimmedBars(buckets: Map<number, DecadeBucket>): Array<FamilySizeStackedBar> {
   const observed = Array.from(buckets.keys()).sort((a, b) => a - b)
@@ -170,9 +169,9 @@ function buildTrimmedBars(buckets: Map<number, DecadeBucket>): Array<FamilySizeS
 }
 
 /**
- * Pivot ukuran keluarga per dekade: stack 1/2/3/4+ anak plus
- * childless terpisah. Dekade leading dan trailing tanpa terdata
- * dipangkas, dekade inner tanpa terdata dipertahankan kosong.
+ * Family size pivot per decade: stack 1/2/3/4+ children plus childless
+ * separately. Leading and trailing decades without data are trimmed, inner
+ * decades without data are kept empty.
  */
 export function computeFamilySizeStackedByDecade(
   entries: unknown,

@@ -1,6 +1,6 @@
 /**
- * Test untuk pure search-filter engine (GOAL v150 fase i).
- * Semua kasus deterministik: input sama menghasilkan output sama.
+ * Test for the pure search-filter engine (GOAL v150 phase i).
+ * All cases deterministic: identical input yields identical output.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -66,83 +66,83 @@ const members: SearchMember[] = [
 ];
 
 describe('applySearchFilter', () => {
-  it('kasus 1: query kosong mengembalikan semua anggota', () => {
+  it('case 1: an empty query returns all members', () => {
     expect(applySearchFilter(members, '')).toHaveLength(4);
     expect(applySearchFilter(members, '   ')).toHaveLength(4);
   });
 
-  it('kasus 2: query cocok pada name', () => {
+  it('case 2: the query matches name', () => {
     const result = applySearchFilter(members, 'Santoso');
     expect(result.map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('kasus 3: query cocok pada profession', () => {
+  it('case 3: the query matches profession', () => {
     const result = applySearchFilter(members, 'Dokter');
     expect(result.map((m) => m.id)).toEqual(['m2']);
   });
 
-  it('kasus 4: query cocok pada currentLocation', () => {
+  it('case 4: the query matches currentLocation', () => {
     const result = applySearchFilter(members, 'Yogyakarta');
     expect(result.map((m) => m.id)).toEqual(['m4']);
   });
 
-  it('kasus 5: query cocok pada nickname', () => {
+  it('case 5: the query matches nickname', () => {
     const result = applySearchFilter(members, 'Iti');
     expect(result.map((m) => m.id)).toEqual(['m2']);
   });
 
-  it('kasus 6: pencarian case-insensitive', () => {
+  it('case 6: search is case-insensitive', () => {
     const result = applySearchFilter(members, 'budi');
     expect(result.map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('kasus 7: filter birthPlace substring case-insensitive', () => {
+  it('case 7: birthPlace filter is a case-insensitive substring', () => {
     const result = applySearchFilter(members, '', { birthPlace: 'band' });
     expect(result.map((m) => m.id)).toEqual(['m1', 'm3']);
   });
 
-  it('kasus 8: filter gender X dan U', () => {
+  it('case 8: gender filter X and U', () => {
     const genderX = applySearchFilter(members, '', { gender: 'X' });
     expect(genderX.map((m) => m.id)).toEqual(['m3']);
     const genderU = applySearchFilter(members, '', { gender: 'U' });
     expect(genderU.map((m) => m.id)).toEqual(['m4']);
   });
 
-  it('kasus 9: filter generation', () => {
+  it('case 9: generation filter', () => {
     const result = applySearchFilter(members, '', { generation: 2 });
     expect(result.map((m) => m.id)).toEqual(['m2', 'm3']);
   });
 
-  it('kasus 10: filter isAlive true hanya yang deathDate null', () => {
+  it('case 10: isAlive true keeps only deathDate null', () => {
     const result = applySearchFilter(members, '', { isAlive: true });
     expect(result.map((m) => m.id)).toEqual(['m1', 'm3', 'm4']);
   });
 
-  it('kasus 11: filter isAlive false hanya yang deathDate terisi', () => {
+  it('case 11: isAlive false keeps only a filled deathDate', () => {
     const result = applySearchFilter(members, '', { isAlive: false });
     expect(result.map((m) => m.id)).toEqual(['m2']);
   });
 
-  it('kasus 12: kombinasi multi-filter (query + birthPlace + isAlive)', () => {
+  it('case 12: multi-filter combination (query + birthPlace + isAlive)', () => {
     const result = applySearchFilter(members, 'a', {
       birthPlace: 'Bandung',
       isAlive: true,
     });
-    // m1: 'Santoso' mengandung 'a', birthPlace Bandung, hidup. m3: 'Andi', Bandung, hidup.
+    // m1: 'Santoso' contains 'a', birthPlace Bandung, alive. m3: 'Andi', Bandung, alive.
     expect(result.map((m) => m.id)).toEqual(['m1', 'm3']);
   });
 
-  it('kasus 13: deterministik, dua panggilan input sama hasil sama', () => {
+  it('case 13: deterministic, two calls with the same input yield the same result', () => {
     const first = applySearchFilter(members, 'a', { gender: 'M' });
     const second = applySearchFilter(members, 'a', { gender: 'M' });
     expect(first).toEqual(second);
-    // Input tidak dimutasi.
+    // Input is not mutated.
     expect(members).toHaveLength(4);
   });
 });
 
 describe('filterAndSort', () => {
-  it('kasus 14: sortBy name asc urut alfabetis (showAlive)', () => {
+  it('case 14: sortBy name asc alphabetical order (showAlive)', () => {
     const result = filterAndSort(members, {
       viewMode: 'showAlive',
       sortBy: 'name',
@@ -155,7 +155,7 @@ describe('filterAndSort', () => {
     ]);
   });
 
-  it('kasus 15: sortBy name desc kebalikan asc', () => {
+  it('case 15: sortBy name desc reverses asc', () => {
     const result = filterAndSort(members, {
       viewMode: 'showAlive',
       sortBy: 'name',
@@ -168,7 +168,7 @@ describe('filterAndSort', () => {
     ]);
   });
 
-  it('kasus 16: sortBy birthDate asc, tanggal null di akhir', () => {
+  it('case 16: sortBy birthDate asc, null dates at the end', () => {
     const result = filterAndSort(members, {
       viewMode: 'showAlive',
       sortBy: 'birthDate',
@@ -177,7 +177,7 @@ describe('filterAndSort', () => {
     expect(result.map((m) => m.id)).toEqual(['m1', 'm3', 'm4']);
   });
 
-  it('kasus 17: viewMode selectedGeneration dan showDeceased', () => {
+  it('case 17: viewMode selectedGeneration and showDeceased', () => {
     const gen2 = filterAndSort(members, {
       viewMode: 'selectedGeneration',
       generation: 2,
@@ -193,7 +193,7 @@ describe('filterAndSort', () => {
     expect(deceased.map((m) => m.id)).toEqual(['m2']);
   });
 
-  it('kasus 18: deterministik, dua panggilan filterAndSort input sama hasil sama', () => {
+  it('case 18: deterministic, two filterAndSort calls with the same input yield the same result', () => {
     const options = {
       viewMode: 'showAlive' as const,
       sortBy: 'name' as const,

@@ -1,44 +1,44 @@
-# Kontrak Stemmagraph v375: Import Merge Statistics (ringkasan pasca import merge, lanjutan GAP #2)
+# Contract Stemmagraph v375: Import Merge Statistics (a post import-merge summary, continuation of GAP #2)
 
-Tanggal: 23 Okt 2026, wake-136. Penurun kontrak: PM Ardi. Dasar: draft Sena v374 Import Statistics (reports/draft-goal-stg-v374-import-statistics-2026-10-23.md) tervalidasi inline dengan VISION-stemmagraph (pilar statistik keluarga, rantai import GAP #2), dengan adaptasi scope oleh PM (lihat bawah). Pola pelaporan ditiru dari importer Gramps (plugin per format, laporan pasca import), bukan menyalin implementasi.
+Date: 23 Oct 2026, wake-136. Contract author: PM Ardi. Basis: the Sena v374 Import Statistics draft (reports/draft-goal-stg-v374-import-statistics-2026-10-23.md) validated inline with VISION-stemmagraph (family statistics pillar, import chain GAP #2), with a scope adaptation by PM (see below). The reporting pattern is modelled on the Gramps importer (one plugin per format, a post-import report), NOT a copy of its implementation.
 
-## Konteks
-v373 (develop, 8a09718) menghasilkan buildMergePlan: entries berstatus NEW/MATCH_CANDIDATE/SKIPPED plus xrefMap plus skipped. applyImportPlan menghasilkan ImportApplyReport: createdMembers, duplicateXrefs, failedMembers, createdRelations, skippedRelations berreason, failedRelations, memberWarnings. Hasil itu belum punya ringkasan terbaca manusia. Item ini menambah modul PURE peringkas statistik pasca import merge, TANPA menyentuh semantik v373 dan tanpa I/O.
+## Context
+v373 (develop, 8a09718) produces buildMergePlan: entries with status NEW/MATCH_CANDIDATE/SKIPPED plus xrefMap plus skipped. applyImportPlan produces ImportApplyReport: createdMembers, duplicateXrefs, failedMembers, createdRelations, skippedRelations with reasons, failedRelations, memberWarnings. That result has no human-readable summary yet. This item adds a PURE module summarizing post import-merge statistics, WITHOUT touching the v373 semantics and without I/O.
 
-## Deliverable (maksimal 2 berkas baru, tanpa ubah berkas lain, tanpa ubah lockfile)
-1. src/lib/stats/import-merge-statistics.ts (modul pure)
-2. src/lib/stats/import-merge-statistics.test.ts (vitest, minimal 14 kasus)
+## Deliverable (at most 2 new files, no changes to other files, no lockfile change)
+1. src/lib/stats/import-merge-statistics.ts (pure module)
+2. src/lib/stats/import-merge-statistics.test.ts (vitest, at least 14 cases)
 
 ## Input: computeImportMergeStatistics(payload)
-Objek dengan tiga bagian (nama field sejajar types nyata di importMergePlan.ts dan applyImportPlan.ts):
+An object with three parts (field names aligned with the real types in importMergePlan.ts and applyImportPlan.ts):
 - plan: { entries: Array<{ source: 'INDI' | 'FAM', status: 'NEW' | 'MATCH_CANDIDATE' | 'SKIPPED', matchType?: 'EXID' | 'UID' | 'REFN' }>, skipped: Array<{ source: 'INDI' | 'FAM' }>, xrefMap: Record<string, string> }
 - report: { createdMembers: Array<{ xref?: string }>, duplicateXrefs: Array<string | undefined>, failedMembers: Array<{ xref?: string, error: string }>, createdRelations: number, skippedRelations: Array<{ reason: string }>, failedRelations: Array<{ error: string }>, memberWarnings: Array<{ warning: string }> }
 - treeBefore: { persons: number, families: number }
 
-## Output: satu blok ringkasan berkunci stabil
+## Output: a single summary block with stable keys
 personsIncoming, familiesIncoming, personsNew, familiesNew, matchCandidates { total, byEXID, byUID, byREFN }, skippedInput { total, byReason }, xrefsRemapped, duplicatesDetected, membersFailed, relationsCreated, relationsSkipped { total, byReason }, relationsFailed, memberWarnings { total, byWarning }, treeBefore { persons, families }, treeAfter { persons, families }, delta { persons, families }.
 
-## Aturan angka
-1. Distinct counting: duplicatesDetected = jumlah xref DISTINCT di duplicateXrefs (acuan kasus 8 v372: trim plus skip plus dedup = distinct). xrefsRemapped = jumlah kunci xrefMap.
-2. Invariant wajib: personsIncoming = personsNew + matchCandidates.total + skippedPersons; familiesIncoming mirror sama. Incoming = entries plus skipped per source.
-3. treeAfter = treeBefore + New per kategori; delta = New. MATCH_CANDIDATE tidak menambah tree (kandidat bukan merge, keputusan milik pemanggil).
-4. byReason dan byWarning: kunci string terurut ASC (deterministik), tanpa entri = objek kosong.
-5. Semua angka non-negatif integer.
+## Number rules
+1. Distinct counting: duplicatesDetected = the number of DISTINCT xrefs in duplicateXrefs (referencing the v372 case 8 precedent: trim plus skip plus dedup = distinct). xrefsRemapped = the number of xrefMap keys.
+2. MANDATORY invariant: personsIncoming = personsNew + matchCandidates.total + skippedPersons; familiesIncoming mirrors the same. Incoming = entries plus skipped per source.
+3. treeAfter = treeBefore + New per category; delta = New. MATCH_CANDIDATE does not grow the tree (a candidate is NOT a merge, that decision belongs to the caller).
+4. byReason and byWarning: string keys sorted ASC (deterministic); no entries = an empty object.
+5. Every number is a non-negative integer.
 
-## Parser strict (pola v370/v373/v374, prefiks import-merge-statistics)
-DILEMPAR Error ber-index (bukan difilter diam-diam) untuk: payload, plan, report, atau treeBefore bukan objek; tujuh array di plan/report bukan array; entri bukan objek atau source atau status invalid; xrefMap bukan objek string ke string; createdRelations, treeBefore.persons, atau treeBefore.families negatif atau non-integer atau hilang; reason, warning, atau error bukan string. Input kosong (array kosong, xrefMap kosong, treeBefore 0 0) VALID: output nol, treeAfter sama dengan treeBefore, delta 0.
+## Strict parser (v370/v373/v374 pattern, prefix import-merge-statistics)
+THROWS an indexed Error (NOT silently filtered) for: payload, plan, report or treeBefore not an object; the seven arrays in plan/report not arrays; an entry not an object or with an invalid source or status; xrefMap not an object of string to string; createdRelations, treeBefore.persons or treeBefore.families negative or non-integer or missing; reason, warning or error not a string. An empty input (empty arrays, empty xrefMap, treeBefore 0 0) is VALID: zero output, treeAfter equal to treeBefore, delta 0.
 
-## Kasus test wajib (minimal 14)
-(1) import kosong valid nol delta 0; (2) campuran INDI/FAM NEW; (3) breakdown byEXID byUID byREFN kunci selalu lengkap walau satu jalur nol; (4) skippedInput byReason; (5) remap bertumpuk: banyak kunci xrefMap tetap dihitung distinct kunci; (6) semua duplikat: duplicatesDetected distinct, created nol; (7) error parsial: failedMembers sebagian tanpa menggagalkan hitungan created; (8) distinct counting acuan v372 kasus 8 (duplicateXrefs berulang dihitung 1); (9) invariant personsIncoming; (10) invariant familiesIncoming; (11) delta dan treeAfter; (12) memberWarnings byWarning; (13) payload invalid lempar ber-index; (14) angka negatif lempar; (15) non-integer lempar; (16) kunci byReason terurut ASC deterministik lintas urutan input.
+## MANDATORY test cases (at least 14)
+(1) an empty valid import gives zeros and delta 0; (2) a mix of INDI/FAM NEW; (3) the byEXID byUID byREFN breakdown always has complete keys even when one path is zero; (4) skippedInput byReason; (5) stacked remaps: many xrefMap keys still counted as distinct keys; (6) all duplicates: duplicatesDetected distinct, created zero; (7) partial errors: some failedMembers without breaking the created count; (8) distinct counting per the v372 case 8 precedent (repeated duplicateXrefs counted once); (9) the personsIncoming invariant; (10) the familiesIncoming invariant; (11) delta and treeAfter; (12) memberWarnings byWarning; (13) an invalid payload throws indexed; (14) negative numbers throw; (15) non-integers throw; (16) byReason keys sorted ASC deterministically across input order.
 
-## Gaya dan git
-Em dash 0 di semua berkas dan pesan komit. Komentar kode bahasa Indonesia pola modul stats lain. Commit granular dan PUSH PER KOMIT ke origin. JANGAN merge ke develop: PM yang memerintahkan merge setelah QA.
+## Style and git
+Em dash 0 in every file and commit message. Code comments in Indonesian, following the other stats modules. Granular commits and PUSH PER COMMIT to origin. Do NOT merge into develop: PM orders the merge after QA.
 
-## Adaptasi scope vs draft Sena
-Draft meminta kategori entity person family source note. Pipeline nyata hanya INDI dan FAM (MergePlan v373), jadi scope item ini person plus family; kategori source dan note ditunda sampai parser SOUR SNOTE tersedia (kandidat slot berikutnya). Adaptasi tercatat terbuka, bukan dipangkas diam-diam.
+## Scope adaptation vs the Sena draft
+The draft asked for the entity categories person family source note. The real pipeline only has INDI and FAM (MergePlan v373), so this item's scope is person plus family; the source and note categories are deferred until a SOUR SNOTE parser exists (candidate for the next slot). The adaptation is recorded as open, NOT silently trimmed.
 
-## Sumber
-1. Draft Sena v374 Import Statistics, workspace PM, 23 Okt 2026.
-2. Direktori importer Gramps, https://api.github.com/repos/gramps-project/gramps/contents/gramps/plugins/importer?ref=master , akses 23 Okt 2026.
-3. notes/920 sesi 635: GEDCOM 7.0.18 bagian 1.3, XREF unik per data document.
-4. develop: src/lib/gedcom/importMergePlan.ts dan src/lib/gedcom/applyImportPlan.ts (sumber bentuk input).
+## Sources
+1. Sena v374 Import Statistics draft, PM workspace, 23 Oct 2026.
+2. The Gramps importer directory, https://api.github.com/repos/gramps-project/gramps/contents/gramps/plugins/importer?ref=master , accessed 23 Oct 2026.
+3. notes/920 session 635: GEDCOM 7.0.18 section 1.3, XREF unique per data document.
+4. develop: src/lib/gedcom/importMergePlan.ts and src/lib/gedcom/applyImportPlan.ts (source of the input shapes).

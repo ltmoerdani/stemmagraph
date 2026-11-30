@@ -1,12 +1,12 @@
 /**
- * Helper aksi massal tabel keluarga (v479-bulk).
+ * Family table bulk action helper (v479-bulk).
  *
- * Modul murni tanpa React supaya bisa diuji langsung: perakitan CSV sesuai
- * RFC 4180 plus unduhan Blob lewat anchor. Aksi hapus massal tetap di
- * komponen karena butuh store dan konfirmasi pengguna.
+ * A pure module without React so it can be tested directly: RFC 4180 CSV
+ * assembly plus a Blob download through an anchor. The bulk delete action stays in
+ * the component because it needs the store and user confirmation.
  */
 
-/** Urutan kolom ekspor; dipakai juga sebagai baris header CSV. */
+/** Export column order; also used as the CSV header row. */
 export const CSV_COLUMNS = [
   'name',
   'nickname',
@@ -21,9 +21,9 @@ export const CSV_COLUMNS = [
 export type CsvColumn = (typeof CSV_COLUMNS)[number];
 
 /**
- * Bentuk baris yang dibutuhkan ekspor: subset longgar FamilyMember.
- * birthDate/deathDate sengaja `unknown` karena sumber data bisa berupa
- * string ISO maupun objek event { date }.
+ * Row shape needed by the export: a loose subset of FamilyMember.
+ * birthDate/deathDate are deliberately `unknown` because the data source can be
+ * an ISO string or an event object { date }.
  */
 export interface CsvRowInput {
   name?: string | null;
@@ -36,12 +36,12 @@ export interface CsvRowInput {
   isAlive?: boolean | null;
 }
 
-/** RFC 4180: terminator baris CRLF. */
+/** RFC 4180: CRLF line terminator. */
 const CRLF = '\r\n';
 
 /**
- * Kutip field bila mengandung pemisah, kutip ganda, atau baris baru,
- * lalu gandakan kutip ganda di dalamnya (RFC 4180 bagian 2.6-2.7).
+ * Quote a field when it contains the delimiter, a double quote, or a newline,
+ * then double the double quotes inside it (RFC 4180 sections 2.6-2.7).
  */
 export function escapeCsvField(value: string): string {
   if (/[",\r\n]/.test(value)) {
@@ -50,7 +50,7 @@ export function escapeCsvField(value: string): string {
   return value;
 }
 
-/** Tanggal event bisa string ISO atau objek { date }; ambil apa adanya. */
+/** An event date can be an ISO string or an object { date }; take it as-is. */
 function dateToString(value: unknown): string {
   if (typeof value === 'string') return value;
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -61,7 +61,7 @@ function dateToString(value: unknown): string {
   return '';
 }
 
-/** Nilai teks: string dipakai apa adanya, null/undefined jadi kosong. */
+/** Text value: a string is used as-is, null/undefined becomes empty. */
 function textToString(value: unknown): string {
   if (typeof value === 'string') return value;
   if (value === null || value === undefined) return '';
@@ -69,8 +69,8 @@ function textToString(value: unknown): string {
 }
 
 /**
- * Rakit CSV lengkap (header + baris) dengan terminator CRLF.
- * Baris kosong tetap menghasilkan header saja supaya berkas tidak rusak.
+ * Assemble the full CSV (header + rows) with CRLF terminators.
+ * An empty row list still produces just the header so the file is not broken.
  */
 export function toCsv(rows: readonly CsvRowInput[]): string {
   const lines: string[] = [CSV_COLUMNS.join(',')];
@@ -92,7 +92,7 @@ export function toCsv(rows: readonly CsvRowInput[]): string {
   return lines.join(CRLF) + CRLF;
 }
 
-/** Nama berkas unduhan: prefiks aman + tanggal lokal YYYY-MM-DD. */
+/** Download file name: safe prefix + local date YYYY-MM-DD. */
 export function csvFileName(now: Date = new Date(), prefix = 'anggota-terpilih'): string {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -101,15 +101,15 @@ export function csvFileName(now: Date = new Date(), prefix = 'anggota-terpilih')
 }
 
 /**
- * Unduh CSV sebagai Blob lewat anchor sementara. BOM UTF-8 ditambahkan di
- * sini (bukan di toCsv) agar helper murni tetap bebas byte tak terlihat.
- * Lingkungan tanpa URL.createObjectURL (mis. jsdom) dilempar sebagai Error
- * agar pemanggil bisa menampilkan pesan gagal, bukan diam-diam sukses.
+ * Download the CSV as a Blob through a temporary anchor. The UTF-8 BOM is added
+ * here (not in toCsv) so the pure helper stays free of invisible bytes.
+ * An environment without URL.createObjectURL (e.g. jsdom) throws an Error
+ * so the caller can show a failure message instead of silently succeeding.
  */
 export function downloadCsv(csv: string, fileName: string): void {
   const createObjectUrl = typeof URL !== 'undefined' ? URL.createObjectURL : undefined;
   if (typeof createObjectUrl !== 'function') {
-    throw new Error('URL.createObjectURL tidak tersedia di lingkungan ini.');
+    throw new Error('URL.createObjectURL is not available in this environment.');
   }
 
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });

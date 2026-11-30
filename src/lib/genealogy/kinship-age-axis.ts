@@ -1,7 +1,7 @@
-// Sumbu usia saudara dan komposisi frasa usia (GAP #6 Pilar 3).
-// Sumber: notes 401 (halaman adik KBBI edisi III) dan notes 404
-// (asimetri pembukuan: kakak ipar tak tercatat sebagai sub-entri).
-// Pure function, tanpa dependensi react, zustand, prisma, atau server.
+// Sibling age axis and age-phrase composition (GAP #6 Pillar 3).
+// Sources: notes 401 (adik page of KBBI edition III) and notes 404
+// (bookkeeping asymmetry: kakak ipar is not recorded as a sub-entry).
+// Pure functions, no react, zustand, prisma, or server dependency.
 
 export type AgeAxis = 'older' | 'younger' | 'unknown'
 
@@ -18,10 +18,10 @@ interface CompositeEntry {
 }
 
 /**
- * Komposit usia resmi: enam sub-entri halaman adik KBBI edisi III
- * (dictionaryRecorded true) plus kakak ipar sebagai komposisi
- * produktif yang tidak tercatat kamus (dictionaryRecorded false).
- * Sumbu usia adalah atribut, bukan kind baru.
+ * Official age composites: six sub-entries of the adik page in KBBI edition III
+ * (dictionaryRecorded true) plus kakak ipar as a productive
+ * composition not recorded in the dictionary (dictionaryRecorded false).
+ * The age axis is an attribute, not a new kind.
  */
 const AGE_COMPOSITES: Record<string, CompositeEntry> = {
   'adik bungsu': { base: 'adik', axis: 'younger', dictionaryRecorded: true },
@@ -33,7 +33,7 @@ const AGE_COMPOSITES: Record<string, CompositeEntry> = {
   'kakak ipar': { base: 'kakak', axis: 'older', dictionaryRecorded: false },
 }
 
-/** Normalisasi frasa: trim, lowercase, rapat spasi ganda. */
+/** Phrase normalization: trim, lowercase, collapse double spaces. */
 function normalize(phrase: string): string {
   return phrase
     .trim()
@@ -52,10 +52,10 @@ function toTime(value: string | Date | null | undefined): number | null {
 }
 
 /**
- * Bandingkan dua tanggal lahir opsional.
- * older bila A lahir lebih dulu, younger bila A lebih belakangan,
- * unknown bila salah satu nihil, invalid, atau tanggal identik.
- * Tidak pernah throw.
+ * Compare two optional birth dates.
+ * older when A was born earlier, younger when A was born later,
+ * unknown when either is missing, invalid, or the dates are identical.
+ * Never throws.
  */
 export function resolveSiblingAgeAxis(
   birthA: string | Date | null | undefined,
@@ -69,8 +69,8 @@ export function resolveSiblingAgeAxis(
 }
 
 /**
- * Kenali frasa komposit usia. Return null bila frasa tidak dikenali,
- * termasuk adik atau kakak tanpa pelengkap usia.
+ * Recognize an age composite phrase. Return null when the phrase is unrecognized,
+ * including adik or kakak without an age qualifier.
  */
 export function resolveAgeCompositePhrase(phrase: string): AgeCompositeResult | null {
   const key = normalize(phrase)

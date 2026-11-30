@@ -1,64 +1,61 @@
 /**
- * Citation quality (v377 fase i): modul PURE untuk distribusi
- * kualitas sitasi QUAY GEDCOM 7, pilar statistik keluarga
- * VISION-stemmagraph. Jangkar pasar: webtrees Statistics.php dan
- * modul magicsunday/webtrees-statistics hanya punya coverage
- * biner with/without sources, TIDAK ada distribusi tingkat
- * kepercayaan QUAY. GEDCOM 7 (gedcom.io): QUAY {0:1} di bawah
- * SOUR, enum 0 unreliable, 1 questionable, 2 secondary, 3 direct
- * primary. Rujukan pola struktur: citation-coverage (return null
- * input kosong) dan media-by-type (nilai verbatim tanpa
- * normalisasi), bukan salinan kode. Tanpa import server/, tanpa
- * prisma, tanpa fetch, tanpa I/O: murni transformasi array
- * menjadi angka.
+ * Citation quality (v377 phase i): pure module for the QUAY GEDCOM 7 citation
+ * quality distribution, family statistics pillar of VISION-stemmagraph.
+ * Market anchor: webtrees Statistics.php and the
+ * magicsunday/webtrees-statistics module only have binary coverage
+ * with/without sources, there is NO QUAY confidence-level distribution.
+ * GEDCOM 7 (gedcom.io): QUAY {0:1} under SOUR, enum 0 unreliable, 1
+ * questionable, 2 secondary, 3 direct primary. Structural pattern reference:
+ * citation-coverage (returns null on empty input) and media-by-type (verbatim
+ * values without normalization), not a code copy. No server/ imports, no
+ * prisma, no fetch, no I/O: a pure transformation of an array into numbers.
  *
- * Kontrak: computeCitationQuality(citations) menerima daftar
- * entri SATU per sitasi event-level, bentuk sejajar ParsedCitation
- * di src/lib/gedcom/citation.ts:
+ * Contract: computeCitationQuality(citations) accepts a list with ONE entry
+ * per event-level citation, shaped like ParsedCitation in
+ * src/lib/gedcom/citation.ts:
  *   { sourcePointer: string, quay?: string, note?: string }.
- * Input kosong (array 0 entri) menghasilkan null: kosong vs
- * terisi dibedakan, pola citation-coverage.
+ * An empty input (0-entry array) yields null: empty versus filled is
+ * distinguished, the citation-coverage pattern.
  *
- * Semantik nilai quay:
- *   - quay undefined: sitasi TANPA sub-struktur QUAY tercatat,
- *     masuk missingQuay (bukan error, bukan invalid).
- *   - quay '0' sampai '3': enum GEDCOM 7 valid, masuk quayValues.
- *     QUAY '0' (unreliable) adalah QUAY TERCATAT: masuk
- *     quayValues, BUKAN missing. Inilah pembeda kosong vs 0.
- *   - quay lainnya (termasuk string kosong): tercatat tapi tak
- *     conforman enum, masuk invalidQuay NILAI VERBATIM tanpa trim
- *     tanpa case folding (dua nilai beda huruf tetap dua bucket
- *     beda, pola media-by-type raw token), distinct diurut
- *     localeCompare asc.
+ * quay value semantics:
+ *   - quay undefined: citation WITHOUT a recorded QUAY sub-structure, counted
+ *   in missingQuay (not an error, not invalid).
+ *   - quay '0' through '3': valid GEDCOM 7 enum, counted in quayValues. QUAY
+ *   '0' (unreliable) is a RECORDED QUAY: it counts in quayValues, NOT
+ *   missing. This is the empty-versus-0 distinction.
+ *   - any other quay (including the empty string): recorded but not
+ *   enum-conformant, counted in invalidQuay with the VERBATIM value, no trim
+ *   and no case folding (two values differing in letter case stay two
+ *   separate buckets, the media-by-type raw token pattern), distinct values
+ *   sorted localeCompare asc.
  *
- * note: hanya string non-kosong dihitung withNote; note string
- * kosong dihitung withoutNote (semantik payloadOf citation.ts).
+ * note: only a non-empty string counts as withNote; an empty-string note
+ * counts as withoutNote (payloadOf semantics from citation.ts).
  *
- * Output (input tak kosong), satu objek:
- *   total: panjang input;
- *   quayValues: array { value, count } urut value ASC, hanya
- *     count >= 1;
- *   missingQuay: banyak entri quay undefined;
- *   invalidQuay: array { value, count } distinct urut
- *     localeCompare asc, hanya count >= 1;
+ * Output (non-empty input), one object:
+ *   total: input length;
+ *   quayValues: array { value, count } in ASC value order, only count >= 1;
+ *   missingQuay: number of entries with quay undefined;
+ *   invalidQuay: array { value, count } of distinct values sorted
+ *   localeCompare asc, only count >= 1;
  *   notes: { withNote, withoutNote }.
- * Invariant: total = sum quayValues counts + missingQuay + sum
- * invalidQuay counts.
+ * Invariant: total = sum quayValues counts + missingQuay + sum invalidQuay
+ * counts.
  *
- * i18n: modul menghasilkan KUNCI stabil (value '0' sampai '3',
- * kategori missing, invalid), nihil string bahasa; penerjemahan
- * label dikerjakan view (pola media-by-type raw token).
+ * i18n: the module produces STABLE keys (value '0' through '3', categories
+ * missing, invalid) and no language strings; label translation is done by the
+ * view (media-by-type raw token pattern).
  *
- * Parsing strict ber-index (prefiks citation-quality, pola modul
- * stats lain): citations bukan array, entri bukan objek,
- * sourcePointer bukan string atau string kosong, quay ada tapi
- * bukan string dan bukan undefined, note ada tapi bukan string
- * dan bukan undefined DILEMPAR Error ber-index, bukan difilter
- * diam-diam. quay string kosong TIDAK throw: masuk invalidQuay.
+ * Strict indexed parsing (prefix citation-quality, pattern of the other stats
+ * modules): citations not an array, entry not an object, sourcePointer not a
+ * string or an empty string, quay present but not a string and not undefined,
+ * note present but not a string and not undefined all THROW an indexed Error
+ * instead of being silently filtered. An empty-string quay does NOT throw: it
+ * goes to invalidQuay.
  *
- * Deterministik: akumulasi count di Map lalu diurut, sehingga
- * urutan input tidak memengaruhi isi output. Nihil randomness,
- * nihil jam sistem, nihil I/O di jalur data.
+ * Deterministic: counts accumulate in a Map then sort, so input order does
+ * not affect the output content. No randomness, no system clock, no I/O on
+ * the data path.
  */
 
 export interface CitationQualityEntry {
@@ -86,7 +83,7 @@ export function computeCitationQuality(
   citations: CitationQualityEntry[]
 ): CitationQualityResult | null {
   if (!Array.isArray(citations)) {
-    throw new Error('citation-quality[0]: citations harus array')
+    throw new Error('citation-quality[0]: citations must be an array')
   }
 
   if (citations.length === 0) {
@@ -100,16 +97,16 @@ export function computeCitationQuality(
 
   citations.forEach((entry, index) => {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`citation-quality[${index}]: entri harus objek`) 
+      throw new Error(`citation-quality[${index}]: entry must be an object`) 
     }
     if (typeof entry.sourcePointer !== 'string' || entry.sourcePointer === '') {
-      throw new Error(`citation-quality[${index}]: sourcePointer harus string tidak kosong`)
+      throw new Error(`citation-quality[${index}]: sourcePointer must be a non-empty string`)
     }
     if (entry.quay !== undefined && typeof entry.quay !== 'string') {
-      throw new Error(`citation-quality[${index}]: quay harus string atau undefined`)
+      throw new Error(`citation-quality[${index}]: quay must be a string or undefined`)
     }
     if (entry.note !== undefined && typeof entry.note !== 'string') {
-      throw new Error(`citation-quality[${index}]: note harus string atau undefined`)
+      throw new Error(`citation-quality[${index}]: note must be a string or undefined`)
     }
 
     if (entry.quay === undefined) {

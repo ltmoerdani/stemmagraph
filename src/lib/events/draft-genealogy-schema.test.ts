@@ -8,47 +8,47 @@ function draftSchemaText(): string {
   return readFileSync(DRAFT_PATH, "utf8");
 }
 
-describe("draft skema genealogi-grade (ADR 0011, fase 1)", () => {
+describe("genealogy-grade schema draft (ADR 0011, phase 1)", () => {
   const text = draftSchemaText();
 
-  it("berkas draft ada dan menandai dirinya DRAFT", () => {
-    expect(text).toContain("DRAFT S1");
-    expect(text).toContain("TIDAK dimuat Prisma generator");
+  it("the draft file exists and marks itself as DRAFT", () => {
+    expect(text).toContain("S1 DRAFT");
+    expect(text).toContain("NOT loaded by the Prisma generator");
   });
 
-  it("punya model Place, Source, Citation, LifeEvent", () => {
+  it("has models Place, Source, Citation, LifeEvent", () => {
     for (const model of ["Place", "Source", "Citation", "LifeEvent"]) {
       expect(text).toMatch(new RegExp(`model ${model} \\{`));
     }
   });
 
-  it("enum Gender punya UNKNOWN dan tanpa default male", () => {
+  it("the Gender enum has UNKNOWN and no default male", () => {
     expect(text).toMatch(/enum Gender \{[\s\S]*UNKNOWN/);
     expect(text).toMatch(/enum Gender \{[\s\S]*OTHER/);
     expect(text).not.toMatch(/Gender @default\(MALE\)/);
   });
 
-  it("enum DateKind mencakup presisi tidak pasti", () => {
+  it("the DateKind enum covers uncertain precision", () => {
     for (const kind of ["EXACT", "ABOUT", "BEFORE", "AFTER", "RANGE"]) {
       expect(text).toMatch(new RegExp(`enum DateKind \\{[\\s\\S]*${kind}`));
     }
   });
 
-  it("tanggal bertipe: komposit kind + start/end + teks asli sumber", () => {
+  it("typed dates: composite kind + start/end + original source text", () => {
     expect(text).toContain("dateKind          DateKind");
     expect(text).toContain("yearStart         Int?");
     expect(text).toContain("yearEnd           Int?");
     expect(text).toContain("originalDateString String");
   });
 
-  it("LifeEvent mengaitkan pasangan dan sumber", () => {
+  it("LifeEvent links the partner and the source", () => {
     expect(text).toContain("partnerMemberId String?");
     expect(text).toContain("eventType       LifeEventType");
     expect(text).toContain("citationId      String?");
     expect(text).toContain("placeId         String?");
   });
 
-  it("enum LifeEventType menutup kejadian keluarga inti", () => {
+  it("the LifeEventType enum covers core family events", () => {
     for (const t of ["BIRTH", "DEATH", "MARRIAGE", "DIVORCE", "PARTNERSHIP", "ADOPTION"]) {
       expect(text).toMatch(new RegExp(`enum LifeEventType \\{[\\s\\S]*${t}`));
     }

@@ -1,13 +1,13 @@
 /**
- * Jembatan leksikon ke pencarian anggota (v245i).
+ * Bridge from the lexicon to member search (v245i).
  *
- * Pure function: tanpa react, zustand, prisma, atau server. Menggabungkan
- * resolver alias leksikon (leksikon-alias) dengan mesin pencarian
- * (search-filter) tanpa mengubah keduanya.
+ * Pure function: no react, zustand, prisma, or server. Combines the
+ * lexicon alias resolver (leksikon-alias) with the search engine
+ * (search-filter) without changing either.
  *
- * Ekspansi query: [query asli, lemma, ...alias] bila resolver menemukan satu
- * entri. Hasil AMBIGUOUS atau null hanya mengembalikan [query asli], karena
- * memilih salah satu kandidat secara senyap akan menyesatkan pencarian.
+ * Query expansion: [original query, lemma, ...alias] when the resolver finds one
+ * entry. An AMBIGUOUS or null result only returns [original query], because
+ * silently picking one candidate would mislead the search.
  */
 
 import { getLeksikonBank, normalizeQuery } from './leksikon-bank';
@@ -16,9 +16,9 @@ import { searchWithAliases } from './search-filter';
 import type { SearchFilterOptions, SearchMember } from './search-filter';
 
 /**
- * Ekspansi query lewat bank leksikon. Query asli selalu di indeks 0,
- * duplikat dibuang tanpa membedakan huruf besar kecil, urutan deterministik.
- * Query kosong atau hanya spasi menghasilkan array kosong.
+ * Expand the query through the lexicon bank. The original query is always at index 0,
+ * duplicates are dropped case-insensitively, order is deterministic.
+ * An empty or whitespace-only query yields an empty array.
  */
 export function expandQueryWithLeksikon(query: string): string[] {
   const originalKey = normalizeQuery(query);
@@ -40,14 +40,14 @@ export function expandQueryWithLeksikon(query: string): string[] {
 }
 
 /**
- * Cari anggota dengan semua bentuk hasil ekspansi leksikon. Tiap bentuk
- * dijalankan lewat searchWithAliases, hasil digabung dengan dedup by
- * member.id pada urutan pertama dilihat.
+ * Search members with every form from the lexicon expansion. Each form
+ * is run through searchWithAliases, and results are merged with dedup by
+ * member.id in first-seen order.
  *
- * Bila ekspansi kosong (query kosong), perilaku mengikuti searchWithAliases
- * apa adanya agar filter terstruktur tetap berlaku.
+ * When expansion is empty (empty query), behavior follows searchWithAliases
+ * as-is so structured filters still apply.
  *
- * Pure: input tidak dimutasi, output array baru.
+ * Pure: input is not mutated, output is a new array.
  */
 export function searchMembersWithLeksikon(
   members: SearchMember[],

@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test komponen CommentsSection (GOAL Stemmagraph v416, AC5).
- * Cakupan: hide-on-failure saat API null, render daftar, optimistic add
- * sukses/gagal, visibilitas tombol hapus per role, dialog hapus APG
- * (fokus awal Batal, sukses, gagal), dan Escape menutup dialog.
- * Pola mock mengikuti MergeApprovalsPanel.test.tsx (v392 AC8c).
+ * CommentsSection component test (GOAL Stemmagraph v416, AC5).
+ * Coverage: hide-on-failure when the API is null, list render, optimistic add
+ * success/failure, delete button visibility per role, APG delete dialog
+ * (initial focus Cancel, success, failure), and Escape closing the dialog.
+ * The mock pattern follows MergeApprovalsPanel.test.tsx (v392 AC8c).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -56,14 +56,14 @@ function buatKomentar(partial: Partial<CommentItem> & { id: string }): CommentIt
   return {
     memberId: 'member-1',
     userId: 'user-1',
-    body: 'Isi komentar',
+    body: 'Comment body',
     createdAt: '2026-10-27T10:00:00Z',
     ...partial,
   };
 }
 
-const KOMENTAR_SAYA = buatKomentar({ id: 'c1', userName: 'Budi', body: 'Komentar milik Budi' });
-const KOMENTAR_ORANG = buatKomentar({ id: 'c2', userId: 'user-2', userName: 'Siti', body: 'Komentar milik Siti' });
+const KOMENTAR_SAYA = buatKomentar({ id: 'c1', userName: 'John', body: 'Comment by John' });
+const KOMENTAR_ORANG = buatKomentar({ id: 'c2', userId: 'user-2', userName: 'Mary', body: 'Comment by Mary' });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -75,8 +75,8 @@ beforeEach(() => {
   mocks.authUser.mockReturnValue({
     id: 'user-1',
     role: 'member',
-    email: 'budi@example.test',
-    name: 'Budi',
+    email: 'john@example.test',
+    name: 'John',
     createdAt: '2026-01-01T00:00:00Z',
   });
   mocks.listComments.mockResolvedValue({ comments: [], nextCursor: null });
@@ -94,28 +94,28 @@ async function renderDenganKomentar(...komentar: CommentItem[]) {
 }
 
 describe('CommentsSection (GOAL v416 AC5)', () => {
-  it('API null: section tidak render (hide-on-failure)', () => {
+  it('API null: the section does not render (hide-on-failure)', () => {
     mocks.getCommentApi.mockReturnValue(null);
     const { container } = render(<CommentsSection memberId="member-1" />);
     expect(container.firstChild).toBeNull();
     expect(mocks.listComments).not.toHaveBeenCalled();
   });
 
-  it('fetch awal gagal: section disembunyikan', async () => {
+  it('initial fetch fails: the section is hidden', async () => {
     mocks.listComments.mockRejectedValue(new Error('boom'));
     const { container } = render(<CommentsSection memberId="member-1" />);
     await waitFor(() => expect(container.firstChild).toBeNull());
   });
 
-  it('daftar komentar tampil: nama dan body dari listComments', async () => {
+  it('comment list renders: names and bodies from listComments', async () => {
     await renderDenganKomentar(KOMENTAR_SAYA, KOMENTAR_ORANG);
-    expect(screen.getByText('Budi')).toBeTruthy();
-    expect(screen.getByText('Komentar milik Budi')).toBeTruthy();
-    expect(screen.getByText('Siti')).toBeTruthy();
-    expect(screen.getByText('Komentar milik Siti')).toBeTruthy();
+    expect(screen.getByText('John')).toBeTruthy();
+    expect(screen.getByText('Comment by John')).toBeTruthy();
+    expect(screen.getByText('Mary')).toBeTruthy();
+    expect(screen.getByText('Comment by Mary')).toBeTruthy();
   });
 
-  it('submit sukses: komentar optimis muncul sebelum resolve, diganti data server, draft kosong', async () => {
+  it('submit succeeds: the optimistic comment appears before resolve, is replaced by the server data, the draft is empty', async () => {
     let resolvePost!: (v: { comment: CommentItem }) => void;
     mocks.postComment.mockReturnValue(
       new Promise<{ comment: CommentItem }>((res) => {
@@ -126,47 +126,47 @@ describe('CommentsSection (GOAL v416 AC5)', () => {
     render(<CommentsSection memberId="member-1" />);
     const textarea = await screen.findByPlaceholderText('Tulis komentar untuk anggota ini');
 
-    fireEvent.change(textarea, { target: { value: 'Komentar baru optimis' } });
+    fireEvent.change(textarea, { target: { value: 'New optimistic comment' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }));
 
-    // Fase optimis: sebelum postComment resolve, entri sementara sudah tampil.
-    expect(screen.getByText('Komentar baru optimis', { selector: 'p' })).toBeTruthy();
+    // Optimistic phase: before postComment resolves, the temporary entry is already visible.
+    expect(screen.getByText('New optimistic comment', { selector: 'p' })).toBeTruthy();
 
-    resolvePost({ comment: buatKomentar({ id: 'c-server', body: 'Dari server', userName: 'Budi' }) });
+    resolvePost({ comment: buatKomentar({ id: 'c-server', body: 'From the server', userName: 'John' }) });
 
-    await waitFor(() => expect(screen.getByText('Dari server', { selector: 'p' })).toBeTruthy());
-    expect(screen.queryByText('Komentar baru optimis', { selector: 'p' })).toBeNull();
+    await waitFor(() => expect(screen.getByText('From the server', { selector: 'p' })).toBeTruthy());
+    expect(screen.queryByText('New optimistic comment', { selector: 'p' })).toBeNull();
     expect((textarea as HTMLTextAreaElement).value).toBe('');
-    expect(mocks.postComment).toHaveBeenCalledWith('member-1', 'Komentar baru optimis');
+    expect(mocks.postComment).toHaveBeenCalledWith('member-1', 'New optimistic comment');
   });
 
-  it('submit gagal: komentar optimis di-rollback, error inline tampil', async () => {
+  it('submit fails: the optimistic comment is rolled back, the inline error renders', async () => {
     mocks.postComment.mockRejectedValue(new Error('offline'));
 
     await renderDenganKomentar(KOMENTAR_SAYA);
     const textarea = screen.getByPlaceholderText('Tulis komentar untuk anggota ini');
 
-    fireEvent.change(textarea, { target: { value: 'Coba kirim gagal' } });
+    fireEvent.change(textarea, { target: { value: 'Failed send attempt' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }));
 
-    expect(screen.getByText('Coba kirim gagal', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByText('Failed send attempt', { selector: 'p' })).toBeTruthy();
 
     await waitFor(() => expect(screen.getByText('Komentar gagal terkirim. Coba lagi.')).toBeTruthy());
-    // Draft sengaja dipertahankan saat gagal agar user tidak kehilangan tulisan;
-    // yang di-rollback hanya entri optimis di daftar.
-    expect(screen.queryByText('Coba kirim gagal', { selector: 'p' })).toBeNull();
-    expect(screen.getByText('Komentar milik Budi')).toBeTruthy();
+    // The draft is deliberately kept on failure so the user does not lose their text;
+    // only the optimistic entry in the list is rolled back.
+    expect(screen.queryByText('Failed send attempt', { selector: 'p' })).toBeNull();
+    expect(screen.getByText('Comment by John')).toBeTruthy();
   });
 
-  it('tombol hapus: milik sendiri ada, milik orang lain tidak ada (role member)', async () => {
+  it("delete button: present on own comments, absent on others' (member role)", async () => {
     await renderDenganKomentar(KOMENTAR_SAYA, KOMENTAR_ORANG);
     const tombol = screen.getAllByLabelText('Hapus komentar ini');
     expect(tombol.length).toBe(1);
-    // Satu-satunya tombol ada di li komentar milik sendiri (c1).
-    expect(tombol[0].closest('li')?.textContent).toContain('Komentar milik Budi');
+    // The only button is in the own-comment li (c1).
+    expect(tombol[0].closest('li')?.textContent).toContain('Comment by John');
   });
 
-  it('tombol hapus: role owner melihat tombol di semua komentar', async () => {
+  it('delete button: the owner role sees the button on every comment', async () => {
     mocks.authUser.mockReturnValue({
       id: 'user-9',
       role: 'owner',
@@ -178,13 +178,13 @@ describe('CommentsSection (GOAL v416 AC5)', () => {
     expect(screen.getAllByLabelText('Hapus komentar ini').length).toBe(2);
   });
 
-  it('tombol hapus: user null tidak melihat tombol apa pun', async () => {
+  it('delete button: a null user sees no buttons at all', async () => {
     mocks.authUser.mockReturnValue(null);
     await renderDenganKomentar(KOMENTAR_SAYA, KOMENTAR_ORANG);
     expect(screen.queryByLabelText('Hapus komentar ini')).toBeNull();
   });
 
-  it('hapus sukses: dialog alertdialog, fokus awal di Batal, entri hilang, status sukses tampil', async () => {
+  it('delete succeeds: alertdialog dialog, initial focus on Cancel, the entry disappears, the success status renders', async () => {
     mocks.deleteComment.mockResolvedValue(undefined);
     await renderDenganKomentar(KOMENTAR_SAYA);
 
@@ -197,12 +197,12 @@ describe('CommentsSection (GOAL v416 AC5)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hapus' }));
 
     await waitFor(() => expect(mocks.deleteComment).toHaveBeenCalledWith('c1'));
-    await waitFor(() => expect(screen.queryByText('Komentar milik Budi')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Comment by John')).toBeNull());
     expect(screen.getByText('Komentar telah dihapus.')).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('hapus gagal: deleteComment reject, komentar tetap ada, error inline tampil', async () => {
+  it('delete fails: deleteComment rejects, the comment stays, the inline error renders', async () => {
     mocks.deleteComment.mockRejectedValue(new Error('forbidden'));
     await renderDenganKomentar(KOMENTAR_SAYA);
 
@@ -210,12 +210,12 @@ describe('CommentsSection (GOAL v416 AC5)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hapus' }));
 
     await waitFor(() => expect(screen.getByText('Komentar gagal terkirim. Coba lagi.')).toBeTruthy());
-    expect(screen.getByText('Komentar milik Budi')).toBeTruthy();
-    // Perilaku komponen: gagal hapus tidak menutup dialog agar user bisa mencoba lagi.
+    expect(screen.getByText('Comment by John')).toBeTruthy();
+    // Component behavior: a failed delete does not close the dialog so the user can retry.
     expect(screen.getByRole('alertdialog')).toBeTruthy();
   });
 
-  it('Escape di dialog menutup tanpa memanggil deleteComment', async () => {
+  it('Escape in the dialog closes without calling deleteComment', async () => {
     await renderDenganKomentar(KOMENTAR_SAYA);
 
     fireEvent.click(screen.getByLabelText('Hapus komentar ini'));
@@ -225,6 +225,6 @@ describe('CommentsSection (GOAL v416 AC5)', () => {
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(mocks.deleteComment).not.toHaveBeenCalled();
-    expect(screen.getByText('Komentar milik Budi')).toBeTruthy();
+    expect(screen.getByText('Comment by John')).toBeTruthy();
   });
 });

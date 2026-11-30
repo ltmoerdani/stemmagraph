@@ -1,15 +1,15 @@
 /**
- * v398: parser multipart/form-data mini implementasi sendiri.
+ * v398: in-house mini multipart/form-data parser.
  *
- * Tanpa dependency (nihil multer). Menangani satu file field dan
- * beberapa text field sederhana dari body buffer mentah. Kontrak:
- * input buffer penuh body + header content-type, output field file
- * pertama (nama, contentType, bytes) dan peta text field. Body yang
- * melebihi batas ditolak sebelum parsing (mencegah OOM, OWASP).
+ * No dependency (no multer). Handles one file field and
+ * several simple text fields from a raw body buffer. Contract:
+ * a buffer of the full body plus the content-type header in, and the first file
+ * field (name, contentType, bytes) plus a text field map out. A body that
+ * exceeds the limit is rejected before parsing (prevents OOM, OWASP).
  *
- * Format multipart per RFC 2045: bagian dipisah delimiter
- * `--boundary`, bagian penutup `--boundary--`. Header per bagian
- * dipisah CRLF, body diakhiri CRLF sebelum delimiter berikutnya.
+ * Multipart format per RFC 2045: parts are separated by the `--boundary`
+ * delimiter, the closing part by `--boundary--`. Per-part headers
+ * are separated by CRLF, and the body ends with CRLF before the next delimiter.
  */
 
 export interface MultipartFile {
@@ -23,7 +23,7 @@ export interface MultipartParseResult {
   fields: Record<string, string>;
 }
 
-/** Ambil boundary dari header Content-Type multipart/form-data. */
+/** Extract the boundary from a multipart/form-data Content-Type header. */
 export function extractBoundary(contentType: string | undefined): string | null {
   if (!contentType) return null;
   const m = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
@@ -43,7 +43,7 @@ function dashesAt(hay: Uint8Array, at: number): boolean {
   return at + 2 <= hay.length && hay[at] === 0x2d && hay[at + 1] === 0x2d;
 }
 
-/** Cari subsekuens byte (TypedArray.indexOf mencari nilai elemen, bukan subsekuens). */
+/** Find a byte subsequence (TypedArray.indexOf looks for an element value, not a subsequence). */
 function indexOfSeq(hay: Uint8Array, needle: Uint8Array, from: number): number {
   const last = hay.length - needle.length;
   for (let i = Math.max(0, from); i <= last; i++) {
@@ -53,9 +53,9 @@ function indexOfSeq(hay: Uint8Array, needle: Uint8Array, from: number): number {
 }
 
 /**
- * Parse body multipart. Mengembalikan null bila struktur tidak sah
- * (nihil boundary, nihil delimiter, body terpotong). File pertama
- * yang ditemukan menjadi `file`; field value biner tidak didukung.
+ * Parse a multipart body. Returns null when the structure is invalid
+ * (no boundary, no delimiter, truncated body). The first file
+ * found becomes `file`; binary field values are not supported.
  */
 export function parseMultipart(
   body: Uint8Array,
@@ -70,7 +70,7 @@ export function parseMultipart(
   const hdrSep = enc.encode('\r\n\r\n');
   const partDelim = enc.encode(`\r\n--${boundary}`);
 
-  // Temukan delimiter pertama (toleransi preamble CRLF dari klien).
+  // Find the first delimiter (tolerating a client preamble CRLF).
   let pos = -1;
   for (let i = 0; i + delim.length <= body.length; i++) {
     if (bytesMatch(body, delim, i)) {
@@ -85,7 +85,7 @@ export function parseMultipart(
   const dec = new TextDecoder();
 
   for (;;) {
-    // Setelah delimiter: `--` penutup, CRLF lanjut bagian berikutnya.
+    // After the delimiter: a closing `--`, or CRLF to continue with the next part.
     if (dashesAt(body, pos)) break;
     if (bytesMatch(body, crlf, pos)) pos += crlf.length;
 
@@ -94,7 +94,7 @@ export function parseMultipart(
     const rawHeaders = dec.decode(body.subarray(pos, hdrEnd));
     const bodyStart = hdrEnd + hdrSep.length;
 
-    // Batas bagian berikutnya: CRLF + delimiter.
+    // Start of the next part: CRLF + delimiter.
     const partEnd = indexOfSeq(body, partDelim, bodyStart);
     if (partEnd === -1) return null;
 
@@ -140,10 +140,10 @@ export function parseMultipart(
 }
 
 /**
- * Ambil payload gambar dari request upload: base64 JSON
- * ({ photoBase64 }) atau multipart (file field `photo`). Payload
- * tidak sah mengembalikan null; validasi ukuran dan magic bytes
- * lewat validatePhotoUpload supaya aturan satu pintu.
+ * Extract the image payload from the upload request: base64 JSON
+ * ({ photoBase64 }) or multipart (file field `photo`). An invalid payload
+ * returns null; size and magic byte validation go through
+ * validatePhotoUpload so the rules stay behind a single door.
  */
 export function extractPhotoPayload(
   body: unknown,

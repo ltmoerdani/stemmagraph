@@ -1,35 +1,35 @@
 /**
- * Divorce cohort rate dan widowhood interval (v325 fase i): modul
- * PURE untuk statistik demografis keluarga, pilar 2 VISION-stemmagraph.
- * Jangkar: webtrees-statistics tab Family kartu divorce cohort rate
- * dan widowhood interval (README baris 139). Saudara marriage-age.ts
- * (v280) dan marriage-months.ts (v283).
+ * Divorce cohort rate and widowhood interval (v325 phase i): pure module for
+ * family demographic statistics, pillar 2 of VISION-stemmagraph. Anchor:
+ * webtrees-statistics Family tab cards divorce cohort rate and widowhood
+ * interval (README line 139). Sibling of marriage-age.ts (v280) and
+ * marriage-months.ts (v283).
  *
- * BAGIAN 1 (divorce cohort rate): kohort dekade dari tahun pernikahan
- * EXACT, dek = floor(year/10)*10, label "1950s". Denominator = semua
- * union dengan marriageDate EXACT pada dekade itu apa pun status akhir;
- * numerator = union yang juga punya divorceDate EXACT. ratePct =
- * numerator/denominator*100 dibulatkan 1 desimal.
+ * PART 1 (divorce cohort rate): decade cohort from the EXACT marriage year,
+ * dec = floor(year/10)*10, label "1950s". Denominator = every union with an
+ * EXACT marriageDate in that decade regardless of final status; numerator =
+ * unions that also have an EXACT divorceDate. ratePct =
+ * numerator/denominator*100 rounded to 1 decimal.
  *
- * BAGIAN 2 (widowhood interval): union berpasangan tepat 2 spouse,
- * keduanya deathDate EXACT dan sex berbeda (satu M satu F). Interval =
- * tahun penuh antara kematian yang lebih dulu dan kematian pasangan,
- * dihitung via selisih tuple tahun-bulan-hari (anniversary belum
- * tercapai: kurangi 1), nilai absolut. Interval milik sex survivor
- * (yang mati lebih dulu). Tanggal kematian sama persis: pasangan
- * GUGUR karena tidak deterministik siapa yang lebih dulu.
+ * PART 2 (widowhood interval): union paired with exactly 2 spouses, both with
+ * an EXACT deathDate and different sex (one M one F). Interval = full years
+ * between the earlier death and the spouse's death, computed from the
+ * year-month-day tuple difference (anniversary not yet reached: subtract 1),
+ * absolute value. The interval belongs to the survivor's sex (the one who
+ * died first). Exactly equal death dates: the pair is DROPPED because which
+ * one died first is not deterministic.
  *
- * Parser strict (pola v308-v324): parseFamilyUnions LEMPAR Error
- * dengan nama field dan indeks saat payload salah bentuk, TANPA
- * silent-filter di level parser.
+ * Strict parser (pattern v308-v324): parseFamilyUnions THROWS an Error with
+ * the field name and index on a malformed payload, WITHOUT a silent filter at
+ * the parser level.
  *
- * Deterministik: tanpa jam sistem, tanpa randomness, agregasi per
- * kunci (dekade, sex) sehingga urutan input tidak mengubah output.
+ * Deterministic: no system clock, no randomness, aggregation per key (decade,
+ * sex) so input order does not change the output.
  */
 
-/** Tanggal terstruktur ala kolom PartialDate (subset yang relevan). */
+/** Structured date in the style of the PartialDate column (the relevant subset). */
 export interface StdDate {
-  /** "EXACT" untuk tanggal pasti; kind lain ekuivalen null di hitungan. */
+  /** "EXACT" for a definite date; any other kind is equivalent to null in the count. */
   dateKind: string
   yearStart: number | null
   monthStart: number | null
@@ -60,9 +60,9 @@ export interface DivorceDecadeRow {
 export interface WidowhoodSurvivorRow {
   sex: 'M' | 'F'
   count: number
-  /** Median interval tahun penuh, round 1 desimal; null bila nihil. */
+  /** Median interval in full years, rounded to 1 decimal; null when there is none. */
   medianYears: number | null
-  /** Interval terurut menaik. */
+  /** Intervals sorted ascending. */
   intervals: number[]
 }
 
@@ -82,8 +82,8 @@ interface Ymd {
 }
 
 /**
- * Tanggal EXACT dengan komponen kalender lengkap. dateKind selain
- * EXACT atau komponen null menghasilkan null (pola v280 marriage-age).
+ * EXACT date with complete calendar components. A dateKind other than EXACT,
+ * or a null component, yields null (marriage-age pattern v280).
  */
 function exactYmd(date: StdDate | null): Ymd | null {
   if (date === null) return null
@@ -93,7 +93,7 @@ function exactYmd(date: StdDate | null): Ymd | null {
   return { y: yearStart, m: monthStart, d: dayStart }
 }
 
-/** Perbandingan tuple kalender: -1 saat a lebih awal, 1 saat a lebih akhir, 0 sama. */
+/** Calendar tuple comparison: -1 when a is earlier, 1 when a is later, 0 when equal. */
 function compareYmd(a: Ymd, b: Ymd): number {
   if (a.y !== b.y) return a.y < b.y ? -1 : 1
   if (a.m !== b.m) return a.m < b.m ? -1 : 1
@@ -102,8 +102,8 @@ function compareYmd(a: Ymd, b: Ymd): number {
 }
 
 /**
- * Tahun penuh dari from ke to (pola v267 living-stats): anniversary
- * belum tercapai pada tanggal to, hasil dikurangi 1.
+ * Full years from -> to (living-stats pattern v267): when the anniversary has
+ * not yet been reached at date to, the result is reduced by 1.
  */
 function fullYears(from: Ymd, to: Ymd): number {
   let years = to.y - from.y
@@ -111,46 +111,46 @@ function fullYears(from: Ymd, to: Ymd): number {
   return years
 }
 
-/** Validasi satu objek StdDate; lempar Error dengan jalur field. */
+/** Validate one StdDate object; throw an Error with the field path. */
 function assertStdDate(raw: unknown, path: string): StdDate {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`${path}: bukan objek atau null`)
+    throw new Error(`${path}: not an object or null`)
   }
   const rec = raw as Record<string, unknown>
   if (rec.dateKind === undefined) {
-    throw new Error(`${path}.dateKind: hilang`)
+    throw new Error(`${path}.dateKind: missing`)
   }
   if (typeof rec.dateKind !== 'string') {
-    throw new Error(`${path}.dateKind: bukan string`)
+    throw new Error(`${path}.dateKind: not a string`)
   }
   const out: StdDate = { dateKind: rec.dateKind, yearStart: null, monthStart: null, dayStart: null }
   for (const field of ['yearStart', 'monthStart', 'dayStart'] as const) {
     const value = rec[field]
     if (value === undefined) {
-      throw new Error(`${path}.${field}: hilang`)
+      throw new Error(`${path}.${field}: missing`)
     }
     if (value !== null && typeof value !== 'number') {
-      throw new Error(`${path}.${field}: bukan number atau null`)
+      throw new Error(`${path}.${field}: must be a number or null`)
     }
     out[field] = value
   }
   return out
 }
 
-/** Validasi satu spouse; lempar Error dengan indeks union dan spouse. */
+/** Validate one spouse; throw an Error with the union and spouse index. */
 function assertSpouse(raw: unknown, ui: number, si: number): FamilyUnionSpouse {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`unions[${ui}].spouses[${si}]: bukan objek`)
+    throw new Error(`unions[${ui}].spouses[${si}]: not an object`)
   }
   const rec = raw as Record<string, unknown>
   if (rec.id === undefined) {
-    throw new Error(`unions[${ui}].spouses[${si}].id: hilang`)
+    throw new Error(`unions[${ui}].spouses[${si}].id: missing`)
   }
   if (typeof rec.id !== 'string') {
-    throw new Error(`unions[${ui}].spouses[${si}].id: bukan string`)
+    throw new Error(`unions[${ui}].spouses[${si}].id: not a string`)
   }
   if (rec.sex !== 'M' && rec.sex !== 'F') {
-    throw new Error(`unions[${ui}].spouses[${si}].sex: bukan M atau F`)
+    throw new Error(`unions[${ui}].spouses[${si}].sex: not M or F`)
   }
   return {
     id: rec.id,
@@ -159,20 +159,20 @@ function assertSpouse(raw: unknown, ui: number, si: number): FamilyUnionSpouse {
   }
 }
 
-/** Validasi satu union; lempar Error dengan indeks dan nama field. */
+/** Validate one union; throw an Error with the index and field name. */
 function assertUnion(raw: unknown, index: number): FamilyUnionInput {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`unions[${index}]: bukan objek`)
+    throw new Error(`unions[${index}]: not an object`)
   }
   const rec = raw as Record<string, unknown>
   if (rec.unionId === undefined) {
-    throw new Error(`unions[${index}].unionId: hilang`)
+    throw new Error(`unions[${index}].unionId: missing`)
   }
   if (typeof rec.unionId !== 'string') {
-    throw new Error(`unions[${index}].unionId: bukan string`)
+    throw new Error(`unions[${index}].unionId: not a string`)
   }
   if (!Array.isArray(rec.spouses)) {
-    throw new Error(`unions[${index}].spouses: bukan array`)
+    throw new Error(`unions[${index}].spouses: not an array`)
   }
   return {
     unionId: rec.unionId,
@@ -183,24 +183,24 @@ function assertUnion(raw: unknown, index: number): FamilyUnionInput {
 }
 
 /**
- * Parser strict payload union. LEMPAR Error pada bentuk salah dengan
- * indeks dan nama field; TANPA silent-filter.
+ * Strict parser for the union payload. THROWS an Error on a malformed shape
+ * with the index and field name; WITHOUT a silent filter.
  */
 export function parseFamilyUnions(raw: unknown): FamilyUnionInput[] {
   if (!Array.isArray(raw)) {
-    throw new Error('unions: payload bukan array')
+    throw new Error('unions: payload is not an array')
   }
   return raw.map((item, index) => assertUnion(item, index))
 }
 
 /**
- * Hitung divorce cohort rate per dekade dan widowhood interval per
- * sex survivor dari union yang sudah tervalidasi. Payload utuh
- * dikembalikan apa pun isi input; input kosong menghasilkan decades
- * dan survivors kosong tanpa throw.
+ * Compute the divorce cohort rate per decade and the widowhood interval per
+ * survivor sex from already validated unions. The full payload is returned
+ * whatever the input content; an empty input yields empty decades and
+ * survivors without throwing.
  */
 export function computeDivorceWidowhood(unions: FamilyUnionInput[]): DivorceWidowhoodPayload {
-  // Agregasi dekade per kunci sehingga urutan input tak mengubah hasil.
+  // Decade aggregation per key so input order does not change the result.
   const byDecade = new Map<number, { denominator: number; divorces: number }>()
   let exactMarriages = 0
   let divorces = 0
@@ -229,7 +229,7 @@ export function computeDivorceWidowhood(unions: FamilyUnionInput[]): DivorceWido
       ratePct: Math.round((cell.divorces / cell.denominator) * 1000) / 10,
     }))
 
-  // Widowhood: interval milik sex survivor (yang mati lebih dulu).
+  // Widowhood: the interval belongs to the survivor's sex (the one who died first).
   const bySex = new Map<'M' | 'F', number[]>()
   let widowhoodPairs = 0
 
@@ -275,7 +275,7 @@ export function computeDivorceWidowhood(unions: FamilyUnionInput[]): DivorceWido
   }
 }
 
-/** Pipeline penuh: validasi strict lalu hitung. */
+/** Full pipeline: strict validation then compute. */
 export function divorceWidowhoodFromRaw(raw: unknown): DivorceWidowhoodPayload {
   return computeDivorceWidowhood(parseFamilyUnions(raw))
 }

@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring v144-ii: MemberDetailSidebar merender MemberDetailSidebarKinship.
- * Store familyStore, hook useKinshipGraph, react-i18next, dan UnifiedMemberModal
- * di-mock penuh; graph uji dibangun via buildKinshipGraph statis deterministik.
- * Asersi fungsional saja, tanpa asersi class layout agar tahan refactor.
+ * Wiring test v144-ii: MemberDetailSidebar renders MemberDetailSidebarKinship.
+ * The familyStore store, the useKinshipGraph hook, react-i18next, and UnifiedMemberModal
+ * are fully mocked; the test graph is built via a static deterministic buildKinshipGraph.
+ * Functional assertions only, no layout class assertions so it survives refactors.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
@@ -26,23 +26,41 @@ const mocks = vi.hoisted(() => ({
   members: [] as FamilyMember[],
 }));
 
-// Harness: sidebar merender anak komponen yang memakai `t` (MemberPhotoControls,
-// CommentsSection); `i18n.language` tetap disediakan karena
-// MemberDetailSidebarKinship memilih frasa lewat bahasa aktif.
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    i18n: { language: mocks.language },
-    t: (key: string) => key,
-  }),
-}));
+// Harness: the sidebar renders child components that use `t` (MemberPhotoControls,
+// CommentsSection); `i18n.language` is still provided because
+// MemberDetailSidebarKinship picks phrases via the active language.
+vi.mock('react-i18next', async () => {
+  const common = {
+    id: (await import('../../lib/i18n/locales/id/common.json')).default,
+    en: (await import('../../lib/i18n/locales/en/common.json')).default,
+  } as Record<string, Record<string, unknown>>;
+  const lookup = (lng: string, key: string): string => {
+    let node: unknown = common[lng.startsWith('en') ? 'en' : 'id'];
+    for (const part of key.split('.')) {
+      node = (node as Record<string, unknown> | undefined)?.[part];
+    }
+    return typeof node === 'string' ? node : key;
+  };
+  return {
+    useTranslation: () => ({
+      i18n: {
+        get language() {
+          return mocks.language;
+        },
+        getFixedT: (lng: string) => (key: string) => lookup(lng, key),
+      },
+      t: (key: string) => key,
+    }),
+  };
+});
 
 vi.mock('../../hooks/useKinshipGraph', () => ({
   useKinshipGraph: () => ({ graph: mocks.graph, selectedMember: mocks.hookMember }),
 }));
 
-// Harness: MemberDetailSidebar memakai store tanpa selector sedangkan
-// AssociationEditor memakai selector `s.members`; mock harus menghormati
-// kedua bentuk agar state yang dibaca anak komponen konsisten.
+// Harness: MemberDetailSidebar uses the store without a selector while
+// AssociationEditor uses the `s.members` selector; the mock must honor
+// both shapes so the state read by child components is consistent.
 vi.mock('../../store/familyStore', () => ({
   useFamilyStore: (selector?: (s: unknown) => unknown) => {
     const state = {
@@ -89,7 +107,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('MemberDetailSidebar wiring kinship', () => {
-  it('kasus 1: selectedMember terisi merender list aria-label member-kinship', () => {
+  it('case 1: a filled selectedMember renders the member-kinship aria-label list', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu'], [], PARENT_LINK);
     mocks.hookMember = member('anak');
     mocks.storeMember = detailMember('anak');
@@ -97,7 +115,7 @@ describe('MemberDetailSidebar wiring kinship', () => {
     expect(screen.getByLabelText('member-kinship')).toBeTruthy();
   });
 
-  it('kasus 2: selectedMember null, sidebar tidak merender apa pun', () => {
+  it('case 2: selectedMember null, the sidebar renders nothing', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu'], [], PARENT_LINK);
     mocks.hookMember = null;
     mocks.storeMember = null;
@@ -105,7 +123,7 @@ describe('MemberDetailSidebar wiring kinship', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('kasus 3: graph bapak-anak, section kinship memuat frasa ayah dan elemen li', () => {
+  it('case 3: father-child graph, the kinship section contains the father phrase and li elements', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu'], [], PARENT_LINK);
     mocks.hookMember = member('anak');
     mocks.storeMember = detailMember('anak');
@@ -115,7 +133,7 @@ describe('MemberDetailSidebar wiring kinship', () => {
     expect(ul.querySelectorAll('li').length).toBeGreaterThan(0);
   });
 
-  it('kasus 4: graph tanpa relasi, kinship menampilkan baris kosong sebagai li', () => {
+  it('case 4: graph without relations, kinship shows an empty row as an li', () => {
     mocks.graph = buildKinshipGraph(['anak'], [], []);
     mocks.hookMember = member('anak');
     mocks.storeMember = detailMember('anak');
@@ -125,7 +143,7 @@ describe('MemberDetailSidebar wiring kinship', () => {
     expect(ul.textContent).toContain('tidak ada hubungan lain');
   });
 
-  it('kasus 5: UnifiedMemberModal tidak tampil saat awal', () => {
+  it('case 5: UnifiedMemberModal does not render initially', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu'], [], PARENT_LINK);
     mocks.hookMember = member('anak');
     mocks.storeMember = detailMember('anak');
@@ -133,7 +151,7 @@ describe('MemberDetailSidebar wiring kinship', () => {
     expect(screen.queryByTestId('unified-modal')).toBeNull();
   });
 
-  it('kasus 6: klik tombol Edit tetap membuka modal setelah wiring', () => {
+  it('case 6: clicking the Edit button still opens the modal after the wiring', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu'], [], PARENT_LINK);
     mocks.hookMember = member('anak');
     mocks.storeMember = detailMember('anak');

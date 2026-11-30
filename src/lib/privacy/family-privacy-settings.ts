@@ -1,29 +1,28 @@
 /**
- * v445 fase 2: pengaturan relasi-privasi per keluarga plus privasi
- * pasca-kematian. Modul PURE: tanpa import eksternal, tanpa efek
- * samping, mudah dites.
+ * v445 phase 2: per-family relationship-privacy settings plus posthumous
+ * privacy. A PURE module: no external imports, no side effects, easy to test.
  *
- * Dua pengaturan terpisah yang tidak saling menimpa:
- * - relationshipSteps: N langkah jarak kekerabatan (1..12, default 2)
- *   yang dipakai enforcement baca fase 1 menggantikan konstanta
- *   DEFAULT_RELATIONSHIP_DISTANCE_LIMIT.
- * - posthumousYears: N tahun pasca-kematian (0..100, default 30);
- *   anggota meninggal lewat batas ini terbaca penuh, di bawahnya
- *   tetap mengikuti aturan living-rule fase 1.
+ * Two separate settings that do not override each other:
+ * - relationshipSteps: N relationship-distance steps (1..12, default 2)
+ *   used by phase 1 read enforcement in place of the
+ *   DEFAULT_RELATIONSHIP_DISTANCE_LIMIT constant.
+ * - posthumousYears: N years after death (0..100, default 30); a deceased
+ *   member past this limit reads in full, below it the phase 1 living-rule
+ *   still applies.
  *
- * relationshipMode: "redact-full" (redaksi penuh detail di luar
- * jangkauan, fallback fase 1) ATAU "name-only" (nama saja). Mode
- * menentukan payload respons jalur di luar batas jarak.
+ * relationshipMode: "redact-full" (full detail redaction beyond reach,
+ * phase 1 fallback) OR "name-only" (name only). The mode determines the
+ * response payload of paths beyond the distance limit.
  */
 
-/** N langkah default, sama dengan DEFAULT_RELATIONSHIP_DISTANCE_LIMIT fase 1. */
+/** Default N steps, the same as DEFAULT_RELATIONSHIP_DISTANCE_LIMIT in phase 1. */
 export const DEFAULT_RELATIONSHIP_STEPS = 2
 
-/** Rentang valid N langkah (inklusif). */
+/** Valid range for N steps (inclusive). */
 export const RELATIONSHIP_STEPS_MIN = 1
 export const RELATIONSHIP_STEPS_MAX = 12
 
-/** N tahun pasca-kematian default dan rentang validnya (inklusif). */
+/** Default N posthumous years and its valid range (inclusive). */
 export const DEFAULT_POSTHUMOUS_YEARS = 30
 export const POSTHUMOUS_YEARS_MIN = 0
 export const POSTHUMOUS_YEARS_MAX = 100
@@ -32,14 +31,14 @@ export type RelationshipPrivacyMode = 'redact-full' | 'name-only'
 
 export const RELATIONSHIP_MODES: RelationshipPrivacyMode[] = ['redact-full', 'name-only']
 
-/** Bentuk pengaturan yang dipakai enforcement dan UI. */
+/** Settings shape used by enforcement and the UI. */
 export interface FamilyPrivacySettingsValue {
   relationshipSteps: number
   relationshipMode: RelationshipPrivacyMode
   posthumousYears: number
 }
 
-/** Pengaturan default bila keluarga belum punya baris. */
+/** Default settings when the family has no row yet. */
 export function defaultFamilyPrivacySettings(): FamilyPrivacySettingsValue {
   return {
     relationshipSteps: DEFAULT_RELATIONSHIP_STEPS,
@@ -49,8 +48,8 @@ export function defaultFamilyPrivacySettings(): FamilyPrivacySettingsValue {
 }
 
 /**
- * Validasi N langkah. Return null bila valid, else pesan kunci i18n.
- * Pesan dikembalikan sebagai kode sehingga UI memilih bahasa.
+ * Validate N steps. Returns null when valid, otherwise an i18n message key.
+ * The message is returned as a code so the UI picks the language.
  */
 export function validateRelationshipSteps(raw: unknown): string | null {
   if (typeof raw !== 'number' || !Number.isInteger(raw)) {
@@ -63,7 +62,7 @@ export function validateRelationshipSteps(raw: unknown): string | null {
 }
 
 /**
- * Validasi N tahun pasca-kematian. Return null bila valid, else kode i18n.
+ * Validate N posthumous years. Returns null when valid, otherwise an i18n code.
  */
 export function validatePosthumousYears(raw: unknown): string | null {
   if (typeof raw !== 'number' || !Number.isInteger(raw)) {
@@ -75,7 +74,7 @@ export function validatePosthumousYears(raw: unknown): string | null {
   return null
 }
 
-/** Validasi mode. Return null bila valid, else kode i18n. */
+/** Validate the mode. Returns null when valid, otherwise an i18n code. */
 export function validateRelationshipMode(raw: unknown): string | null {
   if (typeof raw !== 'string' || !RELATIONSHIP_MODES.includes(raw as RelationshipPrivacyMode)) {
     return 'relationshipPrivacy.error.invalidMode'
@@ -84,9 +83,9 @@ export function validateRelationshipMode(raw: unknown): string | null {
 }
 
 /**
- * Normalisasi body settings menjadi nilai valid atau daftar error.
- * Tanpa lempar: pemanggil memilih respons. Partial: field yang tidak
- * dikirim tidak dinormalisasi (undefined pada hasil).
+ * Normalize the settings body into valid values or an error list.
+ * No throw: the caller picks the response. Partial: fields not sent are not
+ * normalized (undefined in the result).
  */
 export interface NormalizeSettingsResult {
   value?: Partial<FamilyPrivacySettingsValue>
@@ -118,16 +117,16 @@ export function normalizeFamilyPrivacySettings(body: unknown): NormalizeSettings
 }
 
 /**
- * Privasi pasca-kematian, fungsi pure tanggal.
+ * Posthumous privacy, a pure date function.
  *
- * Aturan: anggota dengan deathDate terisi terbaca PENUH setelah N tahun
- * sejak tanggal kematian. deathDate kosong berarti diperlakukan sebagai
- * living-rule (belum meninggal tercatat), kembalikan false.
+ * Rule: a member with a deathDate reads in FULL after N years since the date
+ * of death. An empty deathDate means it is treated as the living-rule (death
+ * not recorded yet) and returns false.
  *
- * Boundary inklusif tepat N tahun: usia kematian >= N tahun dianggap
- * lewat batas (hari ultah kematian ke-N sudah lolos pada tanggal
- * perbandingan itu sendiri). Referensi waktu adalah now sebagai Date,
- * bukan jam sistem, sehingga test bisa deterministik.
+ * Inclusive boundary at exactly N years: a death age >= N years counts as past
+ * the limit (the Nth death anniversary already passes on that comparison date).
+ * The time reference is now as a Date, not the system clock, so tests can be
+ * deterministic.
  */
 export function isPosthumouslyPublic(
   deathDate: string | null | undefined,

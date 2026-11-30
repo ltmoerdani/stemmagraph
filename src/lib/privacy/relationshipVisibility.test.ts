@@ -1,9 +1,9 @@
 /**
- * Test unit filter relasi viewer v412 fase 1 (modul pure).
- * Kontrak: relasi dua ujung hidden dibuang, campuran full dan hidden
- * hanya membuang busur yang menyentuh hidden, name-only lolos, daftar
- * kosong tetap kosong, deterministik dua panggilan, fail closed untuk
- * ujung absen dari peta, urutan output mengikuti input.
+ * Unit tests for the v412 phase 1 viewer relationship filter (pure module).
+ * Contract: a relationship with both ends hidden is dropped, a mix of full and
+ * hidden only drops edges touching hidden, name-only passes, an empty list
+ * stays empty, two calls are deterministic, fail closed for ends absent from
+ * the map, and the output order follows the input.
  */
 import { describe, expect, it } from 'vitest';
 import { filterRelationshipsForViewer } from './relationshipVisibility';
@@ -13,8 +13,8 @@ interface Rel {
   relatedId: string;
 }
 
-describe('filterRelationshipsForViewer v412 fase 1', () => {
-  it('relasi dua ujung hidden: dibuang', () => {
+describe('filterRelationshipsForViewer v412 phase 1', () => {
+  it('a relationship with both ends hidden: dropped', () => {
     const out = filterRelationshipsForViewer<Rel>({
       visibilityByMemberId: { a: 'hidden', b: 'hidden' },
       relationships: [{ memberId: 'a', relatedId: 'b' }],
@@ -22,7 +22,7 @@ describe('filterRelationshipsForViewer v412 fase 1', () => {
     expect(out).toEqual([]);
   });
 
-  it('campuran full dan hidden: hanya busur penyentuh hidden dibuang', () => {
+  it('a mix of full and hidden: only edges touching hidden are dropped', () => {
     const rels: Rel[] = [
       { memberId: 'v', relatedId: 'h1' },
       { memberId: 'h1', relatedId: 'h2' },
@@ -45,7 +45,7 @@ describe('filterRelationshipsForViewer v412 fase 1', () => {
     ]);
   });
 
-  it('ujung name-only tetap lolos: yang dilindungi hanya hidden', () => {
+  it('a name-only end still passes: only hidden is protected', () => {
     const out = filterRelationshipsForViewer<Rel>({
       visibilityByMemberId: { n1: 'name-only', n2: 'name-only', f: 'full' },
       relationships: [
@@ -56,7 +56,7 @@ describe('filterRelationshipsForViewer v412 fase 1', () => {
     expect(out).toHaveLength(2);
   });
 
-  it('daftar relasi kosong: hasil kosong', () => {
+  it('an empty relationship list: empty result', () => {
     const out = filterRelationshipsForViewer<Rel>({
       visibilityByMemberId: { a: 'full' },
       relationships: [],
@@ -64,18 +64,18 @@ describe('filterRelationshipsForViewer v412 fase 1', () => {
     expect(out).toEqual([]);
   });
 
-  it('ujung absen dari peta: dibuang, fail closed', () => {
+  it('an end absent from the map: dropped, fail closed', () => {
     const out = filterRelationshipsForViewer<Rel>({
       visibilityByMemberId: { a: 'full' },
       relationships: [
-        { memberId: 'a', relatedId: 'tak-terdata' },
-        { memberId: 'juga-tak-terdata', relatedId: 'a' },
+        { memberId: 'a', relatedId: 'untracked' },
+        { memberId: 'also-untracked', relatedId: 'a' },
       ],
     });
     expect(out).toEqual([]);
   });
 
-  it('determinisme: dua panggilan input sama hasil identik', () => {
+  it('determinism: two calls with the same input give identical results', () => {
     const rels: Rel[] = [
       { memberId: 'a', relatedId: 'b' },
       { memberId: 'b', relatedId: 'c' },
@@ -97,7 +97,7 @@ describe('filterRelationshipsForViewer v412 fase 1', () => {
     ]);
   });
 
-  it('urutan output mengikuti urutan input tanpa penyusunan ulang', () => {
+  it('the output order follows the input order with no re-sorting', () => {
     const rels: Rel[] = [
       { memberId: 'z', relatedId: 'y' },
       { memberId: 'a', relatedId: 'c' },

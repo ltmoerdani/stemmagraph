@@ -1,66 +1,67 @@
-// Stemmagraph v377: eksekutor rencana undo import (executeUndoPlan).
+// Stemmagraph v377: executor for the import undo plan (executeUndoPlan).
 //
-// Dasar: UndoPlan dari buildUndoPlan (v376) mendefinisikan apa yang
-// harus dibalik: memberIdsToDelete (id internal buatan import) dan
-// relationCountToReverse. Modul ini adalah wiring layer yang menjalankan
-// pengembalian nyata lewat io yang disuntikkan (pola applyImportPlan:
-// tanpa import server/, tanpa Date sistem, tidak pernah melempar).
+// Basis: the UndoPlan from buildUndoPlan (v376) defines what must be
+// reversed: memberIdsToDelete (internal ids created by the import) and
+// relationCountToReverse. This module is the wiring layer that performs
+// the actual reversal through an injected io (applyImportPlan pattern:
+// no server/ imports, no system Date, never throws).
 //
-// Kontrak:
-//   - executeUndoPlan(plan, treeId, io): plan divalidasi level bentuk
-//     (objek dengan memberIdsToDelete array); io menyediakan
+// Contract:
+//   - executeUndoPlan(plan, treeId, io): the plan is validated at the shape
+//     level (object with a memberIdsToDelete array); io provides
 //     listRelationships(treeId), deleteRelationship(id), deleteMember(id).
-//   - Urutan: hapus dulu relasi yang menyentuh id di memberIdsToDelete
-//     (memberId ATAU relatedId masuk set), lalu hapus member satu per
-//     satu. Relasi yang tidak menyentuh member buatan import tidak disentuh.
-//   - Id member di-dedupe urut kemunculan pertahanan ekstra meski plan
-//     dari buildUndoPlan sudah distinct.
-//   - Jujur per entri: gagal satu entri dicatat ke failedRelations atau
-//     failedMembers lalu lanjut ke entri berikutnya; tidak pernah throw.
-//   - Bentuk plan atau io buruk = report invalidInput true tanpa lempar.
-//   - Kegagalan listRelationships juga tidak melempar: tercatat di
-//     failedRelations dengan penanda fase, report invalidInput true.
+//   - Order: first delete relations that touch an id in memberIdsToDelete
+//     (memberId OR relatedId in the set), then delete members one by
+//     one. Relations that do not touch an import-created member are untouched.
+//   - Member ids are de-duplicated in order of first appearance as extra
+//     defence even though the plan
+//     from buildUndoPlan are already distinct.
+//   - Honest per entry: a single entry failure is recorded in failedRelations
+//     or failedMembers and execution continues to the next entry; never throws.
+//   - A malformed plan or io yields an invalidInput report, without throwing.
+//   - A listRelationships failure also does not throw: it is recorded in
+//     failedRelations with a phase marker, and invalidInput is true.
 
-/** Relasi seminimal mungkin yang dibutuhkan executor; bentuk adapter nyata. */
+/** Minimal relation shape the executor needs; matches the real adapter shape. */
 export interface UndoRelation {
   id: string
   memberId: string
   relatedId: string
 }
 
-/** io yang dibutuhkan executeUndoPlan; wiring layer menyuntikkan adapter. */
+/** io required by executeUndoPlan; the wiring layer injects the adapter. */
 export interface UndoExecuteIO {
   listRelationships: (treeId: string) => Promise<unknown>
   deleteRelationship: (id: string) => Promise<void>
   deleteMember: (id: string) => Promise<void>
 }
 
-/** Laporan jujur hasil eksekusi undo; tidak pernah melempar. */
+/** Honest report of the undo execution; never throws. */
 export interface UndoExecuteReport {
-  /** True bila bentuk plan/io buruk atau daftar relasi tak terbaca. */
+  /** True when the plan/io shape is malformed or the relation list is unreadable. */
   invalidInput: boolean
-  /** Id member yang berhasil dihapus, urut eksekusi. */
+  /** Member ids successfully deleted, in execution order. */
   deletedMemberIds: string[]
-  /** Id relasi yang berhasil dihapus, urut eksekusi. */
+  /** Relation ids successfully deleted, in execution order. */
   removedRelationIds: string[]
-  /** Member gagal dihapus beserta pesan errornya. */
+  /** Members that failed to delete, with their error message. */
   failedMembers: { id: string; error: string }[]
-  /** Relasi gagal dihapus beserta pesan errornya. */
+  /** Relations that failed to delete, with their error message. */
   failedRelations: { id: string; error: string }[]
 }
 
-/** True bila v adalah objek biasa (bukan null/array). */
+/** True when v is a plain object (not null/array). */
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-/** Pesan error jujur dari nilai lemparan apa pun, tanpa asumsi tipe. */
+/** Honest error message from any thrown value, without assuming a type. */
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
   return String(error)
 }
 
-/** Report kosong invalid-input; array segar agar bebas mutasi pemanggil. */
+/** Empty invalid-input report; fresh arrays so the caller cannot mutate shared state. */
 function invalidReport(): UndoExecuteReport {
   return {
     invalidInput: true,
@@ -72,18 +73,18 @@ function invalidReport(): UndoExecuteReport {
 }
 
 /**
- * Mengeksekusi UndoPlan lewat io yang disuntikkan. Tidak pernah melempar:
- * bentuk buruk keluar report invalidInput, kegagalan io per entri tercatat
- * dan eksekusi lanjut (semangat jujur per entri applyImportPlan).
+ * Executes the UndoPlan through injected io. Never throws:
+ * a bad shape yields an invalidInput report, per-entry io failures are
+ * recorded and execution continues (the honest-per-entry spirit of applyImportPlan).
  */
 export async function executeUndoPlan(
   plan: unknown,
   treeId: string,
   io: unknown,
 ): Promise<UndoExecuteReport> {
-  // Validasi bentuk level: plan objek dengan memberIdsToDelete array,
-  // treeId string, io lengkap tiga fungsi. Salah satu hilang atau tipe
-  // salah = report invalidInput tanpa lempar.
+  // Shape validation: plan is an object with a memberIdsToDelete array,
+  // treeId is a string, and io has all three functions. If any is missing or
+  // has the wrong type -> invalidInput report, no throw.
   if (!isPlainObject(plan) || !Array.isArray(plan.memberIdsToDelete)) {
     return invalidReport()
   }
@@ -97,8 +98,8 @@ export async function executeUndoPlan(
     return invalidReport()
   }
 
-  // Dedupe id member urut kemunculan; entri non-string atau kosong
-  // di-skip tanpa lempar (pertahanan ekstra di atas plan distinct v376).
+  // Dedupe member ids in first-appearance order; non-string or empty entries
+  // are skipped without throwing (extra defense on top of the v376 distinct plan).
   const deleteSet = new Set<string>()
   const memberIds: string[] = []
   for (const id of plan.memberIdsToDelete) {
@@ -116,10 +117,11 @@ export async function executeUndoPlan(
     failedRelations: [],
   }
 
-  // Fase 0: baca daftar relasi pohon. Kegagalan di sini memblokir fase
-  // relasi (id tak teridentifikasi) jadi seluruh undo dilaporkan tak sah
-  // tanpa menyentuh member: lebih aman berhenti jujur daripada meninggalkan
-  // relasi menggantung ke member yang sudah terhapus.
+  // Phase 0: read the tree's relation list. A failure here blocks the
+  // relation phase (ids cannot be identified), so the whole undo is reported
+  // invalid
+  // without touching members: it is safer to stop honestly than to leave
+  // relations dangling on already-deleted members.
   let relations: unknown
   try {
     relations = await io.listRelationships(treeId)
@@ -136,8 +138,8 @@ export async function executeUndoPlan(
   }
   if (!Array.isArray(relations)) return invalidReport()
 
-  // Fase 1: hapus dulu relasi yang menyentuh member buatan import
-  // (memberId ATAU relatedId masuk set). Entri bentuk aneh di-skip.
+  // Phase 1: first delete relations that touch an import-created member
+  // (memberId OR relatedId in the set). Odd-shaped entries are skipped.
   for (const rel of relations) {
     if (!isPlainObject(rel)) continue
     const id = rel.id
@@ -159,7 +161,7 @@ export async function executeUndoPlan(
     }
   }
 
-  // Fase 2: hapus member satu per satu, jujur per entri.
+  // Phase 2: delete members one by one, honest per entry.
   for (const id of memberIds) {
     try {
       await io.deleteMember(id)

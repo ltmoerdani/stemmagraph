@@ -18,15 +18,15 @@ function ones(from: number, to: number): MortalityPerson[] {
 }
 
 describe('computeMortalityAnomalies', () => {
-  it('kasus 1: input kosong menghasilkan array kosong', () => {
+  it('case 1: empty input yields an empty array', () => {
     expect(computeMortalityAnomalies([])).toEqual([])
   })
 
-  it('kasus 2: semua deathDate null diabaikan, hasil array kosong', () => {
+  it('case 2: all deathDate null ignored, empty result array', () => {
     expect(computeMortalityAnomalies([rec(null), rec(null)])).toEqual([])
   })
 
-  it('kasus 3: satu tahun saja berarti stdev 0, hasil array kosong tanpa NaN', () => {
+  it('case 3: a single year means stdev 0, empty result array without NaN', () => {
     const persons = [
       rec('1980-01-05'),
       rec('1980-03-05'),
@@ -35,7 +35,7 @@ describe('computeMortalityAnomalies', () => {
     expect(computeMortalityAnomalies(persons)).toEqual([])
   })
 
-  it('kasus 4: baseline 10 tahun count 1 plus spike 6 di 2010 menghasilkan satu anomali', () => {
+  it('case 4: a 10 year baseline of count 1 plus a spike of 6 in 2010 yields one anomaly', () => {
     const persons = ones(2000, 2009)
     for (let i = 0; i < 6; i += 1) persons.push(rec('2010-05-05'))
     const result = computeMortalityAnomalies(persons)
@@ -47,7 +47,7 @@ describe('computeMortalityAnomalies', () => {
     expect(result[0].zScore).toBe(3.16)
   })
 
-  it('kasus 5: threshold longgar menyaring dua spike z sama, tie diurut year menaik', () => {
+  it('case 5: a loose threshold keeps two spikes with equal z, ties sorted by ascending year', () => {
     const persons = [
       rec('2000-03-01'),
       rec('2001-03-01'),
@@ -80,7 +80,7 @@ describe('computeMortalityAnomalies', () => {
     }
   })
 
-  it('kasus 6: topN memotong hasil, urutan zScore menurun dipertahankan', () => {
+  it('case 6: topN truncates the result, descending zScore order kept', () => {
     const persons: MortalityPerson[] = []
     for (let year = 2000; year <= 2029; year += 1) persons.push(rec(`${year}-09-09`))
     for (let i = 0; i < 19; i += 1) persons.push(rec('2000-01-01'))
@@ -100,7 +100,7 @@ describe('computeMortalityAnomalies', () => {
     expect(trimmed.map(e => e.year)).toEqual([2000, 2010])
   })
 
-  it('kasus 7: threshold kustom lebih tinggi menyaring spike lemah', () => {
+  it('case 7: a higher custom threshold filters out weak spikes', () => {
     const persons = ones(2000, 2009)
     for (let i = 0; i < 6; i += 1) persons.push(rec('2010-05-05'))
     expect(
@@ -109,7 +109,7 @@ describe('computeMortalityAnomalies', () => {
     expect(computeMortalityAnomalies(persons, { zScoreThreshold: 3.0 })).toHaveLength(1)
   })
 
-  it('kasus 8: tahun tanpa kematian di tengah rentang tetap masuk baseline zero-filled', () => {
+  it('case 8: years without deaths inside the range still enter the zero-filled baseline', () => {
     const persons = [
       rec('2000-01-01'),
       rec('2000-02-01'),
@@ -139,35 +139,35 @@ describe('computeMortalityAnomalies', () => {
     expect(widened[0].zScore).toBe(2.8)
   })
 
-  it('kasus 9: format bukan YYYY-MM-DD melempar Error', () => {
+  it('case 9: a format other than YYYY-MM-DD throws an Error', () => {
     expect(() => computeMortalityAnomalies([rec('1980/01/01')])).toThrow(Error)
     expect(() => computeMortalityAnomalies([rec('01-01-1980')])).toThrow(Error)
   })
 
-  it('kasus 10: bulan di luar kalender melempar Error', () => {
+  it('case 10: a month outside the calendar throws an Error', () => {
     expect(() => computeMortalityAnomalies([rec('1980-13-01')])).toThrow(Error)
     expect(() => computeMortalityAnomalies([rec('1980-00-10')])).toThrow(Error)
   })
 
-  it('kasus 11: tanggal di luar kalender melempar Error termasuk non kabisat', () => {
+  it('case 11: a day outside the calendar throws an Error, including non leap years', () => {
     expect(() => computeMortalityAnomalies([rec('1981-02-29')])).toThrow(Error)
     expect(() => computeMortalityAnomalies([rec('1900-02-29')])).toThrow(Error)
     expect(() => computeMortalityAnomalies([rec('1980-04-31')])).toThrow(Error)
   })
 
-  it('kasus 12: 29 Februari kabisat valid dan tahun 0000 ditolak', () => {
+  it('case 12: 29 February in a leap year valid and year 0000 rejected', () => {
     expect(() => computeMortalityAnomalies([rec('1980-02-29')])).not.toThrow()
     expect(() => computeMortalityAnomalies([rec('2000-02-29')])).not.toThrow()
     expect(() => computeMortalityAnomalies([rec('0000-01-01')])).toThrow(Error)
     expect(() => computeMortalityAnomalies([rec('10000-01-01')])).toThrow(Error)
   })
 
-  it('kasus 13: tipe selain string dan null melempar Error bukan silent filter', () => {
+  it('case 13: a type other than string and null throws an Error, not a silent filter', () => {
     const bad = [{ deathDate: 19800101 } as unknown as MortalityPerson]
     expect(() => computeMortalityAnomalies(bad)).toThrow(Error)
   })
 
-  it('kasus 14: null bercampur valid tetap diproses tanpa error', () => {
+  it('case 14: null mixed with valid entries still processed without error', () => {
     const persons = [
       rec(null),
       ...ones(2000, 2005),

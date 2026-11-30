@@ -1,10 +1,10 @@
-// STG v464 unit 1c (AC4): wiring resolveAfterCharsetGate di route preview
-// dan apply. Kasus wajib: byte C1 (rentang 0x80-0x9F) ditolak 400
-// GEDCOM_INVALID_CHARSET dengan offset byte, payload bersih lolos gate
-// dan import berjalan, BOM U+FEFF di-strip lalu lolos. Pola persis
-// gedcom-preview-api.test.ts dan gedcom-apply-api.test.ts: prisma
-// di-mock lewat vi.hoisted, server express asli di port ephemeral,
-// diakses via fetch native.
+// STG v464 unit 1c (AC4): resolveAfterCharsetGate wiring on the preview
+// and apply routes. Required cases: C1 bytes (range 0x80-0x9F) are rejected
+// with 400 GEDCOM_INVALID_CHARSET and a byte offset, a clean payload passes
+// the gate and the import runs, and a leading BOM U+FEFF is stripped before
+// passing. Mirrors gedcom-preview-api.test.ts and gedcom-apply-api.test.ts:
+// prisma is mocked via vi.hoisted, the real express server listens on an
+// ephemeral port and is reached through native fetch.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -114,16 +114,18 @@ const GEDCOM_BERSIH = [
   '0 TRLR',
 ].join('\n');
 
-// Kasus C1: U+0093 (rentang C1 0x80-0x9F, kategori c1_control di gate
-// unit 1a) disisip di payload NAME. Semua karakter sebelum sisipan
-// ASCII, sehingga index codepoint = offset byte yang dilaporkan gate.
+// C1 case: U+0093 (C1 range 0x80-0x9F, category c1_control in the unit 1a
+// gate) is inserted into the NAME payload. Every character before the
+// insertion is ASCII, so the codepoint index equals the byte offset the
+// gate reports.
 const GEDCOM_C1 = GEDCOM_BERSIH.replace(
   '1 NAME Budi Santoso',
   '1 NAME Budi\u0093 Santoso',
 );
 const OFFSET_C1 = GEDCOM_C1.indexOf('\u0093');
 
-// Kasus BOM: U+FEFF di awal berkas, gate strip saat pemeriksaan lalu lolos.
+// BOM case: U+FEFF at the start of the file; the gate strips it during the
+// check and then passes.
 const GEDCOM_BOM = '\uFEFF' + GEDCOM_BERSIH;
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -150,8 +152,9 @@ function multipartOf(
 
 function upload(body: Buffer, contentType: string): RequestInit {
   return {
-    // Buffer<ArrayBufferLike> tidak memenuhi BodyInit (butuh view atas
-    // ArrayBuffer konkret); salin ke Uint8Array agar tipe jujur, isi sama.
+    // Buffer<ArrayBufferLike> does not satisfy BodyInit (it needs a view over
+    // a concrete ArrayBuffer); copy into a Uint8Array so the types are honest,
+    // same content.
     body: new Uint8Array(body),
     headers: { 'content-type': contentType },
   };
@@ -176,7 +179,7 @@ beforeAll(async () => {
       });
       if (probe.status === 401 || probe.ok) break;
     } catch {
-      /* belum siap */
+      /* not ready */
     }
     if (Date.now() > deadline) throw new Error('server failed to start');
     await new Promise((r) => setTimeout(r, 200));
@@ -188,7 +191,7 @@ afterAll(async () => {
 });
 
 describe('GEDCOM charset gate wiring (STG v464 unit 1c)', () => {
-  it('(a) preview: byte C1 (U+0093) ditolak 400 GEDCOM_INVALID_CHARSET dengan offset byte', async () => {
+  it('(a) preview: a C1 byte (U+0093) is rejected 400 GEDCOM_INVALID_CHARSET with a byte offset', async () => {
     const { body, contentType } = multipartOf('c1.ged', enc(GEDCOM_C1));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
     expect(r.status).toBe(400);
@@ -196,23 +199,23 @@ describe('GEDCOM charset gate wiring (STG v464 unit 1c)', () => {
     expect(r.body['offset']).toBe(OFFSET_C1);
     expect(String(r.body['message'])).toContain('0x93');
     expect(String(r.body['message'])).toContain('control C1 0x80-0x9F');
-    // Ditolak sebelum parse vendor: tidak ada summary maupun plan.
+    // Rejected before vendor parsing: no summary and no plan.
     expect(r.body['summary']).toBeUndefined();
     expect(r.body['plan']).toBeUndefined();
   });
 
-  it('(b) apply: byte C1 ditolak 400 GEDCOM_INVALID_CHARSET dengan offset byte', async () => {
+  it('(b) apply: a C1 byte is rejected 400 GEDCOM_INVALID_CHARSET with a byte offset', async () => {
     const { body, contentType } = multipartOf('c1.ged', enc(GEDCOM_C1));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/apply', upload(body, contentType));
     expect(r.status).toBe(400);
     expect(r.body['code']).toBe('GEDCOM_INVALID_CHARSET');
     expect(r.body['offset']).toBe(OFFSET_C1);
-    // Ditolak sebelum snapshot dan transaksi: nihil tulis DB maupun file.
+    // Rejected before the snapshot and transaction: no DB or file writes.
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
     expect(fsMock.writeFileSync).not.toHaveBeenCalled();
   });
 
-  it('(c) preview: payload bersih lolos gate, import berjalan (plan 2 NEW)', async () => {
+  it('(c) preview: a clean payload passes the gate and the import runs (plan with 2 NEW)', async () => {
     const { body, contentType } = multipartOf('bersih.ged', enc(GEDCOM_BERSIH));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
     expect(r.status).toBe(200);
@@ -224,7 +227,7 @@ describe('GEDCOM charset gate wiring (STG v464 unit 1c)', () => {
     expect(plan.every((e) => e['status'] === 'NEW')).toBe(true);
   });
 
-  it('(d) apply: payload bersih lolos gate, import berjalan (200 dengan applied)', async () => {
+  it('(d) apply: a clean payload passes the gate and the import runs (200 with applied)', async () => {
     const { body, contentType } = multipartOf('bersih.ged', enc(GEDCOM_BERSIH));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/apply', upload(body, contentType));
     expect(r.status).toBe(200);
@@ -232,7 +235,7 @@ describe('GEDCOM charset gate wiring (STG v464 unit 1c)', () => {
     expect(prismaMock.$transaction).toHaveBeenCalled();
   });
 
-  it('(e) preview: BOM U+FEFF di-strip oleh gate lalu lolos', async () => {
+  it('(e) preview: a BOM U+FEFF is stripped by the gate and then passes', async () => {
     const { body, contentType } = multipartOf('bom.ged', enc(GEDCOM_BOM));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
     expect(r.status).toBe(200);

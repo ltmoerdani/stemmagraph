@@ -1,18 +1,18 @@
 /**
- * Test dedikasi v273 fase i: upcoming birthdays (endpoint read-only).
+ * Dedicated test v273 phase i: upcoming birthdays (read-only endpoint).
  *
- * Harness pola preseden living-stats-hardening.test.ts: prisma di-mock penuh
- * lewat vi.hoisted, server express asli dilisten di port ephemeral (rentang
- * 39900 supaya aman paralel dengan baseline 39200 dan hardening 39600),
- * diakses via fetch native tanpa dependency baru.
+ * Harness pattern precedent living-stats-hardening.test.ts: prisma fully mocked
+ * through vi.hoisted, the real express server listens on an ephemeral port (range
+ * 39900 so it is safe in parallel with the 39200 baseline and the 39600 hardening),
+ * reached via native fetch with no new dependency.
  *
- * Kasus wajib kontrak: tepat hari ini; besok; hari ke-30 masuk (inklusif);
- * hari ke-31 keluar; 29 Feb kabisat lanjut 1 Mar pada tahun non-kabisat;
- * birthDate rusak dikecualikan di level modul; days=0 ditolak; days=366
- * ditolak; days=365 sah; urutan naik plus tie-break displayName alfabetis;
- * tree tanpa living = array kosong; determinisme now terinjeksi; header 200
- * Cache-Control private no-cache plus ETag weak; If-None-Match sama dijawab
- * 304 tanpa body (dengan dan tanpa prefix W/).
+ * Contract-required cases: exactly today; tomorrow; day 30 included (inclusive);
+ * day 31 excluded; 29 Feb in a leap year rolls on to 1 Mar in a non leap year;
+ * malformed birthDate excluded at module level; days=0 rejected; days=366
+ * rejected; days=365 valid; ascending order plus an alphabetical displayName tie-break;
+ * a tree without living = empty array; determinism with an injected now; 200 header
+ * Cache-Control private no-cache plus a weak ETag; a matching If-None-Match answered
+ * 304 without body (with and without the W/ prefix).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -65,7 +65,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('test server not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -87,44 +87,44 @@ async function call(path: string, headers: Record<string, string> = {}): Promise
   return { status: res.status, headers: heads, rawBody: await res.text() };
 }
 
-/* Bagian modul pure: determinisme dan aturan kalender murni, now terinjeksi. */
+/* Pure module part: determinism and pure calendar rules, with now injected. */
 const NOW = new Date(Date.UTC(2026, 5, 15)); // 2026-06-15 UTC
 
 describe('upcoming-birthdays modul pure (v273)', () => {
   const M = (id: string, name: string, birth: string) => ({ personId: id, displayName: name, birthDate: birth });
 
-  it('t1: ulang tahun tepat hari query masuk dengan daysUntil 0', () => {
+  it('t1: a birthday exactly on the query day is included with daysUntil 0', () => {
     const out = computeUpcomingBirthdays([M('p1', 'Ani', '1990-06-15')], NOW, 30);
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ personId: 'p1', daysUntil: 0, turningAge: 36, nextBirthday: '2026-06-15' });
   });
 
-  it('t2: ulang tahun besok daysUntil 1', () => {
+  it('t2: birthday tomorrow with daysUntil 1', () => {
     const out = computeUpcomingBirthdays([M('p1', 'Ani', '1990-06-16')], NOW, 30);
     expect(out[0]).toMatchObject({ daysUntil: 1, turningAge: 36, nextBirthday: '2026-06-16' });
   });
 
-  it('t3: hari ke-30 masuk (jendela inklusif)', () => {
+  it('t3: day 30 included (inclusive window)', () => {
     const out = computeUpcomingBirthdays([M('p1', 'Ani', '1990-07-15')], NOW, 30);
     expect(out[0]).toMatchObject({ daysUntil: 30, nextBirthday: '2026-07-15' });
   });
 
-  it('t4: hari ke-31 keluar', () => {
+  it('t4: day 31 excluded', () => {
     const out = computeUpcomingBirthdays([M('p1', 'Ani', '1990-07-16')], NOW, 30);
     expect(out).toHaveLength(0);
   });
 
-  it('t5: 29 Feb kabisat lanjut 1 Mar pada tahun non-kabisat', () => {
+  it('t5: 29 Feb in a leap year rolls on to 1 Mar in a non leap year', () => {
     const out = computeUpcomingBirthdays([M('p1', 'Budi', '2000-02-29')], new Date(Date.UTC(2027, 1, 20)), 30);
     expect(out[0]).toMatchObject({ nextBirthday: '2027-03-01', daysUntil: 9, turningAge: 27 });
   });
 
-  it('t6: birthDate rusak dikecualikan senyap', () => {
+  it('t6: malformed birthDate excluded silently', () => {
     const out = computeUpcomingBirthdays([M('p1', 'Ani', 'bukan-tanggal'), M('p2', 'Budi', '1900-02-30')], NOW, 30);
     expect(out).toHaveLength(0);
   });
 
-  it('t7: urutan naik daysUntil plus tie-break displayName alfabetis', () => {
+  it('t7: ascending daysUntil plus an alphabetical displayName tie-break', () => {
     const out = computeUpcomingBirthdays(
       [M('p1', 'Cici', '1990-06-17'), M('p2', 'Ani', '1980-06-17'), M('p3', 'Budi', '1970-06-16')],
       NOW,
@@ -133,28 +133,28 @@ describe('upcoming-birthdays modul pure (v273)', () => {
     expect(out.map((o) => o.personId)).toEqual(['p3', 'p2', 'p1']);
   });
 
-  it('t8: input kosong menghasilkan array kosong (determinisme)', () => {
+  it('t8: empty input yields an empty array (determinism)', () => {
     expect(computeUpcomingBirthdays([], NOW, 30)).toEqual([]);
     expect(computeUpcomingBirthdays([M('p1', 'Ani', '1990-06-15')], NOW, 30)).toEqual(computeUpcomingBirthdays([M('p1', 'Ani', '1990-06-15')], NOW, 30));
   });
 
-  it('t9: 29 Feb pada tahun kabisat tetap 29 Feb', () => {
+  it('t9: 29 Feb in a leap year stays 29 Feb', () => {
     const out = computeUpcomingBirthdays([M('p1', 'Budi', '2000-02-29')], new Date(Date.UTC(2028, 1, 20)), 30);
     expect(out[0]).toMatchObject({ nextBirthday: '2028-02-29', turningAge: 28 });
   });
 });
 
-/* Bagian endpoint: otorisasi, validasi days, header hardening, 304. */
+/* Endpoint part: authorisation, days validation, header hardening, 304. */
 
 describe('upcoming-birthdays endpoint (v273)', () => {
-  it('t10: 401 tanpa kredensial membawa WWW-Authenticate Bearer', async () => {
+  it('t10: 401 without credentials carries WWW-Authenticate Bearer', async () => {
     prismaMock.user.findUnique.mockResolvedValue(null);
     const res = await call(PATH);
     expect(res.status).toBe(401);
     expect(res.headers['www-authenticate']).toBe('Bearer');
   });
 
-  it('t11: 403 non-anggota tanpa WWW-Authenticate body pola repo', async () => {
+  it('t11: 403 non-member without WWW-Authenticate, repo pattern body', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -164,7 +164,7 @@ describe('upcoming-birthdays endpoint (v273)', () => {
     expect(JSON.parse(res.rawBody)).toHaveProperty('code', 'FORBIDDEN_TREE');
   });
 
-  it('t12: 422 untuk days=0, days=366, dan non-integer', async () => {    prismaMock.user.findUnique.mockResolvedValue(USER);
+  it('t12: 422 for days=0, days=366, and non-integers', async () => {    prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue({ role: 'owner' });
     for (const q of ['?days=0', '?days=366', '?days=abc', '?days=3.5']) {
@@ -174,7 +174,7 @@ describe('upcoming-birthdays endpoint (v273)', () => {
     }
   });
 
-  it('t13: days=365 sah dan 200 membawa Cache-Control private no-cache plus ETag weak', async () => {
+  it('t13: days=365 valid and 200 carries Cache-Control private no-cache plus a weak ETag', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue({ role: 'owner' });
@@ -193,7 +193,7 @@ describe('upcoming-birthdays endpoint (v273)', () => {
     expect(body[0]).toHaveProperty('turningAge');
   });
 
-  it('t14: If-None-Match sama (weak) dijawab 304 tanpa body dengan ETag sama', async () => {
+  it('t14: an equal If-None-Match (weak) is answered 304 without body with the same ETag', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue({ role: 'owner' });
@@ -208,7 +208,7 @@ describe('upcoming-birthdays endpoint (v273)', () => {
     expect(second.headers['etag']).toBe(etag);
   });
 
-  it('t15: If-None-Match tanpa prefix W/ tetap 304 (weak comparison)', async () => {
+  it('t15: If-None-Match without the W/ prefix still yields 304 (weak comparison)', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue({ role: 'owner' });
@@ -221,7 +221,7 @@ describe('upcoming-birthdays endpoint (v273)', () => {
     expect(second.status).toBe(304);
   });
 
-  it('t16: tree tanpa anggota living menghasilkan array kosong', async () => {
+  it('t16: a tree without living members yields an empty array', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue({ role: 'owner' });

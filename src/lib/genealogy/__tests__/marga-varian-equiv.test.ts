@@ -21,7 +21,7 @@ function member(id: string, marga?: string): SearchMember {
 }
 
 describe('marga-varian-equiv', () => {
-  it('kasus 1: komposit rapat Peranginangin cocok Perangin-angin dua arah di pencarian', () => {
+  it('case 1: compact compound Peranginangin matches Perangin-angin in both directions in search', () => {
     const members1 = [member('m1', 'Perangin-angin')];
     expect(applySearchFilter(members1, 'Peranginangin', {}).map((m) => m.id)).toEqual(['m1']);
     const members2 = [member('m2', 'Peranginangin')];
@@ -30,7 +30,7 @@ describe('marga-varian-equiv', () => {
     expect(varianEquiv('Peranginangin')).toContain('Peranginangin');
   });
 
-  it('kasus 2: Galingging dan Sigalingging saling cocok dua arah di pencarian teks', () => {
+  it('case 2: Galingging and Sigalingging match each other in both directions in text search', () => {
     const members = [member('m1', 'Sigalingging'), member('m2', 'Karo')];
     const hasil = applySearchFilter(members, 'Galingging', {});
     expect(hasil.map((m) => m.id)).toEqual(['m1']);
@@ -39,38 +39,38 @@ describe('marga-varian-equiv', () => {
     expect(hasil2.map((m) => m.id)).toEqual(['m3']);
   });
 
-  it('kasus 3: filter opsi marga mengenali varian Galingging vs tercatat Sigalingging', () => {
+  it('case 3: the marga filter option recognizes the Galingging variant vs recorded Sigalingging', () => {
     const members = [member('m1', 'Sigalingging'), member('m2', 'Ginting')];
     const hasil = applySearchFilter(members, '', { marga: 'Galingging' });
     expect(hasil.map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('kasus 4: NEGATIF pengunci, Garingging TIDAK sama dengan Sigalingging', () => {
+  it('case 4: NEGATIVE lock, Garingging is NOT equal to Sigalingging', () => {
     const members = [member('m1', 'Sigalingging')];
     const hasil = applySearchFilter(members, 'Garingging', {});
     expect(hasil).toHaveLength(0);
     expect(applySearchFilter(members, '', { marga: 'Garingging' })).toHaveLength(0);
   });
 
-  it('kasus 5: NEGATIF pengunci, Garingging TIDAK sama dengan Galingging', () => {
+  it('case 5: NEGATIVE lock, Garingging is NOT equal to Galingging', () => {
     const members = [member('m1', 'Galingging')];
     const hasil = applySearchFilter(members, 'Garingging', {});
     expect(hasil).toHaveLength(0);
   });
 
-  it('kasus 6: NEGATIF, Gultom TIDAK sama dengan Gurning', () => {
+  it('case 6: NEGATIVE, Gultom is NOT equal to Gurning', () => {
     const members = [member('m1', 'Gultom'), member('m2', 'Gurning')];
     expect(applySearchFilter(members, 'Gultom', {}).map((m) => m.id)).toEqual(['m1']);
     expect(applySearchFilter(members, 'Gurning', {}).map((m) => m.id)).toEqual(['m2']);
   });
 
-  it('kasus 7: varianEquiv input tanpa kelompok mengembalikan komposit rapat dirinya', () => {
+  it('case 7: varianEquiv for input without a group returns its own compact compound', () => {
     expect(varianEquiv('Sembiring')).toEqual(['Sembiring']);
     expect(varianEquiv('Perangin-angin')).toEqual(['Peranginangin']);
     expect(varianEquiv('Perangin Angin')).toEqual(['PeranginAngin']);
   });
 
-  it('kasus 8: varianEquiv kelompok mengembalikan varian lain plus bentuk rapat', () => {
+  it('case 8: varianEquiv for a group returns the other variants plus the compact form', () => {
     const hasil = varianEquiv('Galingging');
     expect(hasil).toContain('Sigalingging');
     expect(hasil).toContain('Galingging');
@@ -78,13 +78,13 @@ describe('marga-varian-equiv', () => {
     expect(hasil2).toContain('Galingging');
   });
 
-  it('kasus 9: case-insensitive di seluruh lapis', () => {
+  it('case 9: case-insensitive across every layer', () => {
     expect(isSameMarga(varianEquiv('GALINGGING')[0], 'sigalingging')).toBe(true);
     const members = [member('m1', 'sigalingging')];
     expect(applySearchFilter(members, 'GALINGGING', {})).toHaveLength(1);
   });
 
-  it('kasus 10: guard kosong, undefined, dan whitespace aman', () => {
+  it('case 10: empty, undefined, and whitespace guard is safe', () => {
     expect(varianEquiv(undefined)).toEqual([]);
     expect(varianEquiv('')).toEqual([]);
     expect(varianEquiv('   ')).toEqual([]);
@@ -92,14 +92,14 @@ describe('marga-varian-equiv', () => {
     expect(applySearchFilter(members, '', {})).toHaveLength(1);
   });
 
-  it('kasus 11: non-regresi, isSameMarga perilaku lama hyfen dan spasi tidak berubah', () => {
+  it('case 11: non-regression, isSameMarga\'s old hyphen and space behavior is unchanged', () => {
     expect(isSameMarga('Perangin-angin', 'perangin-angin')).toBe(true);
     expect(isSameMarga('Perangin-angin', 'perangin  angin')).toBe(true);
     expect(isSameMarga(undefined, 'Ginting')).toBe(false);
     expect(isSameMarga('', 'Ginting')).toBe(false);
   });
 
-  it('kasus 12: seed berisi tepat pasangan Galingging Sigalingging tanpa Garingging', () => {
+  it('case 12: the seed holds exactly the Galingging Sigalingging pair without Garingging', () => {
     expect(MARGA_VARIAN_EQUIV).toHaveLength(1);
     expect(MARGA_VARIAN_EQUIV[0]).toContain('Galingging');
     expect(MARGA_VARIAN_EQUIV[0]).toContain('Sigalingging');

@@ -56,30 +56,30 @@ export interface ImportedFamily {
   marriagePlace: string | undefined
   /** DIV.DATE through parseEventDate, or undefined when absent/empty. */
   divorceDate: ParsedEventDateExt | undefined
-  /** RESN verbatim utuh apa adanya (bisa multi-nilai seperti 'CONFIDENTIAL, LOCKED'), undefined bila FAM nihil RESN. */
+  /** RESN verbatim as-is (may be multi-value like 'CONFIDENTIAL, LOCKED'), undefined when the FAM has no RESN. */
   resn?: string
-  /** NO assertions level record FAM via parseNoLines (payload mentah diteruskan, tanpa normalisasi), kosong bila record nihil NO. */
+  /** FAM record-level NO assertions via parseNoLines (raw payload passed through, no normalization), empty when the record has no NO. */
   noAssertions?: ParsedNoAssertion[]
-  /** Sitasi SOUR event-level verbatim (MARR/DIV), tanpa normalisasi payload; kosong bila event nihil SOUR. */
+  /** Event-level SOUR citations verbatim (MARR/DIV), no payload normalization; empty when the event has no SOUR. */
   citations?: ParsedCitation[]
   /**
-   * Wiring PEDI dan ADOP-FAMC per CHIL (v159 fase iii-b): satu entri per
-   * struktur CHIL in-order. fam = xref record FAM tanpa @. pedi dari
-   * substructure PEDI (verbatim lewat resolvePedi; PHRASE menimpa field
-   * phrase bila ada). adop dari enum ADOP di ADOP.FAMC bila ada
-   * (resolveAdop). Entri tanpa PEDI/ADOP tetap dibuat; children tetap
-   * array pointer pola lama.
+   * PEDI and ADOP-FAMC wiring per CHIL (v159 phase iii-b): one entry per
+   * CHIL structure in-order. fam = FAM record xref without @. pedi from
+   * the PEDI substructure (verbatim via resolvePedi; PHRASE overrides the
+   * phrase field when present). adop from the ADOP enum on ADOP.FAMC when present
+   * (resolveAdop). Entries without PEDI/ADOP are still created; children keep
+   * the old array pointer pattern.
    */
   childLinks?: ChildLink[]
 }
 
-/** Satu entri wiring CHIL: pointer keluarga plus resolusi PEDI/ADOP opsional. */
+/** One CHIL wiring entry: family pointer plus optional PEDI/ADOP resolution. */
 export interface ChildLink {
-  /** FAM xref (tanpa @) milik keluarga tempat CHIL ini terdaftar. */
+  /** FAM xref (without @) of the family where this CHIL is registered. */
   fam: string
-  /** Resolusi PEDI verbatim (resolvePedi), undefined bila nihil PEDI. */
+  /** Verbatim PEDI resolution (resolvePedi), undefined when PEDI is absent. */
   pedi?: EnumResolution<Pedi>
-  /** Resolusi enum ADOP.FAMC (resolveAdop), undefined bila nihil. */
+  /** ADOP.FAMC enum resolution (resolveAdop), undefined when absent. */
   adop?: EnumResolution<AdopValue>
 }
 
@@ -110,9 +110,9 @@ function pointerOf(struct: GEDCStruct | undefined): string | undefined {
 
 /**
  * Event date of an MARR/DIV structure (v459b): through parseEventDateExt
- * (never throws), menangkap periode FROM/TO, phrase INT, dan kalender.
- * Substructure TIME pada DatePeriod ditolak fail-closed sesuai spec
- * type-Date: hasil dateOf menjadi undefined, tanpa crash.
+ * (never throws), capturing FROM/TO period, INT phrase, and calendar.
+ * A TIME sub-structure on DatePeriod is rejected fail-closed per the
+ * type-Date spec: the dateOf result becomes undefined, no crash.
  */
 function dateOf(event: GEDCStruct | undefined): ParsedEventDateExt | undefined {
   const dateStruct = subWithTag(event, 'DATE')
@@ -134,11 +134,12 @@ function placeOf(event: GEDCStruct | undefined): string | undefined {
 }
 
 /**
- * Wiring PEDI/ADOP-FAMC untuk satu CHIL (v159 fase iii-b): payload mentah
- * diverbatim lalu lewat resolvePedi/resolveAdop (case-sensitive, tanpa
- * normalisasi; nilai asing jadi phrase utuh, tak pernah throw). PHRASE di
- * bawah PEDI menimpa field phrase bila ada. Enum ADOP dibaca dari
- * substructure FAMC di bawah event ADOP; ADOP tanpa FAMC/enum diabaikan.
+ * PEDI/ADOP-FAMC wiring for one CHIL (v159 phase iii-b): the raw payload is
+ * kept verbatim then passed through resolvePedi/resolveAdop (case-sensitive,
+ * no normalization; unknown values become an intact phrase, never throws).
+ * A PHRASE under PEDI overrides the phrase field when present. The ADOP enum
+ * is read from the FAMC sub-structure under an ADOP event; ADOP without
+ * FAMC/enum is ignored.
  */
 function childLinkOf(child: GEDCStruct, famXref: string): ChildLink {
   const link: ChildLink = { fam: famXref }
@@ -192,7 +193,7 @@ export function importFamilies(
       logger?.('skip FAM record without xref')
       continue
     }
-    // Const agar narrowing tipe xref_id bertahan di dalam callback map.
+    // Const so the xref_id type narrowing survives inside the map callback.
     const famXref: string = record.xref_id
     const marr = subWithTag(record, 'MARR')
     const div = subWithTag(record, 'DIV')

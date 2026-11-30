@@ -1,37 +1,37 @@
 /**
- * applySeedTemplate (GOAL v154 lanjutan): konsumsi data seed template onboarding.
+ * applySeedTemplate (GOAL v154 continuation): consumes onboarding seed template data.
  *
- * Modul orkestrasi tanpa React: menerima adapter + treeId + template, lalu
- * menulis anggota dan relasi contoh ke penyimpanan lewat adapter. Kontrak:
- * - Urutan insert mengikuti urutan `persons` di template.
- * - Gender seed (M/F/X/U) dipetakan ke union `CreateMemberInput['gender']`
- *   (male|female|other), sama seperti `seedToMemberInputs` di seedTemplates.
- * - Generasi dihitung deterministik dari graf seed: root = 1,
- *   anak = max(generasi parent) + 1.
- * - `birthDate` DIISI dari generasi, bukan dibiarkan ke default server.
- *   Kolom `birthDate` bertipe DateTime wajib; bila key-nya tidak dikirim,
- *   Prisma memakai `now()` sehingga setiap anggota contoh berumur 0 tahun
- *   dan mencemari statistik usia. Nilainya data contoh deterministik
- *   (bukan data acak): generasi 1 = 1940-01-01, tiap generasi anak +25
- *   tahun (`seedBirthDateForGeneration`). UI menandai hasil onboarding
- *   sebagai template, jadi tanggal ini tidak pernah diklaim sebagai fakta.
- * - Relasi parent memakai arah (parent, child) mengikuti konvensi
- *   `familyStore.addMemberWithRelationship` dan pembaca hydrateMembers yang
- *   hanya memahami `type: 'parent'` dengan memberId = orang tua.
- * - Pasangan dedupe per pasangan id terurut: tepat satu edge `spouse`.
- * - Satu kegagalan tidak menggagalkan sisanya; pesan dikumpulkan di `failures`
- *   sehingga pohon setengah terisi tetap bisa dipakai pengguna.
- * - Idempoten best-effort: anggota yang namanya sudah ada di tree dilewati, dan
- *   relasi hanya dibuat bila minimal satu ujungnya anggota baru pada run ini
- *   (run kedua pada tree yang sama tidak menambah baris apa pun).
+ * Orchestration module without React: it receives an adapter + treeId + template, then
+ * writes the sample members and relationships to storage through the adapter. Contract:
+ * - Insert order follows the order of `persons` in the template.
+ * - Seed gender (M/F/X/U) is mapped to the `CreateMemberInput['gender']` union
+ *   (male|female|other), the same as `seedToMemberInputs` in seedTemplates.
+ * - Generation is computed deterministically from the seed graph: root = 1,
+ *   child = max(parent generation) + 1.
+ * - `birthDate` IS FILLED from the generation, not left to the server default.
+ *   The `birthDate` column is a required DateTime; when its key is not sent,
+ *   Prisma uses `now()` so every sample member is 0 years old
+ *   and pollutes the age statistics. The value is deterministic sample data
+ *   (not random data): generation 1 = 1940-01-01, each child generation +25
+ *   years (`seedBirthDateForGeneration`). The UI marks the onboarding result
+ *   as a template, so this date is never claimed as a fact.
+ * - Parent relationships use the (parent, child) direction following the convention
+ *   of `familyStore.addMemberWithRelationship` and the hydrateMembers reader that
+ *   only understands `type: 'parent'` with memberId = the parent.
+ * - Spouse dedupe per sorted id pair: exactly one `spouse` edge.
+ * - A single failure does not fail the rest; messages are collected in `failures`
+ *   so a half-filled tree can still be used by the user.
+ * - Best-effort idempotency: members whose name already exists in the tree are skipped, and
+ *   relationships are only created when at least one end is a new member in this run
+ *   (a second run on the same tree adds no rows at all).
  */
 import type { CreateMemberInput, FamilyMemberRecord, MemberRelationship } from '../adapters/types';
 import type { SeedPerson, SeedTemplate } from './seedTemplates';
 
 /**
- * Permukaan adapter minimal yang dibutuhkan modul ini. `DataAdapter` memenuhi
- * kontrak ini secara struktural, dan adapter palsu di test cukup menyediakan
- * tiga method ini.
+ * Minimal adapter surface required by this module. `DataAdapter` satisfies
+ * this contract structurally, and a fake adapter in tests only needs to provide
+ * these three methods.
  */
 export interface SeedAdapter {
   listMembers(treeId: string): Promise<Array<Pick<FamilyMemberRecord, 'id' | 'name'>>>;
@@ -56,26 +56,26 @@ export interface ApplySeedTemplateSummary {
   failures: string[];
 }
 
-/** Petakan gender seed ke union gender member aplikasi. */
+/** Map the seed gender to the application member gender union. */
 export function mapSeedGender(gender: SeedPerson['gender']): CreateMemberInput['gender'] {
   if (gender === 'M') return 'male';
   if (gender === 'F') return 'female';
   return 'other';
 }
 
-/** Tahun lahir contoh untuk generasi 1 (data template, bukan data nyata). */
+/** Sample birth year for generation 1 (template data, not real data). */
 export const SEED_BIRTH_YEAR_BASE = 1940;
 
-/** Jarak antargenerasi contoh dalam tahun (satu generasi ≈ 25 tahun). */
+/** Sample inter-generation gap in years (one generation is about 25 years). */
 export const SEED_GENERATION_SPAN_YEARS = 25;
 
 /**
- * Tanggal lahir contoh yang deterministik dari nomor generasi.
+ * Deterministic sample birth date derived from the generation number.
  *
- * Dipakai sebagai pengganti default `now()` server: generasi 1 = 1940-01-01,
- * tiap generasi berikutnya +25 tahun (generasi 2 = 1965, 3 = 1990, dst.).
- * Nilai yang tidak masuk akal (NaN, <1) dianggap generasi 1 supaya fungsi
- * ini tidak pernah melempar dan tidak pernah menghasilkan tahun mustahil.
+ * Used instead of the server `now()` default: generation 1 = 1940-01-01,
+ * each subsequent generation +25 years (generation 2 = 1965, 3 = 1990, and so on).
+ * Nonsensical values (NaN, <1) are treated as generation 1 so this function
+ * never throws and never produces an impossible year.
  */
 export function seedBirthDateForGeneration(generation: number): string {
   const safeGeneration =
@@ -85,9 +85,9 @@ export function seedBirthDateForGeneration(generation: number): string {
 }
 
 /**
- * Hitung generasi tiap person dari graf `parentLinks`. Root (tanpa parent) = 1,
- * anak = max(generasi parent) + 1. Person asing atau siklus diperlakukan sebagai
- * root agar fungsi ini tidak pernah melempar.
+ * Compute each person's generation from the `parentLinks` graph. A root (no parents) = 1,
+ * a child = max(parent generation) + 1. Unknown persons or cycles are treated as
+ * roots so this function never throws.
  */
 export function computeSeedGenerations(template: SeedTemplate): Map<string, number> {
   const byId = new Map(template.persons.map((p) => [p.id, p]));
@@ -98,7 +98,7 @@ export function computeSeedGenerations(template: SeedTemplate): Map<string, numb
     const cached = generations.get(id);
     if (cached !== undefined) return cached;
     const person = byId.get(id);
-    // Id tak dikenal atau siklus: hentikan rekursi tanpa throw.
+    // Unknown id or a cycle: stop the recursion without throwing.
     if (!person || visiting.has(id)) return 1;
 
     visiting.add(id);
@@ -117,22 +117,22 @@ export function computeSeedGenerations(template: SeedTemplate): Map<string, numb
   return generations;
 }
 
-/** Kunci nama untuk pencocokan idempoten (trim + lowercase, best-effort). */
+/** Name key for idempotent matching (trim + lowercase, best effort). */
 function nameKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
-/** Ringkas pesan error apa pun menjadi satu baris pendek untuk `failures`. */
+/** Collapse any error message into one short line for `failures`. */
 function describeError(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
 }
 
 /**
- * Tulis satu template seed ke tree yang sudah dibuat.
+ * Write one seed template into an already created tree.
  *
- * Tidak pernah melempar: kegagalan per anggota/relasi dicatat di `failures`
- * dan proses lanjut ke entri berikutnya.
+ * Never throws: per-member/relationship failures are recorded in `failures`
+ * and processing continues with the next entry.
  */
 export async function applySeedTemplate({
   adapter,
@@ -141,25 +141,25 @@ export async function applySeedTemplate({
 }: ApplySeedTemplateInput): Promise<ApplySeedTemplateSummary> {
   const failures: string[] = [];
   const generations = computeSeedGenerations(template);
-  // seedId → id asli hasil createMember (atau id anggota lama yang namanya cocok).
+  // seedId → real id from createMember (or an existing member id whose name matches).
   const realIds = new Map<string, string>();
-  // Anggota yang benar-benar dibuat pada run ini; dipakai sebagai syarat edge.
+  // Members actually created in this run; used as the edge requirement.
   const createdThisRun = new Set<string>();
 
   let membersCreated = 0;
   let relationshipsCreated = 0;
 
-  // Index nama → id untuk penjaga idempoten. Bila daftar gagal dibaca, seed
-  // tetap dijalankan (kegagalan dicatat sebagai peringatan, bukan blocker).
+  // Name → id index for the idempotency guard. If the list cannot be read, the seed
+  // still runs (the failure is recorded as a warning, not a blocker).
   const existingByName = new Map<string, string>();
   try {
     const existing = await adapter.listMembers(treeId);
     for (const member of existing) existingByName.set(nameKey(member.name), member.id);
   } catch (error) {
-    failures.push(`daftar anggota tidak terbaca: ${describeError(error)}`);
+    failures.push(`member list could not be read: ${describeError(error)}`);
   }
 
-  // ── Fase 1: anggota, urut persons ──────────────────────
+  // ── Phase 1: members, in persons order ──────────────────────
   for (const person of template.persons) {
     const existingId = existingByName.get(nameKey(person.nama));
     if (existingId) {
@@ -172,8 +172,8 @@ export async function applySeedTemplate({
       const record = await adapter.createMember(treeId, {
         name: person.nama,
         gender: mapSeedGender(person.gender),
-        // Tanggal lahir contoh: diturunkan dari generasi (lihat catatan
-        // kontrak di kepala berkas), supaya tidak jatuh ke default now().
+        // Sample birth date: derived from the generation (see the contract
+        // note at the top of the file), so it does not fall back to the now() default.
         birthDate: seedBirthDateForGeneration(generation),
         isAlive: true,
         generation,
@@ -184,16 +184,16 @@ export async function applySeedTemplate({
       createdThisRun.add(person.id);
       membersCreated += 1;
     } catch (error) {
-      failures.push(`gagal membuat anggota ${person.nama}: ${describeError(error)}`);
+      failures.push(`failed to create member ${person.nama}: ${describeError(error)}`);
     }
   }
 
-  /** Edge hanya dibuat bila minimal satu ujungnya baru pada run ini. */
+  /** An edge is only created when at least one end is new in this run. */
   const touchesNewMember = (a: string, b: string): boolean =>
     createdThisRun.has(a) || createdThisRun.has(b);
 
-  // ── Fase 2: relasi parent (parent, child) ──────────────
-  // Dedupe per pasangan seed agar parentLinks ganda tidak menghasilkan edge ganda.
+  // ── Phase 2: parent relationships (parent, child) ──────────────
+  // Dedupe per seed pair so duplicate parentLinks do not yield duplicate edges.
   const parentEdges = new Map<string, { parentSeedId: string; childSeedId: string }>();
   for (const person of template.persons) {
     for (const parentSeedId of person.parentLinks) {
@@ -204,7 +204,7 @@ export async function applySeedTemplate({
   for (const edge of parentEdges.values()) {
     const parentRealId = realIds.get(edge.parentSeedId);
     const childRealId = realIds.get(edge.childSeedId);
-    // Ujung yang gagal dibuat dilewati tanpa menambah failure kedua.
+    // An end that failed to be created is skipped without adding a second failure.
     if (!parentRealId || !childRealId) continue;
     if (!touchesNewMember(edge.parentSeedId, edge.childSeedId)) continue;
 
@@ -213,13 +213,13 @@ export async function applySeedTemplate({
       relationshipsCreated += 1;
     } catch (error) {
       failures.push(
-        `gagal membuat relasi parent ${edge.parentSeedId}->${edge.childSeedId}: ${describeError(error)}`,
+        `failed to create parent relationship ${edge.parentSeedId}->${edge.childSeedId}: ${describeError(error)}`,
       );
     }
   }
 
-  // ── Fase 3: relasi spouse, satu edge per pasangan ──────
-  // Pasangan bisa ditulis dua arah di template; kunci id terurut menormalkannya.
+  // ── Phase 3: spouse relationships, one edge per pair ──────
+  // A pair may be written in both directions in the template; a sorted id key normalizes it.
   const spousePairs = new Map<string, { aSeedId: string; bSeedId: string }>();
   for (const person of template.persons) {
     if (!person.pasangan || person.pasangan === person.id) continue;
@@ -238,7 +238,7 @@ export async function applySeedTemplate({
       relationshipsCreated += 1;
     } catch (error) {
       failures.push(
-        `gagal membuat relasi spouse ${pair.aSeedId}-${pair.bSeedId}: ${describeError(error)}`,
+        `failed to create spouse relationship ${pair.aSeedId}-${pair.bSeedId}: ${describeError(error)}`,
       );
     }
   }

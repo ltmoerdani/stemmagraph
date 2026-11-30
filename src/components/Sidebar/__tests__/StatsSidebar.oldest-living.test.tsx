@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * v303 fase iii: wiring Oldest Living stats ke StatsSidebar.
- * Pola StatsSidebar.family-size.test.tsx (v290): store family di-mock
- * vi.hoisted, getStatsApi di-mock vi.mock adapters index, i18n instance
- * test membundel kedua locale JSON aplikasi.
- * Data berasal dari endpoint server v302 via adapter (id ageYears, tanpa PII).
+ * v303 phase iii: wiring Oldest Living stats into StatsSidebar.
+ * StatsSidebar.family-size.test.tsx pattern (v290): family store mocked via
+ * vi.hoisted, getStatsApi mocked via vi.mock adapters index, test i18n instance
+ * bundles both application locale JSONs.
+ * The data comes from the v302 server endpoint via the adapter (ageYears id, no PII).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, act } from '@testing-library/react';
@@ -95,8 +95,8 @@ function mockApiWith(impl: (treeId: string) => Promise<OldestLivingRow[]>): {
     getFamilySizeStats: vi.fn(() => Promise.reject(new Error('not mocked'))),
     getGenerationsCount: vi.fn(() => Promise.reject(new Error('not mocked'))),
     listUpcomingAnniversaries: vi.fn(() => Promise.resolve([])),
-    // Stub diam (payload kosong): section peta/distribution tidak dirender
-    // pada test wiring oldest living; sekalian menutup utang stub v399.
+    // Silent stub (empty payload): the map/distribution section does not render
+    // in the oldest living wiring test; also closes the v399 stub debt.
     getPlaceDistribution: vi.fn(() => Promise.resolve({ points: [], totalPlaced: 0, excludedNoCoords: 0 })),
     getFamilyDistribution: vi.fn(() => Promise.resolve({ countries: [], totalWithPlace: 0, excludedNoPlace: 0 })),
   };
@@ -119,7 +119,7 @@ afterEach(() => {
 });
 
 describe('StatsSidebar Oldest Living wiring v303', () => {
-  it('sukses: judul dan peringkat 1 sampai 3 dirender dengan umur', async () => {
+  it('success: the title and ranks 1 to 3 render with ages', async () => {
     mockApi.value = mockApiWith(() => Promise.resolve(payloadOldestLiving()));
     renderSidebar();
     expect(await screen.findByText('Anggota hidup tertua')).toBeTruthy();
@@ -131,7 +131,7 @@ describe('StatsSidebar Oldest Living wiring v303', () => {
     expect(screen.getByText('91')).toBeTruthy();
   });
 
-  it('urutan render sesuai urutan payload server (age desc dari server)', async () => {
+  it('render order follows the server payload order (age desc from the server)', async () => {
     mockApi.value = mockApiWith(() => Promise.resolve(payloadOldestLiving()));
     renderSidebar();
     expect(await screen.findByText('Anggota hidup tertua')).toBeTruthy();
@@ -141,21 +141,21 @@ describe('StatsSidebar Oldest Living wiring v303', () => {
     expect(rows[2].textContent).toBe('Peringkat 3');
   });
 
-  it('array kosong: section tidak dirender walau fetch sukses', async () => {
+  it('empty array: the section does not render even if the fetch succeeds', async () => {
     mockApi.value = mockApiWith(() => Promise.resolve(payloadOldestLiving([])));
     renderSidebar();
     await flush();
     expect(screen.queryByText('Anggota hidup tertua')).toBeNull();
   });
 
-  it('api null (adapter mock nihil): section tidak dirender tanpa crash', async () => {
+  it('api null (null mock adapter): the section does not render and does not crash', async () => {
     mockApi.value = null;
     renderSidebar();
     await flush();
     expect(screen.queryByText('Anggota hidup tertua')).toBeNull();
   });
 
-  it('treeId kosong: api tak dipanggil dan section tidak dirender', async () => {
+  it('empty treeId: the api is not called and the section does not render', async () => {
     const spy = mockApiWith(() => Promise.resolve(payloadOldestLiving()));
     mockApi.value = spy;
     mockTreeId.value = null;
@@ -166,14 +166,14 @@ describe('StatsSidebar Oldest Living wiring v303', () => {
     mockTreeId.value = 'tree-1';
   });
 
-  it('fetch reject: section tidak dirender tanpa crash', async () => {
+  it('fetch rejects: the section does not render and does not crash', async () => {
     mockApi.value = mockApiWith(() => Promise.reject(new Error('network down')));
     renderSidebar();
     await flush();
     expect(screen.queryByText('Anggota hidup tertua')).toBeNull();
   });
 
-  it('loading awal: section tidak dirender sebelum promise resolved', async () => {
+  it('initial loading: the section does not render before the promise resolves', async () => {
     let resolveFn: (v: OldestLivingRow[]) => void = () => undefined;
     const pending = new Promise<OldestLivingRow[]>((resolve) => {
       resolveFn = resolve;
@@ -188,7 +188,7 @@ describe('StatsSidebar Oldest Living wiring v303', () => {
     expect(await screen.findByText('Anggota hidup tertua')).toBeTruthy();
   });
 
-  it('maks 10 entri dirender walau server kirim lebih', async () => {
+  it('at most 10 entries render even if the server sends more', async () => {
     const many = Array.from({ length: 14 }, (_, i) => ({
       id: `m-${i + 1}`,
       ageYears: 100 - i,
@@ -201,7 +201,7 @@ describe('StatsSidebar Oldest Living wiring v303', () => {
     expect(screen.queryByText('Peringkat 11')).toBeNull();
   });
 
-  it('locale en: judul bahasa Inggris dirender', async () => {
+  it('locale en: the English title renders', async () => {
     await act(async () => {
       await testI18n.changeLanguage('en');
     });
@@ -214,7 +214,7 @@ describe('StatsSidebar Oldest Living wiring v303', () => {
     });
   });
 
-  it('payload tanpa PII: nama anggota tidak pernah muncul di section', async () => {
+  it('payload without PII: member names never appear in the section', async () => {
     mockMembers.list = [
       { id: 'm-1', firstName: 'Rahmat', lastName: 'Siregar' } as unknown as FamilyMember,
     ];
@@ -225,7 +225,7 @@ describe('StatsSidebar Oldest Living wiring v303', () => {
     expect(screen.queryByText('Siregar')).toBeNull();
   });
 
-  it('umur 0 dan entri tunggal tetap dirender', async () => {
+  it('age 0 and a single entry still render', async () => {
     mockApi.value = mockApiWith(() =>
       Promise.resolve(payloadOldestLiving([{ id: 'm-x', ageYears: 0 }])),
     );

@@ -1,32 +1,33 @@
 /**
- * Modul pure consent self-service (v408, VISION gap 3).
- * Subjek data (anggota keluarga) mengelola consent dirinya: keputusan
- * akses di sini, transaksi ledger tetap satu pintu di server.
+ * Pure self-service consent module (v408, VISION gap 3).
+ * The data subject (family member) manages their own consent: the access
+ * decision lives here, while ledger transactions stay behind a single door on
+ * the server.
  *
- * Fondasi feasibility PM 26 Okt 2026 (wake-169):
+ * Feasibility foundation PM 26 Oct 2026 (wake-169):
  * - POST /api/v1/members/:memberId/consent (owner-only, guard
- *   manage_invitations) adalah satu-satunya jalur tulis ledger; sisa
- *   gap 3 minta dan tarik persetujuan oleh subjek data belum ada.
- * - Identitas anggota-user terverifikasi pola resolveViewerRelation
+ *   manage_invitations) is the only ledger write path; the rest of
+ *   gap 3 (requesting and withdrawing consent by the data subject) does not exist yet.
+ * - Member-user identity is verified with the resolveViewerRelation pattern
  *   (src/lib/privacy/viewer-relation.ts): FamilyMember.email vs
- *   User.email, normalisasi trim lowercase.
- * - Reducer append-only src/lib/consent/record.ts (grant, revoke,
- *   regrant) dipakai ulang apa adanya, tidak diubah.
+ *   User.email, trim/lowercase normalization.
+ * - The append-only reducer in src/lib/consent/record.ts (grant, revoke,
+ *   regrant) is reused as-is, unchanged.
  *
- * Kontrak v408: TIDAK ada perubahan schema, reducer, route owner
- * existing, lockfile. Modul pure: tanpa I/O, tanpa dependency.
+ * Contract v408: NO schema, reducer, existing owner route, or lockfile
+ * changes. Pure module: no I/O, no dependencies.
  */
 
 export type SelfConsentDenyReason = 'EMAIL_MISSING' | 'NOT_SELF';
 
 export interface SelfConsentInput {
-  /** Email User pemanggil (viewer). null/undefined berarti tidak tercatat. */
+  /** Calling User's email (viewer). null/undefined means not recorded. */
   viewerEmail?: string | null;
-  /** Email FamilyMember target. null/undefined berarti tidak tercatat. */
+  /** Target FamilyMember email. null/undefined means not recorded. */
   memberEmail?: string | null;
-  /** Id FamilyMember target. */
+  /** Target FamilyMember id. */
   memberId: string;
-  /** Id member dari path URL, wajib identik. */
+  /** Member id from the URL path; must be identical. */
   targetMemberId: string;
 }
 
@@ -37,13 +38,13 @@ function normalizeEmail(value: string | null | undefined): string {
 }
 
 /**
- * Keputusan akses self-service: pemanggil boleh mencatat consent
- * pada member hanya bila email User dan email member cocok (setelah
- * normalisasi) DAN id member path identik dengan target.
+ * Self-service access decision: the caller may record consent
+ * on the member only when the User email and the member email match (after
+ * normalization) AND the member id from the path is identical to the target.
  *
- * Keputusan konservatif konsisten viewer-relation.ts: email kosong
- * atau tidak cocok ditolak. 403 tidak membocorkan ada-tidaknya member
- * (anti-enumerasi pola v261-i): alasan lengkap hanya di log server.
+ * The conservative decision is consistent with viewer-relation.ts: an empty
+ * or mismatching email is rejected. A 403 does not leak whether the member
+ * exists (anti-enumeration, v261-i pattern): the full reason only goes to the server log.
  */
 export function resolveSelfConsentAccess(input: SelfConsentInput): SelfConsentAccess {
   const viewer = normalizeEmail(input.viewerEmail);

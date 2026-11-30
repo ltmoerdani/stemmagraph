@@ -9,32 +9,32 @@ function ged(lines: string[]): string {
 }
 
 describe('importFamilies RESN verbatim (v131-i)', () => {
-  it('FAM tanpa RESN menghasilkan resn undefined', () => {
+  it('FAM without RESN yields resn undefined', () => {
     const fams = importFamilies(ged(['0 @F1@ FAM']))
     expect(fams).toHaveLength(1)
     expect(fams[0].resn).toBeUndefined()
   })
 
-  it('RESN tunggal CONFIDENTIAL', () => {
+  it('single RESN CONFIDENTIAL', () => {
     const fams = importFamilies(ged(['0 @F1@ FAM', '1 RESN CONFIDENTIAL']))
     expect(fams[0].resn).toBe('CONFIDENTIAL')
   })
 
-  it('multi-nilai dengan spasi: verbatim utuh', () => {
+  it('multi-values with spaces: verbatim intact', () => {
     const fams = importFamilies(
       ged(['0 @F1@ FAM', '1 RESN CONFIDENTIAL, LOCKED']),
     )
     expect(fams[0].resn).toBe('CONFIDENTIAL, LOCKED')
   })
 
-  it('multi-nilai tanpa spasi: verbatim utuh', () => {
+  it('multi-values without spaces: verbatim intact', () => {
     const fams = importFamilies(
       ged(['0 @F1@ FAM', '1 RESN CONFIDENTIAL,LOCKED']),
     )
     expect(fams[0].resn).toBe('CONFIDENTIAL,LOCKED')
   })
 
-  it('dua FAM dengan RESN berbeda masing-masing benar', () => {
+  it('two FAMs with different RESN, each correct', () => {
     const fams = importFamilies(
       ged([
         '0 @F1@ FAM',
@@ -48,7 +48,7 @@ describe('importFamilies RESN verbatim (v131-i)', () => {
     expect(fams[1].resn).toBe('LOCKED')
   })
 
-  it('FAM lengkap HUSB WIFE CHIL plus RESN: topology tetap benar', () => {
+  it('full FAM with HUSB WIFE CHIL plus RESN: topology stays correct', () => {
     const fams = importFamilies(
       ged([
         '0 @F1@ FAM',
@@ -70,12 +70,12 @@ describe('importFamilies RESN verbatim (v131-i)', () => {
     expect(f.resn).toBe('CONFIDENTIAL, LOCKED')
   })
 
-  it('nilai tak dikenal tetap verbatim tanpa error', () => {
+  it('an unknown value stays verbatim without error', () => {
     const fams = importFamilies(ged(['0 @F1@ FAM', '1 RESN WEIRD-VALUE 42']))
     expect(fams[0].resn).toBe('WEIRD-VALUE 42')
   })
 
-  it('RESN tidak mengubah field lain ImportedFamily', () => {
+  it('RESN does not change other ImportedFamily fields', () => {
     const withResn = importFamilies(
       ged(['0 @F1@ FAM', '1 RESN CONFIDENTIAL', '1 MARR', '2 DATE 10 JAN 1900']),
     )

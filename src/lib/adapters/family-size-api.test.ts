@@ -3,11 +3,12 @@ import { RestAdapter } from './rest.adapter';
 import { AdapterError, type FamilySizeStatsDto } from './types';
 
 /**
- * v289: pin permukaan stats ukuran keluarga adapter. Fokus uji: kontrak
- * getFamilySizeStats pada RestAdapter, URL path persis dengan treeId
- * ter-encode, payload agregat diteruskan apa adanya termasuk average dan
- * median null serta field ekstra tanpa sanitasi, serta error jaringan dan
- * respons non-OK 401, 403, 404 naik ke pemanggil tanpa penangkap lokal.
+ * v289: pin the adapter family-size stats surface. Test focus: the
+ * getFamilySizeStats contract on RestAdapter, the exact URL path with the
+ * treeId encoded, the aggregate payload passed through as-is including null
+ * average and median plus extra fields without sanitization, and network
+ * errors plus non-OK 401, 403, 404 responses propagating to the caller with
+ * no local catch.
  */
 
 const payloadLengkap = {
@@ -32,7 +33,7 @@ afterEach(() => {
 });
 
 describe('RestAdapter getFamilySizeStats', () => {
-  it('mengembalikan payload agregat lengkap apa adanya pada 200', async () => {
+  it('returns the full aggregate payload as-is on 200', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(200, payloadLengkap));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -44,7 +45,7 @@ describe('RestAdapter getFamilySizeStats', () => {
     expect(init.method).toBe('GET');
   });
 
-  it('URL path persis /trees/<id>/stats/family-size tanpa query', async () => {
+  it('URL path is exactly /trees/<id>/stats/family-size with no query', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(200, payloadLengkap));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -55,7 +56,7 @@ describe('RestAdapter getFamilySizeStats', () => {
     expect(String(url)).not.toContain('?');
   });
 
-  it('treeId berisi karakter khusus tetap ter-encode di path', async () => {
+  it('a treeId with special characters stays encoded in the path', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(200, payloadLengkap));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -65,13 +66,13 @@ describe('RestAdapter getFamilySizeStats', () => {
     expect(url).toBe('http://stub.test/trees/tr%20ee%2F1%3Fx/stats/family-size');
   });
 
-  it('error jaringan naik ke pemanggil tanpa penangkap', async () => {
+  it('network error propagates to the caller with no catch', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
 
     await expect(makeRest().getFamilySizeStats('tree_1')).rejects.toThrow(TypeError);
   });
 
-  it('respons 401 naik sebagai AdapterError dengan statusCode 401', async () => {
+  it('a 401 response surfaces as an AdapterError with statusCode 401', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(401, { message: 'tidak berwenang' })));
 
     const err = await makeRest().getFamilySizeStats('tree_1').catch((e: unknown) => e);
@@ -79,7 +80,7 @@ describe('RestAdapter getFamilySizeStats', () => {
     expect((err as AdapterError).statusCode).toBe(401);
   });
 
-  it('respons 403 naik sebagai AdapterError dengan statusCode 403', async () => {
+  it('a 403 response surfaces as an AdapterError with statusCode 403', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(403, { message: 'terlarang' })));
 
     const err = await makeRest().getFamilySizeStats('tree_1').catch((e: unknown) => e);
@@ -87,7 +88,7 @@ describe('RestAdapter getFamilySizeStats', () => {
     expect((err as AdapterError).statusCode).toBe(403);
   });
 
-  it('respons 404 naik sebagai AdapterError dengan statusCode 404', async () => {
+  it('a 404 response surfaces as an AdapterError with statusCode 404', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(404, { message: 'pohon nihil' })));
 
     const err = await makeRest().getFamilySizeStats('tree_1').catch((e: unknown) => e);
@@ -95,7 +96,7 @@ describe('RestAdapter getFamilySizeStats', () => {
     expect((err as AdapterError).statusCode).toBe(404);
   });
 
-  it('average dan median null diteruskan utuh tanpa diubah jadi angka', async () => {
+  it('null average and median are passed through intact, not turned into numbers', async () => {
     const payloadNull = {
       average: null,
       median: null,
@@ -114,7 +115,7 @@ describe('RestAdapter getFamilySizeStats', () => {
     expect(hasil).toEqual(payloadNull);
   });
 
-  it('payload dengan field ekstra diteruskan apa adanya tanpa sanitasi', async () => {
+  it('a payload with extra fields is passed through as-is without sanitization', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       json(200, { ...payloadLengkap, cached: true, generatedAt: '2026-10-18T00:00:00Z' }),
     );
@@ -123,9 +124,10 @@ describe('RestAdapter getFamilySizeStats', () => {
     const hasil: FamilySizeStatsDto = await makeRest().getFamilySizeStats('tree_9');
 
     expect(hasil.familyCount).toBe(7);
-    // DTO sengaja tidak mendeklarasikan field ekstra; pelebaran lewat
-    // `unknown` (bukan langsung ke Record) karena interface tanpa index
-    // signature tidak kompatibel struktural. Asersi runtime tetap utuh.
+    // The DTO deliberately does not declare extra fields; widening goes
+    // through `unknown` (not straight to Record) because an interface with
+    // no index signature is not structurally compatible. Runtime assertions
+    // stay intact.
     const extra = hasil as unknown as Record<string, unknown>;
     expect(extra['cached']).toBe(true);
     expect(extra['generatedAt']).toBe('2026-10-18T00:00:00Z');

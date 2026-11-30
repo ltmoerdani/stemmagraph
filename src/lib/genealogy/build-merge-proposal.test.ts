@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildMergeProposal, MERGE_PROPOSAL_TYPE, MERGE_RESOURCE_CONSTRAINT } from './build-merge-proposal';
 
 describe('buildMergeProposal', () => {
-  it('kasus 1: payload dasar tipe merge_person, target member, menunjuk survivor', () => {
+  it('case 1: basic merge_person payload, member target, pointing at the survivor', () => {
     const payload = buildMergeProposal({ survivorId: 'p1', duplicateId: 'p2', reason: 'Duplikat hasil cek dedup.' });
     expect(payload.type).toBe(MERGE_PROPOSAL_TYPE);
     expect(payload.targetType).toBe('member');
@@ -14,7 +14,7 @@ describe('buildMergeProposal', () => {
     expect(payload.decisions).toEqual([]);
   });
 
-  it('kasus 2: resourcePlan mengunci satu kelahiran dan relasi unik, salinan duplicate ke survivor', () => {
+  it('case 2: resourcePlan locks a single birth and unique relationships, copying duplicate to survivor', () => {
     const payload = buildMergeProposal({ survivorId: 'a', duplicateId: 'b', reason: 'Skor 100.' });
     expect(payload.fields.resourcePlan.birth).toEqual({
       source: 'duplicate',
@@ -28,7 +28,7 @@ describe('buildMergeProposal', () => {
     });
   });
 
-  it('kasus 3: reason di-trim, kosong dan lebih dari 500 karakter ditolak', () => {
+  it('case 3: reason is trimmed; empty and over 500 characters are rejected', () => {
     const trimmed = buildMergeProposal({ survivorId: 'a', duplicateId: 'b', reason: '  Nama dan tahun lahir sama.  ' });
     expect(trimmed.reasonNote).toBe('Nama dan tahun lahir sama.');
 
@@ -36,13 +36,13 @@ describe('buildMergeProposal', () => {
     expect(() => buildMergeProposal({ survivorId: 'a', duplicateId: 'b', reason: 'x'.repeat(501) })).toThrow(/at most 500/);
   });
 
-  it('kasus 4: id kosong dan id sama divalidasi', () => {
+  it('case 4: empty ids and identical ids are validated', () => {
     expect(() => buildMergeProposal({ survivorId: ' ', duplicateId: 'b', reason: 'alasan' })).toThrow(/survivorId/);
     expect(() => buildMergeProposal({ survivorId: 'a', duplicateId: '', reason: 'alasan' })).toThrow(/duplicateId/);
-    expect(() => buildMergeProposal({ survivorId: 'a', duplicateId: 'a', reason: 'alasan' })).toThrow(/berbeda/);
-  });
+    expect(() => buildMergeProposal({ survivorId: 'a', duplicateId: 'a', reason: 'alasan' })).toThrow(/must differ/);
+  })
 
-  it('kasus 5: decisions valid diteruskan, keputusan di luar ACCEPT/REJECT/SKIP ditolak', () => {
+  it('case 5: valid decisions are passed through, a decision outside ACCEPT/REJECT/SKIP is rejected', () => {
     const payload = buildMergeProposal({
       survivorId: 'a',
       duplicateId: 'b',
@@ -64,10 +64,10 @@ describe('buildMergeProposal', () => {
         reason: 'alasan',
         decisions: [{ pairId: 'a\u0000b', decision: 'MAYBE' as never }],
       }),
-    ).toThrow(/tidak valid/);
+    ).toThrow(/not valid/);
   });
 
-  it('kasus 6: deterministik, dua pemanggilan input sama menghasilkan payload identik', () => {
+  it('case 6: deterministic, two calls with the same input yield an identical payload', () => {
     const input = { survivorId: 'a', duplicateId: 'b', reason: 'alasan' } as const;
     expect(buildMergeProposal(input)).toEqual(buildMergeProposal(input));
   });

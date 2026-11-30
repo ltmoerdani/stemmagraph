@@ -1,14 +1,14 @@
 /**
- * v417 fase 1: validasi unggahan GEDCOM preview dalam satu pintu.
+ * v417 phase 1: single entry point for GEDCOM preview upload validation.
  *
- * Parser multipart mini di src/lib/photo/multipart.ts tidak menyimpan
- * filename (hanya nama field), sedangkan preview GEDCOM mewajibkan
- * ekstensi .ged/.gdz dari nama berkas klien. Modul ini membungkus
- * parseMultipart lalu mengekstrak filename dari header part pertama
- * pada raw body (segmen sebelum CRLF CRLF, jadi isi file tidak mungkin
- * ikut terpola).
+ * The mini multipart parser in src/lib/photo/multipart.ts does not keep the
+ * filename (only the field name), while GEDCOM preview requires the
+ * .ged/.gdz extension from the client file name. This module wraps
+ * parseMultipart then extracts the filename from the first part header
+ * in the raw body (the segment before CRLF CRLF, so file content can never
+ * be matched accidentally).
  *
- * Modul PURE: tanpa DB, tanpa server, tanpa filesystem, tidak melempar.
+ * PURE module: no DB, no server, no filesystem, never throws.
  */
 import { parseMultipart } from '../photo/multipart';
 
@@ -18,7 +18,7 @@ export type GedcomUploadParseResult =
   | { ok: true; fileName: string; bytes: Uint8Array }
   | { ok: false; reason: GedcomUploadRejectReason };
 
-/** Ekstensi berkas yang sah untuk preview GEDCOM (AC1 v417). */
+/** File extensions valid for GEDCOM preview (AC1 v417). */
 const GEDCOM_PREVIEW_EXT_RE = /\.(ged|gdz)$/i;
 
 export function parseGedcomUpload(
@@ -31,9 +31,9 @@ export function parseGedcomUpload(
     return { ok: false, reason: 'NO_FILE' };
   }
 
-  // Filename hanya dicari di header part pertama (sebelum pemisah
-  // header-body pertama), supaya isi berkas tidak bisa memalsukan
-  // hasil pencarian.
+  // The filename is only searched in the first part header (before the first
+  // header-body separator) so file content cannot spoof
+  // the filename search.
   const sep = raw.length >= 4 ? indexOfHeaderSep(raw) : -1;
   const headerArea = sep > 0 ? new TextDecoder('latin1').decode(raw.subarray(0, sep)) : '';
   const m = /filename="([^"]*)"/i.exec(headerArea);
@@ -60,9 +60,9 @@ function indexOfHeaderSep(raw: Uint8Array): number {
 }
 
 /**
- * Pemeriksaan ringan dokumen GEDCOM: dokumen sah minimal punya record
- * HEAD di level 0 (spec GEDCOM 7 bab 2.6). Dipakai untuk menolak file
- * acak yang bukan GEDCOM sebelum pipeline dijalankan (400 stabil).
+ * Lightweight GEDCOM document check: a valid document has at least a HEAD
+ * record at level 0 (GEDCOM 7 spec chapter 2.6). Used to reject random
+ * non-GEDCOM files before the pipeline runs (stable 400).
  */
 export function looksLikeGedcom(text: string): boolean {
   return /(?:^|\n)\s*0\s+HEAD\b/.test(text);

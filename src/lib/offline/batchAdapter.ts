@@ -1,19 +1,19 @@
-// v112 slice 3 (bagian B): implementasi klien kontrak batch ops slice 2A.
-// Sender mengirim kumpulan entry outbox sebagai satu POST batch ke endpoint
-// BATCH_OPS_CONTRACT dengan header Idempotency-Key = batchKey.
+// v112 slice 3 (part B): client implementation of the slice 2A batch ops contract.
+// The sender posts a set of outbox entries as one batch POST to the
+// BATCH_OPS_CONTRACT endpoint with the Idempotency-Key header = batchKey.
 //
-// Aturan error mengikuti docs/offline/batch-ops-contract.md:
-// - Respons 2xx: resolve, batch dianggap sukses.
-// - Respons 400/422/409: throw Error berlabel kontrak, jawaban final dari
-//   server, tidak boleh di-retry pemanggil.
-// - Respons 5xx dan status lain: juga jawaban final, error diberi nama
-//   ContractError (konstanta CONTRACT_ERROR_NAME dari flush.ts) sehingga
-//   isContractError di flushOutbox tidak menganggapnya kegagalan transport.
-// - Kegagalan transport (fetch reject): throw Error biasa, pemanggil boleh
-//   retry di siklus berikutnya.
-// Tidak ada retry internal di modul ini; retry adalah keputusan pemanggil
-// (flushOutbox menghentikan flush pada throw pertama, siklus berikutnya
-// mengulang dari outbox, semantik at-least-once tetap terjaga).
+// Error rules follow docs/offline/batch-ops-contract.md:
+// - 2xx response: resolve, the batch counts as successful.
+// - 400/422/409 response: throw a contract-labelled Error, a final answer from
+//   the server, and the caller must not retry.
+// - 5xx and other statuses: also final answers; the error is named
+//   ContractError (the CONTRACT_ERROR_NAME constant from flush.ts) so that
+//   isContractError in flushOutbox does not treat it as a transport failure.
+// - Transport failure (fetch reject): throw a plain Error, and the caller may
+//   retry in the next cycle.
+// There is no internal retry in this module; retry is the caller's decision
+// (flushOutbox stops the flush on the first throw, the next cycle
+// replays from the outbox, and at-least-once semantics are preserved).
 import { BATCH_OPS_CONTRACT } from './contract';
 import type { BatchOpPayload, BatchOpsRequestBody } from './contract';
 import type { OutboxEntry } from './outbox';
@@ -25,13 +25,13 @@ export interface BatchAdapterDeps {
   origin?: string;
 }
 
-/** Label error kontrak: pemanggil dapat membedakan jawaban final server dari kegagalan transport. */
+/** Contract error label: the caller can distinguish a final server answer from a transport failure. */
 export const BATCH_CONTRACT_ERROR_LABEL = 'batch_ops_contract_error';
 
 function resolveTreeId(): string {
   const treeId = useFamilyStore.getState().currentFamilyTreeId;
   if (!treeId) {
-    throw new Error('batch sender: treeId aktif tidak tersedia');
+    throw new Error('batch sender: no active treeId available');
   }
   return treeId;
 }
@@ -65,8 +65,8 @@ export function createBatchSender(
         body: JSON.stringify(body),
       });
     } catch (cause) {
-      // Kegagalan transport: pemanggil boleh retry di siklus berikutnya.
-      throw new Error(`batch sender: kegagalan jaringan (${String(cause)})`);
+      // Transport failure: the caller may retry in the next cycle.
+      throw new Error(`batch sender: network failure (${String(cause)})`);
     }
 
     if (response.ok) {
@@ -78,17 +78,17 @@ export function createBatchSender(
       response.status === 422 ||
       response.status === 409
     ) {
-      // Jawaban final server (missing key, key reuse, concurrent outstanding).
-      // Nama ContractError (konstanta flush.CONTRACT_ERROR_NAME) membuat
-      // isContractError di flush.ts mengenali jawaban final sehingga tidak
-      // di-retry sebagai kegagalan transport (AC2 GOAL v113).
+      // Final server answer (missing key, key reuse, concurrent outstanding).
+      // The ContractError name (the flush.CONTRACT_ERROR_NAME constant) makes
+      // isContractError in flush.ts recognize the final answer so it is not
+      // retried as a transport failure (AC2 GOAL v113).
       const error = new Error(`${BATCH_CONTRACT_ERROR_LABEL}: status ${response.status}`);
       error.name = CONTRACT_ERROR_NAME;
       throw error;
     }
 
-    // 5xx dan status lain: juga jawaban final menurut kontrak, tidak di-retry internal.
-    const error = new Error(`batch sender: respons gagal status ${response.status}`);
+    // 5xx and other statuses: also final answers per the contract, not retried internally.
+    const error = new Error(`batch sender: failed response with status ${response.status}`);
     error.name = CONTRACT_ERROR_NAME;
     throw error;
   };

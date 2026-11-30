@@ -3,28 +3,28 @@ import { readFileSync } from 'node:fs'
 import { KINSHIP_ALIASES, aliasKinds, resolveAlias } from './kinship-aliases'
 
 /**
- * Guard test key bude (v253xxxii gelombang tiga belas, test-only).
- * Sumber entri DUA: KBBI VI resmi kemendikdasmen (akses 13 Okt 2026,
- * HTTP 200): bu.de n Jw DUA makna, ibu gede; kakak perempuan ibu
- * atau ayah plus kata sapaan kepada kakak perempuan ibu atau ayah.
- * Plus Wiktionary ID revid 1165956 via api.php blok Bahasa
- * Indonesia: akronim ibu gede; kakak perempuan ibu atau ayah plus
- * panggilan untuk kakak perempuan ibu atau ayah, rujukan R:KBBI
- * Daring, flag rfv impor dari KBBI dicatat jujur pola preseden.
- * GUARD MAKNA 1 KBBI ibu gede TIDAK dipetakan sbg relasi terpisah,
- * yang dipetakan makna kakak perempuan ibu atau ayah.
- * GUARD HOMONIM Nias: blok nia canda kelakar TIDAK dipetakan.
- * Ejaan resmi KBBI ber titik bu.de TIDAK dipakai sbg key (pola
- * budhe dari bu.de, se.du.lur, man.tu).
- * Entri live ada di kinship-aliases.ts; test ini mengunci kind
- * parent-sibling depth 1 qualifier jw region Jawa, resolusi varian,
- * posisi alfabetis sisip antara budhe dan bulik, gugus parent
- * sibling non-regresi, determinisme, guard jumlah 119, dan
- * non-regresi kasus lama bank-lemma yang kini positif.
+ * Guard test key bude (v253xxxii wave thirteen, test-only).
+ * Two sources: Official KBBI VI kemendikdasmen (accessed 13 Oct 2026,
+ * HTTP 200): bu.de n Jw Two senses, mother gede; elder sister mother
+ * or father plus address word to elder sister mother or father.
+ * Plus Wiktionary ID revid 1165956 via api.php block Language
+ * Indonesia: akronim mother gede; elder sister mother or father plus
+ * address term for elder sister mother or father, reference R:KBBI
+ * Daring, rfv flag imported from KBBI recorded honestly precedent pattern.
+ * guard: KBBI sense 1 (mother, gede) is not mapped as a relation, kept separate,
+ * which mapped sense elder sister mother or father.
+ * guard homonym Nias: block nia canda kelakar not mapped.
+ * Official KBBI spelling with dots bu.de not used as a key (pattern
+ * budhe from bu.de, se.du.lur, man.tu).
+ * Live entry exists in kinship-aliases.ts; this test locks kind
+ * parent-sibling depth 1 qualifier jw region Jawa, resolution variants,
+ * alphabetical position insertion between budhe and bulik, parent group
+ * sibling non-regression, determinism, guard count 119, and
+ * non-regression case old bank-lemma which now positive.
  */
 
-describe('kinship-aliases bude (v253xxxii gelombang tiga belas)', () => {
-  it('1. entri live: kind parent-sibling, depth 1, qualifier jw, region Jawa', () => {
+describe('kinship-aliases bude (v253xxxii wave thirteen)', () => {
+  it('1. live entry: kind parent-sibling, depth 1, qualifier jw, region Jawa', () => {
     const e = KINSHIP_ALIASES['bude']
     expect(e).toBeDefined()
     expect(e.kind).toBe('parent-sibling')
@@ -33,7 +33,7 @@ describe('kinship-aliases bude (v253xxxii gelombang tiga belas)', () => {
     expect(e.region).toBe('Jawa')
   })
 
-  it('2. resolusi varian: bude, Bude, spasi bude spasi resolve ke entri sama', () => {
+  it('2. resolution variants: bude, Bude, space bude space resolve to the same entry', () => {
     const base = resolveAlias('bude')
     expect(base).not.toBeNull()
     expect(resolveAlias('Bude')).toEqual(base)
@@ -42,12 +42,12 @@ describe('kinship-aliases bude (v253xxxii gelombang tiga belas)', () => {
     expect(base?.depth).toBe(1)
   })
 
-  it('3. ejaan resmi ber titik bu.de TIDAK jadi key (pola budhe dari bu.de), guard negatif', () => {
+  it('3. spelling official ber dot bu.de does not become a key (pattern budhe from bu.de), guard negative', () => {
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('bu.de')
     expect(resolveAlias('bu.de')).toBeNull()
   })
 
-  it('4. makna 1 KBBI ibu gede TIDAK jadi key terpisah, yang dipetakan makna kakak perempuan ibu atau ayah', () => {
+  it('4. sense 1 KBBI mother gede does not become separate key, which mapped sense elder sister mother or father', () => {
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('ibu gede')
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('ibugede')
     const r = resolveAlias('bude')
@@ -57,7 +57,7 @@ describe('kinship-aliases bude (v253xxxii gelombang tiga belas)', () => {
     expect(r?.note).toContain('TIDAK dipetakan sbg relasi terpisah')
   })
 
-  it('5. guard homonim Nias: blok nia canda kelakar TIDAK bocor, bude tetap ber-region Jawa', () => {
+  it('5. guard homonym Nias: block nia canda kelakar does not leak, bude remains a Jawa-region entry', () => {
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('nia')
     expect(resolveAlias('nia')).toBeNull()
     const r = resolveAlias('bude')
@@ -67,7 +67,7 @@ describe('kinship-aliases bude (v253xxxii gelombang tiga belas)', () => {
     expect(r?.note).toContain('TIDAK dipetakan')
   })
 
-  it('6. non-regresi: budhe dan pakde tetap utuh parent-sibling depth 1 Jawa', () => {
+  it('6. non-regression: budhe and pakde remains intact parent-sibling depth 1 Jawa', () => {
     expect(KINSHIP_ALIASES['budhe']).toMatchObject({
       kind: 'parent-sibling',
       depth: 1,
@@ -81,28 +81,28 @@ describe('kinship-aliases bude (v253xxxii gelombang tiga belas)', () => {
     })
   })
 
-  it('7. posisi alfabetis: bude sisip antara budhe dan bulik di Object.keys', () => {
+  it('7. alphabetical position: bude insertion between budhe and bulik in Object.keys', () => {
     const keys = Object.keys(KINSHIP_ALIASES)
     const iBudhe = keys.indexOf('budhe')
     const iBude = keys.indexOf('bude')
     const iBulik = keys.indexOf('bulik')
     expect(iBudhe).toBeGreaterThanOrEqual(0)
-    expect(iBude).toBe(iBudhe + 2) // bungsu sisip antara budhe dan bude pasca gel41
+    expect(iBude).toBe(iBudhe + 2) // bungsu inserted between budhe and bude after gel41
     expect(iBulik).toBe(iBude + 1)
   })
 
-  it('8. determinisme: dua kali resolve hasil identik', () => {
+  it('8. determinism: two kali resolve result identical', () => {
     const a = resolveAlias('bude')
     const b = resolveAlias('bude')
     expect(a).toEqual(b)
   })
 
-  it('9. guard jumlah key PERSIS 119 pasca gelombang tiga belas', () => {
+  it('9. guard count key exactly 119 after wave thirteen', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('10. regresi guard: kasus lama bank-lemma bude kini positif, entri ada di source dan klaster PS Jawa jw 6 entri', () => {
+  it('10. regression guard: case old bank-lemma bude now positive, entry exists in source and cluster PS Jawa jw 6 entries', () => {
     expect(resolveAlias('bude')).not.toBeNull()
     const source = readFileSync(
       new URL('./kinship-aliases.ts', import.meta.url),

@@ -7,7 +7,7 @@ function rec(deathDate: string): DeathRecord {
 }
 
 describe('computeDeathSeasonality', () => {
-  it('kasus 1: input kosong menghasilkan 12 bulan nol, total 0, winterPeakScore null', () => {
+  it('case 1: empty input yields 12 zero months, total 0, winterPeakScore null', () => {
     expect(computeDeathSeasonality([])).toEqual({
       deathsByMonth: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       total: 0,
@@ -15,14 +15,14 @@ describe('computeDeathSeasonality', () => {
     })
   })
 
-  it('kasus 2: satu entri Januari masuk indeks 0, score 4.0 (share 1.0 dibagi 0.25)', () => {
+  it('case 2: one January entry lands at index 0, score 4.0 (share 1.0 divided by 0.25)', () => {
     const result = computeDeathSeasonality([rec('1980-01-15')])
     expect(result.deathsByMonth[0]).toBe(1)
     expect(result.total).toBe(1)
     expect(result.winterPeakScore).toBe(4)
   })
 
-  it('kasus 3: distribusi 12 bulan benar per indeks (0 = Januari sampai 11 = Desember)', () => {
+  it('case 3: correct 12 month distribution per index (0 = January through 11 = December)', () => {
     const result = computeDeathSeasonality([
       rec('1980-01-05'),
       rec('1981-02-05'),
@@ -42,7 +42,7 @@ describe('computeDeathSeasonality', () => {
     expect(result.total).toBe(13)
   })
 
-  it('kasus 4: puncak Des-Jan-Feb menghasilkan score di atas 1.0', () => {
+  it('case 4: a Dec-Jan-Feb peak yields a score above 1.0', () => {
     const result = computeDeathSeasonality([
       rec('1980-01-10'),
       rec('1980-01-20'),
@@ -62,7 +62,7 @@ describe('computeDeathSeasonality', () => {
     expect(result.winterPeakScore).toBeGreaterThan(1.0)
   })
 
-  it('kasus 5: puncak bulan panas (Jun-Jul-Agu) menghasilkan score di bawah 1.0', () => {
+  it('case 5: a warm month peak (Jun-Jul-Aug) yields a score below 1.0', () => {
     const result = computeDeathSeasonality([
       rec('1980-06-10'),
       rec('1980-06-20'),
@@ -79,7 +79,7 @@ describe('computeDeathSeasonality', () => {
     expect(result.winterPeakScore).toBeLessThan(1.0)
   })
 
-  it('kasus 6: share musim dingin tepat 0.25 tanpa flat menghasilkan score 1.0 netral', () => {
+  it('case 6: winter share exactly 0.25 without a flat spread yields a neutral score of 1.0', () => {
     const result = computeDeathSeasonality([
       rec('1980-01-05'),
       rec('1980-02-05'),
@@ -95,7 +95,7 @@ describe('computeDeathSeasonality', () => {
     expect(result.winterPeakScore).toBe(1)
   })
 
-  it('kasus 7: distribusi flat antar 12 bulan menghasilkan winterPeakScore null', () => {
+  it('case 7: a flat spread across 12 months yields winterPeakScore null', () => {
     const result = computeDeathSeasonality([
       rec('1980-01-01'),
       rec('1980-02-01'),
@@ -114,7 +114,7 @@ describe('computeDeathSeasonality', () => {
     expect(result.winterPeakScore).toBeNull()
   })
 
-  it('kasus 8: flat lintas tahun tetap null, total menghitung semua tahun', () => {
+  it('case 8: flat across years stays null, the total counts every year', () => {
     const result = computeDeathSeasonality([
       rec('1950-01-01'),
       rec('1960-02-01'),
@@ -133,24 +133,24 @@ describe('computeDeathSeasonality', () => {
     expect(result.winterPeakScore).toBeNull()
   })
 
-  it('kasus 9: guard bulan tidak valid (13 dan 00) melempar Error, bukan silent skip', () => {
+  it('case 9: invalid month guard (13 and 00) throws an Error, not a silent skip', () => {
     expect(() => computeDeathSeasonality([rec('1980-13-01')])).toThrow(/Invalid calendar deathDate/)
     expect(() => computeDeathSeasonality([rec('1980-00-10')])).toThrow(/Invalid calendar deathDate/)
     expect(() => computeDeathSeasonality([rec('1980-99-10')])).toThrow(/Invalid calendar deathDate/)
   })
 
-  it('kasus 10: guard tanggal tidak valid kalender (31 Apr, 30 Feb) melempar Error', () => {
+  it('case 10: invalid calendar date guard (31 Apr, 30 Feb) throws an Error', () => {
     expect(() => computeDeathSeasonality([rec('1980-04-31')])).toThrow(/Invalid calendar deathDate/)
     expect(() => computeDeathSeasonality([rec('1980-02-30')])).toThrow(/Invalid calendar deathDate/)
   })
 
-  it('kasus 11: guard kabisat: 29 Feb 2000 valid, 29 Feb 1900 melempar Error', () => {
+  it('case 11: leap guard: 29 Feb 2000 valid, 29 Feb 1900 throws an Error', () => {
     const kabisat = computeDeathSeasonality([rec('2000-02-29')])
     expect(kabisat.deathsByMonth[1]).toBe(1)
     expect(() => computeDeathSeasonality([rec('1900-02-29')])).toThrow(/Invalid calendar deathDate/)
   })
 
-  it('kasus 12: guard format salah melempar Error eksplisit (pola strict v301)', () => {
+  it('case 12: wrong format guard throws an explicit Error (strict v301 pattern)', () => {
     expect(() => computeDeathSeasonality([rec('Januari 1980')])).toThrow(
       /Invalid deathDate format/,
     )
@@ -163,7 +163,7 @@ describe('computeDeathSeasonality', () => {
     )
   })
 
-  it('kasus 13: determinisme: dua panggilan identik dan urutan input tidak memengaruhi hasil', () => {
+  it('case 13: determinism: two identical calls and input order do not affect the result', () => {
     const input = [
       rec('1980-12-01'),
       rec('1980-01-02'),
@@ -184,7 +184,7 @@ describe('computeDeathSeasonality', () => {
     expect(shuffled).toEqual(first)
   })
 
-  it('kasus 14: deathsByMonth selalu 12 indeks dan total konsisten dengan jumlahnya', () => {
+  it('case 14: deathsByMonth always 12 indices and the total matches their sum', () => {
     const result = computeDeathSeasonality([
       rec('2001-05-10'),
       rec('2002-05-11'),

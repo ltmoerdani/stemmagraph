@@ -1,22 +1,22 @@
 /**
- * v385 Edge Markers Arah Relasi: helper pure pembangun objek marker.
+ * v385 Edge Markers Relation Direction: pure helper that builds marker objects.
  *
- * Semantik arah (terdokumentasi di spec builder ReactFlowFamilyTree):
- * konvensi top-down, panah menunjuk anak; pasangan dan sibling sengaja
- * tanpa panah. Model hub GEDCOM 7 (FAMC/FAMS) tidak mendefinisikan arah
- * visual; preseden Gramps menjadikan arah panah opsi pengguna.
+ * Direction semantics (documented in the ReactFlowFamilyTree builder spec):
+ * top-down convention, the arrow points to the child; spouses and siblings are deliberately
+ * without arrows. The GEDCOM 7 hub model (FAMC/FAMS) does not define a visual
+ * direction; the Gramps precedent makes arrow direction a user option.
  */
 import { MarkerType, type EdgeMarker } from '@xyflow/react';
 
 /**
- * Marker panah untuk edge parent-child.
+ * Arrow marker for the parent-child edge.
  *
- * color: null agar marker mengikuti variabel tema --xy-edge-stroke
- * (aman terhadap colorMode dark). Ukuran 18x18 pada default markerUnits
- * strokeWidth; bila nanti stroke-width dibedakan per relasi atau berubah
- * saat selected, pindah ke userSpaceOnUse.
+ * color: null so the marker follows the --xy-edge-stroke theme variable
+ * (safe against dark colorMode). Size 18x18 with the default markerUnits
+ * strokeWidth; if stroke-width is later differentiated per relation or changes
+ * when selected, move to userSpaceOnUse.
  *
- * @returns objek EdgeMarker sesuai kontrak v385
+ * @returns an EdgeMarker object per the v385 contract
  */
 export function parentChildMarkerEnd(): EdgeMarker {
   return {

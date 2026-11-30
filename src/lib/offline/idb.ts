@@ -6,8 +6,8 @@ export class IndexedDbUnavailableError extends Error {
 }
 
 const DB_NAME = 'stemmagraph-offline';
-// v110: naik ke 2 karena onupgradeneeded kini juga membuat store backup.
-// Upgrade dari DB v1 existing hanya menambah store, data trees utuh.
+// v110: bumped to 2 because onupgradeneeded now also creates the backup store.
+// Upgrading from an existing v1 DB only adds stores; tree data stays intact.
 const DB_VERSION = 3;
 const STORE_TREES = 'trees';
 const STORE_BACKUP = 'tree-backup';
@@ -22,8 +22,8 @@ interface TreeRecord {
   payload: unknown;
 }
 
-// BackupRecord: satu slot per treeId (single slot, satu generasi).
-// savedAt disalin dari record lama, replacedAt mencatat kapan pindah.
+// BackupRecord: one slot per treeId (single slot, one generation).
+// savedAt is copied from the old record; replacedAt records when it moved.
 export interface BackupRecord {
   treeId: string;
   payload: unknown;
@@ -81,8 +81,8 @@ export function openOfflineDb(): Promise<TreesDb> {
       }
       if (!db.objectStoreNames.contains(STORE_OUTBOX)) {
         const outboxStore = db.createObjectStore(STORE_OUTBOX, { keyPath: 'id' });
-        // Guard: beberapa mock createObjectStore-nya no-op (return void),
-        // cek dulu sebelum bikin index agar upgrade path tetap aman.
+        // Guard: some mocks make createObjectStore a no-op (returning void),
+        // so check first before creating the index to keep the upgrade path safe.
         if (
           outboxStore &&
           typeof outboxStore.createIndex === 'function' &&
@@ -159,9 +159,9 @@ export async function clearAll(): Promise<void> {
   await transactionDone(tx);
 }
 
-// savedAt record existing hidup di dalam payload (SerializedTree.savedAt).
-// Payload unknown: kalau bentuknya tak terbaca, kembalikan string kosong
-// sehingga incoming selalu dianggap lebih baru (fallback aman, tetap tulis).
+// The existing record's savedAt lives inside the payload (SerializedTree.savedAt).
+// The payload is unknown: when it cannot be read, return an empty string
+// so that incoming always counts as newer (safe fallback, still writes).
 function extractSavedAt(payload: unknown): string {
   if (!payload || typeof payload !== 'object') {
     return '';
@@ -170,7 +170,7 @@ function extractSavedAt(payload: unknown): string {
   return typeof savedAt === 'string' ? savedAt : '';
 }
 
-// Baca isi slot backup untuk satu treeId, null bila kosong.
+// Read the backup slot contents for one treeId, null when empty.
 export async function getBackupTree(treeId: string): Promise<BackupRecord | null> {
   const db = await openOfflineDb();
   const tx = db.transaction(STORE_BACKUP, 'readonly');
@@ -180,14 +180,14 @@ export async function getBackupTree(treeId: string): Promise<BackupRecord | null
   return result === undefined ? null : result;
 }
 
-// v110: tulis pohon dengan Last-Write-Wins berbasis savedAt (ISO string;
-// pembandingan leksikografis sama dengan kronologis untuk format UTC ISO).
+// v110: write a tree with Last-Write-Wins based on savedAt (an ISO string;
+// lexicographic comparison equals chronological order for the UTC ISO format).
 //
-// Alur (tiap fase satu transaksi, tanpa transaksi campuran):
-// 1. tanpa record existing: tulis langsung, status 'written'
-// 2. existing lebih baru dari incoming: skip, status 'skipped_stale'
-// 3. incoming lebih baru atau sama: pindahkan existing ke slot backup
-//    (satu generasi, ditimpa tiap kali) lalu tulis incoming,
+// Flow (one transaction per phase, no mixed transactions):
+// 1. no existing record: write directly, status 'written'
+// 2. existing is newer than incoming: skip, status 'skipped_stale'
+// 3. incoming is newer or equal: move existing into the backup slot
+//    (one generation, overwritten each time) then write incoming,
 //    status 'written_with_backup'
 export async function putTreeLww(
   treeId: string,

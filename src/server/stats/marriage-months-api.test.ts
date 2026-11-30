@@ -1,20 +1,22 @@
 /**
- * Test dedikasi route marriage-months v291 fase ii
+ * Dedicated marriage-months route tests v291 phase ii
  * (GET /api/v1/trees/:treeId/stats/marriage-months).
  *
- * Pola persis src/server/stats/family-size-api.test.ts (v288): prisma di-mock
- * penuh lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL dan tanpa generated prisma client. Server express asli
- * dilisten di port ephemeral (API_PORT) lalu diakses via fetch native.
+ * Mirrors src/server/stats/family-size-api.test.ts (v288): prisma is fully
+ * mocked via vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL and without a generated prisma client. The real express
+ * server listens on an ephemeral port (API_PORT) and is reached through
+ * native fetch.
  *
- * AC kontrak kukuh v291: 401 challenge Bearer, 403 FORBIDDEN_TREE tanpa
- * WWW-Authenticate, 200 distribusi 12 key GEDCOM JAN..DEC, bulan kosong nol,
- * non-EXACT berbulan masuk (dateKind apa pun asal monthStart 1..12),
- * tahun-only dan event tanpa tanggal gugur ke excludedCount, dedup per orang
- * greedy pasca sort kanonik (pasangan terawal menang, pasangan gugur dedup
- * TIDAK masuk excludedCount, semantik jangkar webtrees), 304 mengulang ETag
- * dan Cache-Control, 500 path error dimock, keys respons persis tiga agregat
- * tanpa field individu.
+ * Firm contract ACs v291: 401 Bearer challenge, 403 FORBIDDEN_TREE without
+ * WWW-Authenticate, 200 distribution over the 12 GEDCOM keys JAN..DEC with
+ * empty months at zero, non-EXACT dates with a month still count (any
+ * dateKind as long as monthStart is 1..12), year-only dates and undated
+ * events fall back to excludedCount, greedy per-person dedup after the
+ * canonical sort (the earliest pair wins; pairs dropped by dedup do NOT
+ * land in excludedCount, webtrees anchor semantics), 304 replaying ETag and
+ * Cache-Control, 500 on a mocked error path, and response keys exactly the
+ * three aggregates with no per-member fields.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -114,7 +116,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -128,7 +130,7 @@ afterAll(async () => {
 });
 
 describe('v291 marriage-months endpoint', () => {
-  it('401 tanpa kredensial dengan header WWW-Authenticate: Bearer', async () => {
+  it('401 without credentials with a WWW-Authenticate: Bearer header', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     const { status, wwwAuthenticate } = await get(PATH);
@@ -136,7 +138,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 bukan anggota tanpa header WWW-Authenticate', async () => {
+  it('403 for a non-member without a WWW-Authenticate header', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -146,7 +148,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(wwwAuthenticate).toBeNull();
   });
 
-  it('200 dua pernikahan di bulan berbeda: distribusi dan marriageCount benar', async () => {
+  it('200 two marriages in different months: distribution and marriageCount are correct', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'b', 'EXACT', 1990, 5, 12),
@@ -159,7 +161,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(body['countsByMonth']).toEqual({ ...DISTRIBUSI_NOL, MAY: 1, NOV: 1 });
   });
 
-  it('200 kunci countsByMonth persis 12 kode GEDCOM urut JAN sampai DEC', async () => {
+  it('200 countsByMonth keys are exactly the 12 GEDCOM codes in JAN to DEC order', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -170,7 +172,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(body['marriageCount']).toBe(0);
   });
 
-  it('200 non-EXACT berbulan (ABOUT) tetap masuk hitungan, beda sengaja dari v280', async () => {
+  it('200 non-EXACT with a month (ABOUT) still counts, deliberately different from v280', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'b', 'ABOUT', 1985, 3, null),
@@ -182,7 +184,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(body['countsByMonth']).toEqual({ ...DISTRIBUSI_NOL, MAR: 1 });
   });
 
-  it('200 tahun-only (monthStart null) gugur dari hitungan dan masuk excludedCount', async () => {
+  it('200 year-only (monthStart null) drops from the counts and lands in excludedCount', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'b', 'EXACT', 1970, null, null),
@@ -195,7 +197,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(body['countsByMonth']).toEqual({ ...DISTRIBUSI_NOL, JUL: 1 });
   });
 
-  it('200 event tanpa tanggal (date null) gugur dan masuk excludedCount', async () => {
+  it('200 an event without a date (date null) drops and lands in excludedCount', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { memberId: 'a', partnerMemberId: 'b', date: null } as EventRow,
@@ -207,10 +209,10 @@ describe('v291 marriage-months endpoint', () => {
     expect(body['countsByMonth']).toEqual(DISTRIBUSI_NOL);
   });
 
-  it('200 dedup per orang greedy: orang sama di dua pasangan, pasangan terawal menang', async () => {
+  it('200 greedy per-person dedup: the same person in two pairs, the earliest pair wins', async () => {
     mockGuardAman();
-    // 'a' menikah dengan 'b' tahun 1990 dan dengan 'c' tahun 1995;
-    // pasangan 1990 masuk, pasangan 1995 gugur dedup (bukan excluded).
+    // 'a' married 'b' in 1990 and 'c' in 1995;
+    // the 1990 pair counts, the 1995 pair is dropped by dedup (not excluded).
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'c', 'EXACT', 1995, 6, 1),
       ev('a', 'b', 'EXACT', 1990, 8, 9),
@@ -222,7 +224,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(body['countsByMonth']).toEqual({ ...DISTRIBUSI_NOL, AUG: 1 });
   });
 
-  it('200 urutan input tidak mengubah hasil (determinisme sort kanonik)', async () => {
+  it('200 input order does not change the result (canonical sort determinism)', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('p', 'q', 'EXACT', 2000, 12, 25),
@@ -233,7 +235,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(body['countsByMonth']).toEqual({ ...DISTRIBUSI_NOL, JAN: 1, DEC: 1 });
   });
 
-  it('304 mengulang ETag dan Cache-Control saat If-None-Match cocok', async () => {
+  it('304 replays ETag and Cache-Control when If-None-Match matches', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'b', 'EXACT', 1991, 9, 30),
@@ -248,7 +250,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(second.cacheControl).toBe('private, no-cache');
   });
 
-  it('200 keys respons persis tiga agregat tanpa field individu', async () => {
+  it('200 response keys are exactly the three aggregates with no per-member fields', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('member-rahasia', 'partner-rahasia', 'EXACT', 1999, 2, 2),
@@ -260,7 +262,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(JSON.stringify(body)).not.toContain('partner-rahasia');
   });
 
-  it('500 path error mengembalikan code MARRIAGE_MONTHS_ERROR', async () => {
+  it('500 on an error path returns code MARRIAGE_MONTHS_ERROR', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockRejectedValueOnce(new Error('db boom'));
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -269,7 +271,7 @@ describe('v291 marriage-months endpoint', () => {
     expect(body['message']).toContain('db boom');
   });
 
-  it('200 membawa Cache-Control eksak private no-cache dan ETag strong 64 hex', async () => {
+  it('200 carries the exact Cache-Control private no-cache and a strong 64-hex ETag', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'b', 'EXACT', 1988, 4, 17),

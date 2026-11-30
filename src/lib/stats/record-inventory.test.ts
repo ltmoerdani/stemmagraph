@@ -10,7 +10,7 @@ function entry(recordId: string, kind: RecordKind): RecordEntry {
 }
 
 describe('computeRecordInventory', () => {
-  it('campuran 7 kind sekali jalan dengan hitungan benar', () => {
+  it('7 kinds mixed at once with correct counts', () => {
     const result = computeRecordInventory([
       entry('I1', 'person'),
       entry('I2', 'person'),
@@ -51,7 +51,7 @@ describe('computeRecordInventory', () => {
     expect(result.core).toBe(7)
   })
 
-  it('enrichment = jumlah 5 kategori', () => {
+  it('enrichment = sum of the 5 categories', () => {
     const result = computeRecordInventory([
       entry('S1', 'source'),
       entry('S2', 'source'),
@@ -73,7 +73,7 @@ describe('computeRecordInventory', () => {
     expect(result.enrichment).toBe(11)
   })
 
-  it('density normal dengan pembulatan 1 desimal: 3 enrichment 7 persons = 42.9', () => {
+  it('normal density rounded to 1 decimal: 3 enrichment over 7 persons = 42.9', () => {
     const result = computeRecordInventory([
       entry('I1', 'person'),
       entry('I2', 'person'),
@@ -91,7 +91,7 @@ describe('computeRecordInventory', () => {
     expect(result.densityPer100).toBe(42.9)
   })
 
-  it('persons 0 dengan enrichment positif menghasilkan densityPer100 null', () => {
+  it('0 persons with positive enrichment yields densityPer100 null', () => {
     const result = computeRecordInventory([
       entry('F1', 'family'),
       entry('S1', 'source'),
@@ -102,7 +102,7 @@ describe('computeRecordInventory', () => {
     expect(result.densityPer100).toBeNull()
   })
 
-  it('input kosong menghasilkan semua hitungan 0 dan densityPer100 null', () => {
+  it('empty input yields all counts 0 and densityPer100 null', () => {
     const result = computeRecordInventory([])
     expect(result).toEqual({
       persons: 0,
@@ -131,7 +131,7 @@ describe('computeRecordInventory', () => {
     expect(result.total).toBe(5)
   })
 
-  it('recordId duplikat sah dan tetap dihitung per entri', () => {
+  it('duplicate recordId valid and still counted per entry', () => {
     const result = computeRecordInventory([
       entry('I1', 'person'),
       entry('I1', 'person'),
@@ -142,53 +142,53 @@ describe('computeRecordInventory', () => {
     expect(result.total).toBe(3)
   })
 
-  it('kind tak dikenal dilempar Error ber-index', () => {
+  it('an unknown kind throws an Error with index', () => {
     expect(() =>
       computeRecordInventory([
         entry('I1', 'person'),
         entry('X1', 'artifact' as RecordKind),
       ]),
-    ).toThrowError(/record-inventory.*index 1.*bukan salah satu 7 nilai enum/)
+    ).toThrowError(/record-inventory.*index 1.*is not one of the 7 enum values/)
   })
 
-  it('kind bukan string dilempar Error ber-index', () => {
+  it('a non-string kind throws an Error with index', () => {
     expect(() =>
       computeRecordInventory([
         { recordId: 'I1', kind: 7 },
       ]),
-    ).toThrowError(/record-inventory.*index 0.*kind harus string/)
+    ).toThrowError(/record-inventory.*index 0.*kind must be a string/)
   })
 
-  it('recordId kosong dilempar Error ber-index', () => {
+  it('empty recordId throws an Error with index', () => {
     expect(() =>
       computeRecordInventory([entry('', 'person')]),
     ).toThrowError(
-      /record-inventory.*index 0.*recordId tidak boleh string kosong/,
+      /record-inventory.*index 0.*recordId must not be an empty string/,
     )
   })
 
-  it('recordId bukan string dilempar Error ber-index', () => {
+  it('a non-string recordId throws an Error with index', () => {
     expect(() =>
       computeRecordInventory([{ recordId: 42, kind: 'person' }]),
-    ).toThrowError(/record-inventory.*index 0.*recordId harus string/)
+    ).toThrowError(/record-inventory.*index 0.*recordId must be a string/)
   })
 
-  it('entri bukan objek dilempar Error ber-index', () => {
+  it('non-object entry throws an Error with index', () => {
     expect(() =>
       computeRecordInventory([
         entry('I1', 'person'),
         'person' as unknown as RecordEntry,
       ]),
-    ).toThrowError(/record-inventory.*index 1.*bukan objek/)
+    ).toThrowError(/record-inventory.*index 1.*is not an object/)
   })
 
-  it('entries bukan array dilempar Error', () => {
+  it('non-array entries throws an Error', () => {
     expect(() =>
       computeRecordInventory('bukan array' as unknown),
-    ).toThrowError(/record-inventory: input entries harus array/)
+    ).toThrowError(/record-inventory: input entries must be an array/)
   })
 
-  it('determinisme: dua urutan input berbeda menghasilkan objek identik', () => {
+  it('determinism: two different input orders yield an identical object', () => {
     const a = computeRecordInventory([
       entry('S1', 'source'),
       entry('I1', 'person'),
@@ -206,7 +206,7 @@ describe('computeRecordInventory', () => {
     expect(a).toEqual(b)
   })
 
-  it('urutan field output tetap sesuai kontrak', () => {
+  it('output field order stays per contract', () => {
     const result = computeRecordInventory([entry('I1', 'person')])
     expect(Object.keys(result)).toEqual([
       'persons',

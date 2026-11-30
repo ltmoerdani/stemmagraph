@@ -1,13 +1,13 @@
 /**
- * Mount DedupReviewPanel ke store keluarga (GOAL v148-i).
- * Pola persis KinshipPanelMount (v141-i): data anggota dari useFamilyStore,
- * kandidat dedup dihitung via findDuplicatePairs dalam useMemo (pure,
- * threshold REVIEW_MIN_SCORE 60 agar zona kuat dan zona review sama-sama
- * tampil). toDedupPerson meminjam pola MemberEditModal (nama dipisah
- * spasi pertama, tanggal lahir diteruskan apa adanya).
- * Keputusan reviewer dikomunikasikan ke pemakai via prop onDecision;
- * mount tidak pernah mengeksekusi merge sendiri (ADR 0009 change review).
- * Pure UI: tanpa import server/prisma/API, tanpa efek samping.
+ * Mount DedupReviewPanel into the family store (GOAL v148-i).
+ * Exactly the KinshipPanelMount pattern (v141-i): member data from useFamilyStore,
+ * dedup candidates computed via findDuplicatePairs in a useMemo (pure,
+ * REVIEW_MIN_SCORE threshold 60 so the strong zone and the review zone both
+ * render). toDedupPerson borrows the MemberEditModal pattern (name split on the
+ * first space, birth date passed through as-is).
+ * Reviewer decisions are communicated to the caller via the onDecision prop;
+ * the mount never executes a merge itself (ADR 0009 change review).
+ * Pure UI: no server/prisma/API import, no side effects.
  */
 
 import React, { useMemo } from 'react';

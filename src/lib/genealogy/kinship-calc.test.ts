@@ -11,7 +11,7 @@ function link(childId: string, parentId: string): ChildLink {
   return { childId, parentId, type: 'BIRTH' }
 }
 
-/** Rantai empat generasi: buyut P1, kakek... eh: P1 tua P2, P2 tua P3, P3 tua P4. */
+/** Four-generation chain: P1 parent of P2, P2 parent of P3, P3 parent of P4. */
 function chainGraph(): KinshipGraph {
   return buildKinshipGraph(
     ['P1', 'P2', 'P3', 'P4'],
@@ -21,7 +21,7 @@ function chainGraph(): KinshipGraph {
 }
 
 describe('canonicalRelationship', () => {
-  it('self: person sama depth 0', () => {
+  it('self: same person, depth 0', () => {
     const g = chainGraph()
     expect(canonicalRelationship(g, 'P2', 'P2')).toEqual({
       kind: 'self',
@@ -29,7 +29,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('parent: toId adalah orang tua fromId', () => {
+  it('parent: toId is a parent of fromId', () => {
     const g = chainGraph()
     expect(canonicalRelationship(g, 'P2', 'P1')).toEqual({
       kind: 'parent',
@@ -37,7 +37,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('child: toId adalah anak fromId', () => {
+  it('child: toId is a child of fromId', () => {
     const g = chainGraph()
     expect(canonicalRelationship(g, 'P1', 'P2')).toEqual({
       kind: 'child',
@@ -45,7 +45,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('partner: dua arah, pasangan tanpa anak', () => {
+  it('partner: both directions, childless couple', () => {
     const g = buildKinshipGraph(
       ['A', 'B'],
       [makePartnerRelation('A', 'B')],
@@ -61,7 +61,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('sibling: berbagi satu orang tua', () => {
+  it('sibling: share one parent', () => {
     const g = buildKinshipGraph(
       ['Ayah', 'S1', 'S2'],
       [],
@@ -73,7 +73,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('grandparent: kakek dua generasi ke atas', () => {
+  it('grandparent: grandparent two generations up', () => {
     const g = chainGraph()
     expect(canonicalRelationship(g, 'P3', 'P1')).toEqual({
       kind: 'grandparent',
@@ -81,7 +81,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('grandchild: cucu dua generasi ke bawah', () => {
+  it('grandchild: grandchild two generations down', () => {
     const g = chainGraph()
     expect(canonicalRelationship(g, 'P1', 'P3')).toEqual({
       kind: 'grandchild',
@@ -89,7 +89,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('parent-sibling: om atau tante dari saudara ayah', () => {
+  it('parent-sibling: uncle or aunt, sibling of the father', () => {
     const g = buildKinshipGraph(
       ['Kakek', 'Ayah', 'Om', 'Anak'],
       [],
@@ -101,7 +101,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('sibling-child: keponakan dari perspektif om', () => {
+  it('sibling-child: nephew or niece from the uncle\'s perspective', () => {
     const g = buildKinshipGraph(
       ['Kakek', 'Ayah', 'Om', 'Anak'],
       [],
@@ -113,7 +113,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('cousin: sepupu kedua anak dari sibling orang tua, depth 2', () => {
+  it('cousin: two cousins, children of parent siblings, depth 2', () => {
     const g = buildKinshipGraph(
       ['Kakek', 'A1', 'A2', 'C1', 'C2'],
       [],
@@ -130,7 +130,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('ancestor depth 3: buyut tiga generasi ke atas', () => {
+  it('ancestor depth 3: great-grandparent three generations up', () => {
     const g = chainGraph()
     expect(canonicalRelationship(g, 'P4', 'P1')).toEqual({
       kind: 'ancestor',
@@ -138,7 +138,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('descendant depth 3: cicit tiga generasi ke bawah', () => {
+  it('descendant depth 3: great-grandchild three generations down', () => {
     const g = chainGraph()
     expect(canonicalRelationship(g, 'P1', 'P4')).toEqual({
       kind: 'descendant',
@@ -146,8 +146,8 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('prioritas partner atas sibling saat satu person memenuhi dua kategori', () => {
-    // P1 dan P2 partners, sekaligus sama-sama anak P3 (sah secara struktur).
+  it('partner outranks sibling when one person fits two categories', () => {
+    // P1 and P2 are partners and also both children of P3 (structurally valid).
     const g = buildKinshipGraph(
       ['P1', 'P2', 'P3'],
       [makePartnerRelation('P1', 'P2')],
@@ -159,7 +159,7 @@ describe('canonicalRelationship', () => {
     })
   })
 
-  it('graph bersiklus tidak menggantung dan tetap unrelated ke person di luar komponen', () => {
+  it('a cyclic graph does not hang and stays unrelated to a person outside the component', () => {
     const g = buildKinshipGraph(
       ['X', 'Y', 'Z'],
       [],
@@ -170,7 +170,7 @@ describe('canonicalRelationship', () => {
     expect('depth' in result).toBe(false)
   })
 
-  it('unrelated: dua person tanpa sambungan apa pun', () => {
+  it('unrelated: two persons with no connection at all', () => {
     const g = buildKinshipGraph(['A', 'B'], [], [])
     expect(canonicalRelationship(g, 'A', 'B')).toEqual({
       kind: 'unrelated',
@@ -179,7 +179,7 @@ describe('canonicalRelationship', () => {
 })
 
 describe('listRelationships', () => {
-  it('mencakup partner, parent, grandparent, parent-sibling, dan cousin sekaligus', () => {
+  it('covers partner, parent, grandparent, parent-sibling, and cousin together', () => {
     const g = buildKinshipGraph(
       ['Kakek', 'Nenek', 'A1', 'A2', 'C1', 'C2'],
       [makePartnerRelation('Kakek', 'Nenek')],
@@ -205,10 +205,10 @@ describe('listRelationships', () => {
       kind: 'grandparent',
       depth: 2,
     })
-    // Nenek: pasangan kakek TANPA child link sendiri. Keputusan desain
-    // v136-i: parentage murni eksplisit lewat childLinks, partner tidak
-    // mewarisi peran orang tua, sehingga canonicalRelationship menghitung
-    // dia unrelated meski BFS listRelationships tetap menjangkaunya.
+    // Nenek: Kakek's partner WITHOUT her own child link. Design decision
+    // v136-i: parentage is purely explicit via childLinks, a partner does not
+    // inherit the parent role, so canonicalRelationship counts her as
+    // unrelated even though the listRelationships BFS still reaches her.
     expect(byId.get('Nenek')).toEqual({
       personId: 'Nenek',
       kind: 'unrelated',
@@ -216,7 +216,7 @@ describe('listRelationships', () => {
     })
   })
 
-  it('urutan deterministik: depth menaik lalu personId alfabetis', () => {
+  it('deterministic order: depth ascending then personId alphabetical', () => {
     const g = buildKinshipGraph(
       ['Ayah', 'Budi', 'Ade'],
       [],
@@ -229,7 +229,7 @@ describe('listRelationships', () => {
     ])
   })
 
-  it('diri sendiri tidak termasuk hasil', () => {
+  it('the person themself is excluded from the result', () => {
     const g = buildKinshipGraph(['A'], [], [])
     expect(listRelationships(g, 'A')).toEqual([])
   })

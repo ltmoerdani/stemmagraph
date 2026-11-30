@@ -357,8 +357,8 @@ function addAssociations(indi: GEDCStruct, list: unknown[]): void {
     const rec = raw as Record<string, unknown>
     const role = typeof rec.role === 'string' && rec.role !== '' ? rec.role : undefined
     if (role === undefined) continue
-    // Pointer via vendor third param (pola FAMS/FAMC): xref string jadi
-    // pointer '@<xref>@', null menjadi '@VOID@' lewat id VOID bawaan vendor.
+    // Pointer via the vendor third param (FAMS/FAMC pattern): the xref string becomes
+    // the pointer '@<xref>@', null becomes '@VOID@' through the vendor's built-in VOID id.
     const asso = new GEDCStruct('ASSO', indi, rec.xref === null || rec.xref === undefined ? 'VOID' : String(rec.xref))
     const roleStruct = new GEDCStruct('ROLE', asso, undefined, role)
     if (typeof rec.phrase === 'string' && rec.phrase !== '') {
@@ -646,11 +646,11 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
 
     new GEDCStruct('SEX', indi, undefined, sexPayload(m))
 
-    // RESN PRIVACY menandai living member dengan consent eksplisit
-    // 'private' pada arsip full mode (v128-ii-c, notes/297): penerima
-    // arsip privat melihat penanda pembatasan RESN. Clean mode meredaksi
-    // member ini sebagai gantinya, consent nihil tetap nihil RESN supaya
-    // fixture round-trip tetap byte-exact (tanpa penajaman).
+    // RESN PRIVACY marks a living member with explicit 'private' consent
+    // in a full-mode archive (v128-ii-c, notes/297): the recipient of the
+    // private archive sees the RESN restriction marker. Clean mode redacts
+    // these members instead, and nil consent still means nil RESN so the
+    // fixture round trips stay byte-exact (no sharpening).
     // RESN wiring (v135): record-level RESN still comes from the
     // existing PRIVACY living-private path with its gate conditions
     // untouched (byte-identity when memberResn is absent), then the
@@ -808,8 +808,8 @@ export function exportGedcom70(input: ExportGedcom70Input): ExportGedcom70Result
     // SEX, the other gets the remaining slot (works for mixed-sex and
     // same-sex couples alike; see the official same-sex-marriage.ged).
     const [p1, p2] = plan.participants
-    // sexPayload kini menerima pasangan gender+sexGed (SEX verbatim dari
-    // GEDCOM diutamakan); objek member penuh memenuhi kontrak itu.
+    // sexPayload now receives the gender+sexGed pair (verbatim SEX from
+    // GEDCOM takes priority); a full member object satisfies that contract.
     const slot1 = sexPayload(memberById.get(p1)!) === 'F' ? 'WIFE' : 'HUSB'
     if (p2 !== undefined) {
       const slot2 = slot1 === 'HUSB' ? 'WIFE' : 'HUSB'

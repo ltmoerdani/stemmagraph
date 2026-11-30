@@ -1,7 +1,7 @@
-// Test v139-ii: wiring resolveInitialPrivacyStatus masuk pipeline import
-// lewat memberInput. Living safe default anggap-hidup (livingSuggested
-// true tanpa RESN) terangkat jadi private; nilai privacyStatus eksplisit
-// tetap menang; tanpa sinyal tetap undefined tanpa fabrikasi.
+// Test v139-ii: resolveInitialPrivacyStatus wiring enters the import
+// pipeline through memberInput. The living safe default (livingSuggested
+// true without RESN) is promoted to private; an explicit privacyStatus
+// value still wins; with no signal it stays undefined, without fabrication.
 
 import { describe, expect, it } from 'vitest'
 import { applyImportPlan } from './applyImportPlan'
@@ -46,14 +46,14 @@ function planOf(members: PlannedMember[]): ImportPlan {
   return { members, relationships: [], skipped: [] }
 }
 
-describe('v139-ii: living safe default masuk pipeline import', () => {
-  it('kasus 1: livingSuggested true tanpa privacyStatus, createMember menerima private', async () => {
+describe('v139-ii: living safe default enters the import pipeline', () => {
+  it('case 1: livingSuggested true without privacyStatus, createMember receives private', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(planOf([member('I1', { livingSuggested: true })]), io)
     expect(inputs[0]?.privacyStatus).toBe('private')
   })
 
-  it('kasus 2: deathDate plus livingSuggested false, createMember menerima undefined', async () => {
+  it('case 2: deathDate plus livingSuggested false, createMember receives undefined', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(
       planOf([
@@ -67,7 +67,7 @@ describe('v139-ii: living safe default masuk pipeline import', () => {
     expect(inputs[0]?.privacyStatus).toBeUndefined()
   })
 
-  it('kasus 3: privacyStatus eksplisit shared plus livingSuggested true, tetap shared', async () => {
+  it('case 3: explicit privacyStatus shared plus livingSuggested true, stays shared', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(
       planOf([member('I1', { privacyStatus: 'shared', livingSuggested: true })]),
@@ -76,7 +76,7 @@ describe('v139-ii: living safe default masuk pipeline import', () => {
     expect(inputs[0]?.privacyStatus).toBe('shared')
   })
 
-  it('kasus 4: privacyStatus eksplisit private plus livingSuggested false, tetap private', async () => {
+  it('case 4: explicit privacyStatus private plus livingSuggested false, stays private', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(
       planOf([member('I1', { privacyStatus: 'private', livingSuggested: false })]),
@@ -85,13 +85,13 @@ describe('v139-ii: living safe default masuk pipeline import', () => {
     expect(inputs[0]?.privacyStatus).toBe('private')
   })
 
-  it('kasus 5: member tanpa sinyal apa pun, undefined', async () => {
+  it('case 5: member without any signal stays undefined', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(planOf([member('I1')]), io)
     expect(inputs[0]?.privacyStatus).toBeUndefined()
   })
 
-  it('kasus 6: batch campuran 3 member, hasil masing-masing benar', async () => {
+  it('case 6: mixed batch of 3 members, each result is correct', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(
       planOf([
@@ -106,7 +106,7 @@ describe('v139-ii: living safe default masuk pipeline import', () => {
     expect(inputs[2]?.privacyStatus).toBeUndefined()
   })
 
-  it('kasus 7: regresi input tanpa kedua field, tidak ada key fabrikasi', async () => {
+  it('case 7: regression, input without either field, no fabricated key', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(
       planOf([{ xref: 'I1', name: 'Nama I1', gender: 'other' } as unknown as PlannedMember]),
@@ -116,7 +116,7 @@ describe('v139-ii: living safe default masuk pipeline import', () => {
     expect(inputs[0]?.privacyStatus).toBeUndefined()
   })
 
-  it('kasus 8: livingSuggested pada PlannedMember terbaca memberInput (terbukti lewat hasil)', async () => {
+  it('case 8: livingSuggested on PlannedMember reaches memberInput (proven through the result)', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(planOf([member('I1', { livingSuggested: true })]), io)
     expect((inputs[0] as unknown as Record<string, unknown>).privacyStatus).toBe('private')

@@ -1,81 +1,81 @@
-// Stemmagraph v373: rencana merge import GEDCOM ke pohon existing (GAP #2).
+// Stemmagraph v373: merge plan for importing GEDCOM into an existing tree (GAP #2).
 //
-// Dasar: GEDCOM 7.0.18 bagian 1.3, xref hanya unik dalam satu data
-// document dan tidak di-retain antar data stream, jadi xref dilarang
-// jadi kunci penggabungan dua berkas. Identitas lintas berkas hanya
-// lewat UID, EXID, REFN (techfaqs gedcom.io). Modul ini pure: tanpa
-// DB, tanpa env, tanpa network, tanpa side effect, tidak pernah throw.
+// Basis: GEDCOM 7.0.18 section 1.3, an xref is only unique within one data
+// document and is not retained between data streams, so an xref must never
+// be the merge key for two files. Cross-file identity only goes through
+// UID, EXID, REFN (gedcom.io techfaqs). This module is pure: no
+// DB, no env, no network, no side effects, never throws.
 //
-// Aturan inti:
-//   1. SEMUA xref berkas masuk di-remap ke ID internal baru tanpa
-//      tabrakan, referensi pointer ikut terpetakan lewat xrefMap.
-//   2. Pencocokan durable berprioritas eksplisit: EXID bertipe dulu,
-//      lalu UID, lalu REFN. Hasil pencocokan hanya KANDIDAT, tanpa
-//      auto-merge, keputusan final milik pemanggil.
-//   3. Struktur tak dikenal masuk extensionPayloads, tidak menggagalkan.
-//   4. Urutan preferensi terjaga: nilai pertama bertipe sama menang,
-//      urutan pointer anak FAM.CHIL dipertahankan apa adanya.
+// Core rules:
+//   1. ALL incoming file xrefs are remapped to new internal IDs with no
+//      collision, and pointer references are mapped through xrefMap too.
+//   2. Durable matching with explicit priority: typed EXID first,
+//      then UID, then REFN. Matching results are only CANDIDATES, never
+//      auto-merge; the final decision belongs to the caller.
+//   3. Unknown structures go into extensionPayloads and never fail the run.
+//   4. Preference order is preserved: the first value of the same type wins,
+//      and the FAM.CHIL child pointer order is kept as-is.
 
-/** Record masuk hasil parse rantai import, diperkaya jalur aditif. */
+/** Incoming record produced by the import chain parse, enriched by the additive path. */
 export interface IncomingRecord {
   source: 'INDI' | 'FAM'
-  /** Xref sumber tanpa pagar @, boleh undefined. */
+  /** Source xref without the @ delimiters, may be undefined. */
   xref?: string
   uid?: string
-  /** EXID terstruktur; hanya bertipe yang dipakai pencocokan. */
+  /** Structured EXIDs; only typed ones are used for matching. */
   exids?: IncomingExid[]
   refn?: string
-  /** Urutan pointer anak FAM.CHIL sumber, dipertahankan apa adanya. */
+  /** Source FAM.CHIL child pointer order, kept as-is. */
   childrenXrefs?: string[]
-  /** Tag atau struktur tak dikenal, disimpan apa adanya untuk 7.1. */
+  /** Unknown tags or structures, stored as-is for 7.1. */
   unknownTags?: string[]
 }
 
 export interface IncomingExid {
-  /** Tipe EXID, misal FamilySearch ID. Kosong berarti tak dikenal. */
+  /** EXID type, e.g. FamilySearch ID. Empty means unknown. */
   type?: string
   value: string
 }
 
-/** Indeks identitas durable pohon existing, hasil kueri pemanggil. */
+/** Index of durable identities in the existing tree, produced by the caller's query. */
 export interface ExistingIdentityIndex {
-  /** Kunci: type + '::' + value EXID. Nilai: id internal existing. */
+  /** Key: type + '::' + EXID value. Value: existing internal id. */
   byExid?: Record<string, string>
   byUid?: Record<string, string>
   byRefn?: Record<string, string>
-  /** Semua id internal yang sudah dipakai pohon existing. */
+  /** All internal ids already used by the existing tree. */
   usedIds?: string[]
-  /** Nomor awal counter ID baru, default 1. */
+  /** Starting number for the new-ID counter, default 1. */
   startCounter?: number
 }
 
-/** Status satu entri rencana merge. Tidak ada status MERGED otomatis. */
+/** Status of one merge plan entry. There is no automatic MERGED status. */
 export type MergeEntryStatus = 'NEW' | 'MATCH_CANDIDATE' | 'SKIPPED'
 
 export interface MergePlanEntry {
   source: 'INDI' | 'FAM'
   incomingXref: string | undefined
-  /** ID internal baru hasil remap, selalu ada untuk entri non-skip. */
+  /** New internal id from the remap, always present for non-skip entries. */
   newInternalId: string | undefined
   status: MergeEntryStatus
-  /** Jalur pencocokan durable yang menang, kalau ada. */
+  /** Durable match path that won, if any. */
   matchType?: 'EXID' | 'UID' | 'REFN'
-  /** Kandidat record existing yang sama, tanpa auto-merge. */
+  /** Candidate matching existing records, without auto-merge. */
   matchedExistingId?: string
-  /** Alasan skip untuk input rusak. */
+  /** Skip reason for broken input. */
   skipReason?: string
-  /** Struktur tak dikenal disimpan untuk masa depan (GEDCOM 7.1). */
+  /** Unknown structures kept for the future (GEDCOM 7.1). */
   extensionPayloads: string[]
 }
 
 export interface MergePlan {
   entries: MergePlanEntry[]
-  /** Peta xref sumber ke ID internal baru, referensi pointer ikut ini. */
+  /** Map of source xref to new internal ID; pointer references follow it. */
   xrefMap: Record<string, string>
   skipped: MergePlanEntry[]
 }
 
-/** Kunci EXID bertipe untuk indeks pencocokan. */
+/** Typed EXID key for the matching index. */
 function exidKey(exid: IncomingExid): string | null {
   if (exid.type === undefined || exid.type.trim() === '' || exid.value.trim() === '') {
     return null
@@ -84,9 +84,9 @@ function exidKey(exid: IncomingExid): string | null {
 }
 
 /**
- * Pencocokan durable berprioritas tetap: EXID bertipe, lalu UID, lalu
- * REFN. Mengembalikan kecocokan pertama yang ditemukan, bukan gabungan
- * semua jalur.
+ * Durable matching with a fixed priority: typed EXID, then UID, then
+ * REFN. Returns the first match found, not a combination
+ * of all paths.
  */
 function findDurableMatch(
   record: IncomingRecord,
@@ -115,9 +115,9 @@ function findDurableMatch(
 }
 
 /**
- * Urutan preferensi GEDCOM 7 bagian 1.2: substructure bertipe sama,
- * yang pertama paling diutamakan. Nilai terisi pertama menang, tanpa
- * pernah melempar.
+ * GEDCOM 7 section 1.2 preference order: among sub-structures of the same type,
+ * the first is preferred. The first filled value wins, without
+ * ever throwing.
  */
 export function firstPreferred<T>(values: Array<T | undefined | null>): T | undefined {
   for (const value of values) {
@@ -129,10 +129,10 @@ export function firstPreferred<T>(values: Array<T | undefined | null>): T | unde
 }
 
 /**
- * Memetakan satu pointer sumber lewat xrefMap hasil remap. Pointer ke
- * xref yang tak terdaftar dikembalikan apa adanya agar pemanggil bisa
- * menilai, sesuai pola kejujuran importPlan (unknown-xref tidak
- * difabrikasi).
+ * Maps one source pointer through the remapped xrefMap. A pointer to
+ * an unregistered xref is returned as-is so the caller can
+ * judge, following the importPlan honesty pattern (unknown-xref is not
+ * fabricated).
  */
 export function remapPointer(pointer: string, xrefMap: Record<string, string>): string {
   return xrefMap[pointer] ?? pointer
@@ -154,8 +154,8 @@ function skippedEntry(
 }
 
 /**
- * Membangun rencana merge. Tidak pernah melempar: entri rusak masuk
- * skipped dengan alasan, sisanya tetap direncanakan.
+ * Builds the merge plan. Never throws: broken entries go into skipped with a
+ * reason, and the rest is still planned.
  */
 export function buildMergePlan(
   incoming: unknown,
@@ -187,8 +187,8 @@ export function buildMergePlan(
       continue
     }
 
-    // Remap wajib: xref masuk selalu dapat ID internal baru, tanpa
-    // memandang kecocokan durable. Kecocokan hanya kandidat merge.
+    // Remap is mandatory: an incoming xref always gets a new internal id,
+    // regardless of any durable match. A match is only a merge candidate.
     let newId: string | undefined
     if (record.xref !== undefined && record.xref.trim() !== '') {
       let candidate = `@M${counter}@`
@@ -220,7 +220,7 @@ export function buildMergePlan(
   return { entries, xrefMap, skipped }
 }
 
-/** Identitas durable hasil ekstraksi baris record GEDCOM mentah. */
+/** Durable identity extracted from raw GEDCOM record lines. */
 export interface DurableIdentity {
   uid?: string
   exids: IncomingExid[]
@@ -228,12 +228,12 @@ export interface DurableIdentity {
 }
 
 /**
- * Ekstraktor pure jalur aditif (v373 AC3): membaca UID, EXID beserta
- * TYPE subordinatnya, dan REFN dari baris record GEDCOM level 1.
- * Tidak mengubah parser existing, tidak pernah melempar, input rusak
- * menghasilkan identitas kosong. EXID tanpa TYPE tetap terekstrak
- * dengan type undefined, konsisten dengan fakta bahwa hanya EXID
- * bertipe yang dipakai pencocokan otomatis.
+ * Pure additive-path extractor (v373 AC3): reads UID, EXID along with
+ * its subordinate TYPE, and REFN from level 1 GEDCOM record lines.
+ * Does not modify the existing parser, never throws, and broken input
+ * yields an empty identity. An EXID without TYPE is still extracted with
+ * type undefined, consistent with the fact that only typed EXIDs are used
+ * for automatic matching.
  */
 export function extractDurableIdentity(recordLines: unknown): DurableIdentity {
   const identity: DurableIdentity = { exids: [] }
@@ -263,9 +263,9 @@ export function extractDurableIdentity(recordLines: unknown): DurableIdentity {
         identity.exids.push({ value: payload, type: undefined })
       }
     } else if (level === 2 && tag === 'TYPE' && payload !== '') {
-      // TYPE subordinate GEDCOM 7 selalu muncul setelah baris EXID:
-      // terapkan ke EXID terakhir yang belum bertipe, tanpa state
-      // pending sehingga tidak mungkin bocor ke EXID berikutnya.
+      // The GEDCOM 7 TYPE subordinate always appears after the EXID line:
+      // apply to the last EXID that has no type yet, without pending state
+      // so it can never leak into the next EXID.
       const last = identity.exids[identity.exids.length - 1]
       if (last !== undefined && last.type === undefined) {
         last.type = payload

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { computeBirthsByCountry } from './births-by-country';
 
 describe('computeBirthsByCountry', () => {
-  it('mengambil token terakhir saat birthPlace multi koma', () => {
+  it('takes the last token when birthPlace has multiple commas', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990-01-01' }, birthPlace: 'Bandung, Jawa Barat, Indonesia' },
     ]);
@@ -10,14 +10,14 @@ describe('computeBirthsByCountry', () => {
     expect(res.totalDated).toBe(1);
   });
 
-  it('memakai seluruh string saat birthPlace tanpa koma', () => {
+  it('uses the whole string when birthPlace has no comma', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990' }, birthPlace: 'Indonesia' },
     ]);
     expect(res.items).toEqual([{ label: 'indonesia', count: 1 }]);
   });
 
-  it('menormalkan label ke lowercase', () => {
+  it('normalises the label to lowercase', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990' }, birthPlace: 'INDONESIA' },
       { birthDate: { date: '1991' }, birthPlace: 'Jakarta, Indonesia' },
@@ -25,7 +25,7 @@ describe('computeBirthsByCountry', () => {
     expect(res.items).toEqual([{ label: 'indonesia', count: 2 }]);
   });
 
-  it('memotong spasi di sekitar place dan token setelah koma', () => {
+  it('trims spaces around the place and around the token after the comma', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990' }, birthPlace: '  Malaysia  ' },
       { birthDate: { date: '1991' }, birthPlace: 'KL,   Malaysia ' },
@@ -33,7 +33,7 @@ describe('computeBirthsByCountry', () => {
     expect(res.items).toEqual([{ label: 'malaysia', count: 2 }]);
   });
 
-  it('mengagregasi count dari banyak entri', () => {
+  it('aggregates counts from many entries', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990' }, birthPlace: 'Indonesia' },
       { birthDate: { date: '1990' }, birthPlace: 'Surabaya, Indonesia' },
@@ -51,7 +51,7 @@ describe('computeBirthsByCountry', () => {
     expect(res.excludedNoPlace).toBe(0);
   });
 
-  it('mengurutkan items berdasarkan count menurun', () => {
+  it('sorts items by count descending', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990' }, birthPlace: 'A Country' },
       { birthDate: { date: '1990' }, birthPlace: 'Z Country' },
@@ -60,7 +60,7 @@ describe('computeBirthsByCountry', () => {
     expect(res.items.map((row) => row.label)).toEqual(['z country', 'a country']);
   });
 
-  it('mengurutkan tie count secara alphabetical dengan localeCompare', () => {
+  it('sorts count ties alphabetically with localeCompare', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990' }, birthPlace: 'zambia' },
       { birthDate: { date: '1990' }, birthPlace: 'brazil' },
@@ -69,7 +69,7 @@ describe('computeBirthsByCountry', () => {
     expect(res.items.map((row) => row.label)).toEqual(['argentina', 'brazil', 'zambia']);
   });
 
-  it('menghitung totalDated dan excludedNoPlace dengan tepat', () => {
+  it('counts totalDated and excludedNoPlace exactly', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990' }, birthPlace: 'Indonesia' },
       { birthPlace: 'Malaysia' },
@@ -82,56 +82,56 @@ describe('computeBirthsByCountry', () => {
     expect(res.items).toEqual([{ label: 'indonesia', count: 2 }]);
   });
 
-  it('mengembalikan hasil nol untuk input kosong', () => {
+  it('returns a zeroed result for empty input', () => {
     const res = computeBirthsByCountry([]);
     expect(res.items).toEqual([]);
     expect(res.totalDated).toBe(0);
     expect(res.excludedNoPlace).toBe(0);
   });
 
-  it('melempar Error saat input bukan array', () => {
+  it('throws an Error when input is not an array', () => {
     expect(() => computeBirthsByCountry('bukan array')).toThrowError(
-      'births-by-country: input harus array',
+      'births-by-country: input must be an array',
     );
     expect(() => computeBirthsByCountry(undefined)).toThrowError(
-      'births-by-country: input harus array',
+      'births-by-country: input must be an array',
     );
   });
 
-  it('melempar Error ber-index saat entri bukan objek', () => {
+  it('throws an Error with index when an entry is not an object', () => {
     const act = () =>
       computeBirthsByCountry([
         { birthDate: { date: '1990' }, birthPlace: 'Indonesia' },
         42,
       ]);
-    expect(act).toThrowError('births-by-country: entri index 1 harus objek');
+    expect(act).toThrowError('births-by-country: entry at index 1 must be an object');
   });
 
-  it('melempar Error saat birthDate ada tapi bukan objek', () => {
+  it('throws an Error when birthDate is present but not an object', () => {
     const act = () =>
       computeBirthsByCountry([{ birthDate: '1990-01-01', birthPlace: 'Indonesia' }]);
-    expect(act).toThrowError('births-by-country: entri index 0 birthDate harus objek');
+    expect(act).toThrowError('births-by-country: entry at index 0 birthDate must be an object');
   });
 
-  it('melempar Error saat birthDate.date ada tapi bukan string', () => {
+  it('throws an Error when birthDate.date is present but not a string', () => {
     const act = () =>
       computeBirthsByCountry([
         { birthDate: { date: 1990 }, birthPlace: 'Indonesia' },
       ]);
     expect(act).toThrowError(
-      'births-by-country: entri index 0 birthDate.date harus string',
+      'births-by-country: entry at index 0 birthDate.date must be a string',
     );
   });
 
-  it('melempar Error saat birthPlace ada tapi bukan string', () => {
+  it('throws an Error when birthPlace is present but not a string', () => {
     const act = () =>
       computeBirthsByCountry([{ birthDate: { date: '1990' }, birthPlace: 17 }]);
     expect(act).toThrowError(
-      'births-by-country: entri index 0 birthPlace harus string',
+      'births-by-country: entry at index 0 birthPlace must be a string',
     );
   });
 
-  it('mengecualikan entri dengan birthDate tanpa date', () => {
+  it('excludes entries whose birthDate carries no date', () => {
     const res = computeBirthsByCountry([
       { birthDate: {}, birthPlace: 'Indonesia' },
     ]);
@@ -140,7 +140,7 @@ describe('computeBirthsByCountry', () => {
     expect(res.excludedNoPlace).toBe(1);
   });
 
-  it('mengecualikan entri dengan date string kosong atau spasi', () => {
+  it('excludes entries whose date is an empty or blank string', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '' }, birthPlace: 'Indonesia' },
       { birthDate: { date: '   ' }, birthPlace: 'Indonesia' },
@@ -151,7 +151,7 @@ describe('computeBirthsByCountry', () => {
     expect(res.excludedNoPlace).toBe(2);
   });
 
-  it('mengecualikan entri dengan birthPlace string kosong atau spasi', () => {
+  it('excludes entries whose birthPlace is an empty or blank string', () => {
     const res = computeBirthsByCountry([
       { birthDate: { date: '1990' }, birthPlace: '' },
       { birthDate: { date: '1991' }, birthPlace: '  ' },
@@ -162,7 +162,7 @@ describe('computeBirthsByCountry', () => {
     expect(res.excludedNoPlace).toBe(2);
   });
 
-  it('melempar semua Error dengan prefiks births-by-country', () => {
+  it('throws every Error with the births-by-country prefix', () => {
     const cases: Array<() => unknown> = [
       () => computeBirthsByCountry(null),
       () => computeBirthsByCountry([null]),

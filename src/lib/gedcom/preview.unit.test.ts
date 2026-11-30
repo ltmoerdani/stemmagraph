@@ -1,6 +1,6 @@
-// Unit test v417 fase 1 (AC4): walker entri gate line-aware, pilah
-// IncomingRecord, validasi unggahan multipart, dan pemetaan ringkasan
-// preview. Tanpa DB, tanpa server, tanpa filesystem.
+// v417 phase 1 unit test (AC4): line-aware gate entry walker, IncomingRecord
+// splitting, multipart upload validation, and preview summary mapping.
+// No DB, no server, no filesystem.
 import { describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
 import { gateEntriesFromGedcom } from './previewGateEntries';
@@ -24,7 +24,7 @@ const GEDCOM_DUA_INDI = [
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
-/** Builder multipart minimal per RFC 2045, deterministik untuk test. */
+/** Minimal multipart builder per RFC 2045, deterministic for tests. */
 function multipartBody(fileName: string | null, bytes: Uint8Array, fieldName = 'file'): { raw: Uint8Array; contentType: string } {
   const boundary = 'rakatestboundary7351';
   const head =
@@ -54,7 +54,7 @@ function mergePlanOf(entries: Array<Partial<MergePlanEntry>>): MergePlan {
 }
 
 describe('gateEntriesFromGedcom (line-aware)', () => {
-  it('memetakan HEAD, sub struktur, dan record dengan nomor baris nyata', () => {
+  it('maps HEAD, sub-structures, and records with real line numbers', () => {
     const entries = gateEntriesFromGedcom(GEDCOM_DUA_INDI);
     const head = entries.find((e) => e.tag === 'HEAD');
     expect(head?.line).toBe(1);
@@ -70,13 +70,13 @@ describe('gateEntriesFromGedcom (line-aware)', () => {
     expect(indi.map((e) => e.line)).toEqual([5, 7]);
   });
 
-  it('baris xref @I1@ INDI tetap terbaca tag INDI, bukan xref', () => {
+  it('the @I1@ INDI xref line is still read as the INDI tag, not as an xref', () => {
     const entries = gateEntriesFromGedcom('0 @I1@ INDI\n1 NAME X');
     expect(entries[0]?.tag).toBe('INDI');
   });
 
-  it('anak dari induk tak dikenal tidak menghasilkan reject berantai', () => {
-    // BOGUS bukan struktur GEDCOM 7; CONTINUATION di bawahnya tak dilaporkan.
+  it('a child of an unknown parent does not produce chained rejects', () => {
+    // BOGUS is not a GEDCOM 7 structure; the CONTINUATION under it is not reported.
     const entries = gateEntriesFromGedcom('0 HEAD\n1 BOGUS\n2 ALSONOT');
     const tags = entries.map((e) => e.tag);
     expect(tags).toContain('HEAD');
@@ -86,14 +86,14 @@ describe('gateEntriesFromGedcom (line-aware)', () => {
 });
 
 describe('incomingRecordsFromGedcom', () => {
-  it('memilah INDI dan FAM level 0, abaikan HEAD dan TRLR', () => {
+  it('splits level 0 INDI and FAM, ignores HEAD and TRLR', () => {
     const text = GEDCOM_DUA_INDI + '\n0 @F1@ FAM\n1 HUSB @I1@';
     const records = incomingRecordsFromGedcom(text);
     expect(records.map((r) => r.source)).toEqual(['INDI', 'INDI', 'FAM']);
     expect(records.map((r) => r.xref)).toEqual(['I1', 'I2', 'F1']);
   });
 
-  it('identitas durable ikut terekstrak dari baris record (UID, EXID+TYPE, REFN)', () => {
+  it('durable identity is also extracted from record lines (UID, EXID+TYPE, REFN)', () => {
     const text = [
       '0 HEAD',
       '0 @I1@ INDI',
@@ -111,7 +111,7 @@ describe('incomingRecordsFromGedcom', () => {
     expect(records[0]?.exids).toEqual([{ value: 'EX-1', type: 'FamilySearch ID' }]);
   });
 
-  it('record tanpa identitas durable tetap menghasilkan exids kosong', () => {
+  it('a record without durable identity still yields empty exids', () => {
     const records = incomingRecordsFromGedcom(GEDCOM_DUA_INDI);
     expect(records[0]?.exids).toEqual([]);
     expect(records[0]?.uid).toBeUndefined();
@@ -120,7 +120,7 @@ describe('incomingRecordsFromGedcom', () => {
 });
 
 describe('parseGedcomUpload', () => {
-  it('file .ged sah: nama dan byte utuh dikembalikan', () => {
+  it('a valid .ged file: name and bytes returned intact', () => {
     const { raw, contentType } = multipartBody('silsilah.ged', enc(GEDCOM_DUA_INDI));
     const result = parseGedcomUpload(raw, contentType);
     expect(result.ok).toBe(true);
@@ -130,20 +130,20 @@ describe('parseGedcomUpload', () => {
     }
   });
 
-  it('file .gdz sah diterima dengan nama lengkap', () => {
+  it('a valid .gdz file is accepted with its full name', () => {
     const zip = zipSync({ 'gedcom.ged': enc(GEDCOM_DUA_INDI) });
     const { raw, contentType } = multipartBody('arsip.gdz', zip);
     const result = parseGedcomUpload(raw, contentType);
     expect(result.ok).toBe(true);
   });
 
-  it('tanpa part file: NO_FILE', () => {
+  it('no file part: NO_FILE', () => {
     const { raw, contentType } = multipartBody(null, enc('x'), 'catatan');
     const result = parseGedcomUpload(raw, contentType);
     expect(result).toEqual({ ok: false, reason: 'NO_FILE' });
   });
 
-  it('ekstensi selain .ged/.gdz: BAD_EXTENSION', () => {
+  it('an extension other than .ged/.gdz: BAD_EXTENSION', () => {
     const { raw, contentType } = multipartBody('gambar.png', enc('x'));
     const result = parseGedcomUpload(raw, contentType);
     expect(result).toEqual({ ok: false, reason: 'BAD_EXTENSION' });
@@ -151,16 +151,16 @@ describe('parseGedcomUpload', () => {
 });
 
 describe('looksLikeGedcom', () => {
-  it('dokumen dengan HEAD level 0 lolos', () => {
+  it('a document with a level 0 HEAD passes', () => {
     expect(looksLikeGedcom(GEDCOM_DUA_INDI)).toBe(true);
   });
 
-  it('isi acak tanpa HEAD ditolak', () => {
+  it('random content without HEAD is rejected', () => {
     expect(looksLikeGedcom('ini bukan gedcom, cuma teks')).toBe(false);
   });
 });
 
-describe('buildPreviewSummary (pemetaan ringkasan AC2)', () => {
+describe('buildPreviewSummary (AC2 summary mapping)', () => {
   it('menghitung NEW, MATCH_CANDIDATE, SKIPPED, gateReject, livingAffected', () => {
     const plan = mergePlanOf([
       { status: 'NEW' },
@@ -178,7 +178,7 @@ describe('buildPreviewSummary (pemetaan ringkasan AC2)', () => {
     });
   });
 
-  it('plan kosong: semua nol, tidak pernah melempar', () => {
+  it('empty plan: everything zero, never throws', () => {
     expect(buildPreviewSummary(mergePlanOf([]), 0, 0)).toEqual({
       total: 0,
       new: 0,

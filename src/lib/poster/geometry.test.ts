@@ -1,9 +1,9 @@
-// Unit test geometry helpers poster (v201-i, karakterisasi first-hand).
+// Unit tests for the poster geometry helpers (v201-i, first-hand characterization).
 //
-// geometry.ts murni penuh (tanpa DOM, tanpa pdf-lib) sehingga semua export
-// diuji langsung di Node: konstanta satuan, resolvePaper, measureNodes,
-// computePlacement, mapper layout ke halaman, dan fitNameFont.
-// Angka pecahan diverifikasi dengan toBeCloseTo (floating point mm/pt).
+// geometry.ts is fully pure (no DOM, no pdf-lib) so every export is
+// tested directly in Node: unit constants, resolvePaper, measureNodes,
+// computePlacement, the layout-to-page mapper, and fitNameFont.
+// Fractional numbers are verified with toBeCloseTo (floating point mm/pt).
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -31,12 +31,12 @@ function pos(x: number, y: number, width: number, height: number): PosterNodePos
   return { x, y, width, height }
 }
 
-describe('konstanta satuan dan kertas', () => {
+describe('unit and paper constants', () => {
   it('PT_PER_MM = 72/25.4', () => {
     expect(PT_PER_MM).toBeCloseTo(2.83464566929, 8)
   })
 
-  it('BLEED_MM = 0.125 inci dalam mm', () => {
+  it('BLEED_MM = 0.125 inch in mm', () => {
     expect(BLEED_MM).toBeCloseTo(3.175, 8)
   })
 
@@ -44,7 +44,7 @@ describe('konstanta satuan dan kertas', () => {
     expect(SAFE_MARGIN_MM).toBe(10)
   })
 
-  it('ISO_PAPER_SIZES_MM presisi A4 sampai A0', () => {
+  it('ISO_PAPER_SIZES_MM precision A4 to A0', () => {
     expect(ISO_PAPER_SIZES_MM.a4).toEqual([210, 297])
     expect(ISO_PAPER_SIZES_MM.a3).toEqual([297, 420])
     expect(ISO_PAPER_SIZES_MM.a2).toEqual([420, 594])
@@ -56,14 +56,14 @@ describe('konstanta satuan dan kertas', () => {
     expect(DEFAULT_PAPER_KIND).toBe('a1')
   })
 
-  it('POSTER_PAPER_PRESETS lima kertas ISO portrait', () => {
+  it('POSTER_PAPER_PRESETS five ISO portrait papers', () => {
     expect(POSTER_PAPER_PRESETS).toHaveLength(5)
     expect(POSTER_PAPER_PRESETS.map((p) => p.kind)).toEqual(['a4', 'a3', 'a2', 'a1', 'a0'])
     expect(POSTER_PAPER_PRESETS[0]).toEqual({ kind: 'a4', widthMm: 210, heightMm: 297 })
     expect(POSTER_PAPER_PRESETS[4]).toEqual({ kind: 'a0', widthMm: 841, heightMm: 1189 })
   })
 
-  it('konstanta font judul dan nama', () => {
+  it('title and name font constants', () => {
     expect(POSTER_NAME_FONT_PT).toBe(9)
     expect(POSTER_NAME_MIN_PT).toBe(4.5)
     expect(POSTER_TITLE_FONT_PT).toBe(22)
@@ -71,29 +71,29 @@ describe('konstanta satuan dan kertas', () => {
 })
 
 describe('mmToPt', () => {
-  it('konversi dasar 1 inci', () => {
+  it('basic 1 inch conversion', () => {
     expect(mmToPt(25.4)).toBeCloseTo(72, 8)
   })
 
-  it('konversi lebar A4', () => {
+  it('A4 width conversion', () => {
     expect(mmToPt(210)).toBeCloseTo(595.27559055, 6)
   })
 
-  it('nol tetap nol', () => {
+  it('zero stays zero', () => {
     expect(mmToPt(0)).toBe(0)
   })
 })
 
 describe('resolvePaper', () => {
-  it('kertas ISO a4 memakai tabel', () => {
+  it('ISO a4 paper uses the table', () => {
     expect(resolvePaper('a4')).toEqual({ kind: 'a4', widthMm: 210, heightMm: 297 })
   })
 
-  it('kertas ISO a0 memakai tabel', () => {
+  it('ISO a0 paper uses the table', () => {
     expect(resolvePaper('a0')).toEqual({ kind: 'a0', widthMm: 841, heightMm: 1189 })
   })
 
-  it('custom valid memakai dimensi yang diberi', () => {
+  it('valid custom uses the given dimensions', () => {
     expect(resolvePaper('custom', { widthMm: 300, heightMm: 500 })).toEqual({
       kind: 'custom',
       widthMm: 300,
@@ -101,21 +101,21 @@ describe('resolvePaper', () => {
     })
   })
 
-  it('custom tanpa dimensi ditolak', () => {
+  it('custom without dimensions is rejected', () => {
     expect(() => resolvePaper('custom')).toThrow()
   })
 
-  it('custom lebar nol ditolak', () => {
+  it('custom zero width is rejected', () => {
     expect(() => resolvePaper('custom', { widthMm: 0, heightMm: 500 })).toThrow()
   })
 
-  it('custom tinggi negatif ditolak', () => {
+  it('custom negative height is rejected', () => {
     expect(() => resolvePaper('custom', { widthMm: 300, heightMm: -1 })).toThrow()
   })
 })
 
 describe('measureNodes', () => {
-  it('bounding box mencakup x,y sampai x+width,y+height', () => {
+  it('the bounding box spans x,y to x+width,y+height', () => {
     const box = measureNodes([pos(10, 20, 100, 40), pos(50, 0, 30, 200)])
     expect(box.minX).toBe(10)
     expect(box.minY).toBe(0)
@@ -125,12 +125,12 @@ describe('measureNodes', () => {
     expect(box.height).toBe(200)
   })
 
-  it('satu node menghasilkan box ukuran node', () => {
+  it('one node yields a box the size of the node', () => {
     const box = measureNodes([pos(5, 7, 11, 13)])
     expect(box).toEqual({ minX: 5, minY: 7, maxX: 16, maxY: 20, width: 11, height: 13 })
   })
 
-  it('himpunan kosong ditolak', () => {
+  it('an empty set is rejected', () => {
     expect(() => measureNodes([])).toThrow('Cannot measure an empty node set')
   })
 })
@@ -139,7 +139,7 @@ describe('computePlacement', () => {
   const a4 = resolvePaper('a4')
   const content = { minX: 0, minY: 0, maxX: 100, maxY: 100, width: 100, height: 100 }
 
-  it('skala dibatasi sisi lebar pada konten persegi di a4', () => {
+  it('the scale is limited by the width side for square content on a4', () => {
     const placement = computePlacement(a4, content)
     const chrome = mmToPt(SAFE_MARGIN_MM + BLEED_MM)
     const gap = mmToPt(2)
@@ -149,7 +149,7 @@ describe('computePlacement', () => {
     expect(placement.scale).toBeCloseTo(availW / 100, 8)
   })
 
-  it('offset memusatkan konten di halaman', () => {
+  it('the offset centers the content on the page', () => {
     const placement = computePlacement(a4, content)
     const drawnW = 100 * placement.scale
     const drawnH = 100 * placement.scale
@@ -163,9 +163,9 @@ describe('computePlacement', () => {
     expect(topPt - bottomPt).toBeCloseTo(drawnH, 8)
   })
 
-  it('extraTopMm menyusutkan tinggi tersedia dan membatasi skala', () => {
-    // Konten tinggi (height-bound): availH adalah faktor pembatas skala,
-    // sehingga extraTopMm benar-benar menurunkan skala hasil.
+  it('extraTopMm shrinks the available height and limits the scale', () => {
+    // Tall content (height-bound): availH is the limiting scale factor,
+    // so extraTopMm really does reduce the resulting scale.
     const tall = { minX: 0, minY: 0, maxX: 100, maxY: 300, width: 100, height: 300 }
     const base = computePlacement(a4, tall)
     const withTop = computePlacement(a4, tall, { extraTopMm: 30 })
@@ -175,14 +175,14 @@ describe('computePlacement', () => {
     const availH = mmToPt(297) - 2 * chrome - 2 * gap - mmToPt(30)
     expect(withTop.scale).toBeCloseTo(availH / 300, 8)
     expect(base.scale).toBeCloseTo((mmToPt(297) - 2 * chrome - 2 * gap) / 300, 8)
-    // Konten persegi di A4 tetap width-bound: skala tidak berubah walau
-    // tinggi tersedia menyusut (availH-withTop masih > availW).
+  // Square content on A4 stays width-bound: the scale does not change even though
+  // the available height shrinks (availH-withTop is still > availW).
     const squareBase = computePlacement(a4, content)
     const squareTop = computePlacement(a4, content, { extraTopMm: 30 })
     expect(squareTop.scale).toBe(squareBase.scale)
   })
 
-  it('contentBoxPt adalah halaman dikurangi chrome dua sisi', () => {
+  it('contentBoxPt is the page minus two-sided chrome', () => {
     const placement = computePlacement(a4, content)
     const chrome = mmToPt(SAFE_MARGIN_MM + BLEED_MM)
     expect(placement.contentBoxPt).toEqual({
@@ -195,19 +195,19 @@ describe('computePlacement', () => {
     expect(placement.bleedPt).toBeCloseTo(mmToPt(BLEED_MM), 8)
   })
 
-  it('lebar konten nol ditolak', () => {
+  it('zero content width is rejected', () => {
     expect(() =>
       computePlacement(a4, { minX: 0, minY: 0, maxX: 0, maxY: 10, width: 0, height: 10 }),
     ).toThrow('Layout bounding box must have positive width and height')
   })
 
-  it('kertas terlalu kecil untuk chrome ditolak', () => {
+  it('paper too small for the chrome is rejected', () => {
     const tiny = { kind: 'custom' as const, widthMm: 5, heightMm: 5 }
     expect(() => computePlacement(tiny, content)).toThrow('Paper too small')
   })
 })
 
-describe('mapper layout ke halaman', () => {
+describe('layout to page mapper', () => {
   const a4 = resolvePaper('a4')
   const placement = computePlacement(a4, {
     minX: 0,
@@ -218,12 +218,12 @@ describe('mapper layout ke halaman', () => {
     height: 100,
   })
 
-  it('layoutToPageX linear terhadap offset dan skala', () => {
+  it('layoutToPageX is linear in offset and scale', () => {
     expect(layoutToPageX(0, placement)).toBeCloseTo(placement.offsetXPt, 8)
     expect(layoutToPageX(40, placement)).toBeCloseTo(placement.offsetXPt + 40 * placement.scale, 8)
   })
 
-  it('layoutToPageY membalik sumbu Y ke arah halaman', () => {
+  it('layoutToPageY flips the Y axis toward the page direction', () => {
     expect(layoutToPageY(0, placement)).toBeCloseTo(
       placement.pageHeightPt - placement.offsetYPt,
       8,
@@ -231,7 +231,7 @@ describe('mapper layout ke halaman', () => {
     expect(layoutToPageY(10, placement)).toBeLessThan(layoutToPageY(0, placement))
   })
 
-  it('layoutScale mengalikan dengan skala penempatan', () => {
+  it('layoutScale multiplies by the placement scale', () => {
     expect(layoutScale(7, placement)).toBeCloseTo(7 * placement.scale, 8)
     expect(layoutScale(0, placement)).toBe(0)
   })
@@ -240,41 +240,41 @@ describe('mapper layout ke halaman', () => {
 describe('fitNameFont', () => {
   const linear = (text: string, sizePt: number) => text.length * 10 * (sizePt / 9)
 
-  it('nama muat tetap di ukuran dasar tanpa clamp', () => {
+  it('a name that fits stays at the base size without clamping', () => {
     const fit = fitNameFont('Ani', linear, 100)
     expect(fit).toEqual({ sizePt: 9, clamped: false, overflow: false })
   })
 
-  it('nama panjang mengecil dalam dekremen 0.5 pt sampai muat', () => {
-    // linear('Ani', 9pt) = 30pt; box 28pt memaksa decrement 9 → 8.5 → 8
-    // (8.5pt = 28.33pt masih lebar; 8pt = 26.67pt muat).
+  it('a long name shrinks in 0.5 pt decrements until it fits', () => {
+    // linear('Ani', 9pt) = 30pt; a 28pt box forces decrements 9 -> 8.5 -> 8
+    // (8.5pt = 28.33pt still too wide; 8pt = 26.67pt fits).
     const fit = fitNameFont('Ani', linear, 28)
     expect(fit.clamped).toBe(true)
     expect(fit.overflow).toBe(false)
     expect(fit.sizePt).toBe(8)
   })
 
-  it('nama sangat panjang mengunci di minPt dengan overflow', () => {
-    // Box 10pt: bahkan di minPt 4.5pt ('Ani' = 15pt) masih overflow.
+  it('a very long name locks at minPt with overflow', () => {
+    // 10pt box: even at minPt 4.5pt ('Ani' = 15pt) it still overflows.
     const fit = fitNameFont('Ani', linear, 10)
     expect(fit).toEqual({ sizePt: 4.5, clamped: true, overflow: true })
   })
 
-  it('minPt kustom non kelipatan 0.5 dikembalikan saat loop melampaui', () => {
-    // Box 27.8pt: loop 9 → 8.5 (28.33pt, masih lebar) → 8.0; 8.0 < minPt 8.2
-    // sehingga dikembalikan ke 8.2pt; measure(8.2pt) = 27.33pt tetap muat.
+  it('a custom non-multiple-of-0.5 minPt is returned when the loop overshoots', () => {
+    // 27.8pt box: loop 9 -> 8.5 (28.33pt, still too wide) -> 8.0; 8.0 < minPt 8.2
+    // so it is returned as 8.2pt; measure(8.2pt) = 27.33pt still fits.
     const fit = fitNameFont('Ani', linear, 27.8, 9, 8.2)
     expect(fit.clamped).toBe(true)
     expect(fit.sizePt).toBe(8.2)
     expect(fit.overflow).toBe(false)
   })
 
-  it('basePt kustom dipakai sebagai titik awal', () => {
+  it('a custom basePt is used as the starting point', () => {
     const fit = fitNameFont('Ani', linear, 1000, 22, 4.5)
     expect(fit).toEqual({ sizePt: 22, clamped: false, overflow: false })
   })
 
-  it('lebar box pas batas dianggap muat (bukan lebih besar)', () => {
+  it('a box width exactly at the limit counts as fitting (not greater)', () => {
     const fit = fitNameFont('Ani', linear, 90)
     expect(fit).toEqual({ sizePt: 9, clamped: false, overflow: false })
   })

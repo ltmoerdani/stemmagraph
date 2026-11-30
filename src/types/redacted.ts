@@ -1,29 +1,29 @@
 /**
- * Tipe payload anggota ter-redaksi (fase ii relationship privacy).
- * Modul PURE: union type dan type guard murni, NOL efek samping.
+ * Redacted member payload types (relationship privacy phase ii).
+ * PURE module: union type and pure type guard, ZERO side effects.
  *
- * Kontrak v261-ii: NOL sentuh relationship-privacy.ts, member-redaction.ts,
+ * v261-ii contract: DO NOT touch relationship-privacy.ts, member-redaction.ts,
  * viewer-relation.ts, exportPrivacyGate.ts, schema, lockfile, server/index.ts.
  *
- * Latar: read path server (v261-i) bisa mengembalikan NameOnlyMember (6 field)
- * untuk anggota yang visibilitasnya name-only, sehingga konsumsi client harus
- * aman terhadap payload subset: birthDate absen, gender dan generation
- * null-able.
+ * Background: the server read path (v261-i) can return NameOnlyMember (6
+ * fields) for members whose visibility is name-only, so client consumption
+ * must be safe against a subset payload: birthDate absent, gender and
+ * generation nullable.
  */
 
 import type { FamilyMemberRecord } from '../lib/adapters';
 import type { NameOnlyMember } from '../lib/privacy/member-redaction';
 
 /**
- * Payload anggota dari read path: bentuk penuh (FamilyMemberRecord) atau
- * bentuk redaksi name-only (NameOnlyMember, 6 field).
+ * Member payload from the read path: full shape (FamilyMemberRecord) or the
+ * name-only redacted shape (NameOnlyMember, 6 fields).
  */
 export type RedactedMemberPayload = FamilyMemberRecord | NameOnlyMember;
 
 /**
- * Type guard murni: membedakan NameOnlyMember dari FamilyMemberRecord.
- * Deteksi via absence kunci birthDate (NameOnlyMember tidak punya) PLUS
- * nullable gender/generation, sesuai kontrak v261-ii.
+ * Pure type guard: distinguishes NameOnlyMember from FamilyMemberRecord.
+ * Detects via absence of the birthDate key (NameOnlyMember does not have it)
+ * PLUS nullable gender/generation, per the v261-ii contract.
  */
 export function isNameOnlyMember(payload: RedactedMemberPayload): payload is NameOnlyMember {
   if (payload === null || typeof payload !== 'object') return false;

@@ -1,11 +1,11 @@
 /**
- * Lookup tabel validasi struktur GEDCOM 7 (STG v120-i fase i-b).
+ * GEDCOM 7 structure validation lookup table (STG v120-i phase i-b).
  *
- * Sumber data: hasil generator scripts/generate-gedcom-schema-tables.mjs
- * (src/lib/gedcom/schema/gedcom7-structures.json, dibaca sekali via import statis).
+ * Data source: the output of scripts/generate-gedcom-schema-tables.mjs
+ * (src/lib/gedcom/schema/gedcom7-structures.json, read once via a static import).
  *
- * Modul PURE: tanpa import server/, tanpa akses filesystem runtime selain
- * pembacaan JSON tersebut. Kunci root dokumen menggunakan string kosong ('').
+ * PURE module: no server/ imports, no runtime filesystem access other than
+ * reading that JSON. The document root key uses the empty string ('').
  */
 import tableJson from './schema/gedcom7-structures.json';
 
@@ -28,9 +28,9 @@ const substructures: Readonly<Record<string, Record<string, StructureEntry>>> =
 const payloads: Readonly<Record<string, string | null>> = table.payloads;
 
 /**
- * Cari entri substructure <tag> di bawah superstructure <superUri>.
- * Untuk root dokumen, pakai superUri = '' (string kosong).
- * Mengembalikan undefined bila kombinasi tidak dikenal.
+ * Finds the <tag> substructure entry under the <superUri> superstructure.
+ * For the document root, use superUri = '' (empty string).
+ * Returns undefined when the combination is unknown.
  */
 export function lookupStructure(
   superUri: string,
@@ -40,9 +40,9 @@ export function lookupStructure(
 }
 
 /**
- * Tipe payload untuk URI struktur (mis. 'https://gedcom.io/terms/v7/DATE'
- * mengembalikan URI type-Date). Null bila struktur tanpa payload atau
- * URI tidak ada di tabel.
+ * The payload type for a structure URI (e.g. 'https://gedcom.io/terms/v7/DATE'
+ * returns the type-Date URI). Null when the structure has no payload or the
+ * URI is not in the table.
  */
 export function payloadType(structureUri: string): string | null {
   return payloads[structureUri] ?? null;
@@ -56,9 +56,9 @@ function isKnownTag(tag: string): boolean {
 }
 
 /**
- * Penanda extension GEDCOM: tag berawalan underscore, atau kombinasi
- * tag/URI yang tidak dikenal di tabel. Extension TIDAK ditolak, hanya
- * dicatat sebagai extension oleh pemanggil.
+ * GEDCOM extension marker: a tag prefixed with an underscore, or a tag/URI
+ * combination unknown to the table. An extension is NOT rejected, only
+ * recorded as an extension by the caller.
  */
 export function isExtension(tagOrUri: string): boolean {
   if (tagOrUri.startsWith('_')) return true;

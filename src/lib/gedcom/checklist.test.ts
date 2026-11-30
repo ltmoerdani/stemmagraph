@@ -1,5 +1,5 @@
-// Test checklist round-trip GEDCOM 7 (STG v118-b).
-// Cakupan: struktur entri RT_CHECKLIST dan perilaku pure runChecklist().
+// GEDCOM 7 checklist round-trip test (STG v118-b).
+// Coverage: RT_CHECKLIST entry structure and the pure runChecklist() behaviour.
 import { describe, expect, it } from 'vitest';
 import {
   RT_CHECKLIST,
@@ -7,12 +7,12 @@ import {
   type ChecklistResultInput,
 } from './checklist';
 
-describe('struktur entri RT_CHECKLIST', () => {
-  it('memuat 11 entri checklist', () => {
+describe('RT_CHECKLIST entry structure', () => {
+  it('contains 11 checklist entries', () => {
     expect(RT_CHECKLIST).toHaveLength(11);
   });
 
-  it('id unik dan berformat RT-XX', () => {
+  it('ids are unique and formatted RT-XX', () => {
     const ids = RT_CHECKLIST.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) {
@@ -20,7 +20,7 @@ describe('struktur entri RT_CHECKLIST', () => {
     }
   });
 
-  it('setiap entri punya area, requirement, specQuote non-kosong', () => {
+  it('every entry has a non-empty area, requirement, and specQuote', () => {
     for (const entry of RT_CHECKLIST) {
       expect(entry.area.trim().length).toBeGreaterThan(0);
       expect(entry.requirement.trim().length).toBeGreaterThan(0);
@@ -28,7 +28,7 @@ describe('struktur entri RT_CHECKLIST', () => {
     }
   });
 
-  it('setiap specUrl URL valid ber-https di domain gedcom.io', () => {
+  it('every specUrl is a valid https URL on the gedcom.io domain', () => {
     for (const entry of RT_CHECKLIST) {
       const parsed = new URL(entry.specUrl);
       expect(parsed.protocol).toBe('https:');
@@ -37,7 +37,7 @@ describe('struktur entri RT_CHECKLIST', () => {
     }
   });
 
-  it('mencakup area DATE, SEX, CONT-CONC, XREF, FAM', () => {
+  it('covers the DATE, SEX, CONT-CONC, XREF, FAM areas', () => {
     const areas = new Set(RT_CHECKLIST.map((entry) => entry.area));
     expect(areas.has('DATE')).toBe(true);
     expect(areas.has('SEX')).toBe(true);
@@ -53,7 +53,7 @@ describe('runChecklist', () => {
     passed: true,
   }));
 
-  it('lulus penuh saat semua entri pass', () => {
+  it('passes fully when all entries pass', () => {
     const summary = runChecklist(allPass);
     expect(summary.allPassed).toBe(true);
     expect(summary.passedTotal).toBe(11);
@@ -64,7 +64,7 @@ describe('runChecklist', () => {
     }
   });
 
-  it('menandai gagal per area saat satu entri gagal', () => {
+  it('flags failure per area when one entry fails', () => {
     const results: ChecklistResultInput[] = allPass.map((result) =>
       result.id === 'RT-02' ? { ...result, passed: false } : result,
     );
@@ -76,7 +76,7 @@ describe('runChecklist', () => {
     expect(sexArea?.failedIds).toEqual([]);
   });
 
-  it('mengelompokkan beberapa kegagalan dalam satu area tanpa bocor ke area lain', () => {
+  it('groups several failures in one area without leaking into other areas', () => {
     const failing = new Set(['RT-01', 'RT-03', 'RT-04']);
     const results: ChecklistResultInput[] = allPass.map((result) => ({
       ...result,
@@ -89,7 +89,7 @@ describe('runChecklist', () => {
     expect(summary.passedTotal).toBe(8);
   });
 
-  it('menghitung entri tanpa hasil evaluasi sebagai gagal', () => {
+  it('counts entries with no evaluation result as failed', () => {
     const results: ChecklistResultInput[] = allPass.slice(0, 10);
     const summary = runChecklist(results);
     expect(summary.allPassed).toBe(false);
@@ -98,7 +98,7 @@ describe('runChecklist', () => {
     expect(famArea?.failedIds).toEqual(['RT-11']);
   });
 
-  it('tidak melempar exception pada input kosong', () => {
+  it('does not throw on empty input', () => {
     expect(() => runChecklist([])).not.toThrow();
     const summary = runChecklist([]);
     expect(summary.allPassed).toBe(false);
@@ -106,10 +106,10 @@ describe('runChecklist', () => {
     expect(summary.total).toBe(11);
   });
 
-  it('tidak melempar exception pada id tak dikenal dan passed non-boolean', () => {
+  it('does not throw on an unknown id and a non-boolean passed', () => {
     const weird: ChecklistResultInput[] = [
       { id: 'RT-01', passed: true },
-      { id: 'TIDAK-ADA', passed: true },
+      { id: 'UNKNOWN-ID', passed: true },
       { id: 'RT-05', passed: false },
     ];
     expect(() => runChecklist(weird)).not.toThrow();
@@ -117,13 +117,13 @@ describe('runChecklist', () => {
     expect(summary.passedTotal).toBe(1);
   });
 
-  it('pure: hasil identik saat dipanggil ulang dengan input sama', () => {
+  it('pure: identical result when called again with the same input', () => {
     const first = runChecklist(allPass);
     const second = runChecklist(allPass);
     expect(second).toEqual(first);
   });
 
-  it('pure: tidak memutasi array input', () => {
+  it('pure: does not mutate the input array', () => {
     const results: ChecklistResultInput[] = allPass.map((result) => ({ ...result }));
     const snapshot = JSON.parse(JSON.stringify(results)) as ChecklistResultInput[];
     runChecklist(results);

@@ -1,19 +1,20 @@
 /**
- * Test dedikasi route oldest-living v302 fase ii
+ * Dedicated oldest-living route tests v302 phase ii
  * (GET /api/v1/trees/:treeId/stats/oldest-living).
  *
- * Pola persis src/server/stats/family-size-api.test.ts (v288): prisma
- * di-mock penuh lewat vi.hoisted supaya server/index.ts bisa diimpor
- * tanpa DATABASE_URL dan tanpa generated prisma client. Server express
- * asli dilisten di port ephemeral (API_PORT) lalu diakses via fetch
- * native.
+ * Mirrors src/server/stats/family-size-api.test.ts (v288): prisma is fully
+ * mocked via vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL and without a generated prisma client. The real express
+ * server listens on an ephemeral port (API_PORT) and is reached through
+ * native fetch.
  *
- * AC kontrak kukuh v302: 401 challenge Bearer, 403 FORBIDDEN_TREE tanpa
- * WWW-Authenticate, 404 tree nihil, 200 urut age DESC hanya id ageYears,
- * topN default 10 integer 1 sampai 50 di luar rentang 400 INVALID_TOP_N,
- * isAlive false dikecualikan, birthDate null atau rusak dikecualikan
- * modul, privacyStatus private dikecualikan meski paling tua, shared
- * lolos, 304 mengulang ETag dan Cache-Control, 500 OLDEST_LIVING_API_ERROR.
+ * Firm contract ACs v302: 401 Bearer challenge, 403 FORBIDDEN_TREE without
+ * WWW-Authenticate, 404 for an empty tree, 200 sorted by age DESC exposing
+ * only id and ageYears, topN defaulting to 10 as an integer from 1 to 50
+ * with out-of-range values answering 400 INVALID_TOP_N, isAlive false
+ * excluded, birthDate null or malformed excluded by the module,
+ * privacyStatus private excluded even when oldest, shared included, 304
+ * replaying ETag and Cache-Control, 500 OLDEST_LIVING_API_ERROR.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -81,7 +82,7 @@ function member(id: string, birthDate: string | null, opts: Partial<MemberRow> =
   return { id, birthDate, isAlive: true, privacyStatus: null, ...opts };
 }
 
-/** Umur penuh tahun anniversary-aware, formula sama dengan modul pure. */
+/** Full age in years, anniversary-aware, same formula as the pure module. */
 function expectedAge(birth: string, now: Date): number {
   const [y, m, d] = birth.split('-').map(Number);
   let age = now.getUTCFullYear() - (y as number);
@@ -109,7 +110,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -123,7 +124,7 @@ afterAll(async () => {
 });
 
 describe('v302 oldest-living endpoint', () => {
-  it('401 tanpa kredensial dengan header WWW-Authenticate: Bearer', async () => {
+  it('401 without credentials with a WWW-Authenticate: Bearer header', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     const { status, wwwAuthenticate } = await get(PATH);
@@ -131,7 +132,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 bukan anggota tanpa header WWW-Authenticate', async () => {
+  it('403 for a non-member without a WWW-Authenticate header', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -141,7 +142,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(wwwAuthenticate).toBeNull();
   });
 
-  it('404 ketika tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -149,7 +150,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(body['code']).toBe('NOT_FOUND');
   });
 
-  it('200 happy path multi anggota urut age DESC, entry hanya id dan ageYears', async () => {
+  it('200 happy path with multiple members sorted by age DESC, entries expose only id and ageYears', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       member('a1', '1930-01-15'),
@@ -173,7 +174,7 @@ describe('v302 oldest-living endpoint', () => {
     }
   });
 
-  it('200 query prisma select minimal id birthDate isAlive privacyStatus tanpa relasi', async () => {
+  it('200 prisma query selects the minimal id birthDate isAlive privacyStatus without relations', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     await get(PATH, { authorization: authHeader('user-1') });
@@ -183,7 +184,7 @@ describe('v302 oldest-living endpoint', () => {
     });
   });
 
-  it('200 topN default 10 memotong 12 kandidat menjadi 10 teratas', async () => {
+  it('200 default topN 10 trims 12 candidates to the top 10', async () => {
     mockGuardAman();
     const rows: MemberRow[] = [];
     for (let i = 1; i <= 12; i += 1) {
@@ -199,7 +200,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(results[9]?.id).toBe('m10');
   });
 
-  it('200 topN valid memotong hasil (topN 2 dari 4 kandidat)', async () => {
+  it('200 a valid topN trims the result (topN 2 of 4 candidates)', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       member('a1', '1930-01-15'),
@@ -214,7 +215,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(results.map((r) => r.id)).toEqual(['a1', 'a2']);
   });
 
-  it('200 topN batas bawah 1 dan batas atas 50 keduanya valid', async () => {
+  it('200 topN lower bound 1 and upper bound 50 are both valid', async () => {
     mockGuardAman();
     const rows = [member('a1', '1930-01-15'), member('a2', '1945-06-10')];
     prismaMock.familyMember.findMany.mockResolvedValue(rows);
@@ -258,7 +259,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(body['code']).toBe('INVALID_TOP_N');
   });
 
-  it('200 kandidat isAlive false dikecualikan dari hasil', async () => {
+  it('200 a candidate with isAlive false is excluded from the result', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       member('dead1', '1900-01-01', { isAlive: false }),
@@ -272,7 +273,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(JSON.stringify(body)).not.toContain('dead1');
   });
 
-  it('200 birthDate null atau rusak dikecualikan modul, route tetap 200', async () => {
+  it('200 a null or malformed birthDate is excluded by the module, the route still answers 200', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       member('x1', null),
@@ -287,7 +288,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(results[0]?.id).toBe('v1');
   });
 
-  it('200 privacyStatus private dikecualikan meski paling tua', async () => {
+  it('200 privacyStatus private is excluded even when oldest', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       member('old-private', '1900-01-01', { privacyStatus: 'private' }),
@@ -301,7 +302,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(JSON.stringify(body)).not.toContain('old-private');
   });
 
-  it('200 privacyStatus shared lolos masuk hasil', async () => {
+  it('200 privacyStatus shared is included in the result', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       member('s1', '1931-02-02', { privacyStatus: 'shared' }),
@@ -312,7 +313,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(results).toEqual([{ id: 's1', ageYears: expectedAge('1931-02-02', new Date()) }]);
   });
 
-  it('304 mengulang ETag dan Cache-Control saat If-None-Match cocok, kuat maupun weak prefix', async () => {
+  it('304 replays ETag and Cache-Control when If-None-Match matches, strong or weak prefix', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([
       member('a1', '1930-01-15'),
@@ -331,7 +332,7 @@ describe('v302 oldest-living endpoint', () => {
     expect(third.status).toBe(304);
   });
 
-  it('500 saat prisma findMany reject dengan code OLDEST_LIVING_API_ERROR', async () => {
+  it('500 when prisma findMany rejects, with code OLDEST_LIVING_API_ERROR', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockRejectedValue(new Error('db down'));
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });

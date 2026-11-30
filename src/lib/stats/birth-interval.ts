@@ -1,36 +1,32 @@
 /**
- * Birth interval (v359 fase i): modul PURE untuk statistik
- * demografi keluarga, pilar 2 VISION-stemmagraph. Metrik:
- * jarak antar kelahiran kandung berurutan dalam satu family
- * (sibling-to-sibling spacing), ukuran standar demografi
- * keluarga. Jangkar konsep: literatur birth spacing.
+ * Birth interval (v359 phase i): pure module for family demography
+ * statistics, pillar 2 of VISION-stemmagraph. Metric: the spacing between
+ * consecutive biological births within one family (sibling-to-sibling
+ * spacing), a standard family-demography measure. Concept anchor: the birth
+ * spacing literature.
  *
- * Beda substansi dari v308 fertility-span (merged): v308
- * mengukur rentang TOTAL per family (earliest ke latest,
- * spanDays spanMonths) dan butuh minimal 2 anak untuk span
- * nonzero. v359 mengukur DISTRIBUSI jarak pasangan kelahiran
- * BERURUTAN (n-1 interval dari n anak), output histogram
- * interval ber-index bucket bulan via summarizeIntervals.
- * Dua anak dengan jarak sama menghasilkan v308 span identik
- * dengan dua pasang anak berjarak beda; v359 membedah
- * struktur internalnya.
+ * Substantive difference from v308 fertility-span (merged): v308 measures the
+ * TOTAL span per family (earliest to latest, spanDays spanMonths) and needs
+ * at least 2 children for a non-zero span. v359 measures the DISTRIBUTION of
+ * spacings between CONSECUTIVE births (n-1 intervals from n children), a
+ * month-bucket interval histogram via summarizeIntervals. Two children with
+ * the same gap produce a v308 span identical to two child pairs with
+ * different gaps; v359 dissects the internal structure.
  *
- * Definisi:
- * - Per family: childBirthDates diparse strict YYYY-MM-DD,
- *   diurut asc by serial UTC (sort stabil, tanggal duplikat
- *   sah dengan interval 0 hari, tidak dibuang). Interval i
- *   adalah pasangan berurutan (i-1, i); n anak menghasilkan
- *   n-1 interval.
- * - intervalsDays: selisih serial UTC dibulatkan (86400000).
- * - intervalsMonths: whole months pola spanWholeMonths
- *   fertility-span (anniversary reached), minimal 0.
- * - childCount < 2: intervalCount 0 dan array kosong, TIDAK
- *   throw. Family output diurut by familyId localeCompare.
- * - Deterministik: urutan output mengikuti input family,
- *   tanpa random, tanpa I/O. Date.UTC hanya untuk serial.
- * - Parsing strict: pelanggaran format, kalender, atau
- *   struktur input dilempar Error ber-index prefiks
- *   birth-interval, bukan difilter diam-diam.
+ * Definitions:
+ * - Per family: childBirthDates are parsed strict YYYY-MM-DD, sorted asc by
+ * UTC serial (stable sort, duplicate dates are valid with a 0-day interval,
+ * not discarded). Interval i is the consecutive pair (i-1, i); n children
+ * produce n-1 intervals.
+ * - intervalsDays: UTC serial difference rounded (86400000).
+ * - intervalsMonths: whole months, spanWholeMonths pattern from
+ * fertility-span (anniversary reached), minimum 0.
+ * - childCount < 2: intervalCount 0 and an empty array, NO throw. Family
+ * output is sorted by familyId localeCompare.
+ * - Deterministic: output order follows the input family, no random, no I/O.
+ * Date.UTC is used only for the serial.
+ * - Strict parsing: format, calendar, or input structure violations throw an
+ * indexed Error prefixed with birth-interval, not silently filtered.
  */
 
 export interface BirthIntervalFamilyInput {

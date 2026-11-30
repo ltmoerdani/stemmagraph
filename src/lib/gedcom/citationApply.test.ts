@@ -1,7 +1,7 @@
-// Test citationApply (v155-ii): adapter palsu in-memory tanpa DB nyata.
-// Kasus: happy per eventKind, skip xref unknown/no-xref, idempoten Source,
-// never throws adapter error, regresi perilaku lama (io tidak disediakan),
-// dan urutan fase member lalu relations lalu citations.
+// Test citationApply (v155-ii): fake in-memory adapter with no real DB.
+// Cases: happy path per eventKind, unknown/no-xref skips, idempotent Source,
+// never-throws adapter errors, regression of the old behaviour (no io
+// provided), and phase order: members, then relations, then citations.
 
 import { describe, expect, it } from 'vitest'
 import { applyImportPlan } from './applyImportPlan'
@@ -11,7 +11,7 @@ import { applyCitationPlan } from './citationApply'
 import type { CitationApplyIO, EventCitationLinkSpec } from './citationApply'
 import type { CitationPlanEntry } from './citationPlan'
 
-/** Member plan minimal; field opsional dibiarkan kosong. */
+/** Minimal plan member; optional fields left empty. */
 function member(xref: string | undefined, name: string | undefined): PlannedMember {
   return {
     xref,
@@ -24,7 +24,7 @@ function member(xref: string | undefined, name: string | undefined): PlannedMemb
   }
 }
 
-/** Plan dengan arrays wajib; skipped tidak dipakai di level apply. */
+/** Plan with the required arrays; skipped is unused at the apply level. */
 function plan(
   members: PlannedMember[],
   relationships: ImportPlan['relationships'] = [],
@@ -32,7 +32,7 @@ function plan(
   return { members, relationships, skipped: [] }
 }
 
-/** Entry rencana sitasi minimal dengan nilai opsional eksplisit. */
+/** Minimal citation plan entry with optional values made explicit. */
 function entry(partial: Partial<CitationPlanEntry> & {
   eventKind: CitationPlanEntry['eventKind']
   sourcePointer: string
@@ -47,7 +47,7 @@ function entry(partial: Partial<CitationPlanEntry> & {
   }
 }
 
-/** Resolver dari map sederhana; bentuk wiring layer fase berikutnya. */
+/** Resolver over a simple map; the shape of the next wiring phase. */
 const memberMap = new Map([
   ['@I1@', 'db-m1'],
   ['@I2@', 'db-m2'],
@@ -77,7 +77,7 @@ interface CitationCall {
   }
 }
 
-/** Satu panggilan upsertEventCitationLink yang tercatat oleh adapter palsu. */
+/** One upsertEventCitationLink call recorded by the fake adapter. */
 interface EventLinkCall {
   treeId: string
   spec: EventCitationLinkSpec
@@ -85,17 +85,17 @@ interface EventLinkCall {
 
 interface FakeCiteIO {
   io: CitationApplyIO | undefined
-  /** Log gabungan fase: 'source:@S1@:src-1' lalu 'citation:@S1@:BIRTH:db-m1:cit-1'. */
+  /** Combined phase log: 'source:@S1@:src-1' then 'citation:@S1@:BIRTH:db-m1:cit-1'. */
   log: string[]
   sourceCalls: SourceCall[]
   citationCalls: CitationCall[]
-  /** v381 AC2: panggilan link join LifeEventCitation, urut pemanggilan. */
+  /** v381 AC2: one join link call per LifeEventCitation, in call order. */
   linkCalls: EventLinkCall[]
 }
 
 /**
- * Adapter palsu: Source id 'src-N', Citation id 'cit-N'. Kegagalan dipicu
- * lewat daftar pointer source atau pointer+eventType sitasi.
+ * Fake adapter: Source id 'src-N', Citation id 'cit-N'. Failures are triggered
+ * through the source pointer list or the citation pointer+eventType list.
  */
 function makeFakeCiteIO(opts: {
   failSourcePointers?: string[]
@@ -138,7 +138,7 @@ function makeFakeCiteIO(opts: {
 }
 
 describe('applyCitationPlan', () => {
-  it('happy BIRT: source dibuat, citation terikat member tunggal', async () => {
+  it('happy BIRT: source created, citation bound to a single member', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [entry({ memberId: '@I1@', eventKind: 'BIRT', sourcePointer: '@S1@', page: 'p. 12', quay: '3', note: 'catatan' })],
@@ -166,7 +166,7 @@ describe('applyCitationPlan', () => {
     expect(report.failedCitations).toEqual([])
   })
 
-  it('happy DEAT: eventType DEATH, member tunggal', async () => {
+  it('happy DEAT: eventType DEATH, single member', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [entry({ memberId: '@I2@', eventKind: 'DEAT', sourcePointer: '@S2@' })],
@@ -182,7 +182,7 @@ describe('applyCitationPlan', () => {
     })
   })
 
-  it('happy MARR: partnerMemberId terisi dari resolver FAM', async () => {
+  it('happy MARR: partnerMemberId is filled from the FAM resolver', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [entry({ relationId: '@F1@', eventKind: 'MARR', sourcePointer: '@S3@' })],
@@ -198,7 +198,7 @@ describe('applyCitationPlan', () => {
     expect(report.createdCitations[0].xref).toBe('@F1@')
   })
 
-  it('happy DIV: eventType DIVORCE dengan partner', async () => {
+  it('happy DIV: eventType DIVORCE with a partner', async () => {
     const fake = makeFakeCiteIO()
     await applyCitationPlan(
       [entry({ relationId: '@F1@', eventKind: 'DIV', sourcePointer: '@S4@' })],
@@ -213,7 +213,7 @@ describe('applyCitationPlan', () => {
     })
   })
 
-  it('skip unknown member xref (BIRT), alasan unknown-xref, adapter tak dipanggil', async () => {
+  it('skip unknown member xref (BIRT), reason unknown-xref, adapter not called', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [entry({ memberId: '@I9@', eventKind: 'BIRT', sourcePointer: '@S1@' })],
@@ -228,7 +228,7 @@ describe('applyCitationPlan', () => {
     expect(fake.citationCalls).toHaveLength(0)
   })
 
-  it('skip unknown FAM xref (MARR), tanpa lempar', async () => {
+  it('skip unknown FAM xref (MARR), without throwing', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [entry({ relationId: '@F9@', eventKind: 'MARR', sourcePointer: '@S1@' })],
@@ -242,7 +242,7 @@ describe('applyCitationPlan', () => {
     expect(fake.citationCalls).toHaveLength(0)
   })
 
-  it('skip entry tanpa xref sama sekali, alasan no-xref', async () => {
+  it('skip an entry without any xref, reason no-xref', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [entry({ eventKind: 'BIRT', sourcePointer: '@S1@' })],
@@ -256,7 +256,7 @@ describe('applyCitationPlan', () => {
     expect(fake.citationCalls).toHaveLength(0)
   })
 
-  it('idempoten Source: pointer sama dua entry, upsertSource sekali, sitasi dua', async () => {
+  it('idempotent Source: same pointer in two entries, upsertSource once, two citations', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [
@@ -274,7 +274,7 @@ describe('applyCitationPlan', () => {
     expect(fake.citationCalls[1].spec.sourceId).toBe('src-1')
   })
 
-  it('never throws: upsertSource error tercatat, entry lanjut, tanpa lempar', async () => {
+  it('never throws: upsertSource error recorded, entry continues, no throw', async () => {
     const fake = makeFakeCiteIO({ failSourcePointers: ['@SBAD@'] })
     const report = await applyCitationPlan(
       [
@@ -289,11 +289,11 @@ describe('applyCitationPlan', () => {
       { pointer: '@SBAD@', error: 'boom-source:@SBAD@' },
     ])
     expect(report.createdCitations.map((c) => c.sourcePointer)).toEqual(['@SOK@'])
-    // Entry pertama tidak meninggalkan sitasi; entry kedua sukses.
+    // The first entry leaves no citation behind; the second entry succeeds.
     expect(report.skippedCitations).toEqual([])
   })
 
-  it('never throws: upsertCitation error tercatat, entry lanjut', async () => {
+  it('never throws: upsertCitation error is recorded, the entry continues', async () => {
     const fake = makeFakeCiteIO({ failCitationPointers: ['@SBAD@'] })
     const report = await applyCitationPlan(
       [
@@ -315,8 +315,8 @@ describe('applyCitationPlan', () => {
     expect(report.createdCitations.map((c) => c.sourcePointer)).toEqual(['@SOK@'])
   })
 
-  it('regresi: io sitasi tidak disediakan, laporan kosong jujur, rantai lama tak berubah', async () => {
-    // Perilaku lama: applyImportPlan berjalan normal tanpa io sitasi.
+  it('regression: citation io not provided, honest empty report, old chain unchanged', async () => {
+    // Old behaviour: applyImportPlan runs normally without citation io.
     const logMember: string[] = []
     const logRelation: string[] = []
     const planIo: ImportApplyIO = {
@@ -355,7 +355,7 @@ describe('applyCitationPlan', () => {
     })
   })
 
-  it('urutan fase: member dulu, lalu relations, lalu citations (log gabungan)', async () => {
+  it('phase order: members first, then relations, then citations (combined log)', async () => {
     const log: string[] = []
     const mem = new Map<string, string>()
     const fam = new Map<string, [string, string]>()
@@ -396,9 +396,9 @@ describe('applyCitationPlan', () => {
     )
     expect(applyReport.createdMembers).toHaveLength(2)
     expect(report.createdCitations).toHaveLength(2)
-    // Source idempoten lintas entry dalam satu run.
+    // Source ids are idempotent across entries within one run.
     expect(fake.sourceCalls).toHaveLength(1)
-    // Seluruh log fase 1-2 mendahului log fase sitasi.
+    // The whole phase 1-2 log precedes the citation phase log.
     const combined = [...log, ...fake.log]
     const relationIdx = combined.findIndex((l) => l.startsWith('relation:'))
     const sourceIdx = combined.findIndex((l) => l.startsWith('source:'))
@@ -408,7 +408,7 @@ describe('applyCitationPlan', () => {
     expect(citationIdx).toBeGreaterThan(sourceIdx)
   })
 
-  it('v381 AC2: satu sitasi per event TANPA link join (perilaku existing)', async () => {
+  it('v381 AC2: one citation per event WITHOUT a join link (existing behaviour)', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [entry({ memberId: '@I1@', eventKind: 'BIRT', sourcePointer: '@S1@' })],
@@ -421,7 +421,7 @@ describe('applyCitationPlan', () => {
     expect(report.linkedEventCitations).toBe(0)
   })
 
-  it('v381 AC2: BIRT dua SOUR, join LifeEventCitation order 0 dan 1', async () => {
+  it('v381 AC2: BIRT with two SOUR, join LifeEventCitation order 0 and 1', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [
@@ -452,13 +452,13 @@ describe('applyCitationPlan', () => {
     })
   })
 
-  it('v381 AC2: MARR dua SOUR dengan partner, idempoten kunci event', async () => {
+  it('v381 AC2: MARR with two SOUR and a partner, event key idempotent', async () => {
     const fake = makeFakeCiteIO()
     const report = await applyCitationPlan(
       [
         entry({ relationId: '@F1@', eventKind: 'MARR', sourcePointer: '@S1@' }),
         entry({ relationId: '@F1@', eventKind: 'MARR', sourcePointer: '@S2@' }),
-        // Sitasi event berbeda (DIV) tidak boleh tercampur agregasi MARR.
+        // Citations of a different event (DIV) must not mix into the MARR aggregation.
         entry({ relationId: '@F1@', eventKind: 'DIV', sourcePointer: '@S3@' }),
       ],
       resolvers.resolveMember,
@@ -466,13 +466,13 @@ describe('applyCitationPlan', () => {
       fake.io,
     )
     expect(report.createdCitations).toHaveLength(3)
-    // Hanya MARR yang multi-citation; DIV single tidak dilink.
+    // Only MARR is multi-citation; a single DIV is not linked.
     expect(report.linkedEventCitations).toBe(2)
     expect(fake.linkCalls.every((c) => c.spec.eventType === 'MARRIAGE')).toBe(true)
     expect(fake.linkCalls.every((c) => c.spec.partnerMemberId === 'db-m2')).toBe(true)
   })
 
-  it('v381 AC2: kegagalan link join tercatat, never throws', async () => {
+  it('v381 AC2: join link failure is recorded, never throws', async () => {
     const log: string[] = []
     let seq = 0
     const io: CitationApplyIO = {
@@ -507,7 +507,7 @@ describe('applyCitationPlan', () => {
     expect(log).toEqual(['ok:0'])
   })
 
-  it('v381 AC2: io tanpa upsertEventCitationLink tetap jalan tanpa join', async () => {
+  it('v381 AC2: io without upsertEventCitationLink still works without joins', async () => {
     const fake = makeFakeCiteIO()
     const legacyIo: CitationApplyIO = {
       treeId: fake.io!.treeId,

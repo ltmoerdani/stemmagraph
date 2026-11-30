@@ -1,10 +1,11 @@
 /**
- * Test dedikasi v400 AC5: pass rotasi otomatis token ICS
- * (runIcsTokenRotationPass di server/digest.ts, pola scheduler digest
- * v387). Prisma di-mock lewat vi.hoisted, pola calendar-ics-api.test.
- * Cakupan: tree lewat umur 90 hari dirotasi (prev + timestamp tersimpan
- * seperti route rotate), tree muda diabaikan, fallback createdAt bila
- * rotatedAt null, pass idempoten, kegagalan satu tree terisolasi.
+ * Dedicated v400 AC5 tests: the automatic ICS token rotation pass
+ * (runIcsTokenRotationPass in server/digest.ts, following the v387 digest
+ * scheduler pattern). Prisma is mocked via vi.hoisted, mirroring
+ * calendar-ics-api.test. Coverage: a tree past 90 days of age is rotated
+ * (prev + timestamp stored like the rotate route), a young tree is ignored,
+ * createdAt fallback when rotatedAt is null, the pass is idempotent, and one
+ * tree's failure stays isolated.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,7 +42,7 @@ beforeEach(() => {
 });
 
 describe('runIcsTokenRotationPass (v400 AC4)', () => {
-  it('query menyaring umur di WHERE: cutoff = now minus 90 hari, hanya tree berfeed aktif', async () => {
+  it('the query filters age in WHERE: cutoff = now minus 90 days, only trees with an active feed', async () => {
     prismaMock.familyTree.findMany.mockResolvedValue([]);
     const summary = await runIcsTokenRotationPass(NOW);
     expect(summary).toEqual({ rotated: 0, skipped: 0, failed: 0 });
@@ -55,7 +56,7 @@ describe('runIcsTokenRotationPass (v400 AC4)', () => {
     expect(prismaMock.familyTree.update).not.toHaveBeenCalled();
   });
 
-  it('tree lewat umur 91 hari dirotasi: prev + timestamp tersimpan, tree muda diabaikan', async () => {
+  it('a tree past 91 days of age is rotated: prev + timestamp stored, young trees ignored', async () => {
     const tua = row('tree-tua', 91, true);
     const muda = row('tree-muda', 10, true);
     prismaMock.familyTree.findMany.mockResolvedValue([tua, muda]);
@@ -73,7 +74,7 @@ describe('runIcsTokenRotationPass (v400 AC4)', () => {
     expect(args.data.icsFeedRotatedAt.getTime()).toBe(NOW.getTime());
   });
 
-  it('fallback createdAt bila icsFeedRotatedAt null: tua dari createdAt dirotasi, muda tidak', async () => {
+  it('createdAt fallback when icsFeedRotatedAt is null: old by createdAt rotates, young does not', async () => {
     const tua = row('tree-lama', 91, false);
     const muda = row('tree-baru', 10, false);
     prismaMock.familyTree.findMany.mockResolvedValue([tua, muda]);
@@ -83,7 +84,7 @@ describe('runIcsTokenRotationPass (v400 AC4)', () => {
     expect(args.where.id).toBe('tree-lama');
   });
 
-  it('idempoten: pass berulang pada now sama tidak merotasi ulang token yang baru dirotasi', async () => {
+  it('idempotent: repeating the pass at the same now does not re-rotate a freshly rotated token', async () => {
     const rows: TreeRow[] = [row('tree-tua', 91, true)];
     prismaMock.familyTree.findMany.mockResolvedValue(rows);
     prismaMock.familyTree.update.mockImplementation(async (args: { where: { id: string }; data: { icsFeedRotatedAt: Date } }) => {
@@ -98,7 +99,7 @@ describe('runIcsTokenRotationPass (v400 AC4)', () => {
     expect(prismaMock.familyTree.update).toHaveBeenCalledTimes(1);
   });
 
-  it('kegagalan satu tree tidak menghentikan pass (isolasi per baris)', async () => {
+  it('one tree failure does not stop the pass (per-row isolation)', async () => {
     const rusak = row('tree-rusak', 91, true);
     const sehat = row('tree-sehat', 95, true);
     prismaMock.familyTree.findMany.mockResolvedValue([rusak, sehat]);

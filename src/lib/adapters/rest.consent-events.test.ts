@@ -1,8 +1,8 @@
 /**
- * Test wiring v411 AC2: getSelfConsentEvents di ConsentSelfApi RestAdapter.
- * Route GET /members/:memberId/consent/self/events membawa array records;
- * adapter meneruskan tanpa unwrap berlebihan; absent collection jadi [].
- * Pola rest.consent.test.ts.
+ * v411 AC2 wiring test: getSelfConsentEvents on the RestAdapter ConsentSelfApi.
+ * The GET /members/:memberId/consent/self/events route carries a records
+ * array; the adapter passes it through without excessive unwrapping; an
+ * absent collection becomes []. Same pattern as rest.consent.test.ts.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { RestAdapter } from './rest.adapter';
@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe('RestAdapter getSelfConsentEvents (v411 AC2)', () => {
-  it('GET route events dan balikan array records utuh', async () => {
+  it('GETs the events route and returns the records array intact', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       json(200, {
         records: [
@@ -42,7 +42,7 @@ describe('RestAdapter getSelfConsentEvents (v411 AC2)', () => {
     expect(init.method).toBe('GET');
   });
 
-  it('body nihil atau records absen: fallback array kosong tanpa crash', async () => {
+  it('empty body or missing records: falls back to an empty array without crashing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, {})));
     const result = await makeAdapter().getSelfConsentEvents('m1');
     expect(result.records).toEqual([]);

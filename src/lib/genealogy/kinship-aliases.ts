@@ -11,8 +11,8 @@ export interface AliasEntry {
 }
 
 /**
- * Alias kekerabatan KBBI edisi III (mirror kbbi.web.id, akses 2026-09-25).
- * Sumber: notes 390 sampai 401. Jangan tambah atau kurangi lema tanpa revisi notes.
+ * KBBI third edition kinship aliases (mirror kbbi.web.id, accessed 2026-09-25).
+ * Source: notes 390 until 401. Do not add or remove lemmas without revising notes.
  */
 export const KINSHIP_ALIASES: Record<string, AliasEntry> = {
   adinda: {
@@ -705,11 +705,11 @@ export const KINSHIP_ALIASES: Record<string, AliasEntry> = {
 }
 
 /**
- * Alias kekerabatan regional: map region ke map key ke AliasEntry.
- * Regional TIDAK menambah key map utama KINSHIP_ALIASES sehingga aliasKinds tetap.
- * Karo kaka: dua sumber, Wiktionary ID entri btx dengan audio penutur
- * LL-Q33012 btx HaidirAndiNovianto-kaka.wav plus Kamus Bahasa Karo Indonesia 2001
- * OCR hlm 61 97 105 110, referensi notes/446.
+ * Alias kinship regional: map region to the map key to AliasEntry.
+ * Regional not add key main map KINSHIP_ALIASES so that aliasKinds remains.
+ * Karo kaka: TWO SOURCES, Wiktionary ID entry btx with audio speaker
+ * LL-Q33012 btx HaidirAndiNovianto-kaka.wav plus Dictionary Language Karo Indonesia 2001
+ * OCR p. 61 97 105 110, reference notes/446.
  */
 export const KINSHIP_ALIASES_REGIONAL: Record<string, Record<string, AliasEntry>> = {
   Karo: {
@@ -1051,7 +1051,7 @@ export const KINSHIP_ALIASES_REGIONAL: Record<string, Record<string, AliasEntry>
   },
 }
 
-/** Normalisasi frasa: trim, lowercase, buang titik tengah, rapat spasi ganda. */
+/** Normalization phrase: trim, lowercase, buang middle dot, meeting double space. */
 function normalize(phrase: string): string {
   return phrase
     .trim()

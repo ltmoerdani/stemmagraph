@@ -1,17 +1,17 @@
-# Kontrak GOAL v354-STG-FAMILY-STATUS fase i
+# GOAL Contract v354-STG-FAMILY-STATUS Phase I
 
-- Project: Stemmagraph (T0d statistik). Prioritas #2. Base: origin/develop 6c9aa79 (merge v352).
-- Jangkar resmi: wt_statistic.php getFamilyStatusData baris 267 yang mendelegasikan familyRepository::classifyLivingIndividuals. Semantik resmi: breakdown marital status untuk donut chart living individuals, precedence klasifikasi current > divorced > widowed > single, empat slice yang jumlahnya tepat sama dengan total living individuals tanpa clamping, tiap entri berisi label string, value int, class string.
-- Anti-dup: grep MaritalBucket, familyStatus, family-status, maritalBucket NIHIL di src/lib/stats dan server. Field maritalStatus di schema.prisma baris 135 dipakai hanya di jalur GEDCOM import/export dan share/privacy, nihil modul statistik. GOAL_HISTORY nihil v354, drafts nihil v354. BERSIH.
-- Scope: TEPAT 2 berkas BARU di src/lib/stats/: family-status.ts + family-status.test.ts. Dilarang sentuh berkas lain, lockfile, server.
-- API modul (pure, deterministik, tanpa any):
+- Project: Stemmagraph (T0d statistics). Priority #2. Base: origin/develop 6c9aa79 (merge v352).
+- Official anchor: wt_statistic.php getFamilyStatusData line 267 which delegates to familyRepository::classifyLivingIndividuals. Official semantics: marital status breakdown for a donut chart of living individuals, classification precedence current > divorced > widowed > single, four slices whose sum is exactly the total number of living individuals without clamping, each entry holds a string label, an int value, and a string class.
+- Anti-Duplicate Check: grep MaritalBucket, familyStatus, family-status, maritalBucket returns NONE in src/lib/stats and server. The maritalStatus field in schema.prisma line 135 is used only on the GEDCOM import/export path and for share/privacy, NONE in a statistics module. GOAL_HISTORY has NONE for v354, drafts have NONE for v354. CLEAN.
+- Scope: EXACTLY 2 NEW files in src/lib/stats/: family-status.ts + family-status.test.ts. FORBIDDEN to touch other files, the lockfile, the server.
+- Module API (pure, deterministic, without any):
   - computeFamilyStatus(entries: unknown): FamilyStatusResult
-  - input: array entri ber-index; tiap entri harus objek dengan field maritalStatus string. Entri tidak memenuhi kontrak = LEMPAR Error (prefiks pesan family-status:) untuk: input bukan array, entri bukan objek ber-index, maritalStatus bukan string, atau nilai tidak termasuk empat kanonik (married, single, widowed, divorced) setelah trim dan lowercase.
+  - input: an array of indexed entries; each entry must be an object with a string field maritalStatus. Entries that do not satisfy the contract THROW an Error (message prefix family-status:) for: input not an array, entry not an object with an index, maritalStatus not a string, or a value not among the four canonical ones (married, single, widowed, divorced) after trim and lowercase.
   - FamilyStatusResult: { total: number, classes: Array<{ label: string, value: number, kind: FamilyStatusKind }> }
   - FamilyStatusKind = 'married' | 'single' | 'widowed' | 'divorced'.
-  - Output SELALU empat entri urutan tetap: Married, Single, Widowed, Divorced (mirror jangkar webtrees yang memancarkan empat bucket dengan ?? 0). Array kosong menghasilkan total 0 dan empat entri bernilai 0.
-  - total = penjumlahan value empat entri.
-  - Keputusan desain PM: properti class PHP tidak direplikasi karena terikat presentasi, diganti kind TypeScript padanan semantiknya (konsisten keputusan v353).
-- Test: vitest minimal 15 kasus: kosong (empat entri zero, total 0), satu entri married, satu entri single, satu entri widowed, satu entri divorced, campuran dua kind, campuran empat kind, total akurat, case-insensitive (MARRIED, Widowed), trim spasi (spasi pinggir single), throw input bukan array, throw entri bukan objek, throw maritalStatus bukan string, throw nilai tak dikenal (engaged), urutan output tetap married single widowed divorced.
-- Gates: npm ci, npx vitest run berkas baru (lulus penuh), npm run build rc 0, npx tsc --noEmit rc 0, npx eslint kedua berkas rc 0, em dash 0 di diff, baseline genealogy tidak boleh turun.
-- Proses: komit dini menit 5 sampai 10, push origin cabang improve/stg-v354-family-status. DILARANG merge sendiri ke develop (pelanggaran v318-v320 v336 v338 dicatat). Dilarang sentuh main dan staging. Lapor: repo, berkas diubah, hasil gates, nama cabang.
+  - Output ALWAYS four entries in a fixed order: Married, Single, Widowed, Divorced (mirroring the webtrees anchor that emits four buckets with ?? 0). An empty array produces total 0 and four entries with value 0.
+  - total = the sum of the values of the four entries.
+  - PM design decision: the PHP class property is not replicated because it is tied to presentation, replaced by a TypeScript kind as its semantic counterpart (consistent with the v353 decision).
+- Test: vitest at least 15 cases: empty (four zero entries, total 0), one married entry, one single entry, one widowed entry, one divorced entry, a mix of two kinds, a mix of four kinds, accurate total, case-insensitive (MARRIED, Widowed), space trim (surrounding spaces around single), throw input not an array, throw entry not an object, throw maritalStatus not a string, throw unknown value (engaged), output order stays married single widowed divorced.
+- Gates: npm ci, npx vitest run on the new file (fully passes), npm run build rc 0, npx tsc --noEmit rc 0, npx eslint on both files rc 0, em dash 0 in the diff, the genealogy baseline must not drop.
+- Process: early commit at minute 5 to 10, push origin branch improve/stg-v354-family-status. FORBIDDEN to merge into develop yourself (v318-v320 v336 v338 violations recorded). FORBIDDEN to touch main and staging. Report: repo, changed files, gates result, branch name.

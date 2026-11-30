@@ -1,31 +1,29 @@
 /**
- * Deaths by decade (v365 fase i): modul PURE untuk agregasi kematian
- * per dekade, pilar statistik pohon VISION-stemmagraph. Jangkar:
- * wt_statistic.php getDeathsByDecade delegasi LifeSpanRepository::deathsByDecade,
- * keluarga getBirthsByDecade (baris 497) dan getCumulativeBirthsByDecade
- * (baris 509) dari kontrak v352. Rujukan pola, bukan salinan kode.
- * Tanpa import apa pun, tanpa I/O, tanpa Date.now, tanpa random:
- * murni transformasi array entri menjadi angka.
+ * Deaths by decade (v365 phase i): pure module for death aggregation per
+ * decade, tree statistics pillar of VISION-stemmagraph. Anchor:
+ * wt_statistic.php getDeathsByDecade delegating to
+ * LifeSpanRepository::deathsByDecade, the getBirthsByDecade family (line 497)
+ * and getCumulativeBirthsByDecade (line 509) from contract v352. Pattern
+ * reference, not a code copy. No imports at all, no I/O, no Date.now, no
+ * random: a pure transformation of an entry array into numbers.
  *
- * Kontrak:
- *   computeDeathsByDecade(entries) mengelompokkan count kematian
- *   per dekade (dekade = floor(tahun / 10) * 10), decade integer
- *   kelipatan 10 terurut ASC. Dekade kosong di depan (leading) dan
- *   di belakang (trailing) rentang terdata DIPANGKAS; dekade kosong
- *   di TENGAH (inner) DIPERTAHANKAN bernilai 0 agar gap historis
- *   terlihat, mengikuti semantik jangkar. Input kosong menghasilkan
- *   series kosong tanpa throw.
+ * Contract:
+ *   computeDeathsByDecade(entries) groups death counts per decade (decade =
+ *   floor(year / 10) * 10), decade integer multiple of 10 in ASC order. Empty
+ *   leading and trailing decades of the dated range are TRIMMED; empty
+ *   decades in the MIDDLE (inner) are KEPT with value 0 so historical gaps
+ *   stay visible, following the anchor semantics. An empty input yields an
+ *   empty series without throwing.
  *
- * Parsing strict pola v338-v365 (prefiks deaths-by-decade): input
- * bukan array, entri bukan objek, deathDate bukan string, format
- * bukan YYYY-MM-DD, atau tanggal tidak valid secara kalender
- * (termasuk 1900-02-29; 2000-02-29 valid karena 2000 kabisat)
- * DILEMPAR Error ber-prefiks, bukan difilter diam-diam. Validasi
- * kalender memakai Date.UTC dan pembacaan balik komponen UTC agar
- * deterministik di zona waktu berapa pun.
+ * Strict parsing pattern v338-v365 (prefix deaths-by-decade): input not an
+ * array, entry not an object, deathDate not a string, format not YYYY-MM-DD,
+ * or a calendar-invalid date (including 1900-02-29; 2000-02-29 is valid
+ * because 2000 is a leap year) THROW a prefixed Error instead of being
+ * silently filtered. Calendar validation uses Date.UTC and reads back the UTC
+ * components so it is deterministic in any timezone.
  *
- * Deterministik: urutan input tidak memengaruhi output karena
- * akumulasi dilakukan per kunci dekade sebelum pembentukan series.
+ * Deterministic: input order does not affect the output because accumulation
+ * happens per decade key before the series is built.
  */
 
 export interface DeathsByDecadeResult {
@@ -36,33 +34,32 @@ const ERROR_PREFIX = 'deaths-by-decade:'
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /**
- * Validasi input dan akumulasi count kematian per dekade.
- * Melempar Error ber-prefiks deaths-by-decade: untuk setiap
- * pelanggaran kontrak input.
+ * Validate the input and accumulate death counts per decade. Throws a
+ * prefixed deaths-by-decade: Error for any input contract violation.
  */
 function countDeathsPerDecade(entries: unknown): Map<number, number> {
   if (!Array.isArray(entries)) {
-    throw new Error(`${ERROR_PREFIX} input harus array`)
+    throw new Error(`${ERROR_PREFIX} input must be an array`)
   }
 
   const counts = new Map<number, number>()
 
   for (const entry of entries) {
     if (entry === null || typeof entry !== 'object') {
-      throw new Error(`${ERROR_PREFIX} entri harus objek`)
+      throw new Error(`${ERROR_PREFIX} entry must be an object`)
     }
 
     const record = entry as Record<string, unknown>
     const deathDate = record.deathDate
 
     if (typeof deathDate !== 'string') {
-      throw new Error(`${ERROR_PREFIX} deathDate harus string`)
+      throw new Error(`${ERROR_PREFIX} deathDate must be a string`)
     }
 
     const match = DATE_PATTERN.exec(deathDate)
 
     if (match === null) {
-      throw new Error(`${ERROR_PREFIX} format tanggal harus YYYY-MM-DD`)
+      throw new Error(`${ERROR_PREFIX} date format must be YYYY-MM-DD`)
     }
 
     const year = Number(match[1])
@@ -75,7 +72,7 @@ function countDeathsPerDecade(entries: unknown): Map<number, number> {
       utc.getUTCMonth() !== month - 1 ||
       utc.getUTCDate() !== day
     ) {
-      throw new Error(`${ERROR_PREFIX} tanggal kalender tidak valid: ${deathDate}`)
+      throw new Error(`${ERROR_PREFIX} calendar date is invalid: ${deathDate}`)
     }
 
     const decade = Math.floor(year / 10) * 10
@@ -86,10 +83,10 @@ function countDeathsPerDecade(entries: unknown): Map<number, number> {
 }
 
 /**
- * Bangun series penuh dekade ASC dari dekade terdata terkecil sampai
- * terbesar, dekade kosong inner bernilai 0, lalu pangkas dekade
- * ber-count 0 di ujung depan dan belakang. Idempoten: memangkas
- * series yang sudah terpangkas menghasilkan series yang sama.
+ * Build the full decade series in ASC order from the smallest to the largest
+ * dated decade, inner empty decades with value 0, then trim decades with
+ * count 0 at the leading and trailing ends. Idempotent: trimming an already
+ * trimmed series yields the same series.
  */
 function buildTrimmedSeries(
   counts: Map<number, number>,
@@ -120,8 +117,8 @@ function buildTrimmedSeries(
 }
 
 /**
- * Hitung count kematian per dekade. Dekade leading dan trailing
- * ber-count 0 dipangkas, dekade inner ber-count 0 dipertahankan.
+ * Compute death counts per decade. Leading and trailing decades with count 0
+ * are trimmed, inner decades with count 0 are kept.
  */
 export function computeDeathsByDecade(entries: unknown): DeathsByDecadeResult {
   const counts = countDeathsPerDecade(entries)

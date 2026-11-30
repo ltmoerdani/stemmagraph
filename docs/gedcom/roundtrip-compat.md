@@ -1,14 +1,14 @@
-# Kompatibilitas Round-Trip GEDCOM (GOAL v115 AC2)
+# GEDCOM Round-Trip Compatibility (GOAL v115 AC2)
 
-Dokumen ini merangkum daftar pengecualian sah (tidak dianggap kehilangan data material) saat melakukan round-trip GEDCOM (import ke model internal lalu export kembali ke GEDCOM 7.0).
+This document summarizes the list of valid exceptions (not considered material data loss) when performing a GEDCOM round-trip (import into the internal model then export back to GEDCOM 7.0).
 
-## Daftar Pengecualian Sah
+## List of Valid Exceptions
 
-1. _UID (Unique Identifier spesifik software pihak ketiga)
-2. CHAN / CHANGE_DATE (Timestamp perubahan riwayat)
-3. Custom tags berawalan underscore
-4. REFN + TYPE (Reference number eksternal dan tipenya)
-5. RIN vs EXID (Record ID vs External ID)
-6. Header file SUBM / DEST / COPR
+1. _UID (unique identifier specific to third-party software)
+2. CHAN / CHANGE_DATE (history change timestamp)
+3. Custom tags prefixed with an underscore
+4. REFN + TYPE (external reference number and its type)
+5. RIN vs EXID (record ID vs external ID)
+6. File header SUBM / DEST / COPR
 
-Pengecualian di atas merupakan metadata ekstensi vendor atau administratif yang berada di luar model data silsilah inti (core genealogy model) Stemmagraph.
+The exceptions above are vendor-extension or administrative metadata that lie outside Stemmagraph's core silsilah (genealogy) model.

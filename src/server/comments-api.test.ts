@@ -1,18 +1,18 @@
 /**
- * Test dedikasi v415 AC5: routes komentar profil (Pilar 2 kolaborasi).
+ * Dedicated v415 AC5 tests: profile comment routes (Pillar 2 collaboration).
  *
- * Pola persis src/server/stats-distribution-api.test.ts (v413): prisma
- * di-mock penuh lewat vi.hoisted supaya server/index.ts bisa diimpor
- * tanpa DATABASE_URL, server express asli dilisten port ephemeral lalu
- * diakses via fetch native.
+ * Mirrors src/server/stats-distribution-api.test.ts (v413): prisma is fully
+ * mocked via vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL, and the real express server listens on an ephemeral port and
+ * is reached through native fetch.
  *
- * Cakupan (kontrak GOAL v415):
- * - POST: 201 sukses, 400 body kosong, 400 body lebih 2000 karakter,
- *   403 viewer (edit_member), 404 member nihil.
- * - GET: pagination dua halaman dengan nextCursor, nextCursor null saat
- *   habis, 404 member nihil.
- * - DELETE: penulis sukses 204, owner pohon sukses, viewer bukan penulis
- *   403, 404 comment nihil, 401 tanpa auth.
+ * Coverage (GOAL v415 contract):
+ * - POST: 201 success, 400 empty body, 400 body over 2000 characters,
+ *   403 viewer (edit_member), 404 for an empty member.
+ * - GET: two-page pagination with nextCursor, nextCursor null once
+ *   exhausted, 404 for an empty member.
+ * - DELETE: author succeeds 204, tree owner succeeds, viewer who is not the
+ *   author 403, 404 for an empty comment, 401 without auth.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -114,7 +114,7 @@ beforeEach(() => {
 });
 
 describe('v415 POST /api/v1/members/:memberId/comments', () => {
-  it('201 sukses membuat komentar (role editor)', async () => {
+  it('201 creates a comment successfully (editor role)', async () => {
     mockRole('editor');
     prismaMock.comment.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
       id: 'c-new',
@@ -137,7 +137,7 @@ describe('v415 POST /api/v1/members/:memberId/comments', () => {
     expect(created.data['treeId']).toBe('tree-1');
   });
 
-  it('400 body kosong setelah trim', async () => {
+  it('400 when the body is empty after trimming', async () => {
     mockRole('editor');
     const r = await call('/api/v1/members/mem-1/comments', { method: 'POST', body: { body: '   ' } });
     expect(r.status).toBe(400);
@@ -145,7 +145,7 @@ describe('v415 POST /api/v1/members/:memberId/comments', () => {
     expect(prismaMock.comment.create).not.toHaveBeenCalled();
   });
 
-  it('400 body lebih dari 2000 karakter', async () => {
+  it('400 when the body exceeds 2000 characters', async () => {
     mockRole('editor');
     const r = await call('/api/v1/members/mem-1/comments', {
       method: 'POST',
@@ -155,7 +155,7 @@ describe('v415 POST /api/v1/members/:memberId/comments', () => {
     expect(r.body['code']).toBe('VALIDATION_ERROR');
   });
 
-  it('403 viewer (edit_member hanya owner editor)', async () => {
+  it('403 for a viewer (edit_member is owner/editor only)', async () => {
     mockRole('viewer');
     const r = await call('/api/v1/members/mem-1/comments', { method: 'POST', body: { body: 'halo' } });
     expect(r.status).toBe(403);
@@ -163,7 +163,7 @@ describe('v415 POST /api/v1/members/:memberId/comments', () => {
     expect(prismaMock.comment.create).not.toHaveBeenCalled();
   });
 
-  it('404 member nihil', async () => {
+  it('404 for an empty member', async () => {
     mockRole('editor');
     prismaMock.familyMember.findUnique.mockResolvedValue(null);
     const r = await call('/api/v1/members/mem-404/comments', { method: 'POST', body: { body: 'halo' } });
@@ -173,7 +173,7 @@ describe('v415 POST /api/v1/members/:memberId/comments', () => {
 });
 
 describe('v415 GET /api/v1/members/:memberId/comments', () => {
-  it('200 pagination dua halaman dengan nextCursor lalu null saat habis', async () => {
+  it('200 two-page pagination with nextCursor, then null once exhausted', async () => {
     mockRole('viewer');
     const t = (n: number) => new Date(2026, 9, 27, 4, 0, n).toISOString();
     const page1 = [
@@ -208,7 +208,7 @@ describe('v415 GET /api/v1/members/:memberId/comments', () => {
     expect([200, 400]).toContain(r.status);
   });
 
-  it('404 member nihil', async () => {
+  it('404 for an empty member', async () => {
     mockRole('viewer');
     prismaMock.familyMember.findUnique.mockResolvedValue(null);
     const r = await call('/api/v1/members/mem-404/comments');
@@ -216,7 +216,7 @@ describe('v415 GET /api/v1/members/:memberId/comments', () => {
     expect(r.body['code']).toBe('MEMBER_NOT_FOUND');
   });
 
-  it('limit default 20 dan maksimum 50 diterapkan di take', async () => {
+  it('the default limit 20 and the maximum 50 are applied in take', async () => {
     mockRole('viewer');
     prismaMock.comment.findMany.mockResolvedValue([]);
     await call('/api/v1/members/mem-1/comments');
@@ -229,7 +229,7 @@ describe('v415 GET /api/v1/members/:memberId/comments', () => {
 });
 
 describe('v415 DELETE /api/v1/comments/:commentId', () => {
-  it('204 penulis menghapus komentar sendiri', async () => {
+  it('204 the author deletes their own comment', async () => {
     mockRole('viewer');
     prismaMock.comment.findUnique.mockResolvedValue(commentRow({ userId: 'user-1' }));
     prismaMock.comment.delete.mockResolvedValue(commentRow());
@@ -237,7 +237,7 @@ describe('v415 DELETE /api/v1/comments/:commentId', () => {
     expect(r.status).toBe(204);
   });
 
-  it('204 owner pohon menghapus komentar orang lain', async () => {
+  it('204 the tree owner deletes a comment by someone else', async () => {
     mockRole('owner');
     prismaMock.comment.findUnique.mockResolvedValue(commentRow({ userId: 'user-lain' }));
     prismaMock.comment.delete.mockResolvedValue(commentRow());
@@ -245,7 +245,7 @@ describe('v415 DELETE /api/v1/comments/:commentId', () => {
     expect(r.status).toBe(204);
   });
 
-  it('403 viewer bukan penulis', async () => {
+  it('403 for a viewer who is not the author', async () => {
     mockRole('viewer');
     prismaMock.comment.findUnique.mockResolvedValue(commentRow({ userId: 'user-lain' }));
     const r = await call('/api/v1/comments/c-1', { method: 'DELETE' });
@@ -254,7 +254,7 @@ describe('v415 DELETE /api/v1/comments/:commentId', () => {
     expect(prismaMock.comment.delete).not.toHaveBeenCalled();
   });
 
-  it('404 comment nihil', async () => {
+  it('404 for an empty comment', async () => {
     mockRole('owner');
     prismaMock.comment.findUnique.mockResolvedValue(null);
     const r = await call('/api/v1/comments/c-404', { method: 'DELETE' });
@@ -262,7 +262,7 @@ describe('v415 DELETE /api/v1/comments/:commentId', () => {
     expect(r.body['code']).toBe('COMMENT_NOT_FOUND');
   });
 
-  it('401 tanpa auth', async () => {
+  it('401 without auth', async () => {
     const r = await call('/api/v1/comments/c-1', { method: 'DELETE', withAuth: false });
     expect(r.status).toBe(401);
   });

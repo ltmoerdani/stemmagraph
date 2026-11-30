@@ -1,7 +1,7 @@
-// Unit test famcStat (STG v125 fase i): 3 enum valid, nilai invalid diabaikan
-// plus warning, STAT ganda pakai yang pertama plus warning, FAMC tanpa STAT
-// nihil output, round-trip utuh pasangan parse-serialize, fixture inline ala
-// maximal70 (FAMC dengan STAT PROVEN).
+// famcStat unit test (STG v125 phase i): 3 valid enums, invalid values ignored
+// plus a warning, duplicate STAT keeps the first plus a warning, FAMC without
+// STAT yields nothing, a full parse-serialize round trip, and an inline
+// maximal70-style fixture (FAMC with STAT PROVEN).
 
 import { describe, expect, it } from 'vitest'
 import { GEDCStruct, g7ConfGEDC } from './vendor/gedcstruct.js'
@@ -12,21 +12,21 @@ import {
   type FamcStatValue,
 } from './famcStat'
 
-/** Bantu: urai teks GEDCOM dan ambil FAMC pertama dari INDI pertama. */
+/** Helper: parse GEDCOM text and take the first FAMC of the first INDI. */
 function firstFamc(gedcom: string): GEDCStruct | undefined {
   const records = GEDCStruct.fromString(gedcom, g7ConfGEDC)
   const indi = records.find((r) => r.tag === 'INDI')
   return indi?.sub.find((s) => s.tag === 'FAMC')
 }
 
-/** Bantu: struct FAMC minimal tanpa STAT, digantung di INDI-HEAD. */
+/** Helper: a minimal FAMC struct without STAT, hung off an INDI-HEAD. */
 function famcOnly(): GEDCStruct {
   const head = new GEDCStruct('HEAD', null)
   const indi = new GEDCStruct('INDI', head)
   return new GEDCStruct('FAMC', indi, '@F1@')
 }
 
-/** Bantu: tambah STAT berpayload string ke struct FAMC. */
+/** Helper: add a STAT with a string payload to a FAMC struct. */
 function addStat(famc: GEDCStruct, payload: string): void {
   new GEDCStruct('STAT', famc, undefined, payload)
 }
@@ -56,7 +56,7 @@ describe('parseFamcStat - enum valid', () => {
     expect(res.warnings).toEqual([])
   })
 
-  it('payload dengan spasi tepi diterima setelah trim', () => {
+  it('a payload with edge whitespace is accepted after trimming', () => {
     const famc = famcOnly()
     addStat(famc, '  PROVEN  ')
     const res = parseFamcStat(famc)
@@ -65,8 +65,8 @@ describe('parseFamcStat - enum valid', () => {
   })
 })
 
-describe('parseFamcStat - nilai invalid diabaikan', () => {
-  it('nilai di luar enum diabaikan: nihil plus warning invalid-stat', () => {
+describe('parseFamcStat - invalid values ignored', () => {
+  it('values outside the enum are ignored: nil plus an invalid-stat warning', () => {
     const famc = famcOnly()
     addStat(famc, 'MAYBE')
     const res = parseFamcStat(famc)
@@ -76,14 +76,14 @@ describe('parseFamcStat - nilai invalid diabaikan', () => {
     expect(res.warnings[0]?.raw).toBe('MAYBE')
   })
 
-  it('nilai mirip enum tidak pernah dipetakan ke status relasi lain', () => {
+  it('enum-like values are never mapped to another relationship status', () => {
     const famc = famcOnly()
     addStat(famc, 'PROVENN')
     const res = parseFamcStat(famc)
     expect(res.value).toBeUndefined()
   })
 
-  it('payload bukan string (undefined/null) diabaikan sebagai invalid', () => {
+  it('a non-string payload (undefined/null) is ignored as invalid', () => {
     const famc = famcOnly()
     const stat = new GEDCStruct('STAT', famc)
     expect(stat.payload == null).toBe(true)
@@ -92,7 +92,7 @@ describe('parseFamcStat - nilai invalid diabaikan', () => {
     expect(res.warnings[0]?.warning).toBe('invalid-stat')
   })
 
-  it('string kosong diabaikan sebagai invalid', () => {
+  it('an empty string is ignored as invalid', () => {
     const famc = famcOnly()
     addStat(famc, '')
     const res = parseFamcStat(famc)
@@ -100,7 +100,7 @@ describe('parseFamcStat - nilai invalid diabaikan', () => {
     expect(res.warnings[0]?.warning).toBe('invalid-stat')
   })
 
-  it('nilai lowercase bukan enum (case-sensitive) diabaikan dengan warning', () => {
+  it('lowercase values are not enum values (case-sensitive) and are ignored with a warning', () => {
     const famc = famcOnly()
     addStat(famc, 'proven')
     const res = parseFamcStat(famc)
@@ -109,8 +109,8 @@ describe('parseFamcStat - nilai invalid diabaikan', () => {
   })
 })
 
-describe('parseFamcStat - STAT ganda', () => {
-  it('pakai STAT pertama yang sah, catat warning duplicate untuk kedua', () => {
+describe('parseFamcStat - multiple STAT', () => {
+  it('uses the first valid STAT, records a duplicate warning for the second', () => {
     const famc = famcOnly()
     addStat(famc, 'PROVEN')
     addStat(famc, 'CHALLENGED')
@@ -121,7 +121,7 @@ describe('parseFamcStat - STAT ganda', () => {
     expect(res.warnings[0]?.raw).toBe('CHALLENGED')
   })
 
-  it('STAT pertama invalid tidak menghalangi STAT kedua yang sah', () => {
+  it('an invalid first STAT does not block the second valid STAT', () => {
     const famc = famcOnly()
     addStat(famc, 'MAYBE')
     addStat(famc, 'PROVEN')
@@ -132,21 +132,21 @@ describe('parseFamcStat - STAT ganda', () => {
   })
 })
 
-describe('parseFamcStat - tanpa STAT dan struct lain', () => {
-  it('FAMC tanpa STAT kembali nihil tanpa warning', () => {
+describe('parseFamcStat - no STAT and other structs', () => {
+  it('FAMC without STAT returns nil without a warning', () => {
     const famc = famcOnly()
     const res = parseFamcStat(famc)
     expect(res.value).toBeUndefined()
     expect(res.warnings).toEqual([])
   })
 
-  it('struct FAMC undefined kembali nihil tanpa warning', () => {
+  it('an undefined FAMC struct returns nil without a warning', () => {
     const res = parseFamcStat(undefined)
     expect(res.value).toBeUndefined()
     expect(res.warnings).toEqual([])
   })
 
-  it('substructure lain (NOTE) diabaikan tanpa warning', () => {
+  it('other sub-structures (NOTE) are ignored without a warning', () => {
     const famc = famcOnly()
     new GEDCStruct('NOTE', famc, undefined, 'catatan')
     const res = parseFamcStat(famc)
@@ -156,22 +156,22 @@ describe('parseFamcStat - tanpa STAT dan struct lain', () => {
 })
 
 describe('serializeFamcStat', () => {
-  it('hasilkan lini STAT untuk ketiga nilai enum', () => {
+  it('produces a STAT line for all three enum values', () => {
     expect(serializeFamcStat('CHALLENGED')).toBe('STAT CHALLENGED')
     expect(serializeFamcStat('DISPROVEN')).toBe('STAT DISPROVEN')
     expect(serializeFamcStat('PROVEN')).toBe('STAT PROVEN')
   })
 
-  it('nihil menghasilkan undefined sehingga tanpa lini STAT', () => {
+  it('nil yields undefined so there is no STAT line', () => {
     expect(serializeFamcStat(undefined)).toBeUndefined()
   })
 
-  it('nilai di luar enum tidak pernah diserialisasi', () => {
+  it('values outside the enum are never serialized', () => {
     const liar = 'PROVENN' as unknown as FamcStatValue
     expect(serializeFamcStat(liar)).toBeUndefined()
   })
 
-  it('serializeFamcStatStruct: struct STAT dengan payload benar', () => {
+  it('serializeFamcStatStruct: a STAT struct with the correct payload', () => {
     const head = new GEDCStruct('HEAD', null)
     const indi = new GEDCStruct('INDI', head)
     const famc = new GEDCStruct('FAMC', indi, '@F1@')
@@ -181,7 +181,7 @@ describe('serializeFamcStat', () => {
     expect(stat?.payload).toBe('PROVEN')
   })
 
-  it('serializeFamcStatStruct: nihil menghasilkan undefined tanpa struct baru', () => {
+  it('serializeFamcStatStruct: nil yields undefined without a new struct', () => {
     const head = new GEDCStruct('HEAD', null)
     const indi = new GEDCStruct('INDI', head)
     const famc = new GEDCStruct('FAMC', indi, '@F1@')
@@ -191,8 +191,8 @@ describe('serializeFamcStat', () => {
   })
 })
 
-describe('round-trip pasangan parse-serialize', () => {
-  it('round-trip utuh: parse, serialize, parse lagi, nilai stabil', () => {
+describe('parse-serialize round-trip pair', () => {
+  it('full round trip: parse, serialize, parse again, value stable', () => {
     const src = [
       '0 HEAD',
       '1 GEDC',
@@ -223,7 +223,7 @@ describe('round-trip pasangan parse-serialize', () => {
     expect(second.warnings).toEqual([])
   })
 
-  it('round-trip nihil: tanpa STAT tetap tanpa STAT, output tidak berubah', () => {
+  it('nil round trip: without STAT stays without STAT, output unchanged', () => {
     const src = [
       '0 HEAD',
       '1 GEDC',
@@ -240,7 +240,7 @@ describe('round-trip pasangan parse-serialize', () => {
     expect(statLines).toBe(0)
   })
 
-  it('fixture inline ala maximal70: FAMC dengan STAT PROVEN urai utuh', () => {
+  it('maximal70-style inline fixture: a FAMC with STAT PROVEN parses in full', () => {
     const src = [
       '0 HEAD',
       '1 GEDC',
@@ -270,7 +270,7 @@ describe('round-trip pasangan parse-serialize', () => {
     expect(serializeFamcStat(res.value)).toBe('STAT PROVEN')
   })
 
-  it('round-trip ketiga enum lewat teks GEDCOM utuh', () => {
+  it('round-trip of all three enums through intact GEDCOM text', () => {
     const vals: FamcStatValue[] = ['CHALLENGED', 'DISPROVEN', 'PROVEN']
     for (const v of vals) {
       const famc = firstFamc(

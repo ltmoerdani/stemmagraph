@@ -1,28 +1,28 @@
-# Stemmagraph v169-i: alias kekerabatan KBBI (fase i pure)
+# Stemmagraph v169-i: KBBI kinship aliases (phase i pure)
 
-Tanggal: 2026-09-25, sekitar 20:15 WIB
+Date: 2026-09-25, around 20:15 WIB
 Branch: improve/stg-v169-i-kinship-aliases (base 46d747e == origin/develop)
 Repo: /home/zeroclaw/projects/stemmagraph
 
-## Perubahan (add-only, 2 berkas baru)
+## Changes (add-only, 2 new files)
 1. src/lib/genealogy/kinship-aliases.ts, commit 2aa7363
-   - Tabel KINSHIP_ALIASES 28 lema (sumber notes 390-401, KBBI edisi III mirror kbbi.web.id akses 2026-09-25)
-   - resolveAlias dengan normalisasi: trim, lowercase, buang U+00B7, rapat spasi
-   - aliasKinds() terurut alfabetis
+   - KINSHIP_ALIASES table with 28 lemmas (source notes 390-401, KBBI edition III mirror kbbi.web.id accessed 2026-09-25)
+   - resolveAlias with normalization: trim, lowercase, drop U+00B7, collapse spaces
+   - aliasKinds() sorted alphabetically
 2. src/lib/genealogy/kinship-aliases.test.ts, commit 9848050
-   - 23 kasus: 1 alias resmi per kind, frasa sub-entri, normalisasi titik tengah, qualifier, note buyut, 8 kasus negatif, determinisme aliasKinds
+   - 23 cases: 1 official alias per kind, sub-entry phrases, middle-dot normalization, qualifiers, the buyut note, 8 negative cases, aliasKinds determinism
 
-## Verifikasi (gates)
-- vitest run kinship-aliases.test.ts: 23/23 lulus, rc 0
-- vitest run src/lib/genealogy: run 1 ada 1 fail flaky (partner-unique-relax.test.ts, error makeRelaxedDb, indikasi beban transform 40s); run 2 hijau penuh 259/259, masuk toleransi
+## Verification (gates)
+- vitest run kinship-aliases.test.ts: 23/23 passing, rc 0
+- vitest run src/lib/genealogy: run 1 had 1 flaky fail (partner-unique-relax.test.ts, makeRelaxedDb error, a sign of 40s transform load); run 2 fully green 259/259, within tolerance
 - tsc --noEmit: rc 0
-- eslint kedua berkas: rc 0
-- grep isPremium/paywall/billing/subscription: 0 hit
-- karakter em dash: 0 di kedua berkas
+- eslint on both files: rc 0
+- grep isPremium/paywall/billing/subscription: 0 hits
+- em dash character: 0 in both files
 
 ## Push
-- origin/improve/stg-v169-i-kinship-aliases = 2aa736397ecaad27c96346b069bab96c423885fb (ls-remote cocok dengan lokal)
-- Tidak ada merge ke develop, main/staging tidak disentuh, tidak ada berkas existing berubah
+- origin/improve/stg-v169-i-kinship-aliases = 2aa736397ecaad27c96346b069bab96c423885fb (ls-remote matches local)
+- No merge into develop, main/staging untouched, no existing file changed
 
 ## Status
-Selesai, menunggu penugasan QA dari pm.
+Done, waiting for a QA assignment from pm.

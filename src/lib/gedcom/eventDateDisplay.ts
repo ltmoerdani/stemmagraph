@@ -1,57 +1,57 @@
-// Display i18n tanggal event genealogi (v271 fase i, add-only).
+// i18n display for genealogy event dates (v271 phase i, add-only).
 //
-// Sumber acuan spesifikasi tanggal GEDCOM 7:
+// Reference sources for the GEDCOM 7 date specification:
 //   https://gedcom.io/
 //   https://gedcom.io/specifications/
 //
-// Kualifier presisi longgar ABT/BEF/AFT terverifikasi hidup di repo ini:
-// parser src/lib/gedcom/parseEventDate.ts menerima ABT/ABOUT/BEF/BEFORE/
-// AFT/AFTER dan memetakannya ke dateKind ABOUT/BEFORE/AFTER, sedangkan
-// formatter src/lib/gedcom/formatGedcomDate.ts memetakannya kembali ke
-// payload berprefix ABT/BEF/AFT. Modul ini hanya menerjemahkan hasil
-// parser itu menjadi teks tampilan, tanpa menyentuh kedua berkas itu.
+// The loose-precision ABT/BEF/AFT qualifiers verified here live in this repo:
+// parser src/lib/gedcom/parseEventDate.ts accepts ABT/ABOUT/BEF/BEFORE/
+// AFT/AFTER and maps them to dateKind ABOUT/BEFORE/AFTER, while
+// formatter src/lib/gedcom/formatGedcomDate.ts maps them back to
+// ABT/BEF/AFT-prefixed payloads. This module only turns the parser
+// result into display text, without touching either of those files.
 //
-// Pemetaan prefix per locale (fase i):
+// Prefix mapping per locale (phase i):
 //   ABOUT  : id "sekitar X" | en "about X"
 //   BEFORE : id "sebelum X" | en "before X"
 //   AFTER  : id "sesudah X" | en "after X"
-//   EXACT  : tanpa prefix, pola konsisten formatGedcomDate existing
-//            (hari, bulan tiga huruf, tahun; presisi dijaga).
+//   EXACT  : no prefix, pattern consistent with the existing formatGedcomDate
+//            (day, three-letter month, year; precision preserved).
 //
-// RANGE di luar scope fase i: dateKind RANGE kembali null. Kontrak
-// string | null: null berarti pemanggil menangani fallback tampilannya
-// sendiri (pola null yang sama dipakai formatGedcomDate.ts).
-// i18n nama bulan di luar scope fase i; nama bulan tetap tiga huruf
-// GEDCOM seperti formatter existing.
+// RANGE is out of scope for phase i: dateKind RANGE returns null. Contract
+// string | null: null means the caller handles its display fallback
+// (the same null pattern is used by formatGedcomDate.ts).
+// i18n of month names is out of scope for phase i; month names stay three letters
+// GEDCOM as in the existing formatter.
 //
-// Locale tak dikenal pada runtime fallback ke 'en'.
+// An unknown locale at runtime falls back to 'en'.
 //
-// Murni fungsi: satu-satunya import adalah tipe dari parseEventDate,
-// tanpa I/O, tanpa jam sistem, tanpa state.
+// Pure functions: the only import is a type from parseEventDate,
+// with no I/O, no system clock, no state.
 
 import type { ParsedEventDate } from './parseEventDate'
 
-/** Prefix kualifier ABOUT per locale, huruf kecil sesuai kontrak v271. */
+/** ABOUT qualifier prefix per locale, lowercase per the v271 contract. */
 const PREFIX_ABOUT: Record<'id' | 'en', string> = {
   id: 'sekitar',
   en: 'about',
 }
 
-/** Prefix kualifier BEFORE per locale. */
+/** BEFORE qualifier prefix per locale. */
 const PREFIX_BEFORE: Record<'id' | 'en', string> = {
   id: 'sebelum',
   en: 'before',
 }
 
-/** Prefix kualifier AFTER per locale. */
+/** AFTER qualifier prefix per locale. */
 const PREFIX_AFTER: Record<'id' | 'en', string> = {
   id: 'sesudah',
   en: 'after',
 }
 
 /**
- * Nama bulan tiga huruf GEDCOM 7, konsisten dengan MONTH_NAMES di
- * formatGedcomDate.ts existing; indeks 0 kosong karena bulan mulai 1.
+ * Three-letter GEDCOM 7 month names, consistent with MONTH_NAMES in the
+ * existing formatGedcomDate.ts; index 0 is empty because months start at 1.
  */
 const MONTH_NAMES: readonly string[] = [
   '', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
@@ -59,10 +59,10 @@ const MONTH_NAMES: readonly string[] = [
 ]
 
 /**
- * Validasi defensif komponen tanggal, selaras isValidComponents di
- * formatGedcomDate.ts: parser sudah menjamin rentang ini, formatter
- * display tetap menolak komponen mustahil agar tidak pernah menghasilkan
- * teks tampilan yang salah bentuk.
+ * Defensive date component validation, aligned with isValidComponents in
+ * formatGedcomDate.ts: the parser already guarantees this range, but the
+ * display formatter still rejects impossible components so it never produces
+ * malformed display text.
  */
 function formatExactParts(year: number, month?: number, day?: number): string | null {
   if (!Number.isInteger(year) || year < 1) return null
@@ -74,10 +74,10 @@ function formatExactParts(year: number, month?: number, day?: number): string | 
 }
 
 /**
- * Format hasil parseEventDate menjadi teks tampilan untuk locale 'id'
- * atau 'en'. Tidak pernah melempar: input tidak sah, dateKind tak
- * dikenal, komponen tidak sah, ABOUT tanpa komponen (hasil gagal urai
- * parser), maupun RANGE kembali null dan pemanggil menangani fallback.
+ * Formats a parseEventDate result into display text for the 'id' or 'en'
+ * locale. Never throws: invalid input, unknown dateKind, invalid components,
+ * ABOUT without components (parse-failure result
+ * parser), nor does RANGE: it returns null and the caller handles the fallback.
  */
 export function displayEventDate(parsed: ParsedEventDate, locale: 'id' | 'en'): string | null {
   if (parsed === null || typeof parsed !== 'object') return null
@@ -104,7 +104,7 @@ export function displayEventDate(parsed: ParsedEventDate, locale: 'id' | 'en'): 
     }
 
     case 'RANGE':
-      // Di luar scope fase i (catatan header): null ditangani pemanggil.
+      // Out of scope for phase i (header note): null is handled by the caller.
       return null
 
     default:

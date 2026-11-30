@@ -1,15 +1,15 @@
 /**
  * @vitest-environment jsdom
  *
- * P0/P2 fixes: surface pengaturan relasi-privasi lewat adapter, bukan
- * fetch mentah. Test ini memaku empat kontrak:
- * 1. getPrivacySettingsApi null untuk adapter tanpa method (mock/supabase).
- * 2. Capability detection: adapter custom yang bukan RestAdapter tetap
- *    terekspos lewat setAdapter().
- * 3. REST: GET/PUT ke /trees/:id/privacy-settings dengan bearer token;
- *    422 { errors } naik sebagai AdapterError.serverErrors.
- * 4. Token persist: localStorage dipulihkan di constructor, dihapus saat
- *    logout dan saat 401 setelah refresh gagal (termasuk anti-rekursi).
+ * P0/P2 fixes: the relationship-privacy settings surface through the adapter,
+ * not raw fetch. This test pins four contracts:
+ * 1. getPrivacySettingsApi is null for adapters without the method (mock/supabase).
+ * 2. Capability detection: custom adapters that are not RestAdapter still get
+ *    exposed through setAdapter().
+ * 3. REST: GET/PUT to /trees/:id/privacy-settings with a bearer token;
+ *    422 { errors } surfaces as AdapterError.serverErrors.
+ * 4. Token persistence: localStorage is restored in the constructor, cleared on
+ *    logout and on 401 after a failed refresh (including anti-recursion).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { getPrivacySettingsApi, getAdapter, resetAdapter, setAdapter } from './index';
@@ -43,12 +43,12 @@ afterEach(() => {
 });
 
 describe('getPrivacySettingsApi (factory)', () => {
-  it('null untuk MockAdapter tanpa backend pengaturan', () => {
+  it('null for MockAdapter without a settings backend', () => {
     setAdapter(new MockAdapter());
     expect(getPrivacySettingsApi()).toBeNull();
   });
 
-  it('mengekspos adapter custom yang bukan RestAdapter (capability detection)', () => {
+  it('exposes a custom adapter that is not RestAdapter (capability detection)', () => {
     const custom = {
       getPrivacySettings: vi.fn(),
       updatePrivacySettings: vi.fn(),
@@ -57,13 +57,13 @@ describe('getPrivacySettingsApi (factory)', () => {
     expect(getPrivacySettingsApi()).toBe(custom);
   });
 
-  it('null bila satu method capability hilang', () => {
+  it('null when one capability method is missing', () => {
     const partial = { getPrivacySettings: vi.fn() } as unknown as DataAdapter;
     setAdapter(partial);
     expect(getPrivacySettingsApi()).toBeNull();
   });
 
-  it('mengekspos RestAdapter asli', () => {
+  it('exposes the real RestAdapter', () => {
     const rest = makeRest();
     setAdapter(rest);
     expect(getPrivacySettingsApi()).toBe(rest);
@@ -71,7 +71,7 @@ describe('getPrivacySettingsApi (factory)', () => {
 });
 
 describe('RestAdapter privacy settings routing', () => {
-  it('GET membawa bearer token ke /trees/:id/privacy-settings', async () => {
+  it('GET carries the bearer token to /trees/:id/privacy-settings', async () => {
     localStorage.setItem(TOKEN_KEY, 'tok-live');
     const fetchMock = vi.fn().mockResolvedValue(json(200, SETTINGS));
     vi.stubGlobal('fetch', fetchMock);
@@ -85,7 +85,7 @@ describe('RestAdapter privacy settings routing', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-live');
   });
 
-  it('PUT 422 { errors } naik sebagai AdapterError dengan serverErrors', async () => {
+  it('PUT 422 { errors } surfaces as an AdapterError with serverErrors', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(json(422, { code: 'INVALID_PRIVACY_SETTINGS', errors: ['relationshipPrivacy.error.stepsOutOfRange'] }));
@@ -107,7 +107,7 @@ describe('RestAdapter privacy settings routing', () => {
 });
 
 describe('RestAdapter token persistence', () => {
-  it('login menyimpan token ke localStorage dan constructor memulihkannya', async () => {
+  it('login stores the token in localStorage and the constructor restores it', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
@@ -122,7 +122,7 @@ describe('RestAdapter token persistence', () => {
     await makeRest().login({ email: 'a@b.c', password: 'x' });
     expect(localStorage.getItem(TOKEN_KEY)).toBe('tok-1');
 
-    // Instance baru (simulasi reload) harus memakai token persist.
+    // A new instance (simulated reload) must use the persisted token.
     const restored = makeRest();
     expect(restored.getAuthToken()).toBe('tok-1');
     await restored.getPrivacySettings('t1');
@@ -130,7 +130,7 @@ describe('RestAdapter token persistence', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-1');
   });
 
-  it('logout menghapus token dari localStorage meski server error', async () => {
+  it('logout clears the token from localStorage even when the server errors', async () => {
     localStorage.setItem(TOKEN_KEY, 'tok-1');
     const fetchMock = vi.fn().mockResolvedValue(json(500, { code: 'SERVER_ERROR', message: 'boom' }));
     vi.stubGlobal('fetch', fetchMock);
@@ -140,7 +140,7 @@ describe('RestAdapter token persistence', () => {
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
-  it('401 dengan retry sukses menyimpan token baru dari refresh', async () => {
+  it('a 401 with a successful retry stores the new token from the refresh', async () => {
     localStorage.setItem(TOKEN_KEY, 'tok-old');
     const fetchMock = vi
       .fn()
@@ -156,7 +156,7 @@ describe('RestAdapter token persistence', () => {
     expect((retryInit.headers as Record<string, string>).Authorization).toBe('Bearer tok-new');
   });
 
-  it('401 tanpa token baru menghapus token lama', async () => {
+  it('a 401 with no new token clears the old token', async () => {
     localStorage.setItem(TOKEN_KEY, 'tok-stale');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(401, { code: 'AUTH_REQUIRED' })));
 
@@ -166,7 +166,7 @@ describe('RestAdapter token persistence', () => {
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
-  it('refresh yang memanggil getSession tidak loop saat sesi juga 401', async () => {
+  it('a refresh that calls getSession does not loop when the session is also 401', async () => {
     localStorage.setItem(TOKEN_KEY, 'tok-stale');
     const fetchMock = vi.fn().mockResolvedValue(json(401, { code: 'AUTH_REQUIRED' }));
     vi.stubGlobal('fetch', fetchMock);
@@ -184,7 +184,7 @@ describe('RestAdapter token persistence', () => {
 });
 
 describe('factory onTokenRefresh wiring', () => {
-  it('getAdapter() untuk mode rest mengulang request setelah sesi divalidasi', async () => {
+  it('getAdapter() in rest mode retries the request after the session is validated', async () => {
     vi.stubEnv('VITE_DATA_ADAPTER', 'rest');
     vi.stubEnv('VITE_API_BASE_URL', 'http://stub.test');
     localStorage.setItem(TOKEN_KEY, 'tok-live');

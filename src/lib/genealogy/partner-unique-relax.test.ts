@@ -13,7 +13,7 @@ const MIGRATION_PATH = join(REPO_ROOT.pathname, MIGRATION_DIR, 'migration.sql')
 const OLD_UNIQUE_INDEX = 'FamilyRelationship_memberId_relatedId_type_key'
 const NEW_PLAIN_INDEX = 'FamilyRelationship_memberId_relatedId_type_idx'
 
-/** DDL tabel FamilyRelationship, disederhanakan dari migration init 20260616. */
+/** FamilyRelationship table DDL, simplified from the 20260616 init migration. */
 const TABLE_DDL = `
 CREATE TABLE "FamilyRelationship" (
   "id" TEXT NOT NULL PRIMARY KEY,
@@ -39,12 +39,12 @@ function hasSqlite3Cli(): boolean {
 
 const sqliteAvailable = hasSqlite3Cli()
 
-/** Jalankan SQL ke satu berkas sqlite; input dikirim lewat stdin. */
+/** Run SQL against one sqlite file; input is sent via stdin. */
 function runSql(dbFile: string, sql: string): void {
   execFileSync('sqlite3', [dbFile], { input: sql })
 }
 
-/** Buat DB sementara dengan tabel + unique index lama, lalu terapkan migration. */
+/** Create a temporary DB with the table + old unique index, then apply the migration. */
 function makeRelaxedDb(): string {
   const dir = mkdtempSync(join(tmpdir(), 'stg-v121-'))
   const dbFile = join(dir, 'test.db')
@@ -72,11 +72,11 @@ function insertRelationship(
   )
 }
 
-describe('STG v121-i: PARTNER unique relax (migration nyata via sqlite3)', () => {
-  it.skipIf(!sqliteAvailable)('same pair p1-p2 boleh jadi PARTNER di dua keluarga beda', () => {
+describe('STG v121-i: PARTNER unique relax (real migration via sqlite3)', () => {
+  it.skipIf(!sqliteAvailable)('the same pair p1-p2 may be PARTNER in two different families', () => {
     const dbFile = makeRelaxedDb()
 
-    // Domain level: dua relasi berbeda untuk pasangan yang sama.
+    // Domain level: two different relations for the same couple.
     const fam1 = makePartnerRelation('p1', 'p2')
     const fam2 = makePartnerRelation('p1', 'p2')
     expect(fam1).not.toBe(fam2)
@@ -87,7 +87,7 @@ describe('STG v121-i: PARTNER unique relax (migration nyata via sqlite3)', () =>
     expect(scalar(dbFile, 'SELECT COUNT(*) FROM "FamilyRelationship";')).toBe('2')
   })
 
-  it.skipIf(!sqliteAvailable)('pasangan berbeda p1-p2 vs p1-p3 tetap tersimpan normal', () => {
+  it.skipIf(!sqliteAvailable)('different couples p1-p2 vs p1-p3 are still stored normally', () => {
     const dbFile = makeRelaxedDb()
 
     const first = makePartnerRelation('p1', 'p2')
@@ -98,7 +98,7 @@ describe('STG v121-i: PARTNER unique relax (migration nyata via sqlite3)', () =>
     expect(scalar(dbFile, 'SELECT COUNT(*) FROM "FamilyRelationship";')).toBe('2')
   })
 
-  it.skipIf(!sqliteAvailable)('unique index lama hilang, plain index menggantikan', () => {
+  it.skipIf(!sqliteAvailable)('the old unique index is gone, a plain index replaces it', () => {
     const dbFile = makeRelaxedDb()
 
     expect(
@@ -114,8 +114,8 @@ describe('STG v121-i: PARTNER unique relax (migration nyata via sqlite3)', () =>
   })
 })
 
-describe('STG v121-i: schema.prisma selaras dengan migration', () => {
-  it('FamilyRelationship memakai @@index, tanpa @@unique pada triple sama', () => {
+describe('STG v121-i: schema.prisma is aligned with the migration', () => {
+  it('FamilyRelationship uses @@index, with no @@unique on the same triple', () => {
     const schema = readFileSync(SCHEMA_PATH, 'utf8')
     const modelBody = schema.split('model FamilyRelationship')[1]?.split('}')[0] ?? ''
 

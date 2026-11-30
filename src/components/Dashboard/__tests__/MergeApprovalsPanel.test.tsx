@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * Test UI MergeApprovalsPanel (v392 AC8c): daftar PENDING dengan alasan,
- * alur approve dua langkah memanggil decideMergeApproval lalu refresh,
- * alur reject sama, error server tampil inline, queue kosong. Mock pola
- * merge-member-dialog.test.tsx.
+ * MergeApprovalsPanel UI test (v392 AC8c): PENDING list with reasons,
+ * the two-step approve flow calls decideMergeApproval then refreshes,
+ * the reject flow is the same, server errors render inline, empty queue. Mock
+ * pattern from merge-member-dialog.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -13,8 +13,8 @@ import type { MergeApprovalRecord } from '../../../lib/adapters';
 import { MergeApprovalsPanel } from '../MergeApprovalsPanel';
 
 const mocks = vi.hoisted(() => ({
-  // Tipe balikan eksplisit: `async () => []` saja akan menyimpulkan never[]
-  // sehingga mockResolvedValue([PENDING]) ditolak.
+  // Explicit return type: `async () => []` alone would infer never[]
+  // so mockResolvedValue([PENDING]) would be rejected.
   listMergeApprovals: vi.fn(
     async (_treeId: string, _params?: { status?: string }): Promise<MergeApprovalRecord[]> => [],
   ),
@@ -77,15 +77,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('MergeApprovalsPanel (v392 AC8c)', () => {
-  it('queue kosong: pesan kosong tampil', async () => {
-    render(<MergeApprovalsPanel treeId="tree-1" treeName="Keluarga Besar" onClose={vi.fn()} />);
+  it('empty queue: the empty message renders', async () => {
+    render(<MergeApprovalsPanel treeId="tree-1" treeName="Big Family" onClose={vi.fn()} />);
     await waitFor(() => expect(mocks.listMergeApprovals).toHaveBeenCalledWith('tree-1', { status: 'PENDING' }));
     await waitFor(() => expect(screen.getByTestId('merge-approvals-empty')).toBeTruthy());
   });
 
-  it('approval PENDING tampil dengan alasan dan dua aksi eksplisit', async () => {
+  it('a PENDING approval renders with reasons and two explicit actions', async () => {
     mocks.listMergeApprovals.mockResolvedValue([PENDING]);
-    render(<MergeApprovalsPanel treeId="tree-1" treeName="Keluarga Besar" onClose={vi.fn()} />);
+    render(<MergeApprovalsPanel treeId="tree-1" treeName="Big Family" onClose={vi.fn()} />);
     const card = await waitFor(() => screen.getByTestId('merge-approval-apr-1'));
     expect(card.textContent).toContain('user-9');
     expect(screen.getByTestId('panel-reason-RELATION_REWIRE').textContent).toContain('5');
@@ -94,9 +94,9 @@ describe('MergeApprovalsPanel (v392 AC8c)', () => {
     expect(screen.getByTestId('approval-reject-apr-1')).toBeTruthy();
   });
 
-  it('approve dua langkah: konfirmasi lalu decide approve, antrian di-refresh', async () => {
+  it('two-step approve: confirm then decide approve, the queue is refreshed', async () => {
     mocks.listMergeApprovals.mockResolvedValue([PENDING]);
-    render(<MergeApprovalsPanel treeId="tree-1" treeName="Keluarga Besar" onClose={vi.fn()} />);
+    render(<MergeApprovalsPanel treeId="tree-1" treeName="Big Family" onClose={vi.fn()} />);
     await waitFor(() => screen.getByTestId('approval-approve-apr-1'));
     fireEvent.click(screen.getByTestId('approval-approve-apr-1'));
     const box = await waitFor(() => screen.getByTestId('approval-confirm-box-apr-1'));
@@ -106,9 +106,9 @@ describe('MergeApprovalsPanel (v392 AC8c)', () => {
     await waitFor(() => expect(mocks.listMergeApprovals).toHaveBeenCalledTimes(2));
   });
 
-  it('reject dua langkah: konfirmasi lalu decide reject', async () => {
+  it('two-step reject: confirm then decide reject', async () => {
     mocks.listMergeApprovals.mockResolvedValue([PENDING]);
-    render(<MergeApprovalsPanel treeId="tree-1" treeName="Keluarga Besar" onClose={vi.fn()} />);
+    render(<MergeApprovalsPanel treeId="tree-1" treeName="Big Family" onClose={vi.fn()} />);
     await waitFor(() => screen.getByTestId('approval-reject-apr-1'));
     fireEvent.click(screen.getByTestId('approval-reject-apr-1'));
     await waitFor(() => screen.getByTestId('approval-confirm-box-apr-1'));
@@ -116,23 +116,23 @@ describe('MergeApprovalsPanel (v392 AC8c)', () => {
     await waitFor(() => expect(mocks.decideMergeApproval).toHaveBeenCalledWith('tree-1', 'apr-1', 'reject'));
   });
 
-  it('server menolak (422 self-approval): pesan error inline tampil', async () => {
+  it('server rejects (422 self-approval): the inline error message renders', async () => {
     mocks.listMergeApprovals.mockResolvedValue([PENDING]);
     mocks.decideMergeApproval.mockRejectedValueOnce(
-      new Error('Pemohon merge tidak boleh memutuskan sendiri; minta owner atau editor lain'),
+      new Error('The merge requester cannot decide this alone; ask the owner or another editor'),
     );
-    render(<MergeApprovalsPanel treeId="tree-1" treeName="Keluarga Besar" onClose={vi.fn()} />);
+    render(<MergeApprovalsPanel treeId="tree-1" treeName="Big Family" onClose={vi.fn()} />);
     await waitFor(() => screen.getByTestId('approval-approve-apr-1'));
     fireEvent.click(screen.getByTestId('approval-approve-apr-1'));
     await waitFor(() => screen.getByTestId('approval-confirm-box-apr-1'));
     fireEvent.click(screen.getByTestId('approval-confirm-approve-apr-1'));
     const err = await waitFor(() => screen.getByTestId('merge-approvals-error'));
-    expect(err.textContent).toContain('tidak boleh memutuskan sendiri');
+    expect(err.textContent).toContain('cannot decide this alone');
   });
 
-  it('fetch gagal: pesan loadFailed tampil', async () => {
+  it('fetch fails: the loadFailed message renders', async () => {
     mocks.listMergeApprovals.mockRejectedValueOnce(new Error('403'));
-    render(<MergeApprovalsPanel treeId="tree-1" treeName="Keluarga Besar" onClose={vi.fn()} />);
+    render(<MergeApprovalsPanel treeId="tree-1" treeName="Big Family" onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByTestId('merge-approvals-title')).toBeTruthy());
     await waitFor(() => expect(document.body.textContent).toContain('Gagal memuat antrian persetujuan.'));
   });

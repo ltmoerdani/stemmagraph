@@ -50,27 +50,27 @@ export interface PlannedMember {
   name: string | undefined
   /** 'M' -> male, 'F' -> female, anything else -> 'other' (no guessing). */
   gender: PlannedGender
-  /** SEX payload verbatim dari sumber (M/F/X/U atau non-enum), tanpa normalisasi; undefined saat record nihil SEX. */
+  /** SEX payload verbatim from the source (M/F/X/U or non-enum), no normalization; undefined when the record has no SEX. */
   sexGed?: string | undefined
   birthDate: ParsedEventDateExt | undefined
   birthPlace: string | undefined
   deathDate: ParsedEventDateExt | undefined
   deathPlace: string | undefined
-  /** Hasil assessImportPrivacy (v138-c): ada deathDate berarti bukan living; tanpa deathDate living safe default. */
+  /** assessImportPrivacy result (v138-c): a deathDate means not living; without a deathDate the living safe default applies. */
   livingSuggested?: boolean
   /**
-   * Privacy status hasil pemetaan RESN multi-nilai (v130-ii) lewat
-   * applyResnToPrivacyStatus. Undefined saat RESN absen maupun tak dikenal:
-   * keputusan tetap milik wiring layer, tidak ada fabrikasi nilai.
+   * Privacy status from mapping multi-value RESN (v130-ii) through
+   * applyResnToPrivacyStatus. Undefined when RESN is absent or unknown:
+   * the decision still belongs to the wiring layer, no value fabrication.
    */
   privacyStatus?: 'shared' | 'private'
   /**
-   * RESN payload verbatim dari sumber (ADR 0014, v423 AC2), bisa
-   * multi-nilai (mis. 'CONFIDENTIAL, LOCKED'). Hanya hadir bila record
-   * punya RESN; wiring layer menulisnya ke FamilyMember.resnVerbatim.
+   * RESN payload verbatim from the source (ADR 0014, v423 AC2), may be
+   * multi-value (e.g. 'CONFIDENTIAL, LOCKED'). Only present when the record
+   * has RESN; the wiring layer writes it to FamilyMember.resnVerbatim.
    */
   resnVerbatim?: string | undefined
-  /** Asosiasi ASSO hasil capture import (v405), verbatim; undefined saat record nihil ASSO ber-ROLE. */
+  /** ASSO associations captured by the import (v405), verbatim; undefined when the record has no ASSO with ROLE. */
   associations?: unknown[]
 }
 
@@ -108,33 +108,33 @@ function plannedMember(individual: ImportedIndividual): PlannedMember {
     xref: individual.xref,
     name: individual.name,
     gender: plannedGender(individual.sex),
-    // SEX verbatim (v262): payload apa adanya, tanpa normalisasi tanpa
-    // trim; normalisasi tetap tugas resolveSexGed di sisi ekspor.
+    // v262 verbatim SEX: the payload as-is, with no normalization and no
+    // trim; normalization is still the job of resolveSexGed on the export side.
     sexGed: individual.sex,
     birthDate: individual.birthDate,
     birthPlace: individual.birthPlace,
     deathDate: individual.deathDate,
     deathPlace: individual.deathPlace,
-    // RESN multi-nilai: null (absen/tak dikenal) jadi undefined agar
-    // backward compatible dengan member tanpa RESN.
+    // Multi-value RESN: null (absent/unknown) becomes undefined so it stays
+    // backward compatible with members without RESN.
     privacyStatus: applyResnToPrivacyStatus(individual.resn) ?? undefined,
-    // Privacy gate import (v138-c): penilaian living safe default dari
-    // assessImportPrivacy, tanpa efek samping, RESN tidak disentuh di sini.
+    // Import privacy gate (v138-c): living safe-default assessment from
+    // assessImportPrivacy, no side effects, RESN is not touched here.
     livingSuggested: assessImportPrivacy({
       id: individual.xref ?? '',
       birthDate: individual.birthDate,
       deathDate: individual.deathDate,
     }).livingSuggested,
   }
-  // ASSO asosiasi (v405): add-only, key hanya hadir bila ada asosiasi
-  // supaya bentuk output utk INDI nihil ASSO tetap persis perilaku lama.
+  // v405 ASSO associations: add-only, the key is only present when there are associations
+  // so the output shape for an INDI with no ASSO stays exactly the old behaviour.
   if (individual.associations !== undefined && individual.associations.length > 0) {
     member.associations = individual.associations
   }
-  // RESN verbatim ADR 0014: payload mentah dipertahankan supaya enforcement
-  // baca/mutasi punya bahan; hanya hadir bila record punya RESN agar bentuk
-  // output lama tak berubah. RESN level FAM tidak dapat direpresentasikan
-  // pada model plan (relationships hanya edge), jadi hanya INDI yang dibawa.
+  // RESN verbatim ADR 0014: the raw payload is preserved so enforcement
+  // read/mutate has material; only present when the record has RESN so the old
+  // output shape is unchanged. FAM-level RESN cannot be represented in the plan
+  // model (relationships are only edges), so only INDI is carried.
   if (individual.resn !== undefined) {
     member.resnVerbatim = individual.resn
   }
@@ -150,8 +150,8 @@ export function buildImportPlan(
   individuals: ImportedIndividual[],
   families: ImportedFamily[],
   /**
-   * Tidak dipakai; disediakan demi kompatibilitas pemanggil lama yang
-   * masih meneruskan daftar kosong sebagai argumen ketiga.
+   * Unused; provided for compatibility with old callers that still pass an
+   * empty list as the third argument.
    */
   _legacySkipped?: unknown[],
 ): ImportPlan {

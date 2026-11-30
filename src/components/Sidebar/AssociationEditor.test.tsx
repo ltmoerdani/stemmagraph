@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * Test UI AssociationEditor (v468): AC1 picker INDI existing tanpa opsi
- * person baru, AC2 simpan tanpa ROLE ditolak dengan pesan jelas, AC3 mode
- * orang luar pohon menghasilkan ASSO VOID + PHRASE nama dan ROLE OTHER
- * + PHRASE peran, AC4 label memakai nama tanpa xref tampil.
+ * AssociationEditor UI test (v468): AC1 picker of existing INDI without a new
+ * person option, AC2 saving without ROLE is rejected with a clear message, AC3 the
+ * outside-tree person mode produces ASSO VOID + name PHRASE and ROLE OTHER
+ * + role PHRASE, AC4 labels use the name without an xref shown.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 describe('AssociationEditor (v468)', () => {
-  it('AC1: picker hanya member existing, tanpa opsi person baru', () => {
+  it('AC1: the picker only lists existing members, with no new person option', () => {
     render(<AssociationEditor member={BUDI} />);
     const picker = screen.getByTestId('asso-person-picker') as HTMLSelectElement;
     const labels = [...picker.options].map((o) => o.textContent);
@@ -45,7 +45,7 @@ describe('AssociationEditor (v468)', () => {
     expect(picker.options).toHaveLength(3);
   });
 
-  it('AC2: simpan tanpa ROLE ditolak dengan pesan error jelas', () => {
+  it('AC2: saving without ROLE is rejected with a clear error message', () => {
     render(<AssociationEditor member={BUDI} />);
     const picker = screen.getByTestId('asso-person-picker');
     fireEvent.change(picker, { target: { value: 'm2' } });
@@ -54,7 +54,7 @@ describe('AssociationEditor (v468)', () => {
     expect(errs.textContent).toContain('Role is required');
   });
 
-  it('AC2: pilih person dan ROLE lulus, asosiasi tersimpan berlabel nama', () => {
+  it('AC2: choosing a person and ROLE passes, the association is saved labeled by name', () => {
     render(<AssociationEditor member={BUDI} />);
     fireEvent.change(screen.getByTestId('asso-person-picker'), { target: { value: 'm2' } });
     fireEvent.change(screen.getByTestId('asso-role-select'), { target: { value: 'WITN' } });
@@ -66,7 +66,7 @@ describe('AssociationEditor (v468)', () => {
     expect(list.textContent).not.toContain('@');
   });
 
-  it('AC3: mode luar pohon meniru contoh spek VOID + PHRASE nama, ROLE OTHER + PHRASE peran', () => {
+  it('AC3: outside-tree mode imitates the spec example VOID + name PHRASE, ROLE OTHER + role PHRASE', () => {
     render(<AssociationEditor member={BUDI} />);
     fireEvent.click(screen.getByTestId('asso-outside-tree'));
     fireEvent.change(screen.getByTestId('asso-outside-name'), { target: { value: 'Mr Stockdale' } });
@@ -80,7 +80,7 @@ describe('AssociationEditor (v468)', () => {
     expect(list.textContent).not.toContain('@VOID@');
   });
 
-  it('AC3: mode luar pohon tanpa nama ditolak', () => {
+  it('AC3: outside-tree mode without a name is rejected', () => {
     render(<AssociationEditor member={BUDI} />);
     fireEvent.click(screen.getByTestId('asso-outside-tree'));
     fireEvent.change(screen.getByTestId('asso-role-select'), { target: { value: 'OTHER' } });
@@ -89,7 +89,7 @@ describe('AssociationEditor (v468)', () => {
     expect(screen.getByTestId('asso-errors').textContent).toContain('outside the tree');
   });
 
-  it('AC4: xref id member tidak pernah tampil sebagai label', () => {
+  it('AC4: the member id xref is never shown as a label', () => {
     render(<AssociationEditor member={BUDI} />);
     fireEvent.change(screen.getByTestId('asso-person-picker'), { target: { value: 'm3' } });
     fireEvent.change(screen.getByTestId('asso-role-select'), { target: { value: 'FRIEND' } });
@@ -99,7 +99,7 @@ describe('AssociationEditor (v468)', () => {
     expect(list.textContent).not.toContain('m3');
   });
 
-  it('AC2: role OTHER tanpa phrase peran ditolak di UI', () => {
+  it('AC2: role OTHER without a role phrase is rejected in the UI', () => {
     render(<AssociationEditor member={BUDI} />);
     fireEvent.change(screen.getByTestId('asso-person-picker'), { target: { value: 'm2' } });
     fireEvent.change(screen.getByTestId('asso-role-select'), { target: { value: 'OTHER' } });

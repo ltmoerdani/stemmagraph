@@ -1,8 +1,8 @@
 /**
- * Test parseResnList/serializeResnList/resnListToPrivacyStatus (v130-i).
+ * Tests for parseResnList/serializeResnList/resnListToPrivacyStatus (v130-i).
  *
- * Kasus mengikuti kontrak notes/298 dan bentuk resmi testfile
- * maximal70.ged ('CONFIDENTIAL, LOCKED' dengan comma-space).
+ * Cases follow the notes/298 contract and the official maximal70.ged testfile
+ * form ('CONFIDENTIAL, LOCKED' with a comma-space).
  */
 
 import { describe, expect, it } from 'vitest'
@@ -13,50 +13,50 @@ import {
 } from './resn-list.js'
 
 describe('parseResnList', () => {
-  it('kasus 1 notes/298: RESN CONFIDENTIAL, LOCKED menghasilkan 2 nilai', () => {
-    // Baris '1 RESN CONFIDENTIAL, LOCKED' pada import: nilai payload
-    // 'CONFIDENTIAL, LOCKED' terurai menjadi dua level enumset.
+  it('case 1 notes/298: RESN CONFIDENTIAL, LOCKED yields 2 values', () => {
+    // The '1 RESN CONFIDENTIAL, LOCKED' line on import: the payload value
+    // 'CONFIDENTIAL, LOCKED' parses into two enumset levels.
     expect(parseResnList('CONFIDENTIAL, LOCKED')).toEqual([
       'CONFIDENTIAL',
       'LOCKED',
     ])
   })
 
-  it('toleran pemisah tanpa spasi sesuai ABNF listDelim', () => {
+  it('tolerates a separator with no space per the ABNF listDelim', () => {
     expect(parseResnList('CONFIDENTIAL,LOCKED')).toEqual([
       'CONFIDENTIAL',
       'LOCKED',
     ])
   })
 
-  it('toleran lowercase', () => {
+  it('tolerates lowercase', () => {
     expect(parseResnList('confidential')).toEqual(['CONFIDENTIAL'])
   })
 
-  it('nilai tunggal PRIVACY', () => {
+  it('a single PRIVACY value', () => {
     expect(parseResnList('PRIVACY')).toEqual(['PRIVACY'])
   })
 
-  it('item tak dikenal diabaikan tanpa error', () => {
+  it('an unknown item is ignored without error', () => {
     expect(parseResnList('CONFIDENTIAL, WEIRD, LOCKED')).toEqual([
       'CONFIDENTIAL',
       'LOCKED',
     ])
   })
 
-  it('null mengembalikan array kosong', () => {
+  it('null returns an empty array', () => {
     expect(parseResnList(null)).toEqual([])
   })
 
-  it('undefined mengembalikan array kosong', () => {
+  it('undefined returns an empty array', () => {
     expect(parseResnList(undefined)).toEqual([])
   })
 
-  it('string kosong mengembalikan array kosong', () => {
+  it('an empty string returns an empty array', () => {
     expect(parseResnList('')).toEqual([])
   })
 
-  it('item kosong akibat koma ganda dibuang', () => {
+  it('an empty item from a double comma is dropped', () => {
     expect(parseResnList('LOCKED, , CONFIDENTIAL')).toEqual([
       'LOCKED',
       'CONFIDENTIAL',
@@ -65,38 +65,38 @@ describe('parseResnList', () => {
 })
 
 describe('serializeResnList', () => {
-  it('round-trip identitas dengan comma-space maximal70', () => {
+  it('identity round-trip with the maximal70 comma-space', () => {
     const raw = 'CONFIDENTIAL, LOCKED'
     expect(serializeResnList(parseResnList(raw))).toBe(raw)
   })
 
-  it('array kosong mengembalikan string kosong', () => {
+  it('an empty array returns an empty string', () => {
     expect(serializeResnList([])).toBe('')
   })
 
-  it('nilai tunggal tanpa pemisah', () => {
+  it('a single value with no separator', () => {
     expect(serializeResnList(['PRIVACY'])).toBe('PRIVACY')
   })
 })
 
 describe('resnListToPrivacyStatus', () => {
-  it('CONFIDENTIAL tunggal private', () => {
+  it('a single CONFIDENTIAL gives private', () => {
     expect(resnListToPrivacyStatus(['CONFIDENTIAL'])).toBe('private')
   })
 
-  it('PRIVACY tunggal private', () => {
+  it('a single PRIVACY gives private', () => {
     expect(resnListToPrivacyStatus(['PRIVACY'])).toBe('private')
   })
 
-  it('LOCKED tunggal private', () => {
+  it('a single LOCKED gives private', () => {
     expect(resnListToPrivacyStatus(['LOCKED'])).toBe('private')
   })
 
-  it('kombinasi CONFIDENTIAL+LOCKED private', () => {
+  it('a CONFIDENTIAL+LOCKED combination gives private', () => {
     expect(resnListToPrivacyStatus(['CONFIDENTIAL', 'LOCKED'])).toBe('private')
   })
 
-  it('array kosong null sesuai safe default asimetris v128', () => {
+  it('an empty array gives null per the asymmetric safe default of v128', () => {
     expect(resnListToPrivacyStatus([])).toBeNull()
   })
 })

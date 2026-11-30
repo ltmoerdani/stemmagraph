@@ -1,18 +1,18 @@
 import type { FamilyMember } from '../../../types/family';
 
 /**
- * Batas generasi default (S-09 AC2): pohon dibuka hanya generasi 1-5
- * dari akar tertua yang dirender penuh. Angka 5 final-via-acceptance-test.
+ * Default generation limit (S-09 AC2): the tree opens with only generations 1-5
+ * from the oldest root rendered in full. The number 5 is final-via-acceptance-test.
  */
 export const DEFAULT_GENERATION_LIMIT = 5;
 
-/** State batas generasi; murni data, disimpan komponen. */
+/** Generation limit state; pure data, held by the component. */
 export interface GenerationLimitState {
-  /** Jumlah generasi (dari akar tertua) yang dirender penuh. */
+  /** Number of generations (from the oldest root) rendered in full. */
   maxGenerations: number;
-  /** Cabang (node id) yang diekspansi melewati batas. */
+  /** Branches (node id) expanded beyond the limit. */
   expandedBranches: ReadonlySet<string>;
-  /** Ekspansi penuh seluruh pohon via kontrol eksplisit. */
+  /** Full expansion of the whole tree via an explicit control. */
   fullExpand: boolean;
 }
 
@@ -23,19 +23,19 @@ export const DEFAULT_GENERATION_LIMIT_STATE: GenerationLimitState = {
 };
 
 export interface GenerationLimitResult {
-  /** Member yang boleh dirender. */
+  /** Members that may be rendered. */
   visibleMembers: FamilyMember[];
-  /** Generasi akar tertua sebagai baseline hitungan. */
+  /** The oldest root generation as the counting baseline. */
   rootGeneration: number;
-  /** id member terlihat yang punya keturunan tersembunyi -> jumlahnya. */
+  /** Visible member ids that have hidden descendants -> their count. */
   hiddenDescendantCounts: Map<string, number>;
-  /** Batas generasi tertinggi yang dirender penuh (eksklusif), dari rootGeneration. */
+  /** Highest generation limit rendered in full (exclusive), from rootGeneration. */
   renderCutoffGeneration: number;
 }
 
 /**
- * Indeks anak per orang tua, dari parentIds (otoritatif).
- * Pure: tidak menyentuh store.
+ * Child index per parent, from parentIds (authoritative).
+ * Pure: does not touch the store.
  */
 export const buildChildMap = (members: FamilyMember[]): Map<string, string[]> => {
   const childMap = new Map<string, string[]>();
@@ -53,7 +53,7 @@ export const buildChildMap = (members: FamilyMember[]): Map<string, string[]> =>
   return childMap;
 };
 
-/** Generasi akar tertua (nilai generasi minimum di dataset). */
+/** The oldest root generation (minimum generation value in the dataset). */
 export const findRootGeneration = (members: FamilyMember[]): number => {
   if (members.length === 0) return 0;
   let root = Number.POSITIVE_INFINITY;
@@ -64,7 +64,7 @@ export const findRootGeneration = (members: FamilyMember[]): number => {
   return Number.isFinite(root) ? root : 0;
 };
 
-/** Rentang generasi total pohon (max - min + 1), untuk label ukuran. */
+/** Total generation span of the tree (max - min + 1), for the size label. */
 export const countGenerationSpan = (members: FamilyMember[]): number => {
   if (members.length === 0) return 0;
   let min = Number.POSITIVE_INFINITY;
@@ -78,7 +78,7 @@ export const countGenerationSpan = (members: FamilyMember[]): number => {
   return max - min + 1;
 };
 
-/** Apakah member punya leluhur yang sedang diekspansi (cabang terbuka). */
+/** Whether the member has an ancestor currently being expanded (open branch). */
 const hasExpandedAncestor = (
   member: FamilyMember,
   byId: Map<string, FamilyMember>,
@@ -101,12 +101,12 @@ const hasExpandedAncestor = (
 };
 
 /**
- * Terapkan batas generasi (S-09 AC2), pure function.
+ * Apply the generation limit (S-09 AC2), pure function.
  *
- * Aturan visibilitas: member terlihat bila generasinya masuk jendela
- * [rootGeneration, rootGeneration + maxGenerations) ATAU ada leluhur
- * yang diekspansi (expand per cabang menurunkan seluruh keturunan
- * cabang itu). fullExpand menampilkan semuanya.
+ * Visibility rule: a member is visible when its generation falls in the window
+ * [rootGeneration, rootGeneration + maxGenerations) OR an ancestor
+ * is expanded (expand per branch lowers every descendant of that
+ * branch). fullExpand shows everything.
  */
 export const applyGenerationLimit = (
   members: FamilyMember[],
@@ -134,13 +134,13 @@ export const applyGenerationLimit = (
     }
   }
 
-  // Hitung keturunan tersembunyi per member terlihat (untuk indikator +N).
+  // Count hidden descendants per visible member (for the +N indicator).
   const childMap = buildChildMap(members);
   const subtreeSize = new Map<string, number>();
   const countSubtree = (id: string): number => {
     const cached = subtreeSize.get(id);
     if (cached !== undefined) return cached;
-    let total = 1; // diri sendiri
+    let total = 1; // the member itself
     for (const childId of childMap.get(id) ?? []) {
       total += countSubtree(childId);
     }
@@ -172,7 +172,7 @@ export const applyGenerationLimit = (
   };
 };
 
-/** Buka satu cabang: menambah node id ke expandedBranches (immutable). */
+/** Open one branch: adds the node id to expandedBranches (immutable). */
 export const expandBranch = (
   state: GenerationLimitState,
   branchNodeId: string
@@ -183,8 +183,8 @@ export const expandBranch = (
 });
 
 /**
- * Tutup semua cabang + matikan ekspansi penuh: batas kembali default
- * (S-09 AC2: collapse mengembalikan batas).
+ * Close all branches + turn off full expansion: the limit returns to default
+ * (S-09 AC2: collapse restores the limit).
  */
 export const collapseToDefaultLimit = (
   state: GenerationLimitState,
@@ -195,7 +195,7 @@ export const collapseToDefaultLimit = (
   fullExpand: false,
 });
 
-/** Ekspansi penuh seluruh pohon (kontrol eksplisit, UI wajib konfirmasi). */
+/** Full expansion of the whole tree (explicit control, UI must confirm). */
 export const expandAllGenerations = (state: GenerationLimitState): GenerationLimitState => ({
   ...state,
   fullExpand: true,

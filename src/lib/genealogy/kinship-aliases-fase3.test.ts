@@ -1,59 +1,59 @@
 import { describe, expect, it } from 'vitest'
 import { aliasKinds, resolveAlias } from './kinship-aliases'
 
-describe('kinship aliases fase III: enam entri kolektif padanan nenek moyang', () => {
-  it('karuhun terpetakan sebagai ancestor', () => {
+describe('kinship aliases phase III: six entry collective counterpart nenek moyang', () => {
+  it('karuhun mapped as ancestor', () => {
     expect(resolveAlias('karuhun')).toEqual({ kind: 'ancestor' })
   })
 
-  it('indu terpetakan sebagai ancestor', () => {
+  it('indu mapped as ancestor', () => {
     expect(resolveAlias('indu')).toEqual({ kind: 'ancestor' })
   })
 
-  it('opo terpetakan sebagai ancestor', () => {
+  it('opo mapped as ancestor', () => {
     expect(resolveAlias('opo')).toEqual({ kind: 'ancestor' })
   })
 
-  it('umbu terpetakan sebagai ancestor', () => {
+  it('umbu mapped as ancestor', () => {
     expect(resolveAlias('umbu')).toEqual({ kind: 'ancestor' })
   })
 
-  it('zatua terpetakan sebagai ancestor', () => {
+  it('zatua mapped as ancestor', () => {
     expect(resolveAlias('zatua')).toEqual({ kind: 'ancestor' })
   })
 
-  it('pitarah terpetakan sebagai ancestor', () => {
+  it('pitarah mapped as ancestor', () => {
     expect(resolveAlias('pitarah')).toEqual({ kind: 'ancestor' })
   })
 
-  it('regresi: "Nenek Moyang" tetap kind ancestor', () => {
+  it('regression: "Nenek Moyang" remains kind ancestor', () => {
     expect(resolveAlias('Nenek Moyang')?.kind).toBe('ancestor')
   })
 
-  it('eyang punya register hormat dan region Jawa', () => {
+  it('eyang has honorific register and region Jawa', () => {
     const entry = resolveAlias('eyang')
     expect(entry?.register).toBe('hormat')
     expect(entry?.region).toBe('Jawa')
   })
 
-  it('aki punya region Sunda dan kind grandparent', () => {
+  it('aki has region Sunda and kind grandparent', () => {
     const entry = resolveAlias('aki')
     expect(entry?.region).toBe('Sunda')
     expect(entry?.kind).toBe('grandparent')
   })
 
-  it('regresi baku: kakek tetap grandparent tanpa region', () => {
+  it('regression standard: kakek remains grandparent without a region', () => {
     const entry = resolveAlias('kakek')
     expect(entry?.kind).toBe('grandparent')
     expect(entry?.region).toBeUndefined()
   })
 
-  it('note homonim utuh untuk nini dan datuk', () => {
+  it('note homonym intact for nini and datuk', () => {
     expect(resolveAlias('nini')?.note).toContain('homonim')
     expect(resolveAlias('datuk')?.note).toContain('homonim')
   })
 
-  it('aliasKinds memuat karuhun dan pitarah', () => {
+  it('aliasKinds contains karuhun and pitarah', () => {
     const kinds = aliasKinds()
     expect(kinds).toContain('karuhun')
     expect(kinds).toContain('pitarah')

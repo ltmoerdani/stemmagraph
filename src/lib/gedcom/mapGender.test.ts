@@ -1,12 +1,12 @@
-// Unit test mapGender (S1F2-B): nilai kanonik, varian singkatan dan
-// Indonesia, case/whitespace, serta jaminan tanpa memihak (kosong, null,
-// undefined, tak dikenal selalu 'unknown', tidak pernah male/female).
+// mapGender unit test (S1F2-B): canonical values, abbreviation and Indonesian
+// variants, case/whitespace, and the unbiased guarantee (empty, null,
+// undefined, unknown always 'unknown', never male/female).
 
 import { describe, expect, it } from 'vitest'
 import { mapGender } from './mapGender'
 
-describe('mapGender - nilai kanonik', () => {
-  it('terima male dan female apa adanya', () => {
+describe('mapGender - canonical values', () => {
+  it('accepts male and female as-is', () => {
     expect(mapGender('male')).toBe('male')
     expect(mapGender('female')).toBe('female')
   })
@@ -17,28 +17,28 @@ describe('mapGender - nilai kanonik', () => {
     expect(mapGender('FeMaLe')).toBe('female')
   })
 
-  it('buang spasi tepi sebelum memetakan', () => {
+  it('trims surrounding spaces before mapping', () => {
     expect(mapGender('  male ')).toBe('male')
     expect(mapGender('\tfemale\n')).toBe('female')
   })
 })
 
-describe('mapGender - varian dan singkatan', () => {
-  it('singkatan M dan F dalam kapitalisasi apa pun', () => {
+describe('mapGender - variants and abbreviations', () => {
+  it('the M and F abbreviations in any capitalization', () => {
     expect(mapGender('M')).toBe('male')
     expect(mapGender('m')).toBe('male')
     expect(mapGender('F')).toBe('female')
     expect(mapGender('f')).toBe('female')
   })
 
-  it('varian Inggris man, boy, woman, girl', () => {
+  it('English variants: man, boy, woman, girl', () => {
     expect(mapGender('man')).toBe('male')
     expect(mapGender('boy')).toBe('male')
     expect(mapGender('woman')).toBe('female')
     expect(mapGender('girl')).toBe('female')
   })
 
-  it('varian Indonesia laki-laki, lelaki, pria, laki laki', () => {
+  it('Indonesian variants: laki-laki, lelaki, pria, laki laki', () => {
     expect(mapGender('laki-laki')).toBe('male')
     expect(mapGender('Laki-Laki')).toBe('male')
     expect(mapGender('lelaki')).toBe('male')
@@ -46,30 +46,30 @@ describe('mapGender - varian dan singkatan', () => {
     expect(mapGender('laki laki')).toBe('male')
   })
 
-  it('varian Indonesia perempuan, wanita, cewek', () => {
+  it('Indonesian variants: perempuan, wanita, cewek', () => {
     expect(mapGender('perempuan')).toBe('female')
     expect(mapGender('Wanita')).toBe('female')
     expect(mapGender('cewek')).toBe('female')
   })
 
-  it('lipat spasi ganda internal: "laki   laki"', () => {
+  it('collapses double internal spaces: "laki   laki"', () => {
     expect(mapGender('laki   laki')).toBe('male')
   })
 })
 
-describe('mapGender - tanpa memihak', () => {
-  it('nilai tak dikenal kembali unknown, tidak pernah fallback male/female', () => {
+describe('mapGender - unbiased', () => {
+  it('an unknown value returns unknown, never falling back to male/female', () => {
     expect(mapGender('helicopter')).toBe('unknown')
     expect(mapGender('X')).toBe('unknown')
     expect(mapGender('laki-lakix')).toBe('unknown')
   })
 
-  it('string kosong dan whitespace saja kembali unknown', () => {
+  it('an empty string and whitespace only return unknown', () => {
     expect(mapGender('')).toBe('unknown')
     expect(mapGender('   ')).toBe('unknown')
   })
 
-  it('null dan undefined kembali unknown', () => {
+  it('null and undefined return unknown', () => {
     expect(mapGender(null)).toBe('unknown')
     expect(mapGender(undefined)).toBe('unknown')
   })

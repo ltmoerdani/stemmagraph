@@ -1,15 +1,15 @@
 /**
- * v458 fase 1: inti murni perhitungan posisi dagre (arah LR).
+ * v458 phase 1: pure core of the dagre position computation (LR direction).
  *
- * Modul ini hanya mengimpor dagre dan data plain, tanpa tipe React Flow,
- * supaya bisa dijalankan identik di main thread dan di Web Worker.
- * Konstanta spacing dipertahankan dari getLayoutedElements lama di
- * dagreTierEngine.ts agar hasil layout identik (refactor non-regresi).
+ * This module only imports dagre and plain data, without React Flow types,
+ * so it can run identically on the main thread and in a Web Worker.
+ * The spacing constants are preserved from the old getLayoutedElements in
+ * dagreTierEngine.ts so the layout result is identical (non-regression refactor).
  *
- * Perbedaan implementasi terhadap kode lama: graph dibuat segar per
- * panggilan (bukan modul global reuse) supaya stateless dan aman
- * terhadap pesan worker yang datang berurutan. Dagre deterministik
- * untuk graph dan konfigurasi sama, hasil posisi tidak berubah.
+ * Implementation difference from the old code: the graph is created fresh per
+ * call (not a reused global module) so it is stateless and safe
+ * against worker messages arriving in sequence. Dagre is deterministic
+ * for the same graph and configuration, the position results do not change.
  */
 import dagre from 'dagre';
 
@@ -31,15 +31,15 @@ export interface DagrePlanResult {
   positions: Record<string, DagrePlanPosition>;
 }
 
-// Konstanta dipindah apa adanya dari dagreTierEngine.ts lama.
+// Constants moved as-is from the old dagreTierEngine.ts.
 const NODE_WIDTH = 200;
 const NODE_HEIGHT = 140;
 
 export type DagrePlanDirection = 'LR';
 
 /**
- * Inti murni dagre: posisi terpusat per node id dari input minimal.
- * Dipakai jalur LR; jalur TB memakai tierPlan.ts.
+ * Pure dagre core: centered positions per node id from the minimal input.
+ * Used by the LR path; the TB path uses tierPlan.ts.
  */
 export const computeDagrePlan = (
   nodes: DagrePlanNodeInput[],

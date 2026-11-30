@@ -1,14 +1,14 @@
 /**
- * SelfConsentPanel (v409 AC4): panel consent self-service untuk subjek
- * data di Dashboard. Panel memanggil getConsentSelfApi().listSelfConsent()
- * saat mount; fetch gagal atau daftar kosong = panel tidak tampil (pola
- * MergeApprovalsPanel). Subjek data melihat daftar anggota yang emailnya
- * cocok akunnya, status granted per anggota, lalu mencatat
- * grant/revoke/regrant dengan scope wajib plus note opsional melalui
- * postSelfConsent (endpoint v408). Revoke dan regrant minta konfirmasi
- * eksplisit dua langkah (pola approval v392; APG: jalur aman Batal
- * tersedia, WCAG 2.2 SC 2.5.8 target tombol minimal 24x24 px, SC 2.4.7
- * indikator fokus focus-visible tidak dihapus).
+ * SelfConsentPanel (v409 AC4): self-service consent panel for data
+ * subjects in the Dashboard. The panel calls getConsentSelfApi().listSelfConsent()
+ * on mount; a failed fetch or an empty list = the panel does not render (the
+ * MergeApprovalsPanel pattern). The data subject sees the list of members whose email
+ * matches their account, the granted status per member, then records
+ * grant/revoke/regrant with a mandatory scope plus an optional note through
+ * postSelfConsent (v408 endpoint). Revoke and regrant ask for explicit two-step
+ * confirmation (v392 approval pattern; APG: a safe Cancel path
+ * is available, WCAG 2.2 SC 2.5.8 button target at least 24x24 px, SC 2.4.7
+ * focus-visible focus indicator not removed).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X, UserCheck } from 'lucide-react';
@@ -21,8 +21,8 @@ type ConsentSelfAction = 'grant' | 'revoke' | 'regrant';
 
 export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { t, i18n } = useTranslation();
-  // Adapter diambil sekali (useState initializer) supaya identitas stabil
-  // antar render (pola MergeApprovalsPanel).
+  // The adapter is taken once (useState initializer) so identity is stable
+  // across renders (MergeApprovalsPanel pattern).
   const [selfApi] = useState(() => getConsentSelfApi());
   const [members, setMembers] = useState<SelfConsentEntry[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -32,12 +32,12 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
   const [confirming, setConfirming] = useState<'revoke' | 'regrant' | null>(null);
   const [scope, setScope] = useState('');
   const [note, setNote] = useState('');
-  // v411 AC3: riwayat penuh per member (timeline), diambil saat member
-  // dipilih kelola; kosong = null berarti belum diambil.
+  // v411 AC3: full history per member (timeline), fetched when the member
+  // is selected for manage; empty = null means it has not been fetched yet.
   const [eventsByMember, setEventsByMember] = useState<Record<string, ConsentRecordView[] | null>>({});
-  // v420 AC2: pengajuan penghapusan data per member self. View null =
-  // sedang dimuat, undefined = belum pernah diminta. Trigger button per
-  // member disimpan untuk return focus setelah dialog konfirmasi ditutup.
+  // v420 AC2: data erasure request per member self. View null =
+  // loading, undefined = never requested. The trigger button per
+  // member is stored to return focus after the confirmation dialog closes.
   const [erasureApi] = useState(() => getErasureApi());
   const [erasureByMember, setErasureByMember] = useState<Record<string, ErasureStatusView | null>>({});
   const [erasureConfirmId, setErasureConfirmId] = useState<string | null>(null);
@@ -52,7 +52,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
     }
   }, []);
 
-  // Esc menutup dialog konfirmasi erasure (pola GedcomImporterModal).
+  // Esc closes the erasure confirmation dialog (GedcomImporterModal pattern).
   useEffect(() => {
     if (erasureConfirmId === null) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -73,8 +73,8 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
     }
   }, [selfApi]);
 
-  // Initial fetch pola MergeApprovalsPanel: async IIFE agar state update
-  // selalu mendarat setelah await, tidak pernah sinkron dalam effect.
+  // Initial fetch, MergeApprovalsPanel pattern: async IIFE so state updates
+  // always land after await, never synchronously inside the effect.
   useEffect(() => {
     if (!selfApi) return;
     let cancelled = false;
@@ -120,7 +120,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
     }
   };
 
-  // v420 AC2: muat status penghapusan saat kelola dibuka (null = loading).
+  // v420 AC2: load the erasure status when manage opens (null = loading).
   const loadErasure = useCallback(async (memberId: string): Promise<void> => {
     if (!erasureApi) return;
     setErasureByMember((prev) => ({ ...prev, [memberId]: null }));
@@ -168,8 +168,8 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
     }
   };
 
-  // Guard render: adapter non-rest (null), fetch gagal, atau daftar kosong
-  // = panel tidak tampil sama sekali (AC4, pola MergeApprovalsPanel).
+  // Render guard: non-rest adapter (null), failed fetch, or empty list
+  // = the panel does not render at all (AC4, MergeApprovalsPanel pattern).
   if (!selfApi || loadFailed || members === null || members.length === 0) return null;
 
   const renderEntry = (entry: SelfConsentEntry) => {
@@ -238,7 +238,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
                 type="button"
                 data-testid={`self-consent-cancel-${entry.memberId}`}
                 onClick={() => setConfirming(null)}
-                className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md border border-gray-300 text-gray-600 hover:bg-gray-100 transition-colors"
+                className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md border border-gray-300 text-gray-600 hover:bg-gray-100 transition-colors"
               >
                 {t('consentSelf.cancel')}
               </button>
@@ -247,7 +247,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
                 data-testid={`self-consent-confirm-${confirming}-${entry.memberId}`}
                 disabled={busyId !== null}
                 onClick={() => void submit(entry, confirming as ConsentSelfAction)}
-                className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md bg-amber-600 text-white hover:bg-amber-700 transition-colors disabled:opacity-50"
+                className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md bg-amber-600 text-white hover:bg-amber-700 transition-colors disabled:opacity-50"
               >
                 {confirming === 'revoke' ? t('consentSelf.revokeAction') : t('consentSelf.regrantAction')}
               </button>
@@ -260,7 +260,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
               data-testid={`self-consent-grant-${entry.memberId}`}
               disabled={busyId !== null || entry.granted}
               onClick={() => void submit(entry, 'grant')}
-              className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md bg-teal-600 text-white hover:bg-teal-700 transition-colors disabled:opacity-50"
+              className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md bg-teal-600 text-white hover:bg-teal-700 transition-colors disabled:opacity-50"
             >
               {t('consentSelf.grantAction')}
             </button>
@@ -269,7 +269,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
               data-testid={`self-consent-revoke-${entry.memberId}`}
               disabled={busyId !== null || !entry.granted}
               onClick={() => setConfirming('revoke')}
-              className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md border border-red-300 text-red-700 hover:bg-red-50 transition-colors disabled:opacity-50"
+              className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md border border-red-300 text-red-700 hover:bg-red-50 transition-colors disabled:opacity-50"
             >
               {t('consentSelf.revokeAction')}
             </button>
@@ -278,7 +278,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
               data-testid={`self-consent-regrant-${entry.memberId}`}
               disabled={busyId !== null || entry.granted}
               onClick={() => setConfirming('regrant')}
-              className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md border border-teal-300 text-teal-700 hover:bg-teal-50 transition-colors disabled:opacity-50"
+              className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md border border-teal-300 text-teal-700 hover:bg-teal-50 transition-colors disabled:opacity-50"
             >
               {t('consentSelf.regrantAction')}
             </button>
@@ -293,12 +293,12 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
                 setSelectedId(entry.memberId);
                 setConfirming(null);
                 setActionError(null);
-                // v420 AC2: muat status penghapusan data saat kelola dibuka.
+                // v420 AC2: load the data erasure status when manage opens.
                 if (erasureByMember[entry.memberId] === undefined) {
                   void loadErasure(entry.memberId);
                 }
-                // v411 AC3: ambil riwayat penuh saat kelola dibuka (sekali,
-                // hasil di-cache sampai panel ditutup).
+                // v411 AC3: fetch the full history when manage opens (once,
+                // results are cached until the panel closes).
                 if (eventsByMember[entry.memberId] === undefined && selfApi) {
                   setEventsByMember((prev) => ({ ...prev, [entry.memberId]: null }));
                   void selfApi
@@ -314,7 +314,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
               ref={(el) => {
                 erasureTriggerRefs.current[entry.memberId] = el;
               }}
-              className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md border border-teal-300 text-teal-700 hover:bg-teal-50 transition-colors"
+              className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md border border-teal-300 text-teal-700 hover:bg-teal-50 transition-colors"
             >
               {t('consentSelf.manage')}
             </button>
@@ -347,7 +347,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
                       data-testid={`self-erasure-cancel-${entry.memberId}`}
                       disabled={erasureBusy !== null}
                       onClick={() => void cancelErasureRequest(entry.memberId)}
-                      className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md border border-gray-300 text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-50"
+                      className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md border border-gray-300 text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-50"
                     >
                       {t('erasureSelf.cancelAction')}
                     </button>
@@ -358,7 +358,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
                     data-testid={`self-erasure-request-${entry.memberId}`}
                     disabled={erasureBusy !== null}
                     onClick={() => setErasureConfirmId(entry.memberId)}
-                    className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50"
+                    className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50"
                   >
                     {t('erasureSelf.requestAction')}
                   </button>
@@ -407,7 +407,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
             onClick={onClose}
             data-testid="self-consent-close"
             aria-label={t('consentSelf.close')}
-            className="min-w-[24px] min-h-[24px] text-gray-400 hover:text-gray-600 transition-colors"
+            className="min-w-6 min-h-6 text-gray-400 hover:text-gray-600 transition-colors"
           >
             <X className="w-6 h-6" />
           </button>
@@ -423,7 +423,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
       </div>
       {erasureApi !== null && erasureConfirmId !== null && (
         <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-60 p-4"
           data-testid={`self-erasure-confirm-backdrop-${erasureConfirmId}`}
           onClick={() => closeErasureConfirm(erasureConfirmId)}
         >
@@ -448,7 +448,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
                 type="button"
                 data-testid={`self-erasure-confirm-cancel-${erasureConfirmId}`}
                 onClick={() => closeErasureConfirm(erasureConfirmId)}
-                className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md border border-gray-300 text-gray-600 hover:bg-gray-100 transition-colors"
+                className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md border border-gray-300 text-gray-600 hover:bg-gray-100 transition-colors"
               >
                 {t('erasureSelf.confirmStay')}
               </button>
@@ -458,7 +458,7 @@ export const SelfConsentPanel: React.FC<{ onClose: () => void }> = ({ onClose })
                 autoFocus
                 disabled={erasureBusy !== null}
                 onClick={() => void submitErasure(erasureConfirmId)}
-                className="min-w-[24px] min-h-[24px] px-3 py-1.5 text-xs rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50"
+                className="min-w-6 min-h-6 px-3 py-1.5 text-xs rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50"
               >
                 {t('erasureSelf.confirmAccept')}
               </button>

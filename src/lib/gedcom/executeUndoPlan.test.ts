@@ -1,11 +1,11 @@
 /**
  * @vitest-environment node
  *
- * Test unit executeUndoPlan (v377): eksekutor rencana undo import.
- * io dibuat stub per kasus; asersi urutan panggilan dipakai untuk
- * membuktikan fase relasi berjalan sebelum fase member. Semua kasus
- * kontrak kontrak v377: urutan fase, dedupe, invalid input tanpa lempar,
- * jujur per entri, relasi tak terkait tak disentuh, plan kosong.
+ * executeUndoPlan unit test (v377): executor for the import undo plan.
+ * io is stubbed per case; call-order assertions are used to
+ * prove the relation phase runs before the member phase. All cases
+ * follow the v377 contract: phase order, dedupe, invalid input without throwing,
+ * honest per-entry reporting, unrelated relations untouched, empty plan.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { executeUndoPlan, type UndoExecuteIO } from './executeUndoPlan';
@@ -21,7 +21,7 @@ interface Call {
   id: string;
 }
 
-/** Stub io yang merekam urutan panggilan delete lintas fase. */
+/** Stub io that records the delete call order across phases. */
 function stubIo(
   relations: Rel[],
   opts?: {
@@ -37,11 +37,11 @@ function stubIo(
       return relations;
     }),
     deleteRelationship: vi.fn(async (id: string) => {
-      if (opts?.failDeleteRelationship?.(id)) throw new Error(`del rel ${id} gagal`);
+      if (opts?.failDeleteRelationship?.(id)) throw new Error(`del rel ${id} failed`);
       calls.push({ kind: 'relation', id });
     }),
     deleteMember: vi.fn(async (id: string) => {
-      if (opts?.failDeleteMember?.(id)) throw new Error(`del member ${id} gagal`);
+      if (opts?.failDeleteMember?.(id)) throw new Error(`del member ${id} failed`);
       calls.push({ kind: 'member', id });
     }),
   };
@@ -56,7 +56,7 @@ const RELS: Rel[] = [
 ];
 
 describe('executeUndoPlan v377', () => {
-  it('kasus 1 happy path: relasi terkait dihapus dulu, baru member, urutan panggilan terbukti', async () => {
+  it('case 1 happy path: related relations deleted first, then members, call order proven', async () => {
     const { io, calls } = stubIo(RELS);
     const report = await executeUndoPlan(
       { memberIdsToDelete: ['m1', 'm2', 'm3'], relationCountToReverse: 3, safe: true, conflicts: [] },
@@ -68,7 +68,7 @@ describe('executeUndoPlan v377', () => {
     expect(report.deletedMemberIds).toEqual(['m1', 'm2', 'm3']);
     expect(report.failedRelations).toEqual([]);
     expect(report.failedMembers).toEqual([]);
-    // Urutan: semua relasi (r1 r2 r4) sebelum member pertama (m1).
+    // Order: all relations (r1 r2 r4) before the first member (m1).
     expect(calls.map((c) => `${c.kind}:${c.id}`)).toEqual([
       'relation:r1',
       'relation:r2',
@@ -79,7 +79,7 @@ describe('executeUndoPlan v377', () => {
     ]);
   });
 
-  it('kasus 2 dedupe: id duplikat di memberIdsToDelete dihapus sekali urut kemunculan', async () => {
+  it('case 2 dedupe: duplicate ids in memberIdsToDelete are deleted once in order of appearance', async () => {
     const { io } = stubIo([]);
     const report = await executeUndoPlan(
       { memberIdsToDelete: ['m2', 'm1', 'm2', 'm1'], relationCountToReverse: 0, safe: true, conflicts: [] },
@@ -90,7 +90,7 @@ describe('executeUndoPlan v377', () => {
     expect(io.deleteMember).toHaveBeenCalledTimes(2);
   });
 
-  it('kasus 3 plan bentuk buruk: invalidInput true tanpa lempar, io tak tersentuh', async () => {
+  it('case 3 malformed plan: invalidInput true, no throw, io untouched', async () => {
     const { io } = stubIo(RELS);
     const bads: unknown[] = [
       null,
@@ -110,7 +110,7 @@ describe('executeUndoPlan v377', () => {
     expect(io.deleteMember).not.toHaveBeenCalled();
   });
 
-  it('kasus 4 io bentuk buruk dan treeId kosong: invalidInput true tanpa lempar', async () => {
+  it('case 4 malformed io and empty treeId: invalidInput true, no throw', async () => {
     const reportA = await executeUndoPlan(
       { memberIdsToDelete: ['m1'] },
       'tree-1',
@@ -123,7 +123,7 @@ describe('executeUndoPlan v377', () => {
     expect(reportC.invalidInput).toBe(true);
   });
 
-  it('kasus 5 gagal satu member: dicatat ke failedMembers, member berikutnya lanjut', async () => {
+  it('case 5 one member fails: recorded in failedMembers, the next member continues', async () => {
     const { io } = stubIo([], { failDeleteMember: (id) => id === 'm2' });
     const report = await executeUndoPlan(
       { memberIdsToDelete: ['m1', 'm2', 'm3'], relationCountToReverse: 0, safe: true, conflicts: [] },
@@ -131,12 +131,12 @@ describe('executeUndoPlan v377', () => {
       io,
     );
     expect(report.invalidInput).toBe(false);
-    expect(report.failedMembers).toEqual([{ id: 'm2', error: 'del member m2 gagal' }]);
+    expect(report.failedMembers).toEqual([{ id: 'm2', error: 'del member m2 failed' }]);
     expect(report.deletedMemberIds).toEqual(['m1', 'm3']);
     expect(io.deleteMember).toHaveBeenCalledTimes(3);
   });
 
-  it('kasus 6 gagal satu relasi: dicatat ke failedRelations, relasi berikutnya lanjut', async () => {
+  it('case 6 one relation fails: recorded in failedRelations, the next relation continues', async () => {
     const { io } = stubIo(RELS, { failDeleteRelationship: (id) => id === 'r2' });
     const report = await executeUndoPlan(
       { memberIdsToDelete: ['m1', 'm2'], relationCountToReverse: 2, safe: true, conflicts: [] },
@@ -144,27 +144,27 @@ describe('executeUndoPlan v377', () => {
       io,
     );
     expect(report.invalidInput).toBe(false);
-    expect(report.failedRelations).toEqual([{ id: 'r2', error: 'del rel r2 gagal' }]);
+    expect(report.failedRelations).toEqual([{ id: 'r2', error: 'del rel r2 failed' }]);
     expect(report.removedRelationIds).toEqual(['r1']);
-    // Member tetap dihapus meski relasinya gagal dihapus (jujur per entri).
+    // The member is still deleted even when its relation delete failed (honest per entry).
     expect(report.deletedMemberIds).toEqual(['m1', 'm2']);
   });
 
-  it('kasus 7 relasi tak terkait tidak disentuh: hanya r yang menyentuh set yang dihapus', async () => {
+  it('case 7 unrelated relations untouched: only relations touching the set are deleted', async () => {
     const { io } = stubIo(RELS);
     const report = await executeUndoPlan(
       { memberIdsToDelete: ['m1'], relationCountToReverse: 1, safe: true, conflicts: [] },
       'tree-1',
       io,
     );
-    // r2 menyentuh old-keep... r3 antar keep, tidak menyentuh m1: tak disentuh.
+    // r2 touches old-keep... r3 sits between keeps and does not touch m1: untouched.
     expect(report.removedRelationIds).toEqual(['r1']);
     expect(io.deleteRelationship).toHaveBeenCalledTimes(1);
     expect(io.deleteRelationship).toHaveBeenCalledWith('r1');
     expect(report.deletedMemberIds).toEqual(['m1']);
   });
 
-  it('kasus 8 plan kosong tanpa karya: io delete tak dipanggil, report bersih', async () => {
+  it('case 8 empty plan: no delete io calls, clean report', async () => {
     const { io } = stubIo(RELS);
     const report = await executeUndoPlan(
       { memberIdsToDelete: [], relationCountToReverse: 0, safe: true, conflicts: [] },
@@ -179,7 +179,7 @@ describe('executeUndoPlan v377', () => {
     expect(io.deleteMember).not.toHaveBeenCalled();
   });
 
-  it('kasus 9 listRelationships gagal: invalidInput true, member tidak dihapus, error tercatat', async () => {
+  it('case 9 listRelationships fails: invalidInput true, members not deleted, error recorded', async () => {
     const { io } = stubIo(RELS, { failList: true });
     const report = await executeUndoPlan(
       { memberIdsToDelete: ['m1'], relationCountToReverse: 1, safe: true, conflicts: [] },
@@ -194,7 +194,7 @@ describe('executeUndoPlan v377', () => {
     expect(io.deleteMember).not.toHaveBeenCalled();
   });
 
-  it('kasus 10 entri non-string dan id kosong di memberIdsToDelete di-skip tanpa lempar', async () => {
+  it('case 10 non-string entries and empty ids in memberIdsToDelete are skipped without throwing', async () => {
     const { io } = stubIo([]);
     const report = await executeUndoPlan(
       { memberIdsToDelete: ['', 42, null, 'm1'], relationCountToReverse: 0, safe: true, conflicts: [] },

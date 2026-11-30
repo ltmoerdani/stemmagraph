@@ -1,25 +1,25 @@
 /**
- * Harness benchmark render canvas v447 (test-only).
+ * Canvas render benchmark harness v447 (test-only).
  *
- * Mengikuti pola infrastruktur __perf__ v177-i: pengukuran User Timing
- * (performance.mark/measure) di sekitar render callback, distribusi frame
- * time (rata-rata, p95, p99), hitungan long task di atas 50 ms, dan
- * usedJSHeapSize pasca GC manual tiga sampel median bila API tersedia.
+ * Follows the __perf__ v177-i infrastructure pattern: User Timing
+ * (performance.mark/measure) around the render callback, frame time
+ * distribution (average, p95, p99), long task count above 50 ms, and
+ * usedJSHeapSize after a manual GC with three samples median when the API is available.
  *
- * Timestamp frame memakai requestAnimationFrame bila ada (jalur runner
- * browser v177-ii). Di environment node murni rAF tidak tersedia sehingga
- * fallback ke performance.now(); jalur keduanya dicatat di hasil.
+ * Frame timestamps use requestAnimationFrame when present (the v177-ii
+ * browser runner path). In a pure node environment rAF is not available so it
+ * falls back to performance.now(); both paths are recorded in the result.
  */
 
-/** Long task threshold sesuai spesifikasi: 50 ms. */
+/** Long task threshold per specification: 50 ms. */
 export const LONG_TASK_THRESHOLD_MS = 50;
 
-/** Jumlah sampel heap sesuai spesifikasi: GC manual lalu baca 3 sampel. */
+/** Heap sample count per specification: manual GC then read 3 samples. */
 const HEAP_SAMPLES = 3;
 
 /**
- * Timestamp frame: rAF bila tersedia, fallback performance.now().
- * Nilai kembali dalam milidetik (rAF memberi DOMHighResTimeStamp ms).
+ * Frame timestamp: rAF when available, otherwise performance.now().
+ * The value returned is in milliseconds (rAF gives a DOMHighResTimeStamp in ms).
  */
 const nextFrameTimestamp = (): Promise<number> => {
   const raf = (
@@ -33,7 +33,7 @@ const nextFrameTimestamp = (): Promise<number> => {
   return Promise.resolve(performance.now());
 };
 
-/** Median daftar angka; null bila kosong. */
+/** Median of a list of numbers; null when empty. */
 export const computeMedian = (values: number[]): number | null => {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -41,7 +41,7 @@ export const computeMedian = (values: number[]): number | null => {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-/** Persentil p (0..100) dari daftar frame time; null bila kosong. */
+/** Percentile p (0..100) of a list of frame times; null when empty. */
 export const computePercentile = (values: number[], p: number): number | null => {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -49,7 +49,7 @@ export const computePercentile = (values: number[], p: number): number | null =>
   return sorted[idx] ?? null;
 };
 
-/** Rata-rata frame time; null bila kosong. */
+/** Average frame time; null when empty. */
 export const computeAvg = (values: number[]): number | null => {
   if (values.length === 0) return null;
   return values.reduce((a, b) => a + b, 0) / values.length;
@@ -60,9 +60,9 @@ interface MemoryLike {
 }
 
 /**
- * Sampel usedJSHeapSize pasca GC manual, median tiga baca.
- * Bila performance.memory tidak ada (node murni), coba
- * performance.measureMemory(); bila keduanya tidak ada, null.
+ * Sample usedJSHeapSize after a manual GC, median of three reads.
+ * When performance.memory is absent (pure node), try
+ * performance.measureMemory(); when both are absent, null.
  */
 export const sampleHeapMedianBytes = async (): Promise<number | null> => {
   const perf = performance as Performance & {
@@ -92,13 +92,13 @@ export const sampleHeapMedianBytes = async (): Promise<number | null> => {
 };
 
 export interface RenderBenchmarkOptions {
-  /** Nama unik untuk mark/measure User Timing. */
+  /** Unique name for the User Timing mark/measure. */
   label: string;
-  /** Jumlah frame yang diukur. */
+  /** Number of measured frames. */
   frames: number;
-  /** Frame pemanasan yang tidak dihitung (default 3, meredam bias JIT). */
+  /** Warmup frames that are not counted (default 3, dampens JIT bias). */
   warmupFrames?: number;
-  /** Render callback yang diukur tiap frame (sinkron). */
+  /** Render callback measured every frame (synchronous). */
   renderFrame: () => void;
 }
 
@@ -115,11 +115,11 @@ export interface RenderBenchmarkResult {
 }
 
 /**
- * Menjalankan benchmark: tiap frame dibungkus mark/measure User Timing
- * dengan timestamp frame dari rAF (fallback performance.now()). Frame
- * time = durasi measure callback; long task = frame di atas 50 ms.
- * Frame pemanasan dijalankan dulu tanpa dicatat supaya biaya JIT
- * (compile, inline cache) tidak membiaskan frame terukur.
+ * Runs the benchmark: every frame is wrapped in a User Timing mark/measure
+ * with the frame timestamp from rAF (performance.now() fallback). Frame
+ * time = measure callback duration; long task = frame above 50 ms.
+ * Warmup frames run first uncounted so the JIT cost
+ * (compile, inline cache) does not bias the measured frames.
  */
 export const runRenderBenchmark = async (
   opts: RenderBenchmarkOptions
@@ -133,8 +133,8 @@ export const runRenderBenchmark = async (
   const frameTimesMs: number[] = [];
   let measureCount = 0;
 
-  // Timestamp frame pertama menandakan sinkronisasi layar (jalur browser);
-  // di node fallback ini langsung berupa performance.now().
+  // The first frame timestamp signals screen synchronization (browser path);
+  // in node this fallback is simply performance.now().
   await nextFrameTimestamp();
 
   const warmup = opts.warmupFrames ?? 3;
@@ -159,7 +159,7 @@ export const runRenderBenchmark = async (
     }
   }
 
-  // Bersihkan User Timing buffer supaya run berikutnya tidak menumpuk entri.
+  // Clear the User Timing buffer so the next run does not pile up entries.
   for (let i = 0; i < opts.frames; i += 1) {
     performance.clearMarks(`${opts.label}:f${i}:start`);
     performance.clearMarks(`${opts.label}:f${i}:end`);

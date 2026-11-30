@@ -2,29 +2,29 @@ import { describe, expect, it } from 'vitest'
 import { KINSHIP_ALIASES, aliasKinds, resolveAlias } from './kinship-aliases'
 
 /**
- * Guard test key raka (v253xxxv gelombang enam belas, test-only).
- * Sumber entri DUA (kontrak PM 14 Okt 2026): KBBI III mirror
- * kbbi.web.id/raka akses 14 Okt 2026 HTTP 200: ra-ka1 n 1 Jw
- * kakak laki-laki; 2 sebutan kepada mahasiswa senior pada masa
- * perploncoan. Plus Wiktionary ID via api.php: blok Bahasa
- * Indonesia nomina kakak laki-laki plus sebutan mahasiswa senior
- * masa perploncoan, blok adj retak homograf, rujukan R:KBBI
- * Daring, flag rfv impor dari KBBI dicatat jujur pola preseden
+ * Guard test key raka (v253xxxv wave sixteen, test-only).
+ * Two sources (PM contract 14 Oct 2026): KBBI III mirror
+ * kbbi.web.id/raka accessed 14 Oct 2026 HTTP 200: ra-ka1 n 1 Jw
+ * elder brother; 2 designation to student senior on era
+ * perploncoan. Plus Wiktionary ID via api.php: block Language
+ * Indonesia noun elder brother plus designation student senior
+ * era perploncoan, block adj retak homograph, reference R:KBBI
+ * Daring, rfv flag imported from KBBI recorded honestly precedent pattern
  * empok yayu.
- * GUARD POLISEMI KBBI: makna 2 sebutan mahasiswa senior
- * perploncoan TIDAK dipetakan sbg key terpisah karena sebutan
- * pergaulan bukan relasi kekerabatan.
- * GUARD HOMOGRAF: adj retak TIDAK dipetakan, raka2 dan ejaan
- * ber titik ra.ka TIDAK dibuat sbg key (pola budhe bu.de).
- * Entri live ada di kinship-aliases.ts; test ini mengunci kind
- * sibling depth 1 region Jawa, resolusi varian, posisi alfabetis
- * sisip di ujung blok maskulin kakak laki-laki antara kakanda dan
- * engkoh, gugus sibling non-regresi, determinisme, guard jumlah
- * 126, dan klaster sibling depth 1 kini 37.
+ * guard POLYSEMY KBBI: sense 2 designation student senior
+ * perploncoan not mapped as a separate key because designation
+ * pergaulan not a kinship relation.
+ * guard homograph: adj retak not mapped, raka2 and spelling
+ * ber dot ra.ka not created as key (pattern budhe bu.de).
+ * Live entry exists in kinship-aliases.ts; this test locks kind
+ * sibling depth 1 region Jawa, resolution variants, alphabetical position
+ * insertion in ujung block masculine elder brother between kakanda and
+ * engkoh, group sibling non-regression, determinism, guard count
+ * 126, and sibling cluster depth 1 now 37.
  */
 
-describe('kinship-aliases raka (v253xxxv gelombang enam belas)', () => {
-  it('1. entri live: kind sibling, depth 1, region Jawa', () => {
+describe('kinship-aliases raka (v253xxxv wave sixteen)', () => {
+  it('1. live entry: kind sibling, depth 1, region Jawa', () => {
     const e = KINSHIP_ALIASES['raka']
     expect(e).toBeDefined()
     expect(e.kind).toBe('sibling')
@@ -32,7 +32,7 @@ describe('kinship-aliases raka (v253xxxv gelombang enam belas)', () => {
     expect(e.region).toBe('Jawa')
   })
 
-  it('2. resolusi varian: raka, Raka, spasi raka spasi resolve ke entri sama', () => {
+  it('2. resolution variants: raka, Raka, space raka space resolve to the same entry', () => {
     const base = resolveAlias('raka')
     expect(base).not.toBeNull()
     expect(resolveAlias('Raka')).toEqual(base)
@@ -41,18 +41,18 @@ describe('kinship-aliases raka (v253xxxv gelombang enam belas)', () => {
     expect(base?.depth).toBe(1)
   })
 
-  it('3. ejaan resmi ber titik ra.ka TIDAK jadi key (pola budhe dari bu.de), guard negatif', () => {
+  it('3. spelling official ber dot ra.ka does not become a key (pattern budhe from bu.de), guard negative', () => {
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('ra.ka')
     expect(resolveAlias('ra.ka')).toBeNull()
   })
 
-  it('4. makna 2 KBBI sebutan mahasiswa senior perploncoan TIDAK jadi key terpisah, yang dipetakan makna 1 kakak laki-laki', () => {
+  it('4. sense 2 KBBI designation student senior perploncoan does not become separate key, which mapped sense 1 elder brother', () => {
     const r = resolveAlias('raka')
     expect(r?.kind).toBe('sibling')
     expect(r?.note).toContain('perploncoan TIDAK jadi key terpisah')
   })
 
-  it('5. homograf adj retak TIDAK dipetakan, raka2 TIDAK jadi key, guard negatif', () => {
+  it('5. homograph adj retak not mapped, raka2 does not become a key, guard negative', () => {
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('retak')
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('raka2')
     expect(resolveAlias('retak')).toBeNull()
@@ -60,7 +60,7 @@ describe('kinship-aliases raka (v253xxxv gelombang enam belas)', () => {
     expect(r?.note).toContain('adj retak TIDAK dipetakan')
   })
 
-  it('6. non-regresi: blok maskulin kakak laki-laki Jawa tetap utuh', () => {
+  it('6. non-regression: block masculine elder brother Jawa remains intact', () => {
     expect(KINSHIP_ALIASES['kangmas']).toMatchObject({
       kind: 'sibling',
       depth: 1,
@@ -79,7 +79,7 @@ describe('kinship-aliases raka (v253xxxv gelombang enam belas)', () => {
     })
   })
 
-  it('7. posisi alfabetis: raka sisip antara kakanda dan engkoh di Object.keys', () => {
+  it('7. alphabetical position: raka insertion between kakanda and engkoh in Object.keys', () => {
     const keys = Object.keys(KINSHIP_ALIASES)
     const iKakanda = keys.indexOf('kakanda')
     const iRaka = keys.indexOf('raka')
@@ -89,18 +89,18 @@ describe('kinship-aliases raka (v253xxxv gelombang enam belas)', () => {
     expect(iEngkoh).toBe(iRaka + 1)
   })
 
-  it('8. determinisme: dua kali resolve hasil identik', () => {
+  it('8. determinism: two kali resolve result identical', () => {
     const a = resolveAlias('raka')
     const b = resolveAlias('raka')
     expect(a).toEqual(b)
   })
 
-  it('9. guard jumlah key PERSIS 126 pasca gelombang sembilan belas', () => {
+  it('9. guard count key exactly 126 after wave nineteen', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('10. klaster sibling depth 1 global pasca raka, +1 abang v255 gel28', () => {
+  it('10. sibling cluster depth 1 global after raka, +1 abang v255 gel28', () => {
     const siblingDepth1 = Object.entries(KINSHIP_ALIASES).filter(
       ([, entry]) => entry.kind === 'sibling' && entry.depth === 1,
     )

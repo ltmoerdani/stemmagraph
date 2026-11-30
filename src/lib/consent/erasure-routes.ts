@@ -1,7 +1,7 @@
 /**
- * Modul pure route-contract erasure untuk Stemmagraph (S-09b-iv-i).
- * Tanpa IO: tanpa database, tanpa HTTP, tanpa import server.
- * Hanya import dari modul consent tetangga (erasure dan erasure-wiring).
+ * Pure route-contract module for erasure in Stemmagraph (S-09b-iv-i).
+ * No IO: no database, no HTTP, no server imports.
+ * Imports only from neighbouring consent modules (erasure and erasure-wiring).
  */
 
 import {
@@ -16,7 +16,7 @@ import {
   type ErasureRequest,
 } from './erasure';
 
-/** GDPR Art 12 satu bulan, opsi ICO 28 hari lebih konservatif. */
+/** GDPR Art 12 one month; the ICO 28-day option is more conservative. */
 export const ERASURE_DUE_DAYS = ERASURE_DEADLINE_DAYS;
 
 export interface ErasureRouteRow {
@@ -55,8 +55,8 @@ function toWiringRows(rows: readonly ErasureRouteRow[]): ErasureEventRow[] {
 }
 
 /**
- * Event erasure.requested baru: payloadJson JSON valid berisi memberId,
- * requestedAt, dan dueAt tepat now + 30 hari (ISO).
+ * A new erasure.requested event: valid JSON payloadJson containing memberId,
+ * requestedAt, and dueAt exactly now + 30 days (ISO).
  */
 export function buildErasureRequestEvent(memberId: string, nowIso: string): ErasureEventRow {
   const request = createErasureRequest(memberId, nowIso);
@@ -71,8 +71,8 @@ export function buildErasureRequestEvent(memberId: string, nowIso: string): Eras
 }
 
 /**
- * Event erasure.cancelled: payloadJson JSON valid berisi memberId dan
- * cancelledAt sesuai titik waktu pembatalan.
+ * An erasure.cancelled event: valid JSON payloadJson containing memberId and
+ * cancelledAt per the cancellation time point.
  */
 export function buildErasureCancelEvent(memberId: string, nowIso: string): ErasureEventRow {
   return {
@@ -85,10 +85,10 @@ export function buildErasureCancelEvent(memberId: string, nowIso: string): Erasu
 }
 
 /**
- * Respons GET erasure: replay rows berurutan lewat erasureStateFromEvents.
- * State ada berarti 200 dengan request hasil rekonstruksi, nihil berarti
- * 404 ERASURE_NOT_FOUND, dan rows yang melanggar aturan replay dipetakan
- * 409 ERASURE_CONFLICT lewat mapErasureError.
+ * GET erasure response: replays rows in order through erasureStateFromEvents.
+ * An existing state means 200 with the reconstructed request, nothing means
+ * 404 ERASURE_NOT_FOUND, and rows that violate replay rules are mapped to
+ * 409 ERASURE_CONFLICT through mapErasureError.
  */
 export function erasureGetResponse(rows: readonly ErasureRouteRow[]): ErasureRouteGetResponse {
   try {
@@ -104,14 +104,14 @@ export function erasureGetResponse(rows: readonly ErasureRouteRow[]): ErasureRou
 }
 
 /**
- * Hasil write endpoint erasure. rows sudah memuat event baru yang
- * ditempelkan pemanggil (buildErasureRequestEvent atau
- * buildErasureCancelEvent), lalu state direplay dulu. Transisi invalid
- * (requested ganda, cancel tanpa request, cancel atas COMPLETED)
- * membuat replay gagal dan dipetakan 409 ERASURE_CONFLICT konsisten
- * dengan mapErasureError. Request baru sah saat state sebelumnya nihil
- * sehingga hasil replay REQUESTED (201), cancel sah saat REQUESTED
- * sehingga hasil replay CANCELLED (200).
+ * Result of an erasure write endpoint. rows already contain the new event
+ * appended by the caller (buildErasureRequestEvent or
+ * buildErasureCancelEvent), then the state is replayed first. An invalid
+ * transition (duplicate requested, cancel without request, cancel over COMPLETED)
+ * makes the replay fail and is mapped to 409 ERASURE_CONFLICT consistently
+ * with mapErasureError. A new request is valid when the previous state is empty, so
+ * the replay result is REQUESTED (201); a cancel is valid when REQUESTED,
+ * so the replay result is CANCELLED (200).
  */
 export function erasureWriteOutcome(
   rows: readonly ErasureRouteRow[],
@@ -130,7 +130,7 @@ export function erasureWriteOutcome(
       return {
         status: 409,
         code: 'ERASURE_CONFLICT',
-        message: 'request ditolak: tidak menghasilkan permintaan erasure baru',
+        message: 'request rejected: it did not produce a new erasure request',
       };
     }
     return { status: 201, request: state };
@@ -140,14 +140,14 @@ export function erasureWriteOutcome(
     return {
       status: 409,
       code: 'ERASURE_CONFLICT',
-      message: 'cancel ditolak: belum ada permintaan erasure untuk member ini',
+      message: 'cancel rejected: no erasure request exists for this member',
     };
   }
   if (state.status !== 'CANCELLED') {
     return {
       status: 409,
       code: 'ERASURE_CONFLICT',
-      message: `cancel ditolak: permintaan member ${state.memberId} sudah ${state.status}`,
+      message: `cancel rejected: request for member ${state.memberId} is already ${state.status}`,
     };
   }
   return { status: 200, request: state };

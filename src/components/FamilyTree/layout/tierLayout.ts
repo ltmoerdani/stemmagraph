@@ -12,10 +12,10 @@ export interface TierLayout {
  * Calculate tier-based layout for family tree.
  * Each generation has fixed Y position, nodes can only move horizontally.
  *
- * v458 fase 1: inti perhitungan dipindah ke tierPlan.computeTierPlan
- * (modul murni yang dipakai bersama jalur Web Worker), fungsi ini tinggal
- * adaptasi antara node React Flow penuh dan payload plain. Konstanta
- * spacing dan urutan sortir hidup di tierPlan.ts (satu sumber kebenaran).
+ * v458 phase 1: the computation core moved to tierPlan.computeTierPlan
+ * (a pure module shared with the Web Worker path); this function is just the
+ * adaptation between full React Flow nodes and the plain payload. The spacing
+ * constants and sort order live in tierPlan.ts (single source of truth).
  *
  * @param nodes - Array of family member nodes to layout
  * @returns Object containing layouted nodes and tier information

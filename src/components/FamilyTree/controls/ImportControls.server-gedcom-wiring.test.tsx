@@ -1,21 +1,21 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring server GEDCOM v461 unit 5: ImportControls merutekan file
- * ke alur server (preview, apply, undo) saat getGedcomImportApi
- * mengembalikan adapter REST, dan ke alur lokal saat null. Pola file
- * ImportControls.undo-wiring.test.tsx: modul lib di-mock penuh via
- * vi.hoisted, plus mock global fetch untuk membuktikan alur mana yang
- * menyentuh jaringan. Asersi fungsional tanpa class layout.
+ * Server GEDCOM wiring test v461 unit 5: ImportControls routes the file
+ * to the server flow (preview, apply, undo) when getGedcomImportApi
+ * returns a REST adapter, and to the local flow when null. The file pattern
+ * follows ImportControls.undo-wiring.test.tsx: lib modules fully mocked via
+ * vi.hoisted, plus a global fetch mock to prove which flow
+ * touches the network. Functional assertions without layout classes.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { ImportControls } from './ImportControls';
 
 const mocks = vi.hoisted(() => {
-  // Tiruan AdapterError: komponen memetakan error.code ke kunci i18n
-  // import.gedcom.server.errors.<code> lewat instanceof check, jadi
-  // class di mock modul dan di error test harus satu referensi.
+  // AdapterError lookalike: the component maps error.code to the i18n key
+  // import.gedcom.server.errors.<code> through an instanceof check, so the
+  // class in the module mock and in the test error must be the same reference.
   class AdapterError extends Error {
     constructor(
       message: string,
@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => {
     currentFamilyTreeId: 'tree-1' as string | null,
     fetchMembers: vi.fn(async () => undefined),
     fetch: vi.fn(async () => {
-      throw new Error('fetch global harus tidak dipanggil di test ini');
+      throw new Error('the global fetch must not be called in this test');
     }),
     restApi: {
       gedcomPreview: vi.fn(async (..._args: unknown[]) => undefined as unknown),
@@ -282,10 +282,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('ImportControls wiring server gedcom v461', () => {
-  it('kasus a: rest path memanggil gedcomPreview lalu gedcomApply lalu menawarkan undo dengan token', async () => {
+describe('ImportControls server gedcom wiring v461', () => {
+  it('case a: the rest path calls gedcomPreview then gedcomApply then offers undo with a token', async () => {
     await serverImportUntilUndoOffered();
-    // Preview: tree id, bytes isi file, dan nama file diteruskan utuh.
+    // Preview: tree id, file content bytes, and the file name are forwarded intact.
     const previewArgs = mocks.restApi.gedcomPreview.mock.calls[0] as unknown as [
       string,
       Uint8Array,
@@ -294,7 +294,7 @@ describe('ImportControls wiring server gedcom v461', () => {
     expect(previewArgs[0]).toBe('tree-1');
     expect(previewArgs[1]).toHaveLength(3);
     expect(previewArgs[2]).toBe('u.ged');
-    // Apply: klik tombol apply di panel preview meneruskan argumen sama.
+    // Apply: clicking the apply button in the preview panel forwards the same arguments.
     const applyArgs = mocks.restApi.gedcomApply.mock.calls[0] as unknown as [
       string,
       Uint8Array,
@@ -302,7 +302,7 @@ describe('ImportControls wiring server gedcom v461', () => {
     ];
     expect(applyArgs[0]).toBe('tree-1');
     expect(applyArgs[2]).toBe('u.ged');
-    // Undo ditawarkan di panel hasil apply; klik meneruskan token apply.
+    // Undo is offered in the apply result panel; clicking forwards the apply token.
     fireEvent.click(screen.getByTestId('import-server-undo'));
     await waitFor(() => {
       expect(mocks.restApi.gedcomUndo).toHaveBeenCalledTimes(1);
@@ -311,16 +311,16 @@ describe('ImportControls wiring server gedcom v461', () => {
     await waitFor(() => {
       expect(screen.getByTestId('import-server-undo-result')).toBeTruthy();
     });
-    // Hasil apply dikosongkan setelah undo sukses.
+    // The apply result is cleared after a successful undo.
     expect(screen.queryByTestId('import-server-apply-result')).toBeNull();
-    // Alur rest ini berjalan tanpa satu pun fetch global: semua akses
-    // server lewat adapter yang di-mock.
+    // This rest flow runs without a single global fetch: all server
+    // access goes through the mocked adapter.
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it('kasus b: null path tidak memanggil fetch sama sekali, alur lokal lama jalan', async () => {
-    // Adapter tanpa server: getGedcomImportApi memberi null sehingga
-    // file dirutekan ke importFile alur lokal lama.
+  it('case b: the null path calls no fetch at all, the old local flow runs', async () => {
+    // Adapter without a server: getGedcomImportApi returns null so
+    // the file is routed to the old local importFile flow.
     mocks.gedcomApi = null;
     render(<ImportControls />);
     fireEvent.click(screen.getByTestId('import-button'));
@@ -331,15 +331,15 @@ describe('ImportControls wiring server gedcom v461', () => {
     await waitFor(() => {
       expect(mocks.fetchMembers).toHaveBeenCalledWith('tree-1');
     });
-    // Server path tidak disentuh, jaringan global juga tidak.
+    // The server path is untouched, so is the global network.
     expect(mocks.restApi.gedcomPreview).not.toHaveBeenCalled();
     expect(mocks.restApi.gedcomApply).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it('kasus d: progress server menampilkan elemen status aria-live polite', async () => {
-    // Status (aria-live) dirender bersama isi section server; setelah
-    // preview selesai, statusKey previewDone tampil di elemen aria-live.
+  it('case d: server progress shows an aria-live polite status element', async () => {
+    // The status (aria-live) renders with the server section content; after
+    // the preview finishes, the previewDone statusKey renders in the aria-live element.
     render(<ImportControls />);
     fireEvent.click(screen.getByTestId('import-button'));
     chooseFile();
@@ -350,7 +350,7 @@ describe('ImportControls wiring server gedcom v461', () => {
     expect(status.getAttribute('aria-live')).toBe('polite');
     expect(status.getAttribute('role')).toBe('status');
     expect(status.textContent).toBe('import.gedcom.server.previewDone');
-    // Status yang sama terpakai saat apply berjalan (progress).
+    // The same status is used while apply runs (progress).
     let resolveApply!: (v: unknown) => void;
     mocks.restApi.gedcomApply.mockImplementationOnce(
       () =>
@@ -368,7 +368,7 @@ describe('ImportControls wiring server gedcom v461', () => {
     });
   });
 
-  it('kasus c: undo 410 UNDO_EXPIRED menampilkan pesan i18n spesifik', async () => {
+  it('case c: undo 410 UNDO_EXPIRED shows the specific i18n message', async () => {
     await serverImportUntilUndoOffered();
     mocks.restApi.gedcomUndo.mockImplementationOnce(async () => {
       throw new mocks.AdapterError('undo window passed', 'UNDO_EXPIRED', 410);
@@ -378,11 +378,11 @@ describe('ImportControls wiring server gedcom v461', () => {
       expect(screen.getByTestId('import-server-error')).toBeTruthy();
     });
     const err = screen.getByTestId('import-server-error');
-    // Komponen memetakan code AdapterError langsung ke kunci locale.
+    // The component maps the AdapterError code directly to a locale key.
     expect(err.textContent).toBe('import.gedcom.server.errors.UNDO_EXPIRED');
     expect(err.getAttribute('role')).toBe('alert');
-    // Panel hasil apply tetap tampil: undo gagal, token masih layak
-    // dipertahankan di UI untuk percobaan berikutnya.
+    // The apply result panel still renders: the undo failed, the token is still worth
+    // keeping in the UI for the next attempt.
     expect(screen.getByTestId('import-server-apply-result')).toBeTruthy();
   });
 });

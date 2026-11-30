@@ -1,17 +1,17 @@
 /**
- * v397 XLSX Import Fase 1: konversi serial tanggal Excel 1900 ke ISO (YYYY-MM-DD).
+ * v397 XLSX Import Phase 1: Excel 1900 date serial to ISO (YYYY-MM-DD) conversion.
  *
- * Sistem tanggal 1900 Excel memuat satu hari fiktif: serial 60 =
- * 1900-02-29, hari kabisat yang tidak ada di kalender Gregorian
- * (kompatibilitas Lotus 1-2-3). Kontrak fase 1 (AC2):
- * - serial 1 sampai 59 dihitung dari anchor 1899-12-31 (serial 1 =
+ * Excel's 1900 date system contains one fictitious day: serial 60 =
+ * 1900-02-29, a leap day that does not exist in the Gregorian calendar
+ * (Lotus 1-2-3 compatibility). Phase 1 contract (AC2):
+ * - serials 1 to 59 are computed from the 1899-12-31 anchor (serial 1 =
  *   1900-01-01, serial 59 = 1900-02-28);
- * - serial 60 ditolak, barisnya menjadi invalid lewat pipeline v386;
- * - serial 61 ke atas dihitung dari anchor 1899-12-30 (serial 61 =
- *   1900-03-01), sehingga hari fiktif terlewati tanpa diam-diam
- *   digeser ke tanggal lain.
- * Reuse isValidIsoDate dari importcsv sebagai validasi akhir agar
- * kontrak tanggal identik dengan import CSV v386.
+ * - serial 60 is rejected and its row becomes invalid via the v386 pipeline;
+ * - serial 61 and above are computed from the 1899-12-30 anchor (serial 61 =
+ *   1900-03-01), so the fictitious day is skipped rather than silently
+ *   shifted to another date.
+ * Reuses isValidIsoDate from importcsv as the final validation so the date
+ * contract is identical to CSV import v386.
  */
 import { isValidIsoDate } from '../importcsv/validateCsv';
 

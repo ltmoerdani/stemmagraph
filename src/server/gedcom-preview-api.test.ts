@@ -1,10 +1,10 @@
-// Test API v417 fase 1 (AC4): route POST /api/v1/trees/:treeId/gedcom/preview.
+// API tests v417 phase 1 (AC4): route POST /api/v1/trees/:treeId/gedcom/preview.
 //
-// Pola persis src/server/photo-api.test.ts (v398): prisma di-mock penuh
-// lewat vi.hoisted, server express asli dilisten port ephemeral lalu
-// diakses via fetch native. Seluruh cakupan AC4: 401 tanpa auth, 403
-// non-owner, 404 tree nihil, upload .ged valid (plan NEW semua di tree
-// kosong), upload .gdz valid, file rusak 400, ukuran lebih 413.
+// Mirrors src/server/photo-api.test.ts (v398): prisma is fully mocked via
+// vi.hoisted, the real express server listens on an ephemeral port and is
+// reached through native fetch. Full AC4 coverage: 401 without auth, 403 for
+// a non-owner, 404 for an empty tree, a valid .ged upload (all-NEW plan on an
+// empty tree), a valid .gdz upload, a corrupt file 400, and oversize 413.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -60,7 +60,7 @@ async function call(
   return { status: res.status, body };
 }
 
-/** Guard owner tree: tree ada, caller role owner (manage_membership lolos). */
+/** Tree owner guard: the tree exists and the caller has the owner role (manage_membership passes). */
 function mockGuardOwner(): void {
   prismaMock.user.findUnique.mockResolvedValue(USER_1);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
@@ -94,7 +94,7 @@ const GEDCOM_MINIMAL = [
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
-/** Builder multipart minimal per RFC 2045, deterministik untuk test. */
+/** Minimal multipart builder per RFC 2045, deterministic for tests. */
 function multipartOf(
   fileName: string,
   bytes: Uint8Array,
@@ -117,8 +117,9 @@ function multipartOf(
 
 function upload(body: Buffer, contentType: string): RequestInit {
   return {
-    // Buffer<ArrayBufferLike> tidak memenuhi BodyInit (butuh view atas
-    // ArrayBuffer konkret); salin ke Uint8Array agar tipe jujur, isi sama.
+    // Buffer<ArrayBufferLike> does not satisfy BodyInit (it needs a view over
+    // a concrete ArrayBuffer); copy into a Uint8Array so the types are honest,
+    // same content.
     body: new Uint8Array(body),
     headers: { 'content-type': contentType },
   };
@@ -143,7 +144,7 @@ beforeAll(async () => {
       });
       if (probe.status === 401 || probe.ok) break;
     } catch {
-      /* belum siap */
+      /* not ready */
     }
     if (Date.now() > deadline) throw new Error('server failed to start');
     await new Promise((r) => setTimeout(r, 200));
@@ -155,14 +156,14 @@ afterAll(async () => {
 });
 
 describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
-  it('401 tanpa Authorization', async () => {
+  it('401 without Authorization', async () => {
     const { body, contentType } = multipartOf('s.ged', enc(GEDCOM_MINIMAL));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType), false);
     expect(r.status).toBe(401);
     expect(r.body['code']).toBe('UNAUTHORIZED');
   });
 
-  it('404 tree nihil', async () => {
+  it('404 for an empty tree', async () => {
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const { body, contentType } = multipartOf('s.ged', enc(GEDCOM_MINIMAL));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
@@ -183,7 +184,7 @@ describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
     expect(r.body['code']).toBe('FORBIDDEN_TREE');
   });
 
-  it('400 bukan multipart', async () => {
+  it('400 when the body is not multipart', async () => {
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', {
       body: JSON.stringify({}),
       headers: { 'content-type': 'application/json' },
@@ -192,7 +193,7 @@ describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
     expect(r.body['code']).toBe('GEDCOM_BAD_REQUEST');
   });
 
-  it('400 tanpa part file', async () => {
+  it('400 without a file part', async () => {
     const boundary = 'rakaapiboundary4171';
     const raw = `--${boundary}\r\nContent-Disposition: form-data; name="catatan"\r\n\r\nhalo\r\n--${boundary}--\r\n`;
     const r = await call(
@@ -204,14 +205,14 @@ describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
     expect(r.body['code']).toBe('GEDCOM_NO_FILE');
   });
 
-  it('400 ekstensi bukan .ged/.gdz', async () => {
+  it('400 when the extension is not .ged/.gdz', async () => {
     const { body, contentType } = multipartOf('dokumen.txt', enc(GEDCOM_MINIMAL));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
     expect(r.status).toBe(400);
     expect(r.body['code']).toBe('GEDCOM_BAD_EXTENSION');
   });
 
-  it('413 ukuran melebihi 10 MB', async () => {
+  it('413 when the size exceeds 10 MB', async () => {
     const besar = new Uint8Array(10 * 1024 * 1024 + 1);
     const { body, contentType } = multipartOf('besar.ged', besar);
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
@@ -219,14 +220,14 @@ describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
     expect(r.body['code']).toBe('GEDCOM_TOO_LARGE');
   });
 
-  it('400 isi bukan GEDCOM (tanpa HEAD)', async () => {
+  it('400 when the content is not GEDCOM (no HEAD)', async () => {
     const { body, contentType } = multipartOf('sampah.ged', enc('teks biasa tanpa struktur'));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
     expect(r.status).toBe(400);
     expect(r.body['code']).toBe('GEDCOM_MALFORMED');
   });
 
-  it('400 arsip zip tanpa entry gedcom (GEDZIP tidak sah)', async () => {
+  it('400 for a zip archive without a gedcom entry (invalid GEDZIP)', async () => {
     const zip = zipSync({ 'catatan.txt': enc('bukan gedcom') });
     const { body, contentType } = multipartOf('arsip.gdz', zip);
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
@@ -234,7 +235,7 @@ describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
     expect(r.body['code']).toBe('GEDCOM_INVALID_ARCHIVE');
   });
 
-  it('200 upload .ged valid di tree kosong: plan semua NEW tanpa tulis DB', async () => {
+  it('200 a valid .ged upload on an empty tree: an all-NEW plan with no DB write', async () => {
     const { body, contentType } = multipartOf('silsilah.ged', enc(GEDCOM_MINIMAL));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
     expect(r.status).toBe(200);
@@ -246,9 +247,9 @@ describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
       new: 2,
       matchCandidate: 0,
       skipped: 0,
-      // Baris 4 (1 CHAR) belum ada di tabel struktur v7 terpasang, jadi
-      // gate melaporkan tepat satu reject unknown_structure untuk dokumen
-      // minimal ini. Preview tetap sah.
+      // Line 4 (1 CHAR) is not yet in the installed v7 structure table, so
+      // the gate reports exactly one unknown_structure reject for this
+      // minimal document. The preview is still valid.
       gateRejectCount: 1,
       livingAffected: 2,
     });
@@ -260,11 +261,11 @@ describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
     expect(plan).toHaveLength(2);
     expect(plan.every((e) => e['status'] === 'NEW')).toBe(true);
     expect(plan.map((e) => e['newInternalId'])).toEqual(['@M1@', '@M2@']);
-    // Dry-run: hanya baca (findMany indeks existing), nihil pemanggilan write.
+    // Dry run: reads only (findMany of existing indexes), no write calls.
     expect(prismaMock.familyMember.findMany).toHaveBeenCalledTimes(1);
   });
 
-  it('200 upload .gdz valid (gedzip berisi gedcom.ged)', async () => {
+  it('200 a valid .gdz upload (a gedzip containing gedcom.ged)', async () => {
     const zip = zipSync({ 'gedcom.ged': enc(GEDCOM_MINIMAL) });
     const { body, contentType } = multipartOf('arsip.gdz', zip);
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
@@ -274,14 +275,14 @@ describe('POST /api/v1/trees/:treeId/gedcom/preview', () => {
     expect(summary['total']).toBe(2);
   });
 
-  it('200 gate reject dilaporkan per baris tanpa menggagalkan preview', async () => {
+  it('200 gate rejects are reported per line without failing the preview', async () => {
     const rusak = GEDCOM_MINIMAL.replace('1 SEX F', '1 BOGUSTAG X');
     const { body, contentType } = multipartOf('s.ged', enc(rusak));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/preview', upload(body, contentType));
     expect(r.status).toBe(200);
     const summary = r.body['summary'] as Record<string, unknown>;
-    // Dua reject sesuai urutan parse: baris 4 (CHAR, bawaan dokumen
-    // minimal) dan baris 10 (BOGUSTAG pengganti SEX). Preview tetap 200.
+    // Two rejects in parse order: line 4 (CHAR, part of the minimal
+    // document) and line 10 (BOGUSTAG replacing SEX). The preview is still 200.
     expect(Number(summary['gateRejectCount'])).toBe(2);
     const rejects = r.body['gateRejects'] as Array<Record<string, unknown>>;
     expect(rejects.map((x) => x['line'])).toEqual([4, 10]);

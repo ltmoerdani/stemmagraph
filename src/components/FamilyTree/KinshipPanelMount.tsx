@@ -4,14 +4,14 @@ import { useKinshipGraph } from '../../hooks/useKinshipGraph';
 import { KinshipPanel } from './KinshipPanel';
 
 /**
- * Jembatan store ke panel kekerabatan: data graph dibangun oleh hook
- * useKinshipGraph (members + relationships dari store), komponen
- * merender KinshipPanel untuk selectedMember.
+ * Bridge from the store to the kinship panel: the graph data is built by the
+ * useKinshipGraph hook (members + relationships from the store), and the component
+ * renders KinshipPanel for the selectedMember.
  *
- * Konvensi pemetaan rel kini menjadi milik hook (rel 'spouse' simetris
- * ke partner link, rel 'parent' berarah ke ChildLink, lihat
- * src/hooks/useKinshipGraph.ts). Komponen hanya menambah lookup nama.
- * Pure UI: tanpa import server/prisma/API, tanpa efek samping.
+ * The relation mapping convention now belongs to the hook (rel 'spouse' maps
+ * symmetrically to a partner link, rel 'parent' maps directionally to ChildLink, see
+ * src/hooks/useKinshipGraph.ts). The component only adds name lookup.
+ * Pure UI: no server/prisma/API import, no side effects.
  */
 export const KinshipPanelMount: React.FC = () => {
   const { graph, selectedMember } = useKinshipGraph();

@@ -35,18 +35,19 @@ import type { DigestReminder } from '../src/lib/digest/builder';
 const HOUR_MS = 3_600_000;
 
 /**
- * Prisma menyimpan birthDate sebagai DateTime; modul pure aniversari
- * memakai 'YYYY-MM-DD'. Konversi di batas server, bukan di modul pure.
- * Defensif terhadap double test yang menyuntik string.
+ * Prisma stores birthDate as a DateTime; the pure anniversary module
+ * uses 'YYYY-MM-DD'. Conversion happens at the server boundary, not in
+ * the pure module. Defensive against a double test that injects a string.
  */
 function isoDateOnly(value: Date | string): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 }
 
 /**
- * Digest hanya merender ulang tahun dan hari jadi nikah; haul sengaja
- * tidak masuk email mingguan (kontrak DigestReminder). Input di sini
- * hanya birthday/wedding, jadi filter ini tidak membuang apa pun.
+ * The digest only renders birthdays and wedding anniversaries; haul is
+ * intentionally excluded from the weekly email (the DigestReminder
+ * contract). Input here is only birthday/wedding, so this filter drops
+ * nothing.
  */
 function isDigestReminderKind(entry: NextAnniversaryEntry): entry is NextAnniversaryEntry & { kind: DigestReminder['kind'] } {
   return entry.kind === 'birthday' || entry.kind === 'wedding';
@@ -125,8 +126,8 @@ export async function loadUpcomingReminders(
   if (treeIds.length === 0) return [];
   const [members, events] = await Promise.all([
     prisma.familyMember.findMany({
-      // birthDate non-nullable DateTime; filter string lama `not: ''`
-      // membuat Prisma melempar error, jadi dihapus.
+      // birthDate is a non-nullable DateTime; the old string filter `not: ''`
+      // made Prisma throw, so it was removed.
       where: { treeId: { in: [...treeIds] }, isAlive: true },
       select: { id: true, name: true, birthDate: true },
     }),
@@ -305,35 +306,37 @@ export function startDigestScheduler(): NodeJS.Timeout | null {
   return timer;
 }
 
-// ─── v400: rotasi otomatis token ICS feed ─────────────────
+// ─── v400: automatic ICS feed token rotation ─────────────────
 //
-// URL langganan kalender setara kredensial (docs/ics-feed-security.md);
-// higiene rotasi berkala kini otomatis: tree dengan token aktif
-// berumur lebih dari 90 hari sejak icsFeedRotatedAt terakhir (fallback
-// createdAt bila null) dirotasi senyap lewat mekanisme route rotate
-// yang sama (token lama turun ke icsFeedTokenPrev, grace 7 hari),
-// tanpa notifikasi ke owner (non-goal v400).
+// A calendar feed URL is equivalent to a credential
+// (docs/ics-feed-security.md); periodic rotation hygiene is now automatic:
+// a tree with an active token older than 90 days since the last
+// icsFeedRotatedAt (falling back to createdAt when null) is rotated
+// silently through the same rotate route mechanism (the old token drops
+// to icsFeedTokenPrev, 7 day grace), with no notification to the owner
+// (v400 non-goal).
 //
-// Pass idempoten: filter umur ada di query WHERE, jadi dipanggil
-// berulang pada jam yang sama memilih baris yang sama dan menghasilkan
-// keputusan yang sama; update per baris diisolasi try/catch agar satu
-// tree rusak tidak menghentikan pass.
+// Idempotent pass: the age filter lives in the query WHERE, so calling it
+// repeatedly in the same hour selects the same rows and produces the same
+// decisions; the per-row update is isolated in try/catch so one broken
+// tree never stops the pass.
 
 export interface IcsTokenRotationSummary {
-  /** Tree yang tokennya lolos filter umur dan dirotasi. */
+  /** Trees whose token passed the age filter and was rotated. */
   readonly rotated: number;
-  /** Tree dengan feed aktif yang umurnya masih muda, dibiarkan. */
+  /** Trees with an active feed that is still young, left alone. */
   readonly skipped: number;
-  /** Kegagalan update per tree; diisolasi agar pass tetap lanjut. */
+  /** Per-tree update failures; isolated so the pass keeps going. */
   readonly failed: number;
 }
 
 /**
- * Satu pass rotasi otomatis di atas seluruh tree berfeed aktif.
- * Umur dihitung lewat modul pure tokenLifecycle (rotatedAt fallback
- * createdAt); pembatas 90 hari diterjemahkan jadi cutoff absolut di
- * sisi query sehingga keputusan tetap satu sumber di test maupun
- * produksi. Aman dipanggil berulang: pilihan baris murni fungsi now.
+ * One automatic rotation pass over every tree with an active feed.
+ * Age is computed via the pure tokenLifecycle module (rotatedAt falling
+ * back to createdAt); the 90 day limit is translated into an absolute
+ * cutoff at the query side so the decision stays a single source in tests
+ * and production. Safe to call repeatedly: row selection is a pure
+ * function of now.
  */
 export async function runIcsTokenRotationPass(now: Date = new Date()): Promise<IcsTokenRotationSummary> {
   const cutoff = new Date(now.getTime() - ICS_TOKEN_MAX_AGE_DAYS * 86_400_000);
@@ -351,10 +354,10 @@ export async function runIcsTokenRotationPass(now: Date = new Date()): Promise<I
   let skipped = 0;
   let failed = 0;
   for (const tree of trees) {
-    // Double guard modul pure: query memilih kandidat, keputusan per
-    // baris tetap lewat aturan yang sama yang diuji di test pure.
-    // Mapping field eksplisit: baris prisma memakai icsFeedRotatedAt,
-    // kontrak TokenAgeInput memakai rotatedAt.
+    // Double guard with the pure module: the query picks candidates, and the
+    // per-row decision still goes through the same rule tested in the pure
+    // tests. Explicit field mapping: the prisma row uses icsFeedRotatedAt,
+    // the TokenAgeInput contract uses rotatedAt.
     if (!isTokenDueForRotation({ rotatedAt: tree.icsFeedRotatedAt, createdAt: tree.createdAt }, now)) {
       skipped += 1;
       continue;
@@ -379,10 +382,10 @@ export async function runIcsTokenRotationPass(now: Date = new Date()): Promise<I
 }
 
 /**
- * Jalur rotasi otomatis, dipasang bersebelahan scheduler digest v387.
- * Interval mengikuti HOUR_MS; pass pertama langsung jalan saat start.
- * Tidak memiliki prasyarat konfigurasi (tanpa SMTP pun feed tetap
- * ada), jadi timer ini selalu menyala pada server yang hidup.
+ * Automatic rotation path, mounted next to the v387 digest scheduler.
+ * The interval follows HOUR_MS; the first pass runs immediately at start.
+ * It has no configuration prerequisite (the feed exists even without SMTP),
+ * so this timer always runs on a live server.
  */
 export function startIcsTokenRotationScheduler(): NodeJS.Timeout {
   const timer = setInterval(() => {

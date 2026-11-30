@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { computeBirthsByMonth } from './births-by-month'
 
 describe('computeBirthsByMonth', () => {
-  it('distribusi dasar 12 bulan: setiap bulan terisi di indeks yang tepat', () => {
+  it('basic 12 month distribution: each month filled at the right index', () => {
     const res = computeBirthsByMonth([
       { birthDate: '2001-01-15' },
       { birthDate: '2002-02-10' },
@@ -23,7 +23,7 @@ describe('computeBirthsByMonth', () => {
     expect(res.peakCount).toBe(1)
   })
 
-  it('akumulasi multi-entri di bulan yang sama', () => {
+  it('accumulates multiple entries in the same month', () => {
     const res = computeBirthsByMonth([
       { birthDate: '1990-03-01' },
       { birthDate: '1991-03-15' },
@@ -37,7 +37,7 @@ describe('computeBirthsByMonth', () => {
     expect(res.peakCount).toBe(3)
   })
 
-  it('urutan input diacak menghasilkan output identik', () => {
+  it('shuffled input order yields identical output', () => {
     const entries = [
       { birthDate: '1990-01-01' },
       { birthDate: '1990-06-10' },
@@ -50,7 +50,7 @@ describe('computeBirthsByMonth', () => {
     expect(maju.birthsByMonth).toEqual([1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1])
   })
 
-  it('total tepat sama dengan jumlah entri', () => {
+  it('total exactly equal to the number of entries', () => {
     const res = computeBirthsByMonth([
       { birthDate: '1980-04-01' },
       { birthDate: '1981-05-01' },
@@ -62,7 +62,7 @@ describe('computeBirthsByMonth', () => {
     expect(res.birthsByMonth.reduce((a, b) => a + b, 0)).toBe(res.total)
   })
 
-  it('peakMonth tie memilih indeks terkecil', () => {
+  it('peakMonth tie picks the smallest index', () => {
     const res = computeBirthsByMonth([
       { birthDate: '1990-02-01' },
       { birthDate: '1990-02-02' },
@@ -74,7 +74,7 @@ describe('computeBirthsByMonth', () => {
     expect(res.peakCount).toBe(2)
   })
 
-  it('peakMonth dan peakCount null saat total 0', () => {
+  it('peakMonth and peakCount null when the total is 0', () => {
     const res = computeBirthsByMonth([])
     expect(res.birthsByMonth).toEqual(new Array(12).fill(0))
     expect(res.total).toBe(0)
@@ -82,7 +82,7 @@ describe('computeBirthsByMonth', () => {
     expect(res.peakCount).toBeNull()
   })
 
-  it('input kosong menghasilkan struktur lengkap tanpa error', () => {
+  it('empty input yields the full structure without error', () => {
     const res = computeBirthsByMonth([])
     expect(res.birthsByMonth).toHaveLength(12)
     expect(res).toEqual({
@@ -93,69 +93,69 @@ describe('computeBirthsByMonth', () => {
     })
   })
 
-  it('throw berprefiks saat input bukan array', () => {
+  it('throws with the prefix when input is not an array', () => {
     expect(() => computeBirthsByMonth('bukan array')).toThrowError(
-      /^births-by-month: input harus array$/,
+      /^births-by-month: input must be an array$/,
     )
     expect(() => computeBirthsByMonth(undefined)).toThrowError(
-      /^births-by-month: input harus array$/,
+      /^births-by-month: input must be an array$/,
     )
     expect(() => computeBirthsByMonth({})).toThrowError(
-      /^births-by-month: input harus array$/,
+      /^births-by-month: input must be an array$/,
     )
   })
 
-  it('throw ber-index saat entri bukan objek', () => {
+  it('throws with index when an entry is not an object', () => {
     const act = () =>
       computeBirthsByMonth([{ birthDate: '1990-01-01' }, 42] as unknown[])
     expect(act).toThrowError(
-      /^births-by-month: entri index 1 harus objek$/,
+      /^births-by-month: entry at index 1 must be an object$/,
     )
   })
 
-  it('throw ber-index saat birthDate hilang', () => {
+  it('throws with index when birthDate is missing', () => {
     const act = () =>
       computeBirthsByMonth([{}, { birthDate: '1990-01-01' }] as unknown[])
     expect(act).toThrowError(
-      /^births-by-month: entri index 0 birthDate harus string$/,
+      /^births-by-month: entry at index 0 birthDate must be a string$/,
     )
   })
 
-  it('throw ber-index saat birthDate bukan string', () => {
+  it('throws with index when birthDate is not a string', () => {
     const act = () =>
       computeBirthsByMonth([{ birthDate: 19900101 }] as unknown[])
     expect(act).toThrowError(
-      /^births-by-month: entri index 0 birthDate harus string$/,
+      /^births-by-month: entry at index 0 birthDate must be a string$/,
     )
   })
 
-  it('throw ber-index saat format bukan YYYY-MM-DD', () => {
+  it('throws with index when the format is not YYYY-MM-DD', () => {
     const act = () =>
       computeBirthsByMonth([{ birthDate: '1990/01/01' }])
     expect(act).toThrowError(
-      /^births-by-month: entri index 0 birthDate format bukan YYYY-MM-DD$/,
+      /^births-by-month: entry at index 0 birthDate format is not YYYY-MM-DD$/,
     )
   })
 
-  it('throw saat bulan 00 dan bulan 13', () => {
+  it('throws on month 00 and month 13', () => {
     const actNol = () => computeBirthsByMonth([{ birthDate: '1990-00-10' }])
     expect(actNol).toThrowError(
-      /^births-by-month: entri index 0 birthDate bulan di luar 1 sampai 12$/,
+      /^births-by-month: entry at index 0 birthDate month out of range 1..12$/,
     )
     const act13 = () => computeBirthsByMonth([{ birthDate: '1990-13-05' }])
     expect(act13).toThrowError(
-      /^births-by-month: entri index 0 birthDate bulan di luar 1 sampai 12$/,
+      /^births-by-month: entry at index 0 birthDate month out of range 1..12$/,
     )
   })
 
-  it('throw saat tanggal tidak valid secara kalender (31 April)', () => {
+  it('throws when a date is invalid on the calendar (31 April)', () => {
     const act = () => computeBirthsByMonth([{ birthDate: '1990-04-31' }])
     expect(act).toThrowError(
-      /^births-by-month: entri index 0 birthDate bukan tanggal kalender valid$/,
+      /^births-by-month: entry at index 0 birthDate is not a valid calendar date$/,
     )
   })
 
-  it('29 Feb kabisat valid dan masuk indeks Februari', () => {
+  it('29 Feb in a leap year valid and enters the February index', () => {
     const res = computeBirthsByMonth([
       { birthDate: '2000-02-29' },
       { birthDate: '2024-02-29' },
@@ -164,25 +164,25 @@ describe('computeBirthsByMonth', () => {
     expect(res.total).toBe(2)
   })
 
-  it('29 Feb non-kabisat throw', () => {
+  it('29 Feb in a non leap year throws', () => {
     const act = () => computeBirthsByMonth([{ birthDate: '1900-02-29' }])
     expect(act).toThrowError(
-      /^births-by-month: entri index 0 birthDate bukan tanggal kalender valid$/,
+      /^births-by-month: entry at index 0 birthDate is not a valid calendar date$/,
     )
     const act2023 = () => computeBirthsByMonth([{ birthDate: '2023-02-29' }])
     expect(act2023).toThrowError(
-      /^births-by-month: entri index 0 birthDate bukan tanggal kalender valid$/,
+      /^births-by-month: entry at index 0 birthDate is not a valid calendar date$/,
     )
   })
 
-  it('throw saat format DD-MM-YYYY', () => {
+  it('throws on DD-MM-YYYY format', () => {
     const act = () => computeBirthsByMonth([{ birthDate: '25-12-1990' }])
     expect(act).toThrowError(
-      /^births-by-month: entri index 0 birthDate format bukan YYYY-MM-DD$/,
+      /^births-by-month: entry at index 0 birthDate format is not YYYY-MM-DD$/,
     )
   })
 
-  it('throw ber-index menunjuk entri yang tepat di tengah array', () => {
+  it('throws with the index of the exact entry in the middle of the array', () => {
     const act = () =>
       computeBirthsByMonth([
         { birthDate: '1990-01-01' },
@@ -190,7 +190,7 @@ describe('computeBirthsByMonth', () => {
         { birthDate: '1990-02-30' },
       ])
     expect(act).toThrowError(
-      /^births-by-month: entri index 2 birthDate bukan tanggal kalender valid$/,
+      /^births-by-month: entry at index 2 birthDate is not a valid calendar date$/,
     )
   })
 })

@@ -1,15 +1,15 @@
 /**
- * Perf harness canvas A/B on-off v177-ii (test-only, runner Playwright).
+ * Canvas perf A/B on-off harness v177-ii (test-only, Playwright runner).
  *
- * Mengukur FPS rata-rata dan p95 rAF delta saat drag node dan pan/zoom
- * pada dataset generatif 241 dan 5000 node, mode visibility on vs off,
- * via halaman host tests/perf/host/canvas-ab.html dilayani vite dev
- * (port 5201). Hasil ditulis docs/perf/canvas-ab-report.md.
+ * Measures average FPS and p95 rAF delta while dragging a node and panning/zooming
+ * on the generative 241 and 5000 node datasets, visibility mode on vs off,
+ * through the host page tests/perf/host/canvas-ab.html served by vite dev
+ * (port 5201). Results are written to docs/perf/canvas-ab-report.md.
  *
- * GATE: test ini TIDAK dijalankan otomatis vitest (pola include vitest
- * hanya test di bawah src); testMatch playwright *.pwtest.ts anti tabrakan.
- * Bila lingkungan tanpa browser chromium, playwright run sekali dan
- * hasil SKIP dicatat jujur di laporan.
+ * GATE: this test is NOT run automatically by vitest (the vitest include
+ * pattern only covers tests under src); the Playwright testMatch *.pwtest.ts avoids collisions.
+ * If the environment has no chromium browser, playwright runs once and the
+ * SKIP result is recorded honestly in the report.
  */
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -113,12 +113,12 @@ const allStats: RunStats[] = [];
 
 for (const nodes of DATASETS) {
   for (const mode of MODES) {
-    test.describe(`canvas A/B ${mode} ${nodes} node`, () => {
-      test(`fps drag dan pan-zoom ${RUNS} run`, async ({ page }) => {
+    test.describe(`canvas A/B ${mode} ${nodes} nodes`, () => {
+      test(`drag and pan-zoom fps, ${RUNS} runs`, async ({ page }) => {
         await openHost(page, nodes, mode);
         for (let run = 0; run < RUNS; run += 1) {
           const evalPromise = collectFrameStats(page, SAMPLE_MS);
-          // interaksi berjalan selama sampling rAF aktif
+          // the interaction runs while rAF sampling is active
           await dragNode(page);
           await panZoom(page);
           const { deltas } = await evalPromise;
@@ -133,20 +133,20 @@ for (const nodes of DATASETS) {
 test.afterAll(async () => {
   if (allStats.length === 0) return;
   const lines: string[] = [
-    '# Laporan Canvas A/B on-off v177-ii',
+    '# Canvas A/B On-Off Report v177-ii',
     '',
-    `Tanggal: ${new Date().toISOString()}`,
-    `Sampel: ${SAMPLE_MS / 1000} detik per run, ${RUNS} run per kombinasi, interaksi drag + pan/zoom.`,
+    `Date: ${new Date().toISOString()}`,
+    `Samples: ${SAMPLE_MS / 1000} seconds per run, ${RUNS} runs per combination, drag + pan/zoom interaction.`,
     '',
-    '| Mode | Node | FPS rata-rata | p95 rAF delta (ms) |',
+    '| Mode | Node | Average FPS | p95 rAF delta (ms) |',
     '|---|---|---|---|',
   ];
   for (const s of allStats) {
     lines.push(`| ${s.mode} | ${s.nodes} | ${s.fpsAvg.toFixed(2)} | ${s.p95DeltaMs.toFixed(2)} |`);
   }
   lines.push('');
-  lines.push('Catatan: mode on memaksa onlyRenderVisibleElements aktif, off mematikan;');
-  lines.push('default app tanpa query param tidak berubah (override hanya di host perf).');
+  lines.push('Note: mode on forces onlyRenderVisibleElements on, off turns it off;');
+  lines.push('the app default without a query param is unchanged (the override lives only on the perf host).');
   const out = path.resolve(process.cwd(), 'docs/perf/canvas-ab-report.md');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, `${lines.join('\n')}\n`);

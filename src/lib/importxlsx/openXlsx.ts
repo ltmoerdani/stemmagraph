@@ -1,17 +1,17 @@
 /**
- * v397 XLSX Import Fase 1: pembuka file .xlsx murni lokal (AC1).
+ * v397 XLSX Import Phase 1: a purely local .xlsx opener (AC1).
  *
- * XLSX adalah zip berisi XML. Buffer dibuka via fflate unzipSync
- * (dependency existing, tanpa dependency baru). Hanya tiga part
- * dibaca: xl/workbook.xml (daftar sheet, ambil sheet pertama yang
- * terdaftar), xl/_rels/workbook.xml.rels (pemetaan r:id ke target
- * part), dan part worksheet-nya ditambah xl/sharedStrings.xml bila
- * ada. Sel dibaca dengan parser mini parseMiniXml: t="s" merujuk
- * sharedStrings, t="inlineStr" memuat teks langsung, sel tanpa t
- * dianggap angka atau string mentah. Sel kosong dilewati. Formula
- * tidak dievaluasi: nilai cached <v> dipakai apa adanya bila ada.
- * Kolom di-decode dari atribut ref (A1, AA7) menjadi indeks 0-based
- * sehingga grid rapat kolom-nya konsisten dengan baris CSV.
+ * XLSX is a zip containing XML. The buffer is opened via fflate unzipSync
+ * (an existing dependency, no new one). Only three parts are
+ * read: xl/workbook.xml (sheet list, taking the first registered
+ * sheet), xl/_rels/workbook.xml.rels (mapping r:id to the target
+ * part), and its worksheet part plus xl/sharedStrings.xml when it
+ * exists. Cells are read with the mini parser parseMiniXml: t="s" refers to
+ * sharedStrings, t="inlineStr" holds the text directly, and a cell without t
+ * is treated as a number or raw string. Empty cells are skipped. Formulas
+ * are not evaluated: the cached <v> value is used as-is when present.
+ * Columns are decoded from the ref attribute (A1, AA7) into 0-based indices
+ * so the dense grid's columns stay consistent with CSV rows.
  */
 import { unzipSync, strFromU8 } from 'fflate';
 import { localName, parseMiniXml } from './xml';
@@ -146,15 +146,15 @@ function parseWorkbook(xml: string): SheetRef {
     onText() {},
     onEndTag() {},
   });
-  if (first === null) throw new XlsxReadError('workbook.xml tanpa sheet');
+  if (first === null) throw new XlsxReadError('workbook.xml has no sheet');
   return first;
 }
 
 /** Reads workbook.xml.rels mapping rId to the worksheet part path. */
 function parseWorkbookRels(xml: string, rid: string): string {
-  // Nilai dipegang lewat objek: callback parseMiniXml menetapkan properti,
-  // dan assignment di dalam closure tidak dilacak control-flow TS pada
-  // variabel lokal (target lokal menyempit ke `null`, lalu `never`).
+  // The value is held through an object: parseMiniXml callbacks assign properties,
+  // and assignments inside a closure are not tracked by TS control flow on
+  // local variables (a local target narrows to `null`, then `never`).
   const found: { target: string | null } = { target: null };
   parseMiniXml(xml, {
     onStartTag(name, attrs) {
@@ -165,7 +165,7 @@ function parseWorkbookRels(xml: string, rid: string): string {
     onText() {},
     onEndTag() {},
   });
-  if (found.target === null) throw new XlsxReadError(`relasi ${rid} tidak ditemukan`);
+  if (found.target === null) throw new XlsxReadError(`relationship ${rid} not found`);
   // Relative targets are against xl/; strip a leading slash or ../xl/ noise.
   let t = found.target.replace(/^\//, '');
   if (!t.startsWith('xl/')) t = `xl/${t}`;
@@ -178,10 +178,10 @@ export function openXlsxFirstSheet(buffer: Uint8Array): XlsxSheet {
   try {
     files = unzipSync(buffer);
   } catch {
-    throw new XlsxReadError('bukan arsip zip yang sah');
+    throw new XlsxReadError('not a valid zip archive');
   }
   const wbKey = Object.keys(files).find((k) => k === 'xl/workbook.xml');
-  if (wbKey === undefined) throw new XlsxReadError('workbook.xml tidak ditemukan');
+  if (wbKey === undefined) throw new XlsxReadError('workbook.xml not found');
   const sheet = parseWorkbook(strFromU8(files[wbKey]));
   const relsKey = Object.keys(files).find((k) => k === 'xl/_rels/workbook.xml.rels');
   let partPath = `xl/worksheets/sheet1.xml`;
@@ -189,7 +189,7 @@ export function openXlsxFirstSheet(buffer: Uint8Array): XlsxSheet {
     partPath = parseWorkbookRels(strFromU8(files[relsKey]), sheet.rid);
   }
   const part = files[partPath];
-  if (part === undefined) throw new XlsxReadError(`part worksheet ${partPath} tidak ditemukan`);
+  if (part === undefined) throw new XlsxReadError(`worksheet part ${partPath} not found`);
   const ssKey = Object.keys(files).find((k) => k === 'xl/sharedStrings.xml');
   const shared = ssKey === undefined ? [] : parseSharedStrings(strFromU8(files[ssKey]));
   const parsed = parseWorksheet(strFromU8(part), shared);

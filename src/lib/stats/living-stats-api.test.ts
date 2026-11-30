@@ -1,14 +1,14 @@
 /**
- * Test dedikasi route living stats v268 fase ii (GET /api/v1/trees/:treeId/stats/living).
+ * Dedicated test for the living stats route v268 phase ii (GET /api/v1/trees/:treeId/stats/living).
  *
- * Pola mock prisma preseden src/server/consent: prisma di-mock penuh lewat
- * vi.hoisted supaya server/index.ts bisa diimpor tanpa DATABASE_URL dan
- * tanpa generated prisma client. Server express asli dilisten di port
- * ephemeral (API_PORT) lalu diakses via fetch native, tanpa dependency baru.
+ * Prisma mock pattern precedent src/server/consent: prisma fully mocked through
+ * vi.hoisted so server/index.ts can be imported without DATABASE_URL and
+ * without the generated prisma client. The real express server listens on port
+ * ephemeral (API_PORT) and is reached via native fetch, with no new dependency.
  *
- * AC kontrak v268: 401 tanpa auth, 403 tanpa role, 404 tree nihil,
- * 200 payload agregat penuh, tree kosong, birthDate tak terparse masuk
- * unknownBirthDate, TANPA field individu di body, label id default dan en.
+ * v268 contract AC: 401 without auth, 403 without role, 404 empty tree,
+ * 200 full aggregate payload, empty tree, unparseable birthDate goes to
+ * unknownBirthDate, NO individual fields in the body, default id and en labels.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -60,7 +60,7 @@ beforeAll(async () => {
   const port = 39200 + (process.pid % 600);
   BASE = `http://127.0.0.1:${port}`;
   process.env['API_PORT'] = String(port);
-  // Tangkap instance http.Server hasil app.listen agar bisa ditutup di afterAll.
+  // Capture the http.Server instance returned by app.listen so it can be closed in afterAll.
   const proto = (express as unknown as { application: { listen: (...a: unknown[]) => import('node:http').Server } }).application;
   const origListen = proto.listen;
   proto.listen = function (this: unknown, ...args: unknown[]) {
@@ -68,14 +68,14 @@ beforeAll(async () => {
     return serverHandle;
   } as typeof proto.listen;
   await import('../../../server/index');
-  // Tunggu server siap menerima koneksi (maks 5 detik).
+  // Wait until the server can accept connections (max 5 seconds).
   const deadline = Date.now() + 5000;
   for (;;) {
     try {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('test server not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -94,19 +94,19 @@ async function get(path: string, headers: Record<string, string> = {}): Promise<
 }
 
 describe('v268 living stats endpoint', () => {
-  it('401 tanpa Authorization header', async () => {
+  it('401 without an Authorization header', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     const { status } = await get(PATH);
     expect(status).toBe(401);
   });
 
-  it('401 dengan token invalid', async () => {
+  it('401 with an invalid token', async () => {
     const { status } = await get(PATH, { authorization: 'Bearer bukan-jwt' });
     expect(status).toBe(401);
   });
 
-  it('403 untuk user tanpa role di tree', async () => {
+  it('403 for a user without a role on the tree', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -115,7 +115,7 @@ describe('v268 living stats endpoint', () => {
     expect(body['code']).toBe('FORBIDDEN_TREE');
   });
 
-  it('404 ketika tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -123,7 +123,7 @@ describe('v268 living stats endpoint', () => {
     expect(body['code']).toBe('NOT_FOUND');
   });
 
-  it('200 payload agregat penuh sesuai computeLivingStats', async () => {
+  it('200 full aggregate payload matching computeLivingStats', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -146,7 +146,7 @@ describe('v268 living stats endpoint', () => {
     });
   });
 
-  it('tree kosong menghasilkan nol angka dan avgLifespanYears null', async () => {
+  it('empty tree yields all zero numbers and avgLifespanYears null', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -161,7 +161,7 @@ describe('v268 living stats endpoint', () => {
     expect(body['avgLifespanYears']).toBeNull();
   });
 
-  it('birthDate tak terparse masuk unknownBirthDate tanpa masuk bucket', async () => {
+  it('unparseable birthDate goes to unknownBirthDate without entering a bucket', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -181,7 +181,7 @@ describe('v268 living stats endpoint', () => {
     });
   });
 
-  it('response body TIDAK berisi field individu apa pun (gap 3)', async () => {
+  it('response body does NOT contain any individual field (gap 3)', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -193,7 +193,7 @@ describe('v268 living stats endpoint', () => {
     expect(Object.keys(body)).not.toContain('name');
   });
 
-  it('lang=en mengganti label avgLifespanLabel, default id', async () => {
+  it('lang=en swaps the avgLifespanLabel label, default id', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);

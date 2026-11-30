@@ -1,12 +1,12 @@
 /**
- * Test dedikasi v396 AC2: meta referrer no-referrer di index.html root.
+ * Dedicated v396 AC2 tests: the no-referrer meta tag in the root index.html.
  *
- * Header Referrer-Policy menangani respons API ICS (AC1); meta tag ini
- * lapisan kedua untuk dokumen SPA itu sendiri sehingga URL address bar
- * tidak dikirim sebagai Referer saat browser memuat resource luar.
+ * The Referrer-Policy header covers ICS API responses (AC1); this meta tag is
+ * the second layer for the SPA document itself so the address-bar URL is not
+ * sent as Referer when the browser loads external resources.
  *
- * Dibaca sebagai file langsung (bukan parse DOM) karena suite memakai
- * environment node; asersi string cukup untuk mengunci kontrak meta.
+ * Read as a plain file (not a DOM parse) because the suite runs in the node
+ * environment; string assertions are enough to lock the meta contract.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -18,11 +18,11 @@ const META = '<meta name="referrer" content="no-referrer" />';
 describe('index.html meta referrer (v396 AC2)', () => {
   const html = readFileSync(INDEX_HTML, 'utf-8');
 
-  it('memuat meta name=referrer content=no-referrer persis', () => {
+  it('contains exactly meta name=referrer content=no-referrer', () => {
     expect(html).toContain(META);
   });
 
-  it('meta berada di dalam head, bukan di luar head', () => {
+  it('the meta tag is inside head, not outside head', () => {
     const headOpen = html.indexOf('<head>');
     const headClose = html.indexOf('</head>');
     const metaIdx = html.indexOf(META);

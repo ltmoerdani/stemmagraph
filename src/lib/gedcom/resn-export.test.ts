@@ -19,7 +19,7 @@ describe('resnTagForStatus', () => {
     expect(resnTagForStatus(undefined)).toBe('PRIVACY');
   });
 
-  it('string kosong ke PRIVACY', () => {
+  it('an empty string maps to PRIVACY', () => {
     expect(resnTagForStatus('')).toBe('PRIVACY');
   });
 
@@ -28,11 +28,11 @@ describe('resnTagForStatus', () => {
   });
 
   it('lowercase shared ke null', () => {
-    // Fungsi pure mencocokkan 'shared' secara eksak; varian non-lowercase jatuh ke PRIVACY.
+    // The pure function matches 'shared' exactly; non-lowercase variants fall back to PRIVACY.
     expect(resnTagForStatus('shared')).toBeNull();
   });
 
-  it('hasil hanya PRIVACY atau null', () => {
+  it('the result is only PRIVACY or null', () => {
     const inputs = ['shared', 'private', null, undefined, '', 'TOPSECRET', 'SHARED', 'rahasia'];
     for (const input of inputs) {
       const result = resnTagForStatus(input);

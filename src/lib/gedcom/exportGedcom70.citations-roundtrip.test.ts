@@ -1,11 +1,11 @@
 // Tests event-level SOURCE citation export wiring (v151-iii):
-// memberEventCitations dan familyEventCitations pada ExportGedcom70Input
-// tersambung ke struktur event BIRT/DEAT (INDI) dan MARR/DIV (FAM).
-// Cakupan: SOUR event-level verbatim (payload '@X@' ditulis serializer
-// sebagai '@@X@', unpescape fromString mengembalikan '@X@'),
-// PAGE/QUAY/NOTE sub-line, multi citation, event tak tercipta nihil
-// output, paritas privasi v135 (BIRT redacted ter-skip), byte-identity
-// tanpa input.
+// memberEventCitations and familyEventCitations on ExportGedcom70Input
+// are connected to the BIRT/DEAT (INDI) and MARR/DIV (FAM) event structures.
+// Coverage: event-level SOUR verbatim (payload '@X@' written by the serializer
+// as '@@X@', fromString unescape returns '@X@'),
+// PAGE/QUAY/NOTE sub-lines, multiple citations, no event created when empty
+// output, v135 privacy parity (redacted BIRT skipped), byte-identity
+// with no input.
 
 import { describe, expect, it } from 'vitest'
 import { exportGedcom70 } from './exportGedcom70'
@@ -97,7 +97,7 @@ function exportFam(
 }
 
 describe('exportGedcom70 event citation wiring (v151-iii)', () => {
-  it('t1: SOUR event-level BIRT individu ditulis di bawah BIRT', () => {
+  it('t1: individual-level SOUR on the BIRT event is written under BIRT', () => {
     const indi = blockOf(exportSolo(member({ id: 'm1' }), { 'm1:BIRT': [S1] }), 'INDI')
     expect(indi).toContain('1 BIRT')
     expect(indi).toContain('2 SOUR @@S1@')
@@ -106,7 +106,7 @@ describe('exportGedcom70 event citation wiring (v151-iii)', () => {
     )
   })
 
-  it('t2: SOUR MARR keluarga ditulis di bawah MARR, key peserta terurut', () => {
+  it('t2: family MARR SOUR is written under MARR, participant keys sorted', () => {
     const fam = blockOf(
       exportFam('married', { 'a,b:MARR': [{ sourcePointer: '@S2@' }] }),
       'FAM',
@@ -117,7 +117,7 @@ describe('exportGedcom70 event citation wiring (v151-iii)', () => {
     expect(fam.indexOf('1 MARR Y')).toBeLessThan(fam.indexOf('2 SOUR @@S2@'))
   })
 
-  it('t3: input absent atau kosong menghasilkan output byte-identical', () => {
+  it('t3: absent or empty input yields byte-identical output', () => {
     const base = exportGedcom70({ ...solo([member({ id: 'm1' })]), exportedAt: EXPORTED_AT })
     const absent = exportSolo(member({ id: 'm1' }))
     const empty = exportSolo(member({ id: 'm1' }), {})
@@ -125,7 +125,7 @@ describe('exportGedcom70 event citation wiring (v151-iii)', () => {
     expect(empty).toBe(base.gedcom)
   })
 
-  it('t4: PAGE, QUAY, dan NOTE ditulis verbatim sebagai sub-line SOUR', () => {
+  it('t4: PAGE, QUAY and NOTE are written verbatim as SOUR sub-lines', () => {
     const indi = blockOf(
       exportSolo(member({ id: 'm1' }), {
         'm1:BIRT': [
@@ -140,7 +140,7 @@ describe('exportGedcom70 event citation wiring (v151-iii)', () => {
     expect(indi).toContain('3 NOTE catatan keluarga')
   })
 
-  it('t5: multi citation satu event menjadi beberapa SOUR berurutan', () => {
+  it('t5: multiple citations on one event become several consecutive SOUR', () => {
     const indi = blockOf(
       exportSolo(member({ id: 'm1' }), {
         'm1:BIRT': [
@@ -157,15 +157,15 @@ describe('exportGedcom70 event citation wiring (v151-iii)', () => {
     expect(indi[second + 1]).toBe('3 PAGE hlm 7')
   })
 
-  it('t6: citation untuk event yang tidak tercipta nihil output', () => {
-    // isAlive true tanpa deathDate: DEAT tidak pernah dibuat.
-    // ('1 SOUR' HEAD milik HEAD record, bukan event citation.)
+  it('t6: a citation for an event that is never created emits nothing', () => {
+    // isAlive true without deathDate: DEAT is never created.
+    // ('1 SOUR' belongs to the HEAD record, not to an event citation.)
     const gedcom = exportSolo(member({ id: 'm1' }), { 'm1:DEAT': [S1] })
     expect(gedcom).not.toContain('2 SOUR')
     expect(gedcom).not.toContain('1 DEAT')
   })
 
-  it('t7: BIRT anggota living redacted: citation ter-skip, paritas v135', () => {
+  it('t7: BIRT of a redacted living member: citation skipped, v135 parity', () => {
     const input = {
       ...solo([member({ id: 'm1', privacyStatus: 'private' })]),
       exportedAt: EXPORTED_AT,
@@ -179,7 +179,7 @@ describe('exportGedcom70 event citation wiring (v151-iii)', () => {
     expect(indi).not.toContain('SOUR')
   })
 
-  it('t8: SOUR event-level DEAT individu ditulis di bawah DEAT', () => {
+  it('t8: individual-level SOUR on the DEAT event is written under DEAT', () => {
     const indi = blockOf(
       exportSolo(
         member({ id: 'm1', isAlive: false, deathDate: '5 JUN 1970' }),
@@ -191,7 +191,7 @@ describe('exportGedcom70 event citation wiring (v151-iii)', () => {
     expect(indi).toContain('2 SOUR @@S4@')
   })
 
-  it('t9: SOUR DIV keluarga ditulis di bawah DIV', () => {
+  it('t9: family DIV SOUR is written under DIV', () => {
     const fam = blockOf(
       exportFam('divorced', { 'a,b:DIV': [{ sourcePointer: '@S5@' }] }),
       'FAM',

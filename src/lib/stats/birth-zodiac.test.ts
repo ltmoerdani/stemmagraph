@@ -1,8 +1,8 @@
 /**
- * Test v335 births-by-zodiac fase i: kasus vitest dari kontrak
+ * Test v335 births-by-zodiac phase i: vitest cases from the contract
  * drafts/kontrak-stg-v335-births-by-zodiac-2026-10-21.md. Test-only,
- * pure: nihil DB, nihil jaringan, nihil jam sistem sehingga
- * deterministik penuh.
+ * pure: no DB, no network, no system clock so it is
+ * fully deterministic.
  */
 import { describe, expect, it } from 'vitest'
 import { computeBirthsByZodiac, type BirthZodiacEntry } from './birth-zodiac'
@@ -16,8 +16,8 @@ function labelOf(month: number, day: number): string {
   return result.items[0]?.label ?? ''
 }
 
-describe('birth-zodiac fase i', () => {
-  it('kasus 1: input kosong menghasilkan payload nol', () => {
+describe('birth-zodiac phase i', () => {
+  it('case 1: empty input yields a zeroed payload', () => {
     expect(computeBirthsByZodiac([])).toEqual({
       items: [],
       totalDated: 0,
@@ -25,31 +25,31 @@ describe('birth-zodiac fase i', () => {
     })
   })
 
-  it('kasus 2: boundary representatif Aries dan Pisces (3/21, 3/20)', () => {
+  it('case 2: representative Aries and Pisces boundaries (3/21, 3/20)', () => {
     expect(labelOf(3, 21)).toBe('Aries')
     expect(labelOf(3, 20)).toBe('Pisces')
   })
 
-  it('kasus 3: boundary Capricorn melintasi tahun baru (12/22, 1/19)', () => {
+  it('case 3: Capricorn boundary crossing the new year (12/22, 1/19)', () => {
     expect(labelOf(12, 22)).toBe('Capricorn')
     expect(labelOf(1, 19)).toBe('Capricorn')
   })
 
-  it('kasus 4: boundary Aquarius (1/20, 2/18)', () => {
+  it('case 4: Aquarius boundary (1/20, 2/18)', () => {
     expect(labelOf(1, 20)).toBe('Aquarius')
     expect(labelOf(2, 18)).toBe('Aquarius')
   })
 
-  it('kasus 5: boundary Pisces atas (2/19)', () => {
+  it('case 5: upper Pisces boundary (2/19)', () => {
     expect(labelOf(2, 19)).toBe('Pisces')
   })
 
-  it('kasus 6: boundary Sagittarius dan Scorpio (11/22, 11/21)', () => {
+  it('case 6: Sagittarius and Scorpio boundaries (11/22, 11/21)', () => {
     expect(labelOf(11, 22)).toBe('Sagittarius')
     expect(labelOf(11, 21)).toBe('Scorpio')
   })
 
-  it('kasus 7: batas bawah dan atas seluruh 12 rasi tepat satu hari', () => {
+  it('case 7: lower and upper edges of all 12 signs exactly one day apart', () => {
     const pasangan: Array<[number, number, string]> = [
       [3, 21, 'Aries'],
       [4, 19, 'Aries'],
@@ -96,21 +96,21 @@ describe('birth-zodiac fase i', () => {
     expect(result.items.every((i) => i.count === 2)).toBe(true)
   })
 
-  it('kasus 8: 29 Februari kabisat 2000 sah dan jatuh Pisces', () => {
+  it('case 8: 29 February leap year 2000 valid and falls in Pisces', () => {
     const result = computeBirthsByZodiac([d(2000, 2, 29)])
     expect(result.items).toEqual([{ label: 'Pisces', count: 1 }])
     expect(result.totalDated).toBe(1)
   })
 
-  it('kasus 9: 29 Februari non-kabisat 2001 lempar', () => {
+  it('case 9: 29 February non leap year 2001 throws', () => {
     expect(() => computeBirthsByZodiac([d(2001, 2, 29)])).toThrow(/day/)
   })
 
-  it('kasus 10: 29 Februari abad 1900 lempar (kabisat Gregorian)', () => {
+  it('case 10: 29 February century 1900 throws (Gregorian leap rule)', () => {
     expect(() => computeBirthsByZodiac([d(1900, 2, 29)])).toThrow(/day/)
   })
 
-  it('kasus 11: agregat beberapa entri urut count desc', () => {
+  it('case 11: aggregate over several entries sorted by count desc', () => {
     const result = computeBirthsByZodiac([
       d(1990, 3, 21),
       d(1991, 4, 1),
@@ -128,7 +128,7 @@ describe('birth-zodiac fase i', () => {
     expect(result.excludedEmpty).toBe(0)
   })
 
-  it('kasus 12: tie count diurut alphabetical asc berdasar label lowercase', () => {
+  it('case 12: count ties sorted alphabetical asc based on the lowercase label', () => {
     const result = computeBirthsByZodiac([
       d(1990, 8, 25),
       d(1991, 9, 1),
@@ -143,13 +143,13 @@ describe('birth-zodiac fase i', () => {
     ])
   })
 
-  it('kasus 13: urutan input diacak tidak mengubah output', () => {
+  it('case 13: shuffled input order does not change the output', () => {
     const a = [d(1990, 3, 21), d(1991, 4, 1), d(1992, 4, 10)]
     const b = [d(1992, 4, 10), d(1990, 3, 21), d(1991, 4, 1)]
     expect(computeBirthsByZodiac(a)).toEqual(computeBirthsByZodiac(b))
   })
 
-  it('kasus 14: tanggal parsial dan kosong masuk excludedEmpty', () => {
+  it('case 14: partial and empty dates go to excludedEmpty', () => {
     const result = computeBirthsByZodiac([
       { birthDate: { year: 1990, month: 3 } },
       { birthDate: { year: 1990 } },
@@ -164,57 +164,57 @@ describe('birth-zodiac fase i', () => {
     expect(result.excludedEmpty).toBe(6)
   })
 
-  it('kasus 15: input bukan array lempar', () => {
-    expect(() => computeBirthsByZodiac('bukan array')).toThrow(/bukan array/)
-    expect(() => computeBirthsByZodiac(null)).toThrow(/bukan array/)
+  it('case 15: throws when input is not an array', () => {
+    expect(() => computeBirthsByZodiac('bukan array')).toThrow(/is not an array/)
+    expect(() => computeBirthsByZodiac(null)).toThrow(/is not an array/)
   })
 
-  it('kasus 16: entri bukan objek lempar dengan indeks', () => {
+  it('case 16: throws when an entry is not an object, with index', () => {
     expect(() => computeBirthsByZodiac([d(2000, 1, 1), 'rusak' as unknown as BirthZodiacEntry])).toThrow(
-      /entry\[1\].*bukan objek/,
+      /entry\[1\].*not an object/,
     )
-    expect(() => computeBirthsByZodiac([null as unknown as BirthZodiacEntry])).toThrow(/bukan objek/)
+    expect(() => computeBirthsByZodiac([null as unknown as BirthZodiacEntry])).toThrow(/not an object/)
     expect(() =>
       computeBirthsByZodiac([[] as unknown as BirthZodiacEntry]),
-    ).toThrow(/bukan objek/)
+    ).toThrow(/not an object/)
   })
 
-  it('kasus 17: birthDate bukan objek lempar', () => {
+  it('case 17: throws when birthDate is not an object', () => {
     expect(() =>
       computeBirthsByZodiac([
         { birthDate: '1990-03-21' } as unknown as BirthZodiacEntry,
       ]),
-    ).toThrow(/birthDate: bukan objek/)
+    ).toThrow(/birthDate: not an object/)
   })
 
-  it('kasus 18: month 0 dan month 13 lempar', () => {
+  it('case 18: throws on month 0 and month 13', () => {
     expect(() => computeBirthsByZodiac([d(2000, 0, 10)])).toThrow(/month/)
     expect(() => computeBirthsByZodiac([d(2000, 13, 10)])).toThrow(/month/)
   })
 
-  it('kasus 19: day 32 Januari dan day 31 April lempar, 30 April sah', () => {
+  it('case 19: throws on day 32 January and day 31 April, 30 April valid', () => {
     expect(() => computeBirthsByZodiac([d(2000, 1, 32)])).toThrow(/day/)
     expect(() => computeBirthsByZodiac([d(2000, 4, 31)])).toThrow(/day/)
     expect(() => computeBirthsByZodiac([d(2000, 4, 30)])).not.toThrow()
     expect(() => computeBirthsByZodiac([d(2000, 2, 30)])).toThrow(/day/)
   })
 
-  it('kasus 20: birthDate.date bukan string lempar', () => {
+  it('case 20: throws when birthDate.date is not a string', () => {
     expect(() =>
       computeBirthsByZodiac([
         { birthDate: { date: 19900321, year: 1990, month: 3, day: 21 } } as unknown as BirthZodiacEntry,
       ]),
-    ).toThrow(/date: bukan string/)
+    ).toThrow(/date: not a string/)
   })
 
-  it('kasus 21: label keluar Title Case kanonik, bukan lowercase', () => {
+  it('case 21: label comes out in canonical Title Case, not lowercase', () => {
     const result = computeBirthsByZodiac([d(1990, 3, 25)])
     expect(result.items[0]?.label).toBe('Aries')
     expect(result.items[0]?.label).not.toBe('aries')
   })
 
-  it('kasus 22: field pecahan dianggap payload rusak dan lempar', () => {
-    expect(() => computeBirthsByZodiac([d(2000, 3.5, 21)])).toThrow(/month.*bukan integer/)
-    expect(() => computeBirthsByZodiac([d(2000, 3, 21.5)])).toThrow(/day.*bukan integer/)
+  it('case 22: fractional field treated as a malformed payload and throws', () => {
+    expect(() => computeBirthsByZodiac([d(2000, 3.5, 21)])).toThrow(/month.*not an integer/)
+    expect(() => computeBirthsByZodiac([d(2000, 3, 21.5)])).toThrow(/day.*not an integer/)
   })
 })

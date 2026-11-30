@@ -1,27 +1,27 @@
 /**
- * Childless families (v353 fase i): modul PURE untuk breakdown
- * keluarga tanpa anak per kategori berlabel, pilar statistik pohon
- * VISION-stemmagraph. Jangkar: wt_statistic.php
- * getChildlessFamiliesDistribution (baris 1046) yang mendelegasikan
- * childrenRepository::childlessFamiliesDistribution. Rujukan pola,
- * bukan salinan kode. Tanpa import apa pun, tanpa I/O, tanpa
- * Date.now, tanpa random: murni transformasi array entri.
+ * Childless families (v353 phase i): pure module for the breakdown of
+ * families without children per labeled category, tree statistics pillar of
+ * VISION-stemmagraph. Anchor: wt_statistic.php
+ * getChildlessFamiliesDistribution (line 1046) delegating to
+ * childrenRepository::childlessFamiliesDistribution. Pattern reference, not a
+ * code copy. No imports at all, no I/O, no Date.now, no random: a pure
+ * transformation of an entry array.
  *
- * Kontrak:
- *   computeChildlessFamilies(entries) mengembalikan total penjumlahan
- *   value dan daftar classes berisi label asli, value, serta kind
- *   sebagai padanan semantik properti class PHP jangkar yang terikat
- *   presentasi donut. Kind dipetakan dari label setelah normalisasi
- *   (lowercase, trim, collapse whitespace, tanda hubung jadi spasi):
- *   label berisi frasa have children / with children / has children
- *   = 'withChildren'; berisi childless tanpa kualifikasi itu
- *   = 'childless'; selain itu 'other'.
+ * Contract:
+ *   computeChildlessFamilies(entries) returns the summed value total and a
+ *   classes list holding the original label, value, and kind as the semantic
+ *   counterpart of the anchor PHP class property bound to the donut
+ *   presentation. Kind is mapped from the label after normalization
+ *   (lowercase, trim, collapse whitespace, hyphens to spaces): a label
+ *   containing the phrase have children / with children / has children =
+ *   'withChildren'; containing childless without that qualifier =
+ *   'childless'; otherwise 'other'.
  *
- * Parsing strict pola v338-v352 (prefiks childless-families): input
- * bukan array, entri bukan objek ber-index, label bukan string atau
- * kosong, atau value bukan number bulat non-negatif DILEMPAR Error
- * ber-prefiks, bukan difilter diam-diam. Array kosong menghasilkan
- * total 0 dengan classes kosong tanpa throw.
+ * Strict parsing pattern v338-v352 (prefix childless-families): input not an
+ * array, an entry that is not an object at some index, a label that is not a
+ * string or is empty, or a value that is not a non-negative integer number
+ * all THROW a prefixed Error instead of being silently filtered. An empty
+ * array yields total 0 with empty classes without throwing.
  */
 
 export interface ChildlessEntry {
@@ -39,8 +39,8 @@ export interface ChildlessFamiliesResult {
 const ERROR_PREFIX = 'childless-families:'
 
 /**
- * Normalisasi label: lowercase, tanda hubung jadi spasi, trim,
- * collapse whitespace berlebih.
+ * Label normalization: lowercase, hyphens to spaces, trim, collapse excess
+ * whitespace.
  */
 function normalizeLabel(raw: string): string {
   return raw
@@ -65,13 +65,12 @@ function classify(normalized: string): ChildlessKind {
 }
 
 /**
- * Hitung breakdown keluarga tanpa anak dari entri ber-label.
- * Melempar Error ber-prefiks childless-families: untuk setiap
- * pelanggaran kontrak input.
+ * Compute the childless-family breakdown from labeled entries. Throws a
+ * prefixed childless-families: Error for any input contract violation.
  */
 export function computeChildlessFamilies(entries: unknown): ChildlessFamiliesResult {
   if (!Array.isArray(entries)) {
-    throw new Error(`${ERROR_PREFIX} input harus array`)
+    throw new Error(`${ERROR_PREFIX} input must be an array`)
   }
 
   let total = 0
@@ -79,18 +78,18 @@ export function computeChildlessFamilies(entries: unknown): ChildlessFamiliesRes
 
   for (const entry of entries) {
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
-      throw new Error(`${ERROR_PREFIX} entri harus objek ber-index`)
+      throw new Error(`${ERROR_PREFIX} entry must be an object`)
     }
 
     const record = entry as Record<string, unknown>
     const { label, value } = record
 
     if (typeof label !== 'string' || label.trim().length === 0) {
-      throw new Error(`${ERROR_PREFIX} label harus string non-kosong`)
+      throw new Error(`${ERROR_PREFIX} label must be a non-empty string`)
     }
 
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-      throw new Error(`${ERROR_PREFIX} value harus number bulat non-negatif`)
+      throw new Error(`${ERROR_PREFIX} value must be a non-negative integer number`)
     }
 
     classes.push({ label, value, kind: classify(normalizeLabel(label)) })

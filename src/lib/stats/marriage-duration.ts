@@ -1,28 +1,27 @@
 /**
- * Marriage duration extremes (v331 fase i): modul PURE untuk
- * distribusi durasi nikah plus pencarian pernikahan terpanjang dan
- * terpendek. Jangkar: magicsunday/webtrees-statistics src/Repository
- * /MarriageRepository.php durationDistribution() baris 210,
- * longestMarriageRecord() baris 229, shortestMarriageRecord()
- * baris 272, getMarriageDurationExtremes(topN=3) baris 319.
+ * Marriage duration extremes (v331 phase i): pure module for the marriage
+ * duration distribution plus the search for the longest and shortest
+ * marriages. Anchor: magicsunday/webtrees-statistics
+ * src/Repository/MarriageRepository.php durationDistribution() line 210,
+ * longestMarriageRecord() line 229, shortestMarriageRecord() line 272,
+ * getMarriageDurationExtremes(topN=3) line 319.
  *
- * DEFINISI: end = kandidat terkecil yang lebih besar dari
- * marriageDate (hari penuh) dari {divorceDate, spouse1DeathDate,
- * spouse2DeathDate}; tanpa kandidat, record digugur. endReason
- * divorce hanya bila divorceDate adalah kandidat terkecil persis.
- * durationYears integer anniversary penuh, durationDays selisih
- * hari UTC. marriageDate wajib ada; non-EXACT atau parsial dibuang
- * diam per record.
+ * DEFINITION: end = the smallest candidate greater than marriageDate (whole
+ * days) among {divorceDate, spouse1DeathDate, spouse2DeathDate}; without a
+ * candidate the record is dropped. endReason is divorce only when divorceDate
+ * is exactly the smallest candidate. durationYears is integer full
+ * anniversaries, durationDays is the UTC day difference. marriageDate is
+ * mandatory; a non-EXACT or partial value is dropped silently per record.
  *
- * Distribusi bucket 10 tahun label n-m (0-9 sampai 60+), bucket
- * kosong count 0 dipertahankan. Cap plausibility 90 tahun berlaku
- * di longest dan extremes, shortest memakai satuan hari.
+ * Distribution in 10-year buckets labeled n-m (0-9 through 60+), empty
+ * buckets with count 0 are kept. A plausibility cap of 90 years applies to
+ * longest and extremes, shortest uses the day unit.
  *
- * Parser strict pola v308 sampai v330: payload bukan array lempar
- * Error, elemen bukan objek lempar Error, familyId hilang atau
- * bukan string lempar Error, marriageDate hilang lempar Error.
+ * Strict parser pattern v308 through v330: payload not an array throws an
+ * Error, element not an object throws an Error, familyId missing or not a
+ * string throws an Error, marriageDate missing throws an Error.
  *
- * Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random, em dash 0.
+ * Purely deterministic: no I/O, no Date.now, no random, 0 em dashes.
  */
 
 export type MarriageEndReason = 'divorce' | 'death'
@@ -284,21 +283,21 @@ export function getMarriageDurationExtremes(
 function assertDate(raw: unknown, index: number, field: string): MarriageDurationDate | null {
   if (raw === null || raw === undefined) return null
   if (typeof raw !== 'object') {
-    throw new Error(`marriage-duration record[${index}].${field}: bukan objek atau null`)
+    throw new Error(`marriage-duration record[${index}].${field}: not an object or null`)
   }
   const date = raw as Record<string, unknown>
   for (const part of ['dateKind', 'yearStart', 'monthStart', 'dayStart'] as const) {
     if (!(part in date)) {
-      throw new Error(`marriage-duration record[${index}].${field}.${part}: hilang`)
+      throw new Error(`marriage-duration record[${index}].${field}.${part}: missing`)
     }
   }
   if (typeof date.dateKind !== 'string') {
-    throw new Error(`marriage-duration record[${index}].${field}.dateKind: bukan string`)
+    throw new Error(`marriage-duration record[${index}].${field}.dateKind: not a string`)
   }
   for (const part of ['yearStart', 'monthStart', 'dayStart'] as const) {
     const value = date[part]
     if (value !== null && typeof value !== 'number') {
-      throw new Error(`marriage-duration record[${index}].${field}.${part}: bukan number atau null`)
+      throw new Error(`marriage-duration record[${index}].${field}.${part}: must be a number or null`)
     }
   }
   return {
@@ -311,14 +310,14 @@ function assertDate(raw: unknown, index: number, field: string): MarriageDuratio
 
 function assertFamily(raw: unknown, index: number): MarriageDurationFamily {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`marriage-duration record[${index}]: hilang atau bukan objek`)
+    throw new Error(`marriage-duration record[${index}]: missing or not an object`)
   }
   const record = raw as Record<string, unknown>
   if (typeof record.familyId !== 'string') {
-    throw new Error(`marriage-duration record[${index}].familyId: hilang atau bukan string`)
+    throw new Error(`marriage-duration record[${index}].familyId: missing or not a string`)
   }
   if (!('marriageDate' in record) || record.marriageDate === null || record.marriageDate === undefined) {
-    throw new Error(`marriage-duration record[${index}].marriageDate: hilang`)
+    throw new Error(`marriage-duration record[${index}].marriageDate: missing`)
   }
   return {
     familyId: record.familyId,
@@ -336,15 +335,15 @@ export function parseMarriageDurationFamilies(payload: unknown): MarriageDuratio
     try {
       parsed = JSON.parse(payload)
     } catch {
-      throw new Error('marriage-duration: payload JSON tidak valid')
+      throw new Error('marriage-duration: JSON payload is invalid')
     }
     if (!Array.isArray(parsed)) {
-      throw new Error('marriage-duration: payload JSON bukan array')
+      throw new Error('marriage-duration: JSON payload is not an array')
     }
     raw = parsed
   } else {
     if (!Array.isArray(payload)) {
-      throw new Error('marriage-duration: payload bukan array')
+      throw new Error('marriage-duration: payload is not an array')
     }
     raw = payload
   }

@@ -11,7 +11,7 @@ function ent(line: number, superstructureUri: string, tag: string): SchemaGateEn
 }
 
 describe('schema-gate', () => {
-  it('runSchemaGate([]) mengembalikan report kosong', () => {
+  it('runSchemaGate([]) returns an empty report', () => {
     expect(runSchemaGate([])).toEqual({
       issues: [],
       extensionCount: 0,
@@ -19,13 +19,13 @@ describe('schema-gate', () => {
     });
   });
 
-  it('struktur legal INDI NAME menaikkan checkedCount tanpa issue', () => {
+  it('a legal INDI NAME structure raises checkedCount without issues', () => {
     const report = runSchemaGate([ent(1, INDI, 'NAME'), ent(4, INDI, 'NAME')]);
     expect(report.issues).toEqual([]);
     expect(report.checkedCount).toBe(2);
   });
 
-  it('struktur unknown menghasilkan issue unknown_structure dengan URI induk', () => {
+  it('an unknown structure produces an unknown_structure issue with the parent URI', () => {
     const report = runSchemaGate([ent(7, INDI, 'MARR')]);
     expect(report.issues).toHaveLength(1);
     expect(report.issues[0]).toEqual({
@@ -37,7 +37,7 @@ describe('schema-gate', () => {
     expect(report.checkedCount).toBe(0);
   });
 
-  it('kardinalitas {1:1} dilanggar: issue di kemunculan kedua', () => {
+  it('cardinality {1:1} violated: issue at second occurrence', () => {
     const report = runSchemaGate([ent(1, ROOT, 'HEAD'), ent(2, ROOT, 'HEAD')]);
     expect(report.issues).toHaveLength(1);
     expect(report.issues[0]).toEqual({
@@ -49,21 +49,21 @@ describe('schema-gate', () => {
     expect(report.checkedCount).toBe(1);
   });
 
-  it('kardinalitas {1:1} pas: HEAD sekali di root nihil issue', () => {
+  it('cardinality {1:1} satisfied: one HEAD at the root, no issues', () => {
     const report = runSchemaGate([ent(1, ROOT, 'HEAD')]);
     expect(report.issues).toEqual([]);
     expect(report.checkedCount).toBe(1);
     expect(report.extensionCount).toBe(0);
   });
 
-  it('tag underscore dihitung extension tanpa issue', () => {
+  it('an underscore tag counts as an extension without issues', () => {
     const report = runSchemaGate([ent(3, INDI, '_EXT')]);
     expect(report.issues).toEqual([]);
     expect(report.extensionCount).toBe(1);
     expect(report.checkedCount).toBe(0);
   });
 
-  it('baris issue menunjuk kemunculan yang melewati batas', () => {
+  it('the issue line points at the occurrence that exceeds the limit', () => {
     const report = runSchemaGate([
       ent(4, INDI, 'SEX'),
       ent(8, INDI, 'SEX'),
@@ -75,12 +75,12 @@ describe('schema-gate', () => {
     expect(report.issues[0]?.structureUri).toBe(SEX_URI);
   });
 
-  it('superstructure kosong berarti root dokumen untuk HEAD {1:1}', () => {
+  it('an empty superstructure means the document root for HEAD {1:1}', () => {
     const rootDokumen = runSchemaGate([ent(1, ROOT, 'HEAD')]);
     expect(rootDokumen.issues).toEqual([]);
     expect(rootDokumen.checkedCount).toBe(1);
 
-    // HEAD di bawah induk lain tidak dikenal tabel.
+    // HEAD under another parent is not in the known table.
     const salahInduk = runSchemaGate([ent(9, INDI, 'HEAD')]);
     expect(salahInduk.issues).toHaveLength(1);
     expect(salahInduk.issues[0]?.reason).toBe('unknown_structure');

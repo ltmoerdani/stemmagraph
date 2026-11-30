@@ -1,31 +1,29 @@
 /**
- * Multiple birth rate per century (v324 fase i): modul PURE untuk
- * statistik kelahiran kembar, pilar 2 VISION-stemmagraph. Jangkar:
- * wt_statistic.php getMultipleBirthRateByCentury baris 1009, satu
- * series per multiplicity (twins/triplets/quadruplets/quintuplets+),
- * share per abad atas dasar dated births, deteksi sibling satu FAM
- * dengan BIRT berjarak <= 1 hari.
+ * Multiple birth rate per century (v324 phase i): pure module for multiple
+ * birth statistics, pillar 2 of VISION-stemmagraph. Anchor: wt_statistic.php
+ * getMultipleBirthRateByCentury line 1009, one series per multiplicity
+ * (twins/triplets/quadruplets/quintuplets+), a per-century share over dated
+ * births, detecting siblings in one FAM with BIRT dates within <= 1 day.
  *
- * DEFINISI: dua birth dalam satu family dianggap multiple birth bila
- * keduanya tanggal lengkap (year+month+day non-null) DAN selisih hari
- * absolut <= 1 hari. Selisih hari dihitung via Date.UTC tanpa zona
- * waktu sehingga lintas tengah malam (31 Des ke 1 Jan) tetap sah.
+ * DEFINITION: two births in one family count as a multiple birth when both
+ * dates are complete (non-null year+month+day) AND the absolute day
+ * difference is <= 1 day. The day difference is computed via Date.UTC with no
+ * timezone so crossing midnight (31 Dec to 1 Jan) stays valid.
  *
- * Kelompok memakai konektivitas transitif dalam satu family: A-B
- * kembar dan B-C kembar menjadikan A-B-C satu kelompok triplet.
- * Abad kelompok diambil dari anggota TERTUA (tanggal paling awal),
- * deterministik dan bebas urutan input; label abad
- * "<start>-<start+99>".
+ * Groups use transitive connectivity within one family: A-B twins and B-C
+ * twins make A-B-C one triplet group. A group's century is taken from the
+ * OLDEST member (earliest date), deterministic and independent of input
+ * order; the century label is "<start>-<start+99>".
  *
- * Tanggal parsial (ada komponen null) SAH sebagai input dan dihitung
- * undated: tidak ikut deteksi kembar, tidak masalahkan abad.
+ * A partial date (a null component) is a VALID input and counted as undated:
+ * it does not join twin detection and does not affect the century.
  *
- * Parser strict (pola v308-v323): parseFamilyBirthGroups LEMPAR
- * Error dengan nama field dan indeks saat payload salah, DILARANG
- * silent-filter.
+ * Strict parser (pattern v308-v323): parseFamilyBirthGroups THROWS an Error
+ * with the field name and index on a malformed payload, silent filtering is
+ * FORBIDDEN.
  *
- * Deterministik: tanpa jam sistem, tanpa randomness, agregasi per
- * kunci sehingga urutan array input tidak mengubah output.
+ * Deterministic: no system clock, no randomness, aggregation per key so input
+ * array order does not change the output.
  */
 
 export interface FamilyBirth {
@@ -63,7 +61,7 @@ export interface MultipleBirthRatePayload {
   multipleBirths: number
 }
 
-/** Tanggal lengkap => jumlah hari proleptic Gregorian via Date.UTC. */
+/** Complete date => number of proleptic Gregorian days via Date.UTC. */
 function exactUtcDays(birth: FamilyBirth): number | null {
   const { birthYear, birthMonth, birthDay } = birth
   if (birthYear === null || birthMonth === null || birthDay === null) return null
@@ -83,9 +81,9 @@ function centuryLabel(start: number): string {
 }
 
 /**
- * Kelompok indeks birth dalam satu family via union-find: pasangan
- * bertetangga bila keduanya dated dan selisih hari absolut <= 1.
- * Return daftar kelompok berisi indeks, hanya ukuran >= 2.
+ * Group birth indices within one family via union-find: a pair is adjacent
+ * when both are dated and the absolute day difference is <= 1. Returns the
+ * list of groups holding indices, only size >= 2.
  */
 function groupMultipleBirths(births: FamilyBirth[]): number[][] {
   const n = births.length
@@ -108,7 +106,7 @@ function groupMultipleBirths(births: FamilyBirth[]): number[][] {
 
   const days = births.map(exactUtcDays)
   for (let i = 0; i < n; i += 1) {
-    // Salin ke lokal: indexed access tidak dinarrow oleh pengecekan elemen.
+    // Copy to a local: indexed access is not narrowed by element checks.
     const daysI = days[i]
     if (daysI === null) continue
     for (let j = i + 1; j < n; j += 1) {
@@ -129,8 +127,8 @@ function groupMultipleBirths(births: FamilyBirth[]): number[][] {
 }
 
 /**
- * Hitung multiple birth rate per abad. Input kosong atau nihil
- * kelompok tetap mengembalikan payload utuh tanpa throw.
+ * Compute the multiple birth rate per century. An empty input or no groups
+ * still returns the full payload without throwing.
  */
 export function computeMultipleBirthRate(
   groups: FamilyBirthGroup[],
@@ -147,8 +145,8 @@ export function computeMultipleBirthRate(
       totalBirths += 1
       if (!isDated(birth)) continue
       datedBirths += 1
-      // isDated menyempitkan isi objek, bukan variabel birthYear yang
-      // dibaca ulang di sini; salin ke lokal agar tipenya number.
+      // isDated narrows the object content, not the birthYear variable read
+      // again here; copy to a local so its type is number.
       const birthYear = birth.birthYear
       if (birthYear === null) continue
       const centuryStart = centuryStartFor(birthYear)
@@ -162,22 +160,22 @@ export function computeMultipleBirthRate(
     })
 
     for (const memberIndexes of groupMultipleBirths(group.births)) {
-      // Semua anggota kelompok pasti dated (union hanya menyatukan
-      // birth bertanggal lengkap).
+      // Every group member is necessarily dated (the union only merges
+      // births with a complete date).
       let earliestDays = Number.POSITIVE_INFINITY
       for (const index of memberIndexes) {
         const days = dayByIndex.get(index) as number
         if (days < earliestDays) earliestDays = days
       }
-      // Abad kelompok dari anggota PERTAMA lahir (tanggal paling
-      // awal); deterministik, bebas urutan input.
+      // The group century comes from the FIRST born member (earliest date);
+      // deterministic, independent of input order.
       const firstBorn = memberIndexes.find(
         (index) => dayByIndex.get(index) === earliestDays,
       ) as number
       const centuryStart = centuryStartFor(group.births[firstBorn].birthYear as number)
-      // Hitungan berbasis BIRTH (bukan delivery) agar sharePct selaras
-      // jangkar "share of dated births" dan multipleBirths = jumlah
-      // seluruh count di series.
+      // Counting is based on BIRTHs (not deliveries) so sharePct matches the
+      // "share of dated births" anchor and multipleBirths = the sum of all
+      // counts in the series.
       const multiplicity = memberIndexes.length
       multipleBirths += multiplicity
       let perCentury = groupCountPerCentury.get(multiplicity)
@@ -212,11 +210,11 @@ export function computeMultipleBirthRate(
   return { centuries, series, totalBirths, datedBirths, multipleBirths }
 }
 
-/** Validasi satu birth; lempar Error dengan indeks family dan birth. */
+/** Validate one birth; throw an Error with the family and birth index. */
 function assertBirth(raw: unknown, familyIndex: number, birthIndex: number): FamilyBirth {
   if (typeof raw !== 'object' || raw === null) {
     throw new Error(
-      `multiple birth rate family[${familyIndex}].births[${birthIndex}]: bukan objek`,
+      `multiple birth rate family[${familyIndex}].births[${birthIndex}]: not an object`,
     )
   }
   const record = raw as Record<string, unknown>
@@ -224,7 +222,7 @@ function assertBirth(raw: unknown, familyIndex: number, birthIndex: number): Fam
     const value = record[field]
     if (typeof value !== 'number' && value !== null) {
       throw new Error(
-        `multiple birth rate family[${familyIndex}].births[${birthIndex}].${field}: bukan number atau null`,
+        `multiple birth rate family[${familyIndex}].births[${birthIndex}].${field}: must be a number or null`,
       )
     }
   }
@@ -235,17 +233,17 @@ function assertBirth(raw: unknown, familyIndex: number, birthIndex: number): Fam
   }
 }
 
-/** Validasi satu family; lempar Error dengan indeks dan nama field. */
+/** Validate one family; throw an Error with the index and field name. */
 function assertFamilyBirthGroup(raw: unknown, index: number): FamilyBirthGroup {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`multiple birth rate family[${index}]: bukan objek`)
+    throw new Error(`multiple birth rate family[${index}]: not an object`)
   }
   const record = raw as Record<string, unknown>
   if (typeof record.familyId !== 'string') {
-    throw new Error(`multiple birth rate family[${index}].familyId: hilang atau bukan string`)
+    throw new Error(`multiple birth rate family[${index}].familyId: missing or not a string`)
   }
   if (!Array.isArray(record.births)) {
-    throw new Error(`multiple birth rate family[${index}].births: bukan array`)
+    throw new Error(`multiple birth rate family[${index}].births: not an array`)
   }
   return {
     familyId: record.familyId,
@@ -256,13 +254,13 @@ function assertFamilyBirthGroup(raw: unknown, index: number): FamilyBirthGroup {
 }
 
 /**
- * Parser strict payload multiple birth rate. Payload bukan array,
- * elemen bukan objek, familyId bukan string, births bukan array,
- * atau field tanggal bukan number/null => LEMPAR Error.
+ * Strict parser for the multiple birth rate payload. Payload not an array,
+ * element not an object, familyId not a string, births not an array, or a
+ * date field that is not number/null => THROWS an Error.
  */
 export function parseFamilyBirthGroups(payload: unknown): FamilyBirthGroup[] {
   if (!Array.isArray(payload)) {
-    throw new Error('multiple birth rate payload: bukan array')
+    throw new Error('multiple birth rate payload: not an array')
   }
   return payload.map((group, index) => assertFamilyBirthGroup(group, index))
 }

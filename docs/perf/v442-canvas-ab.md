@@ -1,8 +1,8 @@
 # A/B onlyRenderVisibleElements v442 AC4 (append 2026-11-12T19:55:59.639Z)
 
-Dataset: 5000 node buildPerfFamily, 8 detik per run, 2 run per skenario, chromium headless.
+Dataset: 5000 node buildPerfFamily, 8 seconds per run, 2 runs per scenario, chromium headless.
 
-| Mode | Skenario | Run | FPS | p95 delta (ms) | Frame drop (>32ms) | Drop % | Sampel |
+| Mode | Scenario | Run | FPS | p95 delta (ms) | Frame drop (>32ms) | Drop % | Samples |
 |---|---|---|---|---|---|---|---|
 | on | drag | 1 | 33.85 | 66.80 | 82 | 30.3 | 271 |
 | on | drag | 2 | 31.35 | 83.30 | 83 | 32.8 | 253 |
@@ -13,7 +13,7 @@ Dataset: 5000 node buildPerfFamily, 8 detik per run, 2 run per skenario, chromiu
 | off | zoom | 1 | 37.32 | 66.70 | 80 | 26.6 | 301 |
 | off | zoom | 2 | 27.60 | 99.90 | 70 | 31.7 | 221 |
 
-## Ringkasan FPS rata-rata per mode
+## Average FPS Summary per Mode
 
 - mode on, drag: 32.60 fps
 - mode on, zoom: 27.06 fps

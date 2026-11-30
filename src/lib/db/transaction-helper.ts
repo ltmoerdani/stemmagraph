@@ -1,12 +1,12 @@
 import Database from 'better-sqlite3';
 
 /**
- * AC4 GOAL v419 fase 2: helper transaksi atomik better-sqlite3 untuk penulisan
- * multi-entitas (member + event + source). Pola resmi better-sqlite3:
- * db.transaction(fn) mengembalikan fungsi; memanggilnya menjalankan BEGIN,
- * COMMIT saat fn selesai, dan ROLLBACK otomatis saat fn melempar error.
- * Nested call di dalam transaksi lain otomatis menjadi SAVEPOINT.
- * Sinkron penuh: callback async dilarang (komit prematur).
+ * AC4 GOAL v419 phase 2: better-sqlite3 atomic transaction helper for multi-entity
+ * writes (member + event + source). The official better-sqlite3 pattern:
+ * db.transaction(fn) returns a function; calling it runs BEGIN,
+ * COMMIT when fn finishes, and ROLLBACK automatically when fn throws an error.
+ * A nested call inside another transaction automatically becomes a SAVEPOINT.
+ * Fully synchronous: async callbacks are forbidden (premature commit).
  */
 export function withAtomicTransaction<T>(
   db: Database.Database,
@@ -17,10 +17,10 @@ export function withAtomicTransaction<T>(
 }
 
 /**
- * Varian immediate: kunci tulis sejak BEGIN IMMEDIATE sehingga deadlock
- * upgrade deferred tidak mungkin; dipakai untuk tulis multi-entitas.
- * Guard db.inTransaction saat catch mencegah rollback paksa ganda
- * (SQLITE_BUSY/SQLITE_FULL dihubungkan ke pesan error asli).
+ * Immediate variant: takes the write lock from BEGIN IMMEDIATE so a deferred
+ * upgrade deadlock is impossible; used for multi-entity writes.
+ * The db.inTransaction guard in catch prevents a double forced rollback
+ * (SQLITE_BUSY/SQLITE_FULL are surfaced as the original error message).
  */
 export function withAtomicTransactionImmediate<T>(
   db: Database.Database,

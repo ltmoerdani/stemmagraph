@@ -1,9 +1,9 @@
 /**
- * Modul eksekutor purge erasure fase II (STG v122-ii).
- * Mengeksekusi redaksi data pribadi subjek (PII) FamilyMember berdasarkan plan
- * dan state erasure yang direplay dari ledger, lengkap dengan pencatatan event
- * audit dan idempoten (purge kedua kali pada state yang sama tidak mengubah apa pun).
- * Bebas em dash, sesuai standar Anti-AI.
+ * Executor module for erasure purge phase II (STG v122-ii).
+ * Executes redaction of a FamilyMember subject's personal data (PII) based on the plan
+ * and the erasure state replayed from the ledger, including audit event
+ * recording, and is idempotent (a second purge on the same state changes nothing).
+ * Free of em dashes, per the Anti-AI standard.
  */
 
 import {
@@ -23,14 +23,14 @@ import {
 import { ErasureError } from './erasure';
 
 /**
- * Tipe event audit purge. Sengaja TERPISAH dari tipe replay ledger:
- * baris erasure.purged tidak boleh masuk erasureStateFromEvents karena
- * state sudah COMPLETED, replay complete ulang akan ditolak dan merusak
- * idempotensi purge run kedua.
+ * Purge audit event types. Deliberately SEPARATE from the ledger replay types:
+ * erasure.purged rows must not enter erasureStateFromEvents because the
+ * state is already COMPLETED, replaying complete again would be rejected and would break
+ * the idempotency of the second purge run.
  */
 export type ErasurePurgeAuditType = 'erasure.requested' | 'erasure.completed' | 'erasure.cancelled' | 'erasure.purged';
 
-/** Baris event audit purge untuk ditulis ke ledger. */
+/** Purge audit event row to be written to the ledger. */
 export interface ErasurePurgeAuditRow {
   type: ErasurePurgeAuditType;
   payloadJson: string;
@@ -63,11 +63,11 @@ export interface ErasurePurgeExecuteResult {
 }
 
 /**
- * Eksekusi purge untuk member tertentu.
- * Membaca event ledger, menyusun state, memeriksa status COMPLETED dan due,
- * menyusun plan, menerapkan plan ke data member, mencatat audit event, dan
- * memastikan idempoten (jika semua field PII sudah null dan status COMPLETED,
- * purge dianggap selesai dan tidak menulis ulang event atau data).
+ * Execute the purge for a given member.
+ * Reads the ledger events, builds the state, checks the COMPLETED status and due date,
+ * builds the plan, applies it to the member data, records the audit event, and
+ * guarantees idempotency (when all PII fields are already null and the status is COMPLETED,
+ * the purge is treated as done and no event or data is rewritten).
  */
 export async function executeErasurePurge(
   memberId: string,
@@ -75,22 +75,22 @@ export async function executeErasurePurge(
 ): Promise<ErasurePurgeExecuteResult> {
   try {
     if (!memberId || memberId.trim().length === 0) {
-      throw new Error('memberId wajib diisi');
+      throw new Error('memberId is required');
     }
 
     const rows = await deps.listEvents(memberId);
     const state = erasureStateFromEvents(rows);
 
     if (!state) {
-      throw new ErasureError('purge ditolak: belum ada permintaan erasure untuk member ini');
+      throw new ErasureError('purge rejected: no erasure request exists for this member');
     }
 
     if (state.status !== 'COMPLETED') {
-      throw new ErasureError(`purge ditolak: status permintaan erasure adalah ${state.status}`);
+      throw new ErasureError(`purge rejected: the erasure request status is ${state.status}`);
     }
 
     if (!state.completedAt || !state.dueAt) {
-      throw new Error('completedAt dan dueAt wajib terisi pada status COMPLETED');
+      throw new Error('completedAt and dueAt are required for COMPLETED status');
     }
 
     assertErasurePurgeAllowed({
@@ -105,13 +105,13 @@ export async function executeErasurePurge(
       return {
         success: true,
         purged: false,
-        message: 'tenggat purge belum tercapai',
+        message: 'purge deadline has not been reached',
       };
     }
 
     const member = await deps.getMember(memberId);
     if (!member) {
-      throw new Error(`member dengan id ${memberId} tidak ditemukan`);
+      throw new Error(`member with id ${memberId} not found`);
     }
 
     const alreadyPurged = ERASURE_PURGE_FIELDS.every(
@@ -129,7 +129,7 @@ export async function executeErasurePurge(
         success: true,
         purged: false,
         plan,
-        message: 'data member sudah ter-purge sebelumnya (idempoten)',
+        message: 'member data was already purged before (idempotent)',
       };
     }
 
@@ -151,7 +151,7 @@ export async function executeErasurePurge(
       success: true,
       purged: true,
       plan,
-      message: 'purge PII berhasil dieksekusi',
+      message: 'PII purge executed successfully',
     };
   } catch (err) {
     return {

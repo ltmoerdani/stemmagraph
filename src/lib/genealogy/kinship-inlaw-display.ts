@@ -1,16 +1,16 @@
 /**
- * Display label in-law untuk frasa baku, GOAL v180-i fase ii (konsumen UI).
+ * In-law display labels for standard phrases, GOAL v180-i phase ii (UI consumer).
  *
- * Jembatan antara leksikon pure kinship-inlaw.ts dan kontrak tampilan
- * AliasDisplay (kinship-alias-note.ts). Pure module: nihil import i18n,
- * store, react. Urutan panggilan di konsumen UI: aliasDisplay dulu,
- * lalu inlawDisplayForPhrase bila alias nihil, sehingga frasa alias
- * regional tetap lewat jalur alias dan label baku in-law lewat jalur ini.
+ * Bridge between the pure kinship-inlaw.ts lexicon and the AliasDisplay
+ * display contract (kinship-alias-note.ts). Pure module: no i18n, store, or
+ * react imports. Call order in the UI consumer: aliasDisplay first, then
+ * inlawDisplayForPhrase when the alias is null, so regional alias phrases
+ * still go through the alias path and standard in-law labels go through this one.
  */
 import { inlawLabel, inlawLabels, type InlawRelation } from './kinship-inlaw'
 import type { AliasDisplay } from './kinship-alias-note'
 
-/** Kombinasi bermakna label baku in-law beserta relasi sumbernya. */
+/** Meaningful combinations of standard in-law labels together with their source relation. */
 const INLAW_PHRASE_RELATIONS: ReadonlyArray<{
   readonly labelId: string
   readonly relation: InlawRelation
@@ -18,7 +18,7 @@ const INLAW_PHRASE_RELATIONS: ReadonlyArray<{
   { labelId: 'pasangan', relation: { basis: 'self', modifier: 'spouse' } },
   { labelId: 'ipar', relation: { basis: 'sibling', modifier: 'spouse' } },
   { labelId: 'orang tua tiri', relation: { basis: 'parent', modifier: 'spouse' } },
-  // menantu: suami atau istri anak (KBBI), jangkar self:childSpouse.
+  // menantu: son-in-law or daughter-in-law (KBBI), anchored on self:childSpouse.
   { labelId: 'menantu', relation: { basis: 'self', modifier: 'childSpouse' } },
   { labelId: 'bisan', relation: { basis: 'parent', modifier: 'spouseParent' } },
   { labelId: 'mertua', relation: { basis: 'self', modifier: 'spouseParent' } },
@@ -26,14 +26,14 @@ const INLAW_PHRASE_RELATIONS: ReadonlyArray<{
 ]
 
 /**
- * Daftar label baku id turunan inlawLabels: pasangan, ipar, orang tua
- * tiri, menantu, bisan, mertua, besan. Urutan mengikuti tabel di atas.
+ * Standard id label list derived from inlawLabels: pasangan, ipar, orang tua
+ * tiri, menantu, bisan, mertua, besan. Order follows the table above.
  */
 export const INLAW_STANDARD_LABELS: readonly string[] = INLAW_PHRASE_RELATIONS.map(
   (entry) => inlawLabels(entry.relation).id,
 )
 
-/** Apakah relasi menyentuh dua set orang tua (besan/bisan, modifier ganda). */
+/** Whether the relation touches two sets of parents (besan/bisan, double modifier). */
 function isTwoSidedParents(relation: InlawRelation): boolean {
   return (
     (relation.basis === 'parent' && relation.modifier === 'spouseParent') ||
@@ -41,20 +41,18 @@ function isTwoSidedParents(relation: InlawRelation): boolean {
   )
 }
 
-/** Catatan tampilan per locale; besan/bisan menyebut relasi dua set orang tua. */
-function inlawDisplayNote(relation: InlawRelation, locale: 'id' | 'en'): string {
+/** Display note; besan/bisan name the two-sets-of-parents relation. */
+function inlawDisplayNote(relation: InlawRelation): string {
   if (isTwoSidedParents(relation)) {
-    return locale === 'en'
-      ? 'marriage term: relation between two sets of parents through their children'
-      : 'istilah fase pernikahan: relasi dua set orang tua karena anak mereka kawin'
+    return 'marriage term: relation between two sets of parents through their children'
   }
-  return locale === 'en' ? 'marriage term' : 'istilah fase pernikahan'
+  return 'marriage term'
 }
 
 /**
- * Petakan frasa label baku in-law ke struktur AliasDisplay-compatible.
- * Pencocokan trim dan case-insensitive untuk label id; frasa lain
- * (termasuk alias regional) mengembalikan null.
+ * Map an in-law standard label phrase to an AliasDisplay-compatible structure.
+ * Trim and case-insensitive matching for id labels; other phrases
+ * (including regional aliases) return null.
  */
 export function inlawDisplayForPhrase(
   phrase: string,
@@ -65,7 +63,7 @@ export function inlawDisplayForPhrase(
   if (entry === undefined) return null
   return {
     label: inlawLabel(entry.relation, locale),
-    note: inlawDisplayNote(entry.relation, locale),
+    note: inlawDisplayNote(entry.relation),
     region: null,
     register: null,
   }

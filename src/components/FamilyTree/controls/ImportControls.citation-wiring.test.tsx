@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring sitasi v155-iii-b: ImportControls memanggil rantai sitasi
+ * Citation wiring test v155-iii-b: ImportControls calls the citation chain
  * (parse GEDCStruct + buildCitationPlanFromRecords + applyCitationPlan
- * via getCitationApi) pasca applyImportPlan. Semua modul lib di-mock
- * penuh; fokus pada wiring dan alur data antar fase, bukan isi parser.
- * Asersi fungsional saja, tanpa asersi class layout agar tahan refactor.
+ * via getCitationApi) after applyImportPlan. All lib modules are fully mocked;
+ * the focus is the wiring and data flow between phases, not the parser content.
+ * Functional assertions only, no layout class assertions so it survives refactors.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -72,8 +72,8 @@ vi.mock('../../../lib/adapters', () => ({
     createRelationship: vi.fn(async () => ({})),
   }),
   getCitationApi: (): CitationApiStub | null => mocks.citationApi,
-  // ImportControls memanggil getGedcomImportApi() untuk memilih alur server;
-  // null menjaga alur import lokal + fase sitasi yang diuji di sini.
+  // ImportControls calls getGedcomImportApi() to choose the server flow;
+  // null keeps the local import flow + the citation phase tested here.
   getGedcomImportApi: () => null,
   AdapterError: class AdapterError extends Error {},
 }));
@@ -180,8 +180,8 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('ImportControls wiring sitasi v155-iii-b', () => {
-  it('kasus 1: getCitationApi null (mock/supabase), fase sitasi dilewati, import tetap sukses', async () => {
+describe('ImportControls citation wiring v155-iii-b', () => {
+  it('case 1: getCitationApi null (mock/supabase), the citation phase is skipped, the import still succeeds', async () => {
     mocks.citationApi = null;
     await importViaInput();
     expect(mocks.applyCitationPlan).not.toHaveBeenCalled();
@@ -189,7 +189,7 @@ describe('ImportControls wiring sitasi v155-iii-b', () => {
     expect(screen.queryByTestId('import-citation-summary')).toBeNull();
   });
 
-  it('kasus 2: api ada, applyCitationPlan dipanggil sekali dengan entries + resolver + io', async () => {
+  it('case 2: the api exists, applyCitationPlan is called once with entries + resolver + io', async () => {
     mocks.citationApi = stubApi();
     mocks.gedcomFromString.mockImplementation(() => [{ tag: 'INDI' }, { tag: 'FAM' }]);
     mocks.buildCitationPlanFromRecords.mockImplementation(() => [
@@ -214,7 +214,7 @@ describe('ImportControls wiring sitasi v155-iii-b', () => {
     expect(io.upsertCitation).toBeDefined();
   });
 
-  it('kasus 3: resolveMember strip @ dua sisi; xref tanpa @ tetap cocok', async () => {
+  it('case 3: resolveMember strips @ on both sides; an xref without @ still matches', async () => {
     mocks.citationApi = stubApi();
     await importViaInput();
     const [, resolveMember] = mocks.applyCitationPlan.mock.calls[0] as unknown as [
@@ -225,7 +225,7 @@ describe('ImportControls wiring sitasi v155-iii-b', () => {
     expect(resolveMember('I2')).toBe('db-2');
   });
 
-  it('kasus 4: resolveRelation FAM nihil/anggota nihil mengembalikan undefined tanpa lempar', async () => {
+  it('case 4: resolveRelation with a null FAM/null member returns undefined without throwing', async () => {
     mocks.citationApi = stubApi();
     mocks.families = [];
     await importViaInput();
@@ -238,7 +238,7 @@ describe('ImportControls wiring sitasi v155-iii-b', () => {
     expect(resolveRelation('@F9@')).toBeUndefined();
   });
 
-  it('kasus 5: summary sitasi merender jumlah createdCitations dari report apply', async () => {
+  it('case 5: the citation summary renders the createdCitations count from the apply report', async () => {
     mocks.citationApi = stubApi();
     mocks.applyCitationPlan.mockImplementation(async () => ({
       createdSources: ['S1'],
@@ -252,7 +252,7 @@ describe('ImportControls wiring sitasi v155-iii-b', () => {
     expect(summary.textContent).toContain('Citations created: 3');
   });
 
-  it('kasus 6: parse sitasi lempar, citationEntries jatuh ke [], import tetap sukses', async () => {
+  it('case 6: the citation parse throws, citationEntries falls back to [], the import still succeeds', async () => {
     mocks.citationApi = stubApi();
     mocks.gedcomFromString.mockImplementation(() => {
       throw new Error('vendor parse boom');
@@ -264,7 +264,7 @@ describe('ImportControls wiring sitasi v155-iii-b', () => {
     expect(screen.getByTestId('import-summary')).toBeTruthy();
   });
 
-  it('kasus 7: applyCitationPlan menolak, error generic tampil, fetchMembers terlewat', async () => {
+  it('case 7: applyCitationPlan rejects, the generic error renders, fetchMembers is skipped', async () => {
     mocks.citationApi = stubApi();
     mocks.applyCitationPlan.mockImplementation(async () => {
       throw new Error('io down');
@@ -275,13 +275,13 @@ describe('ImportControls wiring sitasi v155-iii-b', () => {
       expect(screen.getByRole('alert').textContent).toContain('import.errors.generic');
     });
     expect(mocks.fetchMembers).not.toHaveBeenCalled();
-    // setReport terjadi sebelum fase sitasi: summary import tetap tampil
-    // (member sukses dibuat) disertai error generic untuk kegagalan sitasi.
+    // setReport happens before the citation phase: the import summary still renders
+    // (members created successfully) alongside the generic error for the citation failure.
     expect(screen.getByTestId('import-summary')).toBeTruthy();
     expect(screen.queryByTestId('import-citation-summary')).toBeNull();
   });
 
-  it('kasus 8: tanpa tree id, seluruh rantai termasuk sitasi tidak jalan', async () => {
+  it('case 8: without a tree id, the whole chain including citations does not run', async () => {
     mocks.currentFamilyTreeId = null;
     render(<ImportControls />);
     openPanelAndChooseFile();

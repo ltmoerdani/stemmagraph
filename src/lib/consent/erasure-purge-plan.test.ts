@@ -1,7 +1,7 @@
 /**
- * Test modul pure purge-plan executor erasure fase I (STG v122-i).
- * Mencakup penyusunan plan, penerapan redaksi, cek jatuh tempo, dan
- * gerbang transisi COMPLETED, semua tanpa IO.
+ * Tests for the pure purge-plan executor module, erasure phase I (STG v122-i).
+ * Covers plan construction, redaction application, due-date checks, and
+ * the COMPLETED transition gate, all without IO.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -19,7 +19,7 @@ import {
 const MEMBER_ID = 'fm-001';
 const REQUESTED_AT = '2026-08-01T00:00:00.000Z';
 const COMPLETED_AT = '2026-08-10T00:00:00.000Z';
-const DUE_AT = '2026-08-31T00:00:00.000Z'; // requestedAt + 30 hari
+const DUE_AT = '2026-08-31T00:00:00.000Z'; // requestedAt + 30 days
 
 function sampleMember(): Record<string, unknown> {
   return {
@@ -43,17 +43,17 @@ function samplePlan(): ErasurePurgePlan {
 }
 
 describe('buildErasurePurgePlan', () => {
-  it('menghasilkan fields eksak 5 field PII dengan urutan tetap', () => {
+  it('produces exactly the 5 PII fields in fixed order', () => {
     const plan = samplePlan();
     expect(plan.fields).toEqual(['email', 'phone', 'photoUrl', 'currentLocation', 'notes']);
     expect(plan.fields).toHaveLength(5);
   });
 
-  it('fields plan identik dengan konstanta target purge', () => {
+  it('plan fields are identical to the purge target constant', () => {
     expect(samplePlan().fields).toEqual([...ERASURE_PURGE_FIELDS]);
   });
 
-  it('menyimpan memberId, completedAt, dan dueAt apa adanya', () => {
+  it('stores memberId, completedAt, and dueAt as-is', () => {
     expect(samplePlan()).toMatchObject({
       memberId: MEMBER_ID,
       completedAt: COMPLETED_AT,
@@ -61,19 +61,19 @@ describe('buildErasurePurgePlan', () => {
     });
   });
 
-  it('menolak memberId kosong dengan Error biasa', () => {
+  it('rejects an empty memberId with a plain Error', () => {
     expect(() =>
       buildErasurePurgePlan({ memberId: '  ', completedAt: COMPLETED_AT, dueAt: DUE_AT }),
     ).toThrow(Error);
   });
 
-  it('menolak completedAt bukan ISO dengan Error biasa', () => {
+  it('rejects a non-ISO completedAt with a plain Error', () => {
     expect(() =>
       buildErasurePurgePlan({ memberId: MEMBER_ID, completedAt: 'bukan-iso', dueAt: DUE_AT }),
     ).toThrow(Error);
   });
 
-  it('menolak dueAt bukan ISO dengan Error biasa', () => {
+  it('rejects a non-ISO dueAt with a plain Error', () => {
     expect(() =>
       buildErasurePurgePlan({ memberId: MEMBER_ID, completedAt: COMPLETED_AT, dueAt: '' }),
     ).toThrow(Error);
@@ -81,7 +81,7 @@ describe('buildErasurePurgePlan', () => {
 });
 
 describe('applyErasurePurgePlan', () => {
-  it('mengembalikan salinan baru dan tidak mengubah objek asli', () => {
+  it('returns a new copy and does not mutate the original object', () => {
     const member = sampleMember();
     const result = applyErasurePurgePlan(member, samplePlan());
     expect(result).not.toBe(member);
@@ -90,7 +90,7 @@ describe('applyErasurePurgePlan', () => {
     expect(member.notes).toBe('Kakek dari ayah');
   });
 
-  it('meng-null-kan 5 field target dan membiarkan field lain utuh', () => {
+  it('nulls the 5 target fields and leaves the other fields intact', () => {
     const result = applyErasurePurgePlan(sampleMember(), samplePlan()) as Record<string, unknown>;
     expect(result.email).toBeNull();
     expect(result.phone).toBeNull();
@@ -105,44 +105,44 @@ describe('applyErasurePurgePlan', () => {
     expect(result.id).toBe(7);
   });
 
-  it('menolak plan dengan field di luar daftar target purge', () => {
+  it('rejects a plan with a field outside the purge target list', () => {
     const badPlan: ErasurePurgePlan = { ...samplePlan(), fields: ['name'] };
     expect(() => applyErasurePurgePlan(sampleMember(), badPlan)).toThrow(Error);
   });
 
-  it('menolak plan tanpa fields sama sekali', () => {
+  it('rejects a plan with no fields at all', () => {
     const emptyPlan: ErasurePurgePlan = { ...samplePlan(), fields: [] };
     expect(() => applyErasurePurgePlan(sampleMember(), emptyPlan)).toThrow(Error);
   });
 });
 
 describe('isErasurePurgeDue', () => {
-  it('menganggap due tepat pada dueAt (boundary)', () => {
+  it('treats exactly dueAt as due (boundary)', () => {
     expect(isErasurePurgeDue(DUE_AT, DUE_AT)).toBe(true);
   });
 
-  it('belum due sebelum dueAt', () => {
+  it('not yet due before dueAt', () => {
     expect(isErasurePurgeDue(DUE_AT, '2026-08-30T23:59:59.000Z')).toBe(false);
   });
 
-  it('due setelah dueAt lewat', () => {
+  it('due once dueAt has passed', () => {
     expect(isErasurePurgeDue(DUE_AT, '2026-09-01T00:00:00.000Z')).toBe(true);
   });
 
-  it('menolak timestamp rusak dengan Error biasa', () => {
+  it('rejects broken timestamps with a plain Error', () => {
     expect(() => isErasurePurgeDue('xx', DUE_AT)).toThrow(Error);
     expect(() => isErasurePurgeDue(DUE_AT, 'xx')).toThrow(Error);
   });
 });
 
 describe('assertErasurePurgeAllowed', () => {
-  it('menerima bila completedAt tidak lebih awal dari requestedAt meski dueAt belum lewat', () => {
+  it('accepts when completedAt is not earlier than requestedAt even if dueAt has not passed', () => {
     expect(() =>
       assertErasurePurgeAllowed({ requestedAt: REQUESTED_AT, completedAt: COMPLETED_AT, dueAt: DUE_AT }),
     ).not.toThrow();
   });
 
-  it('menerima bila dueAt sudah lewat', () => {
+  it('accepts once dueAt has passed', () => {
     expect(() =>
       assertErasurePurgeAllowed({
         requestedAt: REQUESTED_AT,
@@ -152,7 +152,7 @@ describe('assertErasurePurgeAllowed', () => {
     ).not.toThrow();
   });
 
-  it('menolak transisi ilegal dengan ErasureError', () => {
+  it('rejects an illegal transition with ErasureError', () => {
     expect(() =>
       assertErasurePurgeAllowed({
         requestedAt: COMPLETED_AT,
@@ -162,7 +162,7 @@ describe('assertErasurePurgeAllowed', () => {
     ).toThrow(ErasureError);
   });
 
-  it('menolak timestamp rusak dengan Error biasa, bukan ErasureError', () => {
+  it('rejects broken timestamps with a plain Error, not an ErasureError', () => {
     const call = () =>
       assertErasurePurgeAllowed({ requestedAt: 'salah', completedAt: COMPLETED_AT, dueAt: DUE_AT });
     expect(call).toThrow(Error);

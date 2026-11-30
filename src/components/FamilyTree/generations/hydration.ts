@@ -1,17 +1,17 @@
 import type { FamilyMember } from '../../../types/family';
 
 /**
- * Hidrasi inkremental (S-09 AC4).
+ * Incremental hydration (S-09 AC4).
  *
- * Konstruksi nodes/edges di-memo per lingkup generasi: entri cache
- * bertahan selama objek sumber (member di familyStore) tidak berubah
- * identitas referensinya, sehingga expand satu cabang hanya membuat
- * node generasi baru cabang itu. Node lama dipakai ulang dengan
- * referensi objek identik; React Flow tidak me-remount bagian tak
- * berubah. Tidak ada storage baru: cache ini murni cache render.
+ * Node/edge construction is memoized per generation scope: cache entries
+ * survive as long as the source objects (member in familyStore) keep the same
+ * reference identity, so expanding one branch only creates the generation
+ * nodes of that branch. Old nodes are reused with identical object
+ * references; React Flow does not remount unchanged parts. No new storage:
+ * this cache is purely a render cache.
  */
 export interface StableHydrationEntry<S, V> {
-  /** Objek sumber yang menjadi dasar nilai; dibandingkan per referensi. */
+  /** The source object the value is based on; compared by reference. */
   sources: readonly S[];
   value: V;
 }
@@ -28,8 +28,8 @@ export interface HydrationOutput<S, V> {
 }
 
 /**
- * Hidrasi stabil per kunci (id node / id edge). Bila sources identik
- * dengan cache, nilai lama dipakai ulang (referensi stabil).
+ * Stable hydration per key (node id / edge id). When sources are identical
+ * to the cache, the old value is reused (stable reference).
  */
 export const hydrateStableByKey = <S, V>(
   previous: ReadonlyMap<string, StableHydrationEntry<S, V>>,
@@ -55,7 +55,7 @@ export const hydrateStableByKey = <S, V>(
   return { values, cache };
 };
 
-/** Kelompokkan member per generasi (kunci terurut) untuk memo per lingkup. */
+/** Group members per generation (ordered keys) for per-scope memoization. */
 export const groupMembersByGeneration = (
   members: ReadonlyArray<FamilyMember>
 ): Map<number, FamilyMember[]> => {

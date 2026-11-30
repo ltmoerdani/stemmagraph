@@ -16,7 +16,7 @@ import type {
 } from '../genealogy/source-citation'
 import type { FamilyMember } from '../../types/family'
 
-// Fixtures mengikuti type nyata di src/lib/genealogy dan src/types/family.ts.
+// Fixtures follow the real types in src/lib/genealogy and src/types/family.ts.
 
 function makeMember(id: string): FamilyMember {
   return {
@@ -122,8 +122,8 @@ const deepFreeze = <T,>(value: T): T => {
   return value
 }
 
-describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
-  it('AC1 fakta dengan sitasi valid masuk events dengan citations urut sesuai input', () => {
+describe('buildGroundingContext (v420 Pillar 5 micro-1)', () => {
+  it('AC1 a fact with a valid citation enters events with citations in input order', () => {
     const { input } = buildFixtureInput()
     const ctx = buildGroundingContext(input)
 
@@ -151,7 +151,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     })
   })
 
-  it('AC2 fakta tanpa sitasi valid masuk unverified dengan reason no-valid-citation', () => {
+  it('AC2 a fact without a valid citation enters unverified with reason no-valid-citation', () => {
     const { input } = buildFixtureInput()
     input.citations = []
     const ctx = buildGroundingContext(input)
@@ -165,7 +165,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect(ctx.unverified[2].eventId).toBe('e-3')
   })
 
-  it('AC3 sitasi yang menunjuk sumber tak dikenal tidak meng-grounding fakta', () => {
+  it('AC3 a citation pointing to an unknown source does not ground the fact', () => {
     const { input } = buildFixtureInput()
     input.citations = [
       makeCitationInput('c-x', 's-404', 'm-1', 'e-1', 'BIRT', 3),
@@ -176,7 +176,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect(ctx.unverified).toHaveLength(3)
   })
 
-  it('AC4 sitasi memberId beda diabaikan', () => {
+  it('AC4 a citation with a different memberId is ignored', () => {
     const { input } = buildFixtureInput()
     input.citations = [
       makeCitationInput('c-y', 's-1', 'm-lain', 'e-1', 'BIRT', 3),
@@ -187,7 +187,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect(ctx.unverified).toHaveLength(3)
   })
 
-  it('AC5 sitasi eventKind tidak cocok diabaikan', () => {
+  it('AC5 a citation with a mismatching eventKind is ignored', () => {
     const { input } = buildFixtureInput()
     input.citations = [
       makeCitationInput('c-z', 's-1', 'm-1', 'e-1', 'DEAT', 3),
@@ -198,7 +198,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect(ctx.unverified).toHaveLength(3)
   })
 
-  it('AC6 field optional hanya muncul bila teks terisi, kosong tidak muncul', () => {
+  it('AC6 optional fields appear only when the text is filled, empty ones do not appear', () => {
     const member = makeMember('m-2')
     const events: GenealogicalEvent[] = [
       { id: 'e-10', kind: 'BIRT', date: '1 Januari 1950', calendarSystem: 'GREGORIAN' },
@@ -218,7 +218,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect('page' in ctx.events[0].citations[0]).toBe(false)
   })
 
-  it('AC7 eventId tidak ada di katalog tidak meng-grounding', () => {
+  it('AC7 an eventId absent from the catalog does not ground', () => {
     const { input } = buildFixtureInput()
     input.citations = [
       makeCitationInput('c-w', 's-1', 'm-1', 'e-404', 'BIRT', 3),
@@ -229,7 +229,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect(ctx.unverified).toHaveLength(3)
   })
 
-  it('AC8 deterministik: dua pemanggilan input sama hasil sama persis, urutan events input terjaga', () => {
+  it('AC8 deterministic: two calls with the same input give exactly the same result, input events order preserved', () => {
     const { input } = buildFixtureInput()
     const a = buildGroundingContext(input)
     const b = buildGroundingContext(input)
@@ -239,7 +239,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect(a.unverified.map((f) => f.eventId)).toStrictEqual(['e-2'])
   })
 
-  it('AC9 input tidak dimutasi: snapshot structuredClone tetap identik pasca panggilan', () => {
+  it('AC9 input is not mutated: a structuredClone snapshot stays identical after the call', () => {
     const { input, baseline } = buildFixtureInput()
     const before = structuredClone(baseline)
 
@@ -251,7 +251,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect(structuredClone(baseline.citations)).toStrictEqual(before.citations)
   })
 
-  it('AC10 deepFreeze input tetap jalan (implementasi tidak menulis ke input beku)', () => {
+  it('AC10 deepFreeze input still works (the implementation does not write to frozen input)', () => {
     const { input } = buildFixtureInput()
     deepFreeze(input)
     const ctx = buildGroundingContext(input)
@@ -260,7 +260,7 @@ describe('buildGroundingContext (v420 Pilar 5 micro-1)', () => {
     expect(ctx.unverified).toHaveLength(1)
   })
 
-  it('AC11 page kosong string tidak masuk ref sitasi', () => {
+  it('AC11 an empty-string page does not enter the citation ref', () => {
     const member = makeMember('m-3')
     const events: GenealogicalEvent[] = [
       { id: 'e-20', kind: 'DEAT', date: '2 Februari 1990', calendarSystem: 'GREGORIAN' },

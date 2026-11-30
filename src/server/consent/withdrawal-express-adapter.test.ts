@@ -22,16 +22,16 @@ const T0 = '2026-09-17T00:00:00.000Z';
 const T1 = '2026-09-18T00:00:00.000Z';
 const WITHDRAWAL_PATH = '/api/v1/members/:memberId/withdrawal';
 
-/** Req palsu: cukup params, userId/user, dan body untuk mapping adapter. */
+/** Fake req: just params, userId/user and body, enough to map through the adapter. */
 interface FakeRequest {
   params: Record<string, string>;
-  /** Diisi requireAuth server (jalur utama). */
+  /** Filled in by the server requireAuth (main path). */
   userId?: string;
   user?: { id?: string };
   body?: unknown;
 }
 
-/** Res palsu: status dan json terakhir terekam untuk assert. */
+/** Fake res: the last status and json are recorded for assertions. */
 interface FakeResponse {
   statusCode: number;
   body: unknown;
@@ -60,7 +60,7 @@ function createRes() {
   return { res, done };
 }
 
-/** Host palsu: simpan handler terdaftar, sediakan invoke req/res. */
+/** Fake host: keeps registered handlers and provides invoke req/res. */
 function createMockHost() {
   const routes: Array<{ method: 'get' | 'post' | 'delete'; path: string; handler: RequestHandler }> = [];
   const host: WithdrawalExpressHost = {
@@ -80,7 +80,7 @@ function createMockHost() {
   function find(method: 'get' | 'post' | 'delete', path: string): RequestHandler {
     const route = routes.find((r) => r.method === method && r.path === path);
     if (!route) {
-      throw new Error(`route tidak terdaftar: ${method} ${path}`);
+      throw new Error(`route not registered: ${method} ${path}`);
     }
     return route.handler;
   }
@@ -100,7 +100,7 @@ type FindManyArgs = Parameters<WithdrawalPrismaClient['event']['findMany']>[0];
 type LedgerRow = { type: string; payloadJson: string; createdAt: Date };
 type CreateData = Parameters<WithdrawalPrismaClient['event']['create']>[0]['data'];
 
-/** Prisma in-memory: filter type in saja (tanpa contains), urut createdAt. */
+/** In-memory prisma: filters by "type in" only (no contains), sorts by createdAt. */
 function createMockPrisma(seed: LedgerRow[] = [], treeId: string | null = null) {
   const rows: LedgerRow[] = [...seed];
   const createArgs: CreateData[] = [];
@@ -127,7 +127,7 @@ function createMockPrisma(seed: LedgerRow[] = [], treeId: string | null = null) 
   return { prisma, rows, createArgs, findManyArgs };
 }
 
-/** Baris ledger dari event tracking, memberId ditanam di payload. */
+/** Ledger row from the tracking event, with memberId baked into the payload. */
 function mkRow(memberId: string, event: WithdrawalEvent, iso: string): LedgerRow {
   return {
     type: event.type,
@@ -169,14 +169,14 @@ function bodyOf(res: FakeResponse): RespBody {
 }
 
 describe('createWithdrawalExpressAdapter', () => {
-  it('mendaftar tiga route withdrawal pada host Express', () => {
+  it('registers the three withdrawal routes on the Express host', () => {
     const box = buildAdapter();
     expect(box.routes).toHaveLength(3);
     expect(box.routes.map((r) => r.method).sort()).toEqual(['delete', 'get', 'post']);
     expect(box.routes.every((r) => r.path === WITHDRAWAL_PATH)).toBe(true);
   });
 
-  it('GET state pending menjawab 200 payload state tanpa bungkus kode', async () => {
+  it('GET in the pending state answers 200 with a bare state payload, no code wrapper', async () => {
     const box = buildAdapter(seedPending());
     const res = await box.invoke('get', WITHDRAWAL_PATH, reqOf());
     expect(res.statusCode).toBe(200);
@@ -185,7 +185,7 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(bodyOf(res).code).toBeUndefined();
   });
 
-  it('POST action request pada member baru menjawab 201 stage pending', async () => {
+  it('POST action request on a new member answers 201 stage pending', async () => {
     const box = buildAdapter();
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-2', { body: { action: 'request' } }));
     expect(res.statusCode).toBe(201);
@@ -194,7 +194,7 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(box.rows[0]?.type).toBe('request');
   });
 
-  it('POST extend saat pending memanjangkan dueAt dan menjawab 200', async () => {
+  it('POST extend while pending lengthens dueAt and answers 200', async () => {
     const box = buildAdapter(seedPending());
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-1', { body: { action: 'extend', reason: 'volume data besar' } }));
     expect(res.statusCode).toBe(200);
@@ -207,7 +207,7 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(bodyOf(res).dueAt).not.toBe(originalDue);
   });
 
-  it('POST refuse saat pending menyimpan alasan dan info hak komplain', async () => {
+  it('POST refuse while pending stores the reason and the complaint-rights info', async () => {
     const box = buildAdapter(seedPending());
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-1', {
       body: { action: 'refuse', reason: 'kewajiban hukum', complaintInfo: 'ajukan ke DPO via dpo@example.com' },
@@ -218,14 +218,14 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(bodyOf(res).complaintInfo).toBe('ajukan ke DPO via dpo@example.com');
   });
 
-  it('POST resolve saat pending menjawab 200 stage resolved', async () => {
+  it('POST resolve while pending answers 200 stage resolved', async () => {
     const box = buildAdapter(seedPending());
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-1', { body: { action: 'resolve' } }));
     expect(res.statusCode).toBe(200);
     expect(bodyOf(res).stage).toBe('resolved');
   });
 
-  it('DELETE cancel pada withdrawal aktif sama dengan resolve', async () => {
+  it('DELETE cancel on an active withdrawal behaves like resolve', async () => {
     const box = buildAdapter(seedPending());
     const res = await box.invoke('delete', WITHDRAWAL_PATH, reqOf('m-1'));
     expect(res.statusCode).toBe(200);
@@ -234,7 +234,7 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(box.rows[1]?.type).toBe('resolve');
   });
 
-  it('POST extend tanpa reason menjawab 400 invalid_body', async () => {
+  it('POST extend without a reason answers 400 invalid_body', async () => {
     const box = buildAdapter(seedPending());
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-1', { body: { action: 'extend' } }));
     expect(res.statusCode).toBe(400);
@@ -242,14 +242,14 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(typeof bodyOf(res).message).toBe('string');
   });
 
-  it('req tanpa params memberId dipetakan kosong dan menjawab 404', async () => {
+  it('a req without a memberId param maps to empty and answers 404', async () => {
     const box = buildAdapter();
     const res = await box.invoke('get', WITHDRAWAL_PATH, { params: {}, user: { id: 'u-9' } });
     expect(res.statusCode).toBe(404);
     expect(bodyOf(res).code).toBe('not_found');
   });
 
-  it('POST request saat sudah pending termap 409 lewat mapWithdrawalError', async () => {
+  it('POST request while already pending maps to 409 through mapWithdrawalError', async () => {
     const box = buildAdapter(seedPending());
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-1', { body: { action: 'request' } }));
     expect(res.statusCode).toBe(409);
@@ -257,14 +257,14 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(typeof bodyOf(res).message).toBe('string');
   });
 
-  it('GET pada member tanpa event menjawab 404 not_found', async () => {
+  it('GET on a member with no events answers 404 not_found', async () => {
     const box = buildAdapter();
     const res = await box.invoke('get', WITHDRAWAL_PATH, reqOf('m-kosong'));
     expect(res.statusCode).toBe(404);
     expect(bodyOf(res).code).toBe('not_found');
   });
 
-  it('replay event urut createdAt: request lalu extend menghasilkan dueAt baru', async () => {
+  it('replays events ordered by createdAt: request then extend yields a new dueAt', async () => {
     const request = recordWithdrawalRequest(T0);
     const extended = extendWithdrawalWindow(T1, 'perpanjangan', request.dueAt);
     const box = buildAdapter([mkRow('m-1', extended, T1), mkRow('m-1', request, T0)]);
@@ -287,13 +287,13 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(bodyOf(ok).code).toBeUndefined();
   });
 
-  it('konstanta due days tracking masih 30 hari (GDPR Art. 12(3))', () => {
+  it('the tracking due-days constant is still 30 days (GDPR Art. 12(3))', () => {
     expect(WITHDRAWAL_DUE_DAYS).toBe(30);
     expect(resolveWithdrawal(T1).type).toBe('resolve');
     expect(recordWithdrawalRefusal('alasan', 'info').complaintInfo).toBe('info');
   });
 
-  it('actorUserId: userId penulis event diambil dari ctx (req.user.id) dan tersimpan di ledger', async () => {
+  it('actorUserId: the event author userId comes from ctx (req.user.id) and is stored in the ledger', async () => {
     const box = buildAdapter();
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-2', { body: { action: 'request' } }));
     expect(res.statusCode).toBe(201);
@@ -301,7 +301,7 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(box.createArgs[0]?.actorUserId).toBe('u-9');
   });
 
-  it('actorUserId: jalur requireAuth memakai req.userId', async () => {
+  it('actorUserId: the requireAuth path uses req.userId', async () => {
     const box = buildAdapter();
     const res = await box.invoke('post', WITHDRAWAL_PATH, {
       params: { memberId: 'm-2' },
@@ -312,7 +312,7 @@ describe('createWithdrawalExpressAdapter', () => {
     expect(box.createArgs[0]?.actorUserId).toBe('u-req');
   });
 
-  it('actorUserId: request tanpa identitas pengguna menyimpan null, bukan string kosong', async () => {
+  it('actorUserId: a request without a user identity stores null, not an empty string', async () => {
     const box = buildAdapter();
     const res = await box.invoke('post', WITHDRAWAL_PATH, { params: { memberId: 'm-2' }, body: {} });
     expect(res.statusCode).toBe(201);
@@ -340,7 +340,7 @@ describe('createWithdrawalExpressAdapter crypto wiring', () => {
     rmSync(keyDir, { recursive: true, force: true });
   });
 
-  it('POST request saat kunci tersedia: payloadJson tersimpan envelope v1: dan baca balik stage pending', async () => {
+  it('POST request with keys available: payloadJson is stored as a v1: envelope and reads back stage pending', async () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const box = buildAdapter([], 'tree-wd');
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-2', { body: { action: 'request' } }));
@@ -348,7 +348,7 @@ describe('createWithdrawalExpressAdapter crypto wiring', () => {
     expect(bodyOf(res).stage).toBe('pending');
     expect(box.rows).toHaveLength(1);
     expect(box.rows[0]?.payloadJson.startsWith('v1:')).toBe(true);
-    // Aktor tetap dicatat walau payload terenkripsi.
+    // The actor is still recorded even when the payload is encrypted.
     expect(box.createArgs[0]?.actorUserId).toBe('u-9');
 
     const get = await box.invoke('get', WITHDRAWAL_PATH, reqOf('m-2'));
@@ -357,7 +357,7 @@ describe('createWithdrawalExpressAdapter crypto wiring', () => {
     expect(get.body).toHaveProperty('dueAt');
   });
 
-  it('jalur legacy treeId null: tulis plaintext dan baca balik tetap bekerja', async () => {
+  it('legacy path with a null treeId: writes plaintext and still reads back', async () => {
     const box = buildAdapter([], null);
     const res = await box.invoke('post', WITHDRAWAL_PATH, reqOf('m-2', { body: { action: 'request' } }));
     expect(res.statusCode).toBe(201);
@@ -370,7 +370,7 @@ describe('createWithdrawalExpressAdapter crypto wiring', () => {
     expect(bodyOf(get).stage).toBe('pending');
   });
 
-  it('GET query per-type tanpa payloadJson contains', async () => {
+  it('GET query is per-type without payloadJson contains', async () => {
     const box = buildAdapter(seedPending());
     await box.invoke('get', WITHDRAWAL_PATH, reqOf('m-1'));
     expect(box.findManyArgs).toHaveLength(1);

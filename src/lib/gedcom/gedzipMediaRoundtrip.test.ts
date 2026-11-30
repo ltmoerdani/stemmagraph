@@ -1,16 +1,16 @@
-// Unit test round-trip GEDZIP media + gate OBJE (STG v467-B1).
+// GEDZIP media round-trip + OBJE gate unit test (STG v467-B1).
 //
-// Fokus: kemas teks GEDCOM 7 berisi record OBJE via packageGedzip,
-// buka lagi via importGedzip, lalu jalankan scanObjeGate terhadap
-// hasilnya. Teks hasil round-trip harus identik dengan teks asli,
-// dokumen sah lolos gate tanpa error, dan dua pelanggaran
-// kardinalitas (FILE tanpa FORM, OBJE tanpa FILE) tetap utuh setelah
-// round-trip serta ditolak gate dengan kode stabil.
+// Focus: package GEDCOM 7 text containing OBJE records via packageGedzip,
+// reopened via importGedzip, then run scanObjeGate over
+// the result. The round-trip text must be identical to the original text,
+// a valid document passes the gate without errors, and two cardinality
+// violations (FILE without FORM, OBJE without FILE) stay intact after
+// the round trip and are rejected by the gate with stable codes.
 //
-// Catatan penyelarasan anchor: exportGedzip menuntut input aplikasi
-// penuh (ExportGedcom70Input), jadi lapisan ZIP diuji langsung lewat
-// packageGedzip, fungsi yang juga dipanggil exportGedzip secara
-// internal. Makna tiap kasus tetap: kemas GEDZIP, buka, lalu gate.
+// Anchor alignment note: exportGedzip requires a full application input
+// (ExportGedcom70Input), so the ZIP layer is tested directly through
+// packageGedzip, the same function exportGedzip also calls
+// internally. The meaning of each case stays: package GEDZIP, open, then gate.
 
 import { describe, expect, it } from 'vitest'
 import { importGedzip } from './importGedzip'
@@ -38,18 +38,18 @@ function buildArchive(text: string, mtime?: Date) {
 }
 
 describe('gedzip media round-trip + OBJE gate', () => {
-  it('kasus 1: round-trip kemas lalu buka menghasilkan teks identik byte-per-byte', () => {
+  it('case 1: packaging then opening round-trips to byte-identical text', () => {
     const zip = buildArchive(MEDIA_GEDCOM)
     expect(importGedzip(zip)).toBe(MEDIA_GEDCOM)
   })
 
-  it('kasus 2: teks hasil round-trip lolos scanObjeGate tanpa error', () => {
+  it('case 2: the round-trip text passes scanObjeGate without errors', () => {
     const zip = buildArchive(MEDIA_GEDCOM)
     const text = importGedzip(zip)
     expect(scanObjeGate(text)).toEqual([])
   })
 
-  it('kasus 3: FILE tanpa FORM tetap utuh dan ditolak gate dengan FILE_NO_FORM', () => {
+  it('case 3: FILE without FORM stays intact and is rejected by the gate with FILE_NO_FORM', () => {
     const broken = MEDIA_GEDCOM
       .split('\n')
       .filter((line) => line !== '2 FORM image/jpeg')
@@ -63,7 +63,7 @@ describe('gedzip media round-trip + OBJE gate', () => {
     expect(first?.code).toBe('FILE_NO_FORM')
   })
 
-  it('kasus 4: OBJE tanpa FILE tetap utuh dan ditolak gate dengan OBJE_NO_FILE', () => {
+  it('case 4: OBJE without FILE stays intact and is rejected by the gate with OBJE_NO_FILE', () => {
     const broken = MEDIA_GEDCOM
       .split('\n')
       .filter(
@@ -79,12 +79,12 @@ describe('gedzip media round-trip + OBJE gate', () => {
     expect(errors.some((e) => e.code === 'OBJE_NO_FILE')).toBe(true)
   })
 
-  it('kasus 5: round-trip dengan mtime eksplisit tetap menghasilkan teks identik', () => {
+  it('case 5: a round trip with an explicit mtime still yields identical text', () => {
     const zip = buildArchive(MEDIA_GEDCOM, new Date('2026-11-27T00:00:00Z'))
     expect(importGedzip(zip)).toBe(MEDIA_GEDCOM)
   })
 
-  it('kasus 6: input bukan arsip ZIP gagal eksplisit sebagai Error', () => {
-    expect(() => importGedzip(new TextEncoder().encode('bukan arsip'))).toThrow(Error)
+  it('case 6: a non-ZIP input fails explicitly as an Error', () => {
+    expect(() => importGedzip(new TextEncoder().encode('not an archive'))).toThrow(Error)
   })
 })

@@ -1,32 +1,32 @@
 # Worklog: STG v187-i QA-fix baseline bump
 
-Tanggal: 2026-09-28 12:56 WIB
+Date: 2026-09-28 12:56 WIB
 Branch: improve/stg-v187i-alias-nande
 Repo: /home/zeroclaw/projects/stemmagraph
 
-## Konteks
-QA PM menemukan 3 karakterisasi baseline belum dibump pasca penambahan 1 entri nande (v187-i, region Karo, depth 1, kind sibling).
+## Context
+PM QA found 3 baseline characterizations not bumped after adding 1 nande entry (v187-i, region Karo, depth 1, kind sibling).
 
-## Perubahan
-- src/lib/genealogy/kinship-aliases-kakak-feminin.test.ts: judul dan expect total entri sibling 27 jadi 28.
-- src/lib/genealogy/kinship-aliases-karo.test.ts: kasus negatif kaka, area Karo 4 jadi 5, list region ditambah nande.
-- src/lib/genealogy/kinship-aliases-kakak.test.ts: kasus klaster kakak maskulin, total depth 1 25 jadi 26.
+## Changes
+- src/lib/genealogy/kinship-aliases-kakak-feminin.test.ts: the title and the total sibling entry expectation 27 becomes 28.
+- src/lib/genealogy/kinship-aliases-karo.test.ts: the kaka negative case, Karo area 4 becomes 5, the region list gains nande.
+- src/lib/genealogy/kinship-aliases-kakak.test.ts: the masculine kakak cluster case, total depth 1 25 becomes 26.
 
-Hanya 3 baris judul dan expect yang diubah, tidak menyentuh berkas lain.
+Only 3 title and expect lines changed, no other file touched.
 
 ## Commit
 cc282a4e5ab28b4847f1804dd8a35748d6ccb811
-test(genealogy): bump 3 karakterisasi baseline sibling 27 jadi 28, karo 4 jadi 5, depth1 25 jadi 26 pasca v187-i
+test(genealogy): bump 3 baseline characterizations, sibling 27 to 28, karo 4 to 5, depth1 25 to 26 after v187-i
 
-## Verifikasi
+## Verification
 npx vitest run src/lib/genealogy
 Test Files: 38 passed (38)
 Tests: 569 passed (569)
-Durasi: 75.98s
-Naik dari baseline 565 pass 4 fail sebelumnya, sekarang 0 fail.
+Duration: 75.98s
+Up from the previous baseline of 565 pass and 4 fail, now 0 fail.
 
 ## Push
-git push origin improve/stg-v187i-alias-nande sukses. SHA remote sama dengan lokal: cc282a4e5ab28b4847f1804dd8a35748d6ccb811.
+git push origin improve/stg-v187i-alias-nande succeeded. The remote SHA matches local: cc282a4e5ab28b4847f1804dd8a35748d6ccb811.
 
 ## Status
-Selesai. Tidak melakukan merge, tidak menyentuh develop.
+Done. No merge performed, develop untouched.

@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring panel langganan kalender (v394 AC5): tombol masuk tampil
- * hanya owner/editor, panel termount dari tombol, rotate menampilkan
- * token dan URL sekali, salin terpanggil, revoke menyembunyikan URL,
- * viewer tanpa tombol.
+ * Calendar feed panel wiring test (v394 AC5): the entry button renders
+ * only for owner/editor, the panel mounts from the button, rotate shows the
+ * token and URL once, copy is called, revoke hides the URL,
+ * viewer without the button.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -72,14 +72,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('CalendarFeedPanel (v394 AC5)', () => {
-  it('inactive: teks belum aktif, tombol create tampil', async () => {
-    render(<CalendarFeedPanel treeId="t1" treeName="Keluarga Uji" onClose={() => undefined} />);
+  it('inactive: not-yet-active text, create button renders', async () => {
+    render(<CalendarFeedPanel treeId="t1" treeName="Test Family" onClose={() => undefined} />);
     expect(screen.getByTestId('calendar-feed-inactive')).toBeTruthy();
     expect(screen.getByTestId('calendar-feed-rotate').textContent).toContain('calendarFeed.panel.create');
   });
 
-  it('rotate sukses: token dan URL tampil, tombol berubah rotate, salin bekerja', async () => {
-    render(<CalendarFeedPanel treeId="t1" treeName="Keluarga Uji" onClose={() => undefined} />);
+  it('rotate succeeds: token and URL render, button changes to rotate, copy works', async () => {
+    render(<CalendarFeedPanel treeId="t1" treeName="Test Family" onClose={() => undefined} />);
     fireEvent.click(screen.getByTestId('calendar-feed-rotate'));
     await waitFor(() => expect(mocks.rotateCalendarToken).toHaveBeenCalledWith('t1'));
     await waitFor(() => expect(screen.getByTestId('calendar-feed-url')).toBeTruthy());
@@ -90,8 +90,8 @@ describe('CalendarFeedPanel (v394 AC5)', () => {
     await waitFor(() => expect(screen.getByTestId('calendar-feed-copy').textContent).toContain('calendarFeed.panel.copied'));
   });
 
-  it('revoke sukses: URL hilang kembali ke inactive', async () => {
-    render(<CalendarFeedPanel treeId="t1" treeName="Keluarga Uji" onClose={() => undefined} />);
+  it('revoke succeeds: URL disappears back to inactive', async () => {
+    render(<CalendarFeedPanel treeId="t1" treeName="Test Family" onClose={() => undefined} />);
     fireEvent.click(screen.getByTestId('calendar-feed-rotate'));
     await waitFor(() => expect(screen.getByTestId('calendar-feed-url')).toBeTruthy());
     fireEvent.click(screen.getByTestId('calendar-feed-revoke'));
@@ -100,16 +100,16 @@ describe('CalendarFeedPanel (v394 AC5)', () => {
     expect(screen.queryByTestId('calendar-feed-url')).toBeNull();
   });
 
-  it('rotate gagal: error tampil tanpa crash', async () => {
+  it('rotate fails: error renders without crashing', async () => {
     mocks.rotateCalendarToken.mockRejectedValueOnce(new Error('403 FORBIDDEN_TREE'));
-    render(<CalendarFeedPanel treeId="t1" treeName="Keluarga Uji" onClose={() => undefined} />);
+    render(<CalendarFeedPanel treeId="t1" treeName="Test Family" onClose={() => undefined} />);
     fireEvent.click(screen.getByTestId('calendar-feed-rotate'));
     await waitFor(() => expect(screen.getByTestId('calendar-feed-error').textContent).toContain('403'));
   });
 });
 
-describe('Dashboard wiring kalender feed (v394 AC5)', () => {
-  it('owner tree: tombol kalender tampil, klik membuka panel', async () => {
+describe('Dashboard calendar feed wiring (v394 AC5)', () => {
+  it('owner tree: calendar button renders, click opens the panel', async () => {
     state.trees = [tree('t1', 'owner')];
     render(<Dashboard />);
     const btn = await waitFor(() => screen.getByTitle('calendarFeed.open'));
@@ -117,13 +117,13 @@ describe('Dashboard wiring kalender feed (v394 AC5)', () => {
     await waitFor(() => expect(screen.getByTestId('calendar-feed-title')).toBeTruthy());
   });
 
-  it('editor tree: tombol kalender tampil', async () => {
+  it('editor tree: calendar button renders', async () => {
     state.trees = [tree('t1', 'editor')];
     render(<Dashboard />);
     await waitFor(() => expect(screen.getByTitle('calendarFeed.open')).toBeTruthy());
   });
 
-  it('viewer tree: tanpa tombol kalender', async () => {
+  it('viewer tree: no calendar button', async () => {
     state.trees = [tree('t1', 'viewer')];
     render(<Dashboard />);
     await waitFor(() => expect(screen.getByTestId('dashboard')).toBeTruthy());

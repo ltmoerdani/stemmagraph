@@ -1,28 +1,29 @@
 /**
- * v287 fase i: statistik ukuran keluarga (family size stats), pure.
+ * v287 phase i: family size statistics, pure.
  *
- * Kontrak KUKUH pm Ardi 18 Okt 2026: input abstrak { childIds: string[] }[]
- * tanpa DB, tanpa prisma, tanpa wiring UI. Jumlah anak keluarga = panjang
- * array childIds (GEDCOM 7 term CHIL, kardinalitas {0:M} berulang).
+ * FIRM PM Ardi contract 18 Oct 2026: abstract input { childIds: string[] }[]
+ * without a DB, without prisma, without UI wiring. The number of children in
+ * a family = the length of the childIds array (GEDCOM 7 term CHIL,
+ * cardinality {0:M} repeating).
  *
- * Aturan kontrak:
- * - Entry rusak (childIds bukan array) di-skip dan masuk excludedCount
- *   (pola v283), bukan diam-diam.
- * - null bila families kosong atau nihil entry valid.
- * - average dan median dibulatkan 1 desimal (Math.round(x*10)/10,
- *   pola v267 v278). Median standar: ganjil nilai tengah, genap rata
- *   dua nilai tengah.
- * - Bucket: zero = 0, oneToTwo = 1 sampai 2, threeToFour = 3 sampai 4,
- *   fivePlus >= 5.
- * - Deterministik: urutan input tidak mengubah hasil agregat.
+ * Contract rules:
+ * - A broken entry (childIds not an array) is skipped and counted in
+ * excludedCount (pattern v283), not silently.
+ * - null when families is empty or no entry is valid.
+ * - average and median are rounded to 1 decimal (Math.round(x*10)/10, pattern
+ * v267 v278). Standard median: an odd count takes the middle value, an even
+ * count averages the two middle values.
+ * - Buckets: zero = 0, oneToTwo = 1 to 2, threeToFour = 3 to 4, fivePlus >=
+ * 5.
+ * - Deterministic: input order does not change the aggregate result.
  */
 
-/** Entry keluarga abstrak: hanya daftar id anak yang dipakai. */
+/** Abstract family entry: only the list of child ids is used. */
 export interface FamilySizeInput {
   childIds: string[]
 }
 
-/** Distribusi ukuran keluarga per bucket. */
+/** Family size distribution per bucket. */
 export interface FamilySizeDistribution {
   zero: number
   oneToTwo: number
@@ -30,7 +31,7 @@ export interface FamilySizeDistribution {
   fivePlus: number
 }
 
-/** Hasil agregat statistik ukuran keluarga. */
+/** Aggregate family size statistics result. */
 export interface FamilySizeStats {
   average: number
   median: number
@@ -40,14 +41,14 @@ export interface FamilySizeStats {
   excludedCount: number
 }
 
-/** Pembulatan 1 desimal pola v267 v278. */
+/** Round to 1 decimal, v267/v278 pattern. */
 function round1(x: number): number {
   return Math.round(x * 10) / 10
 }
 
 /**
- * Hitung statistik ukuran keluarga dari daftar keluarga abstrak.
- * Menghasilkan null bila families kosong atau nihil entry valid.
+ * Compute family size statistics from the list of abstract families. Returns
+ * null when families is empty or no entry is valid.
  */
 export function computeFamilySizeStats(
   families: FamilySizeInput[],
@@ -67,8 +68,8 @@ export function computeFamilySizeStats(
 
   if (sizes.length === 0) return null
 
-  // Salin lalu urutkan: median dan urutan penjumlahan jadi independen
-  // dari urutan input (deterministik).
+  // Copy then sort: median and summation order become independent
+  // of the input order (deterministic).
   const sorted = [...sizes].sort((a, b) => a - b)
   const familyCount = sorted.length
   const total = sorted.reduce((sum, n) => sum + n, 0)

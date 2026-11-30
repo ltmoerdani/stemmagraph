@@ -1,9 +1,9 @@
-// Test importPlan SEX fidelity (v262): SEX payload dari sumber diteruskan
-// verbatim ke PlannedMember.sexGed tanpa normalisasi tanpa trim, sementara
-// PlannedGender tetap 3 nilai (male/female/other) seperti sebelumnya.
-// Kasus: SEX U, SEX X, nilai asing, tanpa SEX, dan nilai phrase liar.
-// Semua kasus lewat importIndividuals (urai GEDCOM nyata) lalu
-// buildImportPlan agar wiring parser-plan teruji sekaligus.
+// importPlan SEX fidelity test (v262): the SEX payload from the source is passed
+// verbatim to PlannedMember.sexGed without normalization or trimming, while
+// PlannedGender stays at 3 values (male/female/other) as before.
+// Cases: SEX U, SEX X, unknown values, no SEX, and a wild phrase value.
+// All cases go through importIndividuals (real GEDCOM parse) then
+// buildImportPlan so the parser-plan wiring is exercised at the same time.
 
 import { describe, expect, it } from 'vitest'
 import { buildImportPlan } from './importPlan'
@@ -17,20 +17,20 @@ function planFromIndi(body: string[]) {
 }
 
 describe('importPlan sexGed verbatim (v262)', () => {
-  it('SEX U dipetakan verbatim ke sexGed dan gender tetap other', () => {
+  it('SEX U maps verbatim to sexGed and gender stays other', () => {
     const plan = planFromIndi(['0 @I1@ INDI', '1 NAME A /A/', '1 SEX U'])
     expect(plan.members).toHaveLength(1)
     expect(plan.members[0].sexGed).toBe('U')
     expect(plan.members[0].gender).toBe('other')
   })
 
-  it('SEX X dipetakan verbatim ke sexGed dan gender tetap other', () => {
+  it('SEX X maps verbatim to sexGed and gender stays other', () => {
     const plan = planFromIndi(['0 @I1@ INDI', '1 NAME B /B/', '1 SEX X'])
     expect(plan.members[0].sexGed).toBe('X')
     expect(plan.members[0].gender).toBe('other')
   })
 
-  it('SEX M dan SEX F tetap jalur lama: sexGed verbatim plus gender male/female', () => {
+  it('SEX M and SEX F keep the old path: verbatim sexGed plus gender male/female', () => {
     const plan = planFromIndi([
       '0 @I1@ INDI', '1 NAME C /C/', '1 SEX M',
       '0 @I2@ INDI', '1 NAME D /D/', '1 SEX F',
@@ -41,25 +41,25 @@ describe('importPlan sexGed verbatim (v262)', () => {
     expect(plan.members[1].gender).toBe('female')
   })
 
-  it('SEX nilai asing ZZZ masuk sexGed apa adanya tanpa melumpuhkan gender', () => {
+  it('an unknown SEX value ZZZ enters sexGed as-is without breaking gender', () => {
     const plan = planFromIndi(['0 @I1@ INDI', '1 NAME E /E/', '1 SEX ZZZ'])
     expect(plan.members[0].sexGed).toBe('ZZZ')
     expect(plan.members[0].gender).toBe('other')
   })
 
-  it('record tanpa SEX menghasilkan sexGed undefined', () => {
+  it('a record without SEX yields sexGed undefined', () => {
     const plan = planFromIndi(['0 @I1@ INDI', '1 NAME F /F/'])
     expect(plan.members[0].sexGed).toBeUndefined()
     expect(plan.members[0].gender).toBe('other')
   })
 
-  it('SEX payload phrase liar diteruskan tanpa trim tanpa normalisasi', () => {
+  it('a wild phrase SEX payload is passed through untrimmed and unnormalized', () => {
     const plan = planFromIndi(['0 @I1@ INDI', '1 NAME G /G/', '1 SEX (tak diketahui) '])
     expect(plan.members[0].sexGed).toBe('(tak diketahui) ')
     expect(plan.members[0].gender).toBe('other')
   })
 
-  it('gender tetap 3 nilai untuk SEX U dan X (bukan other-only yang menghapus sex)', () => {
+  it('gender stays at 3 values for SEX U and X (not other-only, which would drop sex)', () => {
     const plan = planFromIndi([
       '0 @I1@ INDI', '1 NAME H /H/', '1 SEX U',
       '0 @I2@ INDI', '1 NAME I /I/', '1 SEX X',

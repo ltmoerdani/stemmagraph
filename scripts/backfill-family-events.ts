@@ -1,26 +1,26 @@
-// Skrip backfill event keluarga idempoten add-only (v380, ADR 0011
-// fase dual-read).
+// Idempotent add-only family event backfill script (v380, ADR 0011
+// dual-read phase).
 //
-// Sumber: FamilyRelationship type 'spouse' + maritalStatus kedua member
-// (aturan ever-married pola exportGedcom70.ts: married|widowed|divorced).
-// Tujuan : LifeEvent eventType MARRIAGE/DIVORCE yang mengaitkan dua
-//          member lewat memberId + partnerMemberId. Tanpa tanggal:
-//          model FamilyMember tidak menyimpan tanggal pernikahan
-//          (keterbatasan terdokumentasi di exportGedcom70.ts), jadi
-//          tidak ada yang bisa di-backfill ke PartialDate.
+// Source: FamilyRelationship type 'spouse' + maritalStatus of both members
+// (ever-married rule mirroring exportGedcom70.ts: married|widowed|divorced).
+// Goal  : LifeEvent eventType MARRIAGE/DIVORCE linking two members
+//         through memberId + partnerMemberId. Without dates: the
+//         FamilyMember model does not store marriage dates (limitation
+//         documented in exportGedcom70.ts), so there is nothing that
+//         could be backfilled into PartialDate.
 //
-// Jalan pakai:
+// Usage:
 //   DATABASE_URL="file:./prisma/dev.db" npx tsx scripts/backfill-family-events.ts --dry-run
 //   DATABASE_URL="file:./prisma/dev.db" npx tsx scripts/backfill-family-events.ts
 //
-// Idempoten: sebelum menulis, skrip membaca LifeEvent MARRIAGE/DIVORCE
-// yang sudah ada dan membangun kunci kanonik "idKecil|idBesar|TYPE"
-// dari memberId + partnerMemberId dua arah; pasangan yang sudah punya
-// event terkait di-skip (reason already-exists), jadi dijalankan ulang
-// sebanyak apa pun hasilnya tetap sama (add-only, tidak ada update
-// atau delete). Perencanaan murni ada di
+// Idempotent: before writing, the script reads existing MARRIAGE/DIVORCE
+// LifeEvents and builds the canonical key "smallId|largeId|TYPE"
+// from memberId + partnerMemberId in both directions; couples that already
+// have a related event are skipped (reason already-exists), so re-running
+// it any number of times yields the same result (add-only, no update
+// or delete). Pure planning lives in
 // src/lib/gedcom/backfillFamilyPlan.ts (buildBackfillFamilyPlan,
-// coupleKeyOf); file ini hanya I/O database dan pelaporan.
+// coupleKeyOf); this file only does database I/O and reporting.
 
 import { prisma } from '../server/db'
 import {
@@ -49,8 +49,9 @@ async function main(): Promise<void> {
   })
   const statusById = new Map(members.map((m) => [m.id, m.maritalStatus]))
 
-  // Kunci existing dua arah: baris LifeEvent MARRIAGE/DIVORCE dengan
-  // (memberId, partnerMemberId) mana pun arahnya masuk kunci kanonik.
+  // Existing keys in both directions: a MARRIAGE/DIVORCE LifeEvent row
+  // enters the canonical key no matter which way (memberId, partnerMemberId)
+  // points.
   const existingEvents = await prisma.lifeEvent.findMany({
     where: { eventType: { in: ['MARRIAGE', 'DIVORCE'] }, partnerMemberId: { not: null } },
     select: { memberId: true, partnerMemberId: true, eventType: true },
@@ -74,17 +75,17 @@ async function main(): Promise<void> {
   const skipExists = plan.skips.filter((s) => s.reason === 'already-exists').length
   const skipEmpty = plan.skips.length - skipExists
 
-  console.log(`Relasi spouse dibaca        : ${relationships.length}`)
-  console.log(`Rencana buat LifeEvent      : ${plan.actions.length} (MARRIAGE ${marriageActions}, DIVORCE ${divorceActions})`)
-  console.log(`Skip sudah ada (idem)       : ${skipExists}`)
-  console.log(`Skip sumber kosong          : ${skipEmpty}`)
-  console.log('Contoh rencana (maks 5):')
+  console.log(`Spouse relationships read   : ${relationships.length}`)
+  console.log(`Planned LifeEvent creation  : ${plan.actions.length} (MARRIAGE ${marriageActions}, DIVORCE ${divorceActions})`)
+  console.log(`Skip already present (idempotent) : ${skipExists}`)
+  console.log(`Skip empty source           : ${skipEmpty}`)
+  console.log('Planned examples (max 5):')
   for (const action of plan.actions.slice(0, 5)) {
     console.log(`  tree=${action.treeId} | ${action.memberId} + ${action.partnerMemberId} | ${action.eventType}`)
   }
 
   if (dryRun) {
-    console.log('Dry-run: tidak ada data yang ditulis ke database.')
+    console.log('Dry-run: nothing written to the database.')
     return
   }
 
@@ -100,10 +101,10 @@ async function main(): Promise<void> {
     })
     created += 1
   }
-  console.log(`Selesai: ${created} LifeEvent keluarga dibuat. Tidak ada data lama yang diubah.`)
+  console.log(`Done: ${created} family LifeEvents created. No existing data was modified.`)
 }
 
 main().catch((error: unknown) => {
-  console.error('Backfill keluarga gagal:', error)
+  console.error('Family backfill failed:', error)
   process.exit(1)
 })

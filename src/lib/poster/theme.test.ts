@@ -1,9 +1,9 @@
 /**
- * Unit test v404 AC1: tema poster data murni.
+ * Unit test v404 AC1: poster theme is pure data.
  *
- * Kontrak inti: default palette harus IDENTIK dengan konstanta S-10 di
- * palette.ts (anti-regresi visual), ketiga tema lengkap 7 token flat sRGB
- * tanpa dependency, dan resolvePosterPalette deterministik untuk tiap kind.
+ * Core contract: the default palette must be IDENTICAL to the S-10 constants in
+ * palette.ts (visual anti-regression), all three themes complete with 7 flat sRGB
+ * tokens without dependencies, and resolvePosterPalette deterministic per kind.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -24,7 +24,7 @@ import {
   type PosterThemePalette,
 } from './theme';
 
-/** palette.ts direkonstruksi sebagai palette untuk perbandingan langsung. */
+/** palette.ts reconstructed as a palette for direct comparison. */
 const LEGACY_IVORY: PosterThemePalette = {
   pageBg: PAGE_BG,
   nodeFill: NODE_FILL,
@@ -87,7 +87,7 @@ describe('poster themes (v404 AC1)', () => {
   it('resolvePosterPalette is deterministic and total over known kinds', () => {
     expect(resolvePosterPalette('batik')).toBe(BATIK_POSTER_PALETTE);
     expect(resolvePosterPalette('songket')).toBe(SONGKET_POSTER_PALETTE);
-    // Dua panggilan identik mengembalikan objek yang sama (data murni).
+    // Two identical calls return the same object (pure data).
     expect(resolvePosterPalette('batik')).toBe(resolvePosterPalette('batik'));
   });
 

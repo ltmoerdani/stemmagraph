@@ -35,28 +35,28 @@ describe('kinshipAliasPhrase', () => {
     expect(kinshipAliasPhrase('nenek moyang', 'en')).toBe('ancestor');
   });
 
-  it('titik tengah unicode moyang dinormalisasi', () => {
+  it('unicode middle dot moyang is normalized', () => {
     expect(kinshipAliasPhrase('mo\u00B7yang', 'id')).toBe('nenek moyang');
   });
 
-  it('spasi ganda dan kapital', () => {
+  it('double space and capitalization', () => {
     expect(kinshipAliasPhrase('  Nenek   MOYANG ', 'id')).toBe('nenek moyang');
   });
 
-  it('frasa tak dikenal return null', () => {
+  it('unrecognized phrase return null', () => {
     expect(kinshipAliasPhrase('tetangga sebelah', 'id')).toBeNull();
   });
 
-  it('string kosong return null', () => {
+  it('empty string return null', () => {
     expect(kinshipAliasPhrase('', 'id')).toBeNull();
   });
 
-  it('cicit berdepth 3 memakai jalur kinshipLabelWithDepth', () => {
+  it('cicit with depth 3 uses the path kinshipLabelWithDepth', () => {
     expect(kinshipAliasPhrase('cicit', 'id')).toBe('keturunan (3 generasi)');
     expect(kinshipAliasPhrase('cicit', 'en')).toBe('descendant (3 generations)');
   });
 
-  it('konsisten dengan kinshipLabel untuk cucu', () => {
+  it('consistent with kinshipLabel for cucu', () => {
     expect(kinshipAliasPhrase('cucu', 'id')).toBe(kinshipLabel('grandchild', 'id'));
     expect(kinshipAliasPhrase('cucu', 'en')).toBe(kinshipLabel('grandchild', 'en'));
   });

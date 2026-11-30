@@ -208,7 +208,7 @@ export const CommentsSection: React.FC<CommentsSectionProps> = ({ memberId }) =>
               <p className="text-sm font-medium text-gray-900">
                 {comment.userName || t('commentSection.tanpaNama')}
               </p>
-              <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{comment.body}</p>
+              <p className="text-sm text-gray-700 whitespace-pre-wrap wrap-break-word">{comment.body}</p>
               <div className="flex items-center justify-between mt-1">
                 <p className="text-xs text-gray-400">{formatDate(comment.createdAt)}</p>
                 {canDeleteComment(comment) && (
