@@ -1,31 +1,31 @@
 /**
- * Upcoming wedding anniversaries (v275 fase i, endpoint read-only): modul
- * PURE untuk daftar hari jadi pernikahan yang akan datang, saudara modul
- * upcoming-birthdays.ts (v273). Tanpa import server/, tanpa prisma, tanpa
- * fetch, tanpa jaringan: murni transformasi array input menjadi terurut.
+ * Upcoming wedding anniversaries (v275 phase i, read-only endpoint): pure
+ * module for the list of upcoming wedding anniversaries, sibling of the
+ * upcoming-birthdays.ts module (v273). No server/ imports, no prisma, no
+ * fetch, no network: a pure transformation of the input array into a sorted
+ * array.
  *
- * Kontrak: computeUpcomingAnniversaries(pairs, now, days) menerima array
- * pasangan { pairId, partnerNames, marriageDate }, now berupa Date atau
- * komponen { y, m, d } (injeksi waktu untuk determinisme test), dan days
- * sebagai lebar jendela. Output array
- * { pairId, partnerNames, marriageDate, nextAnniversary, daysUntil,
- * yearsMarried } terurut naik daysUntil, tie-break marriageDate lebih
- * lama dulu, lalu pairId alfabetis.
+ * Contract: computeUpcomingAnniversaries(pairs, now, days) accepts an array
+ * of pairs { pairId, partnerNames, marriageDate }, now as a Date or { y, m, d
+ * } components (time injection for test determinism), and days as the window
+ * width. Output array { pairId, partnerNames, marriageDate, nextAnniversary,
+ * daysUntil, yearsMarried } sorted ascending by daysUntil, tie-break the
+ * older marriageDate first, then pairId alphabetically.
  *
- * Asumsi pemanggil: hanya pasangan LIVING yang dikirim; dedup pasangan
- * cermin dan penyaringan isAlive dilakukan di route. marriageDate rusak
- * DILEWATKAN (excluded) di modul ini, parser strict YYYY-MM-DD pola
- * src/lib/stats/living-stats.ts: pola penuh 4-2-2 digit, validasi
- * kalender Gregorian (kabisat benar), tanpa fallback longgar.
+ * Caller assumption: only LIVING couples are sent; mirror-pair dedupe and the
+ * isAlive filter are done in the route. A broken marriageDate is SKIPPED
+ * (excluded) in this module, strict YYYY-MM-DD parser pattern from
+ * src/lib/stats/living-stats.ts: full 4-2-2 digit pattern, Gregorian calendar
+ * validation (leap years correct), no loose fallback.
  *
- * Semantik tanggal: hari jadi tepat hari query = daysUntil 0 dan tetap
- * masuk hasil; nextAnniversary dihitung murni kalender lewat Date.UTC
- * (tanpa getDate lokal, bebas offset zona waktu). Pernikahan 29 Feb pada
- * tahun query non-kabisat diperingati pada 1 Mar. Jendela inklusif
- * [0..days]; rentang bisnis 1 sampai 365 divalidasi di route.
+ * Date semantics: an anniversary exactly on the query day = daysUntil 0 and
+ * it still enters the result; nextAnniversary is computed on a pure calendar
+ * basis via Date.UTC (no local getDate, no timezone offset). A 29 Feb
+ * marriage in a non-leap query year is observed on 1 Mar. The window is
+ * inclusive [0..days]; the business range 1 to 365 is validated in the route.
  *
- * Deterministik: nihil randomness, nihil jam tersembunyi di jalur data
- * (now eksplisit), urutan input tidak mengubah urutan output.
+ * Deterministic: no randomness, no hidden clock on the data path (now is
+ * explicit), input order does not change the output order.
  */
 
 export interface UpcomingAnniversaryInput {
@@ -44,11 +44,11 @@ export interface UpcomingAnniversaryEntry {
   pairId: string
   partnerNames: [string, string]
   marriageDate: string
-  /** Tanggal hari jadi berikutnya, format YYYY-MM-DD (kalender murni). */
+  /** The next anniversary date, YYYY-MM-DD format (pure calendar). */
   nextAnniversary: string
-  /** Hari menuju hari jadi berikutnya; 0 berarti tepat hari query. */
+  /** Days until the next anniversary; 0 means exactly on the query day. */
   daysUntil: number
-  /** Tahun pernikahan penuh yang dijangkau pada hari jadi itu. */
+  /** Full wedding years reached on that anniversary. */
   yearsMarried: number
 }
 
@@ -70,7 +70,7 @@ function daysInMonth(y: number, m: number): number {
   return lengths[m - 1]
 }
 
-/** Parser lokal strict: YYYY-MM-DD, tahun 4 digit, kalender Gregorian. */
+/** Strict local parser: YYYY-MM-DD, 4-digit year, Gregorian calendar. */
 export function parseAnniversaryYmd(input: string | null | undefined): Ymd | null {
   if (input === null || input === undefined) return null
   const match = YMD_RE.exec(String(input).trim())
@@ -91,12 +91,12 @@ function formatYmd(v: Ymd): string {
   return `${String(v.y).padStart(4, '0')}-${pad2(v.m)}-${pad2(v.d)}`
 }
 
-/** Komponen kalender dari Date dalam UTC agar bebas offset zona waktu. */
+/** Calendar components from a Date in UTC so there is no timezone offset. */
 function utcYmd(date: Date): Ymd {
   return { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() }
 }
 
-/** Selisih hari penuh antara dua tanggal kalender via Date.UTC murni. */
+/** Full day difference between two calendar dates via pure Date.UTC. */
 function daysBetween(a: Ymd, b: Ymd): number {
   const msA = Date.UTC(a.y, a.m - 1, a.d)
   const msB = Date.UTC(b.y, b.m - 1, b.d)
@@ -115,9 +115,9 @@ export function computeUpcomingAnniversaries(
     const marriage = parseAnniversaryYmd(pair.marriageDate)
     if (marriage === null) continue
 
-    // Hari jadi pernikahan berikutnya: anniversary di tahun query; bila
-    // sudah lewat (atau 29 Feb tanpa 29 Feb di tahun query non-kabisat),
-    // geser ke tahun berikutnya dengan penyesuaian 1 Mar untuk 29 Feb.
+    // The next wedding anniversary: the anniversary in the query year; when
+    // it has already passed (or 29 Feb with no 29 Feb in a non-leap query
+    // year), shift to the following year with a 1 Mar adjustment for 29 Feb.
     let candidate = { y: ref.y, m: marriage.m, d: marriage.d }
     if (candidate.m === 2 && candidate.d === 29 && !isLeapYear(candidate.y)) {
       candidate = { y: candidate.y, m: 3, d: 1 }

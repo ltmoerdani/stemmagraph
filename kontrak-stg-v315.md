@@ -1,52 +1,52 @@
-# Kontrak v315-STG-SIBLING-DEATH-CLUSTERS FASE I (modul pure + test)
+# Contract v315-STG-SIBLING-DEATH-CLUSTERS PHASE I (pure module + test)
 
-Tanggal: 2026-10-20. Penyusun: PM Ardi (derivasi mandiri dari VISION Stemmagraph, fallback first-hand pasca improver sync gagal pola delegation depth limit).
+Date: 2026-10-20. Author: PM Ardi (independent derivation from the VISION of Stemmagraph, first-hand fallback after the improver sync failed with the delegation depth limit pattern).
 
-## Jangkar (terverifikasi first-hand PM, wt_statistic.php baris 318)
+## Anchor (verified first-hand by PM, wt_statistic.php line 318)
 
-- getSiblingDeathClusters(int $minFamilies = 2): array, mendelegasikan ke familyRepository->getSiblingDeathClusters($minFamilies).
-- Doc comment jangkar: tahun ketika beberapa keluarga sekaligus kehilangan anak, sinyal lintas keluarga yang bisa bertepatan dengan mortalitas epidemi, perang, atau kelaparan, berbeda dari tragedi tunggal satu keluarga.
-- Item VISION: differensiator data Stemmagraph (statistik genealogis pure, tanpa komersial).
+- getSiblingDeathClusters(int $minFamilies = 2): array, delegating to familyRepository->getSiblingDeathClusters($minFamilies).
+- Anchor doc comment: years when several families lost a child at the same time, a cross-family signal that may coincide with epidemic, war, or famine mortality, different from the single tragedy of one family.
+- VISION item: a Stemmagraph data differentiator (pure genealogical statistics, without commercial features).
 
-## Anti-dup (diverifikasi PM 20 Okt, wake-74)
+## Anti-dup (verified by PM 20 Oct, wake-74)
 
-- grep siblingdeath, sibling_death, sexratio, sex_ratio, sexRatio di src/ dan server/ NIHIL.
-- v315, sibling death, sex ratio NIHIL di GOAL_HISTORY.md.
-- Modul U5 child-mortality.ts dan mortality-anomalies.ts (v314 in-flight) beda substantif: keduanya agregat person, bukan cluster lintas keluarga per tahun.
-- Kesimpulan: BERSIH, boleh disiapkan. Dispatch SERIAL pasca verdict v314 (anti double-dispatch, preseden v313).
+- grep siblingdeath, sibling_death, sexratio, sex_ratio, sexRatio in src/ and server/: NONE.
+- v315, sibling death, sex ratio: NONE in GOAL_HISTORY.md.
+- The U5 modules child-mortality.ts and mortality-anomalies.ts (v314 in flight) differ in substance: both are person aggregates, NOT a cross-family cluster per year.
+- Conclusion: CLEAN, may be prepared. SERIAL dispatch after the v314 verdict (anti double-dispatch, v313 precedent).
 
-## Scope (2 berkas BARU saja, plus kontrak ini)
+## Scope (2 NEW files only, plus this contract)
 
-1. src/lib/stats/sibling-death-clusters.ts (modul pure, tanpa I/O, tanpa import komersial).
-2. src/lib/stats/sibling-death-clusters.test.ts (vitest, 12 sampai 14 kasus).
+1. src/lib/stats/sibling-death-clusters.ts (pure module, no I/O, no commercial imports).
+2. src/lib/stats/sibling-death-clusters.test.ts (vitest, 12 to 14 cases).
 
-DILARANG menyentuh berkas lain. DILARANG mengubah lockfile. DILARANG merge sendiri ke develop.
+FORBIDDEN to touch other files. FORBIDDEN to change the lockfile. FORBIDDEN to self-merge into develop.
 
-## Spesifikasi perilaku (keputusan desain PM, preseden modul pure v307 sampai v314)
+## Behaviour specification (PM design decisions, pure module precedent v307 to v314)
 
-Input: array families { children: Array<{ deathDate: string | null }> }. Child tanpa deathDate diabaikan. Family tanpa cukup data tetap masuk array input, penanganan ada di logika hitung.
+Input: an array of families { children: Array<{ deathDate: string | null }> }. A child without a deathDate is ignored. A family without enough data still stays in the input array; the handling lives in the counting logic.
 
-Proses:
-1. Untuk tiap family, kumpulkan tahun kematian anak dari deathDate (parse ISO, ambil tahun). Child dengan deathDate null atau tidak valid diabaikan.
-2. Untuk tiap family dan tiap tahun, hitung jumlah anak yang meninggal di tahun itu. Family berkontribusi pada tahun Y hanya jika jumlah itu >= 2.
-3. Agregasi lintas family: per tahun Y, hitung distinct family yang memenuhi syarat langkah 2.
-4. Filter: hanya tahun dengan jumlah family >= minFamilies (default 2).
-5. Jika input kosong atau tidak ada tahun memenuhi syarat, hasil array kosong, JANGAN throw.
-6. Urutan hasil: year menaik (kronologis).
-7. Output per entri: { year: number; families: number } dengan families = jumlah distinct family.
+Process:
+1. For each family, collect the child death years from deathDate (parse the ISO value, take the year). A child with a null or invalid deathDate is ignored.
+2. For each family and each year, count the children who died that year. A family contributes to year Y only when that count is >= 2.
+3. Cross-family aggregation: per year Y, count the distinct families satisfying step 2.
+4. Filter: only years where the family count is >= minFamilies (default 2).
+5. When the input is empty or no year qualifies, the result is an empty array, do NOT throw.
+6. Result order: year ascending (chronological).
+7. Output per entry: { year: number; families: number } with families = the distinct family count.
 
-Parameter fungsi: computeSiblingDeathClusters(families, options?) dengan options.minFamilies default 2.
+Function parameters: computeSiblingDeathClusters(families, options?) with options.minFamilies default 2.
 
 ## Gates (mirror v312 v313 v314)
 
-- vitest dedikasi modul lulus penuh.
+- Dedicated vitest for the module fully passing.
 - npm run build rc 0.
 - tsc rc 0.
-- eslint rc 0 pada berkas baru.
-- Em dash nihil di semua berkas baru.
-- Lockfile tidak berubah.
-- Baseline 12 testfile fail warisan v303 tidak bertambah.
+- eslint rc 0 on the new files.
+- Em dash: NONE in every new file.
+- Lockfile unchanged.
+- The baseline of 12 failing test files inherited from v303 does not grow.
 
-## Parser strict
+## Strict parser
 
-deathDate tidak valid (bukan pola tanggal) dibiarkan diabaikan tanpa silent filter lintas record lain: abaikan hanya record itu, jangan gagalkan seluruh batch (koreksi QA v308: parser strict lempar Error untuk format yang jelas rusak pada field wajib; deathDate di sini opsional sehingga null sah, format rusak non-null diabaikan per record).
+An invalid deathDate (not a date pattern) is ignored per record without a silent filter across the other records: ignore only that record, never fail the whole batch (v308 QA correction: a strict parser throws Error for a clearly broken required field; here deathDate is optional so null is valid, and a broken non-null format is ignored per record).

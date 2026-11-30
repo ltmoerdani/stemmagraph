@@ -1,62 +1,62 @@
 /**
- * Guard polisemi terpusat untuk resolveAlias (v254).
+ * Central polysemy guard for resolveAlias (v254).
  *
- * Memblock frasa majemuk idiom, homograf non-relasi, dan turunan non-relasi
- * SEBELUM lookup map kekerabatan. Modul PURE: tanpa I/O, tanpa dependensi
- * jaringan atau storage, tanpa import modul lain.
+ * Blocks idiom compound phrases, non-relation homographs, and non-relation
+ * derivatives BEFORE the kinship map lookup. PURE module: no I/O, no network
+ * or storage dependency, no imports from other modules.
  *
- * Sumber frasa (pola dual-source gel26 gel27 rev 2, akses 15 Okt 2026):
+ * Phrase sources (dual-source pattern gel26 gel27 rev 2, accessed 15 Oct 2026):
  * KBBI III mirror kbbi.web.id plus Wiktionary ID via api.php revid.
- * Frasa putra mahkota, putri malu, putri boyongan nihil lema di KBBI
- * (mirror membalas landing page); putri malu terkunci Wiktionary ID
- * pageid 116302 revid 1268393 (Mimosa pudica, makna botani bukan relasi).
+ * The phrases putra mahkota, putri malu, putri boyongan have no KBBI lemma
+ * (the mirror replies with a landing page); putri malu is locked to Wiktionary ID
+ * pageid 116302 revid 1268393 (Mimosa pudica, a botanical meaning, not a relation).
  *
- * Struktur blacklist: const array, satu entri satu baris, mudah ditambah.
- * Menambah entri TIDAK mengubah total map (guard tidak menambah lema);
- * total map 140 sejak gel38 (lema ayah angkat; gel37 lema orang tua angkat,
- * gel36 lema anak asuh, gel35 lema orang tua asuh), blacklist 11 frasa.
+ * Blacklist structure: const array, one entry per line, easy to extend.
+ * Adding an entry does NOT change the map total (the guard adds no lemma);
+ * map total 140 as of gel38 (ayah angkat lemma; gel37 orang tua angkat lemma,
+ * gel36 anak asuh lemma, gel35 orang tua asuh lemma), blacklist 11 phrases.
  */
 
 /**
- * Blacklist frasa majemuk idiom dan turunan non-relasi.
- * Satu entri satu baris; tambah entri baru di baris terakhir.
+ * Blacklist of idiom compound phrases and non-relation derivatives.
+ * One entry per line; add new entries on the last line.
  */
 const POLISEMI_BLACKLIST: readonly string[] = [
-  // putra mahkota: KBBI nihil lema (mirror akses 15 Okt 2026); makna budaya
-  // istana, bukan istilah kekerabatan baku (putra sudah ada di map).
+  // putra mahkota: no KBBI lemma (mirror accessed 15 Oct 2026); court culture
+  // meaning, not a standard kinship term (putra is already in the map).
   'putra mahkota',
-  // putri malu: KBBI nihil lema (mirror balas landing page); Wiktionary ID
-  // pageid 116302 revid 1268393 = Mimosa pudica, makna botani.
+  // putri malu: no KBBI lemma (mirror replies with landing page); Wiktionary ID
+  // pageid 116302 revid 1268393 = Mimosa pudica, botanical meaning.
   'putri malu',
-  // putri boyongan: KBBI nihil lema (mirror balas landing page); idiom
-  // kebiasaan pindah-pindah, bukan relasi kekerabatan.
+  // putri boyongan: no KBBI lemma (mirror replies with landing page); idiom
+  // for a habit of moving around, not a kinship relation.
   'putri boyongan',
-  // berputra: turunan verba (meN- + putra), bukan lemma nomina relasi;
-  // guard polisemi putra di kinship-aliases sudah menandai turunan ini.
+  // berputra: verb derivative (meN- + putra), not a relation noun lemma;
+  // the putra polysemy guard in kinship-aliases already flags this derivative.
   'berputra',
-  // berputri: turunan verba (meN- + putri), pola berputra.
+  // berputri: verb derivative (meN- + putri), following the berputra pattern.
   'berputri',
-  // cicit2: homograf KBBI III ci·cit2 onomatope tiruan bunyi tikus dan
-  // anak burung; relasi pakai ci·cit1 (key cicit sudah ada di map).
+  // cicit2: KBBI III homograph ci·cit2, onomatopoeia imitating the sound of mice
+  // and baby birds; the relation uses ci·cit1 (the cicit key is already in the map).
   'cicit2',
-  // canggah1: homograf KBBI III cang·gah1 galah atau dahan bercabang
-  // (senjata tradisional); relasi pakai KBBI VI cang.gah2 (key canggah).
+  // canggah1: KBBI III homograph cang·gah1, a pole or branching bough
+  // (traditional weapon); the relation uses KBBI VI cang.gah2 (key canggah).
   'canggah1',
-  // bebuyutan: idiom berlangsung lama turun-temurun, bukan relasi
-  // per-orang; entri buyut di map tidak tersentuh.
+  // bebuyutan: idiom meaning lasting across generations, not a per-person
+  // relation; the buyut entry in the map is untouched.
   'bebuyutan',
-  // berabang: turunan ber- dari abang (gel28), bukan lemma nomina relasi;
-  // mirror KBBI III abang bagian turunan ber-a-bang v (mempunyai abang;
-  // menyebut dengan sebutan abang), Wiktionary ID bagian Turunan berabang.
+  // berabang: ber- derivative of abang (gel28), not a relation noun lemma;
+  // KBBI III mirror abang, derivative section ber-a-bang v (to have an elder brother;
+  // to address as elder brother), Wiktionary ID section Derivative berabang.
   'berabang',
-  // mengasuh: turunan verba meN- dari asuh pola berputra berputri berabang, bukan lemma nomina relasi (gel35).
+  // mengasuh: meN- verb derivative of asuh following the berputra berputri berabang pattern, not a relation noun lemma (gel35).
   'mengasuh',
-  // mengangkat: turunan verba meN- dari angkat pola berputra mengasuh, bukan lemma nomina relasi (gel37);
-  // frasa sah di map hanyalah orang tua angkat (nomina, KBBI VI), verba mengangkat bukan relasi.
+  // mengangkat: meN- verb derivative of angkat following the berputra mengasuh pattern, not a relation noun lemma (gel37);
+  // the only valid phrase in the map is orang tua angkat (noun, KBBI VI), the verb mengangkat is not a relation.
   'mengangkat',
 ]
 
-/** Normalisasi frasa lokal, semantik sama dengan normalize kinship-aliases: trim, lowercase, buang titik tengah, rapat spasi. */
+/** Local phrase normalization, same semantics as normalize in kinship-aliases: trim, lowercase, strip middle dot, collapse spaces. */
 function normalizePhrase(phrase: string): string {
   return phrase
     .trim()
@@ -66,8 +66,8 @@ function normalizePhrase(phrase: string): string {
 }
 
 /**
- * Guard polisemi: kembalikan frasa ternormalisasi bila lolos, atau null
- * bila frasa termasuk blacklist polisemi. Fungsi PURE.
+ * Polysemy guard: return the normalized phrase when it passes, or null
+ * when the phrase is in the polysemy blacklist. PURE function.
  */
 export function polisemiGuard(phrase: string): string | null {
   const key = normalizePhrase(phrase)

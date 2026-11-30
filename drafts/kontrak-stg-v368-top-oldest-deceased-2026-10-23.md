@@ -1,58 +1,58 @@
-# KONTRAK STG-V368-TOP-OLDEST-DECEASED (FASE I, PURE)
+# CONTRACT STG-V368-TOP-OLDEST-DECEASED (PHASE I, PURE)
 
-Tanggal kukuh: 23 Okt 2026, 02:0x WIB (PM Ardi, wake-130)
-Project: Stemmagraph. Item vision: statistik pohon (pilar riset 4, arsip jangkar webtrees-statistics).
-Status: fase i modul pure tanpa I/O, tanpa wiring UI. Pola mirror v301 oldest-living.
-Catatan anti-dup: kandidat lama cumulative-births-by-decade GUGUR wake-130, sudah tercover v352 (computeCumulativeBirthsByDecade di births-by-decade.ts, verifikasi first-hand PM). top-oldest-deceased nihil di develop (git grep oldest-deceased/OldestDeceased/topOldestDeceased = kosong). age-at-death.ts = distribusi umur, beda fungsi dari ranking ini.
+Lock date: 23 Oct 2026, 02:0x WIB (PM Ardi, wake-130)
+Project: Stemmagraph. Vision item: tree statistics (research pillar 4, webtrees-statistics anchor archive).
+Status: phase i pure module without I/O, without UI wiring. Mirror of the v301 oldest-living pattern.
+Anti-dup note: the older candidate cumulative-births-by-decade was RETIRED at wake-130, already covered by v352 (computeCumulativeBirthsByDecade in births-by-decade.ts, first-hand PM verification). top-oldest-deceased: NONE in develop (git grep oldest-deceased/OldestDeceased/topOldestDeceased = empty). age-at-death.ts = an age distribution, a different function from this ranking.
 
-## JANGKAR (terverifikasi first-hand PM wake-130)
+## ANCHOR (verified first-hand by PM wake-130)
 
-Modul rujukan: magicsunday/webtrees-statistics wt_statistic.php baris 783:
-- getTopOldestDeceased(int $limit): array, Top-N anggota meninggal tertua, tiap baris XREF, display name, umur dalam tahun penuh. Repository: lifeSpanRepository::topOldestDeceased.
-- Rujukan pola, bukan salinan kode.
+Reference module: magicsunday/webtrees-statistics wt_statistic.php line 783:
+- getTopOldestDeceased(int $limit): array, the Top-N oldest deceased members, each row carrying the XREF, display name, and age in full years. Repository: lifeSpanRepository::topOldestDeceased.
+- A pattern reference, NOT a code copy.
 
-## SCOPE (2 berkas baru saja)
+## SCOPE (2 new files only)
 
 1. src/lib/stats/top-oldest-deceased.ts
 2. src/lib/stats/top-oldest-deceased.test.ts
 
-DILARANG menyentuh berkas lain. DILARANG merge sendiri ke develop.
+Touching other files is FORBIDDEN. Self-merging into develop is FORBIDDEN.
 
-## SPESIFIKASI
+## SPECIFICATION
 
-- Nama fungsi: computeTopOldestDeceased(members, topN = 10).
-- Input abstrak: array entri { id: string, birthDate: string | null, deathDate: string | null, isAlive: boolean }.
-- Kandidat: isAlive false DAN birthDate terparse valid DAN deathDate terparse valid. Entri dengan birthDate atau deathDate null, format salah, atau tanggal kalender invalid DIKECUALIKAN tanpa throw (konsisten pola v301 oldest-living).
-- Parser strict YYYY-MM-DD pola v301: regex 4-2-2 digit, validasi kalender Gregorian termasuk kabisat (1900-02-29 ditolak, 2000-02-29 valid), trim, tanpa fallback format lain.
-- Umur kematian = tahun penuh anniversary-aware antara lahir dan meninggal: death.y - birth.y, dikurangi 1 bila ulang tahun belum tercapai pada tanggal kematian; ulang tahun tepat tanggal kematian = usia baru tercapai. Komponen tanggal dibaca dari hasil parser lokal (bukan Date), jadi bebas zona waktu.
-- Urutan: ageYears DESC, tie birthDate ASC (lebih tua lahir duluan), lalu id ASC leksikograf.
-- topN default 10; topN <= 0 menghasilkan array kosong; topN memotong hasil.
+- Function name: computeTopOldestDeceased(members, topN = 10).
+- Abstract input: an array of entries { id: string, birthDate: string | null, deathDate: string | null, isAlive: boolean }.
+- Candidate: isAlive false AND a validly parsed birthDate AND a validly parsed deathDate. Entries with a null birthDate or deathDate, a wrong format, or a calendar-invalid date are EXCLUDED without throw (consistent with the v301 oldest-living pattern).
+- Strict YYYY-MM-DD parser, v301 pattern: a 4-2-2 digit regex, Gregorian calendar validation including leap years (1900-02-29 rejected, 2000-02-29 valid), trim, no fallback to other formats.
+- Age at death = full anniversary-aware years between birth and death: death.y - birth.y, minus 1 when the birthday has not yet been reached on the death date; a birthday exactly on the death date means the new age is reached. The date components are read from the local parser result (NOT Date), so it is timezone free.
+- Ordering: ageYears DESC, tie birthDate ASC (born earlier first), then id ASC lexicographic.
+- topN default 10; topN <= 0 returns an empty array; topN truncates the result.
 - Output: Array<{ id: string, ageYears: number }>.
-- Deterministik: nihil randomness, nihil Date.now/new Date di jalur data (tidak butuh parameter now karena rentang lahir-meninggal self-contained). Tanpa import apa pun, tanpa I/O, tanpa fetch, nihil dependency baru. Add-only.
-- PURE CORE: dilarang kode komersial apa pun.
+- Deterministic: NO randomness, NO Date.now/new Date on the data path (no now parameter needed because the birth-death range is self-contained). No imports at all, no I/O, no fetch, NO new dependency. Add-only.
+- PURE CORE: any commercial code is forbidden.
 
-## TEST (vitest, dedikasi, minimal 14 kasus)
+## TESTS (vitest, dedicated, at least 14 cases)
 
-1. Array kosong menghasilkan array kosong tanpa throw.
-2. Satu entri meninggal valid: satu baris id + ageYears benar.
-3. Peringkat ageYears DESC meski input acak.
-4. topN memotong hasil.
-5. topN = 0 dan topN negatif menghasilkan array kosong.
-6. Entri isAlive true dikecualikan.
-7. birthDate null dikecualikan; deathDate null dikecualikan.
-8. Format invalid (abc, 1952/03/10, 1952-3-10) dikecualikan tanpa throw.
-9. Tanggal kalender invalid dikecualikan: 1900-02-29 ditolak, 2000-02-29 valid.
-10. Tie ageYears: urut birthDate ASC.
-11. Tie ageYears dan birthDate: urut id ASC leksikograf.
-12. Anniversary tepat tanggal kematian: usia baru tercapai (mis. lahir 1950-03-10, meninggal 2020-03-10, umur 70).
-13. Ulang tahun belum lewat pada tanggal kematian: usia minus satu.
-14. Umur 0: lahir dan meninggal tahun sama sebelum ulang tahun.
-15. Determinisme: dua urutan input berbeda menghasilkan output identik.
+1. An empty array yields an empty array without throw.
+2. One valid deceased entry: one row with the right id + ageYears.
+3. Ranking by ageYears DESC even with a shuffled input.
+4. topN truncates the result.
+5. topN = 0 and a negative topN yield an empty array.
+6. Entries with isAlive true are excluded.
+7. A null birthDate is excluded; a null deathDate is excluded.
+8. An invalid format (abc, 1952/03/10, 1952-3-10) is excluded without throw.
+9. Calendar-invalid dates are excluded: 1900-02-29 rejected, 2000-02-29 valid.
+10. ageYears tie: ordered by birthDate ASC.
+11. A tie on ageYears and birthDate: ordered by id ASC lexicographic.
+12. Birthday exactly on the death date: the new age is reached (e.g. born 1950-03-10, died 2020-03-10, age 70).
+13. Birthday not yet reached on the death date: the age minus one.
+14. Age 0: born and died in the same year before the birthday.
+15. Determinism: two different input orders produce an identical output.
 
-## GIT (WAJIB)
+## GIT (MANDATORY)
 
-1. git checkout develop && git pull origin develop di /home/zeroclaw/projects/stemmagraph
-2. Buat branch improve/stg-v368-top-oldest-deceased DARI develop
-3. Kerjakan sesuai AC, commit granular, PUSH per komit ke origin
-4. Sebelum selesai: git merge develop ke branch, resolve konflik, push
-5. Lapor: repo, nama branch, file diubah, hasil verifikasi lokal
+1. git checkout develop && git pull origin develop in /home/zeroclaw/projects/stemmagraph
+2. Create the branch improve/stg-v368-top-oldest-deceased FROM develop
+3. Work per the AC, granular commits, PUSH every commit to origin
+4. Before finishing: git merge develop into the branch, resolve conflicts, push
+5. Report: repo, branch name, files changed, local verification results

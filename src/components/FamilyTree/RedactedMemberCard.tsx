@@ -1,10 +1,10 @@
 /**
- * Kartu read-only khusus anggota ter-redaksi name-only (fase ii).
+ * Read-only card dedicated to name-only redacted members (phase ii).
  *
- * Kontrak v261-ii: NOL <img>, NOL photoUrl, NOL ikon gender biner, NOL tombol
- * edit. Klik maksimal membuka panel detail nama. Kartu tetap menampilkan
- * keberadaan anggota (preseden Gramps Web silhouette, konsisten desain
- * v261-i: redaksi data, bukan penghapusan entri).
+ * v261-ii contract: ZERO <img>, ZERO photoUrl, ZERO binary gender icon, ZERO edit
+ * button. A click at most opens the name detail panel. The card still shows the
+ * member's existence (Gramps Web silhouette precedent, consistent design
+ * v261-i: data redaction, not entry removal).
  */
 
 import React from 'react';

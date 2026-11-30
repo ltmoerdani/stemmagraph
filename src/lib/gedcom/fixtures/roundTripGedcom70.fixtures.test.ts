@@ -1,9 +1,9 @@
-// Test round-trip GEDCOM 7.0 atas fixture 11 kelas kasus (v118-a).
+// GEDCOM 7.0 round-trip test over the 11 case-class fixtures (v118-a).
 //
-// Pendekatan: parser-serializer baris minimal yang hanya dipakai di berkas
-// ini. Dokumen diurai menjadi pohon node, diserialisasi kembali, lalu
-// dibandingkan byte-exact dengan fixture aslinya. Invariant semantik per
-// kelas kasus ditegakkan terpisah dari perbandingan byte.
+// Approach: a minimal line parser-serializer used only in this file
+// itself. The document is parsed into a node tree, re-serialized, then
+// compared byte-exactly with the original fixture. Per-class semantic
+// invariants are enforced separately from the byte comparison.
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -61,19 +61,19 @@ function payloadOf(lines: GedLine[], tag: string): string[] {
 
 function fixtureById(id: string): RoundTripFixture {
   const found = ROUND_TRIP_FIXTURES.find((item) => item.id === id)
-  expect(found, `fixture ${id} harus ada`).toBeDefined()
+  expect(found, `fixture ${id} must exist`).toBeDefined()
   return found as RoundTripFixture
 }
 
 describe('fixture suite round-trip GEDCOM 7.0', () => {
-  it('mencakup tepat 11 kelas kasus dengan id unik', () => {
+  it('covers exactly 11 case classes with unique ids', () => {
     expect(ROUND_TRIP_FIXTURES).toHaveLength(JUMLAH_KELAS_KASUS)
     expect(ROUND_TRIP_FIXTURES).toHaveLength(11)
     const ids = ROUND_TRIP_FIXTURES.map((item) => item.id)
     expect(new Set(ids).size).toBe(11)
   })
 
-  it('setiap fixture berawalan HEAD GEDC 7.0 dan diakhiri TRLR', () => {
+  it('every fixture starts with HEAD GEDC 7.0 and ends with TRLR', () => {
     for (const fixture of ROUND_TRIP_FIXTURES) {
       const lines = parseDocument(fixture.gedcom)
       expect(lines[0]?.tag).toBe('HEAD')
@@ -83,14 +83,14 @@ describe('fixture suite round-trip GEDCOM 7.0', () => {
     }
   })
 
-  it('round-trip byte-exact untuk seluruh fixture', () => {
+  it('byte-exact round trip for every fixture', () => {
     for (const fixture of ROUND_TRIP_FIXTURES) {
       const reparsed = serializeDocument(parseDocument(fixture.gedcom))
       expect(reparsed, `round-trip ${fixture.id}`).toBe(fixture.gedcom)
     }
   })
 
-  it('setiap invariant fixture tetap ada setelah round-trip', () => {
+  it('every fixture invariant survives the round trip', () => {
     for (const fixture of ROUND_TRIP_FIXTURES) {
       const reparsed = serializeDocument(parseDocument(fixture.gedcom))
       for (const invariant of fixture.invariant) {
@@ -100,7 +100,7 @@ describe('fixture suite round-trip GEDCOM 7.0', () => {
   })
 })
 
-describe('kelas kasus tanggal GEDCOM 7', () => {
+describe('GEDCOM 7 date case classes', () => {
   const kasusTanggal: Array<[string, string]> = [
     ['date-eksak', '2 OCT 1889'],
     ['date-from-to', 'FROM 1900 TO 1910'],
@@ -110,13 +110,13 @@ describe('kelas kasus tanggal GEDCOM 7', () => {
     ['date-est', 'EST 1885'],
   ]
 
-  it.each(kasusTanggal)('%s mempertahankan payload DATE %s', (id, tanggal) => {
+  it.each(kasusTanggal)('%s preserves the DATE payload %s', (id, tanggal) => {
     const fixture = fixtureById(id)
     const lines = parseDocument(fixture.gedcom)
     expect(payloadOf(lines, 'DATE')).toEqual([tanggal])
   })
 
-  it('phrase utuh dipertahankan apa adanya di dalam kurung', () => {
+  it('the phrase is preserved as-is inside the parentheses', () => {
     const fixture = fixtureById('date-phrase')
     const lines = parseDocument(fixture.gedcom)
     const phrase = payloadOf(lines, 'DATE')[0]
@@ -126,16 +126,16 @@ describe('kelas kasus tanggal GEDCOM 7', () => {
   })
 })
 
-describe('kelas kasus SEX M/F/X/U', () => {
-  it('menyediakan tepat empat nilai SEX sesuai spek GEDCOM 7', () => {
+describe('SEX M/F/X/U case class', () => {
+  it('provides exactly four SEX values per the GEDCOM 7 spec', () => {
     const fixture = fixtureById('sex-mf-x-u')
     const lines = parseDocument(fixture.gedcom)
     expect(payloadOf(lines, 'SEX')).toEqual(['M', 'F', 'X', 'U'])
   })
 })
 
-describe('kelas kasus @VOID@ CONT/CONC', () => {
-  it('merekonstruksi teks NOTE dengan CONT sebagai baris baru dan CONC tersambung', () => {
+describe('@VOID@ CONT/CONC case class', () => {
+  it('rebuilds NOTE text with CONT as newlines and CONC joined', () => {
     const fixture = fixtureById('void-cont-conc')
     const lines = parseDocument(fixture.gedcom)
     expect(payloadOf(lines, 'NOTE')).toEqual(['amanat @VOID@ dipertah'])
@@ -152,8 +152,8 @@ describe('kelas kasus @VOID@ CONT/CONC', () => {
   })
 })
 
-describe('kelas kasus FAMC dua level plus CHIL kronologis', () => {
-  it('individu level dua terhubung ke FAMC kakek-nenek dan FAMS anak', () => {
+describe('FAMC two levels plus chronological CHIL case class', () => {
+  it('the two-level individual links to the grandparents FAMC and the child FAMS', () => {
     const fixture = fixtureById('famc-dua-level-chil-kronologis')
     const lines = parseDocument(fixture.gedcom)
 
@@ -173,18 +173,18 @@ describe('kelas kasus FAMC dua level plus CHIL kronologis', () => {
       }
     }
 
-    // Level satu: anak pertama dan kedua lahir di FAM kakek-nenek (@F2@).
+    // Level one: the first and second child are born in the grandparents FAM (@F2@).
     expect(famcPerIndi.get('@I3@')).toEqual(['@F2@'])
     expect(famcPerIndi.get('@I4@')).toEqual(['@F2@'])
-    // Keduanya melanjutkan garis lewat FAM inti (@F1@).
+    // Both continue the line through the core FAM (@F1@).
     expect(famsPerIndi.get('@I3@')).toEqual(['@F1@'])
     expect(famsPerIndi.get('@I4@')).toEqual(['@F1@'])
-    // Level dua: cucu terhubung ke FAM orang tua saja.
+    // Level two: the grandchild links only to the parents FAM.
     expect(famcPerIndi.get('@I5@')).toEqual(['@F1@'])
     expect(famsPerIndi.get('@I5@')).toBeUndefined()
   })
 
-  it('urutan CHIL pada FAM kakek-nenek kronologis sesuai tanggal lahir', () => {
+  it('CHIL order in the grandparents FAM is chronological by birth date', () => {
     const fixture = fixtureById('famc-dua-level-chil-kronologis')
     const lines = parseDocument(fixture.gedcom)
 
@@ -218,7 +218,7 @@ describe('kelas kasus FAMC dua level plus CHIL kronologis', () => {
       }
     }
 
-    // FAM inti (@F1@) membawakan cucu, FAM kakek-nenek (@F2@) dua anak.
+    // The core FAM (@F1@) carries the grandchild, the grandparents FAM (@F2@) two children.
     expect(chilPerFam.get('@F1@')).toEqual(['@I5@'])
     expect(chilPerFam.get('@F2@')).toEqual(['@I3@', '@I4@'])
     const lahirPertama = lahirPerIndi.get('@I3@') ?? ''
@@ -229,12 +229,12 @@ describe('kelas kasus FAMC dua level plus CHIL kronologis', () => {
   })
 })
 
-describe('kelas kasus FAMS/FAMC back-reference dua arah', () => {
-  it('setiap referensi INDI ke FAM berpasangan dengan referensi FAM ke INDI', () => {
+describe('FAMS/FAMC two-way back-reference case class', () => {
+  it('every INDI-to-FAM reference is paired with a FAM-to-INDI reference', () => {
     const fixture = fixtureById('fams-famc-dua-arah')
     const lines = parseDocument(fixture.gedcom)
 
-    // Kumpulkan dua arah: INDI -> FAM (FAMS/FAMC) dan FAM -> INDI (HUSB/WIFE/CHIL).
+    // Collect both directions: INDI -> FAM (FAMS/FAMC) and FAM -> INDI (HUSB/WIFE/CHIL).
     const indiKeFam = new Set<string>()
     const famKeIndi = new Set<string>()
     let recordXref: string | null = null
@@ -256,7 +256,7 @@ describe('kelas kasus FAMS/FAMC back-reference dua arah', () => {
 
     expect(indiKeFam).toEqual(new Set(['@I1@>@F1@', '@I2@>@F1@', '@I3@>@F1@']))
     expect(famKeIndi).toEqual(new Set(['@I1@>@F1@', '@I2@>@F1@', '@I3@>@F1@']))
-    // Dua arah simetris: himpunan sama persis.
+    // Two-way symmetric: the sets are exactly equal.
     expect([...famKeIndi].sort()).toEqual([...indiKeFam].sort())
   })
 })

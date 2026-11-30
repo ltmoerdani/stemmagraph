@@ -1,18 +1,18 @@
-# KONTRAK v301-STG-OLDEST-LIVING FASE I (PURE)
+# CONTRACT v301-STG-OLDEST-LIVING PHASE I (PURE)
 
-Project: Stemmagraph. Cabang: improve/stg-v301-oldest-living (dari origin/develop 1bd0558). Executor: fullstack (Raka). QA R1 oleh PM pasca push stabil atau ambang salvase 75 menit tanpa push. DILARANG merge sendiri.
+Project: Stemmagraph. Branch: improve/stg-v301-oldest-living (from origin/develop 1bd0558). Executor: fullstack (Raka). QA R1 by PM once the push is stable, or the 75-minute salvage threshold without a push. Self-merge is FORBIDDEN.
 
-## Scope TEPAT 2 berkas BARU
+## Scope EXACTLY 2 NEW files
 
-1. src/lib/stats/oldest-living.ts: modul pure, NOL import eksternal, NOL import dari src lain.
-2. src/lib/stats/oldest-living.test.ts: vitest, MINIMAL 12 kasus eksplisit.
+1. src/lib/stats/oldest-living.ts: pure module, NOL external imports, NOL imports from other src files.
+2. src/lib/stats/oldest-living.test.ts: vitest, MINIMUM 12 explicit cases.
 
-## API wajib
+## MANDATORY API
 
 ```ts
 export interface OldestLivingMember {
   id: string
-  birthDate: string | null   // YYYY-MM-DD, pola parser strict living-stats
+  birthDate: string | null   // YYYY-MM-DD, strict living-stats parser pattern
   isAlive: boolean
 }
 export interface OldestLivingEntry {
@@ -22,26 +22,26 @@ export interface OldestLivingEntry {
 export function computeOldestLiving(
   members: OldestLivingMember[],
   topN?: number,   // default 10
-  now?: Date,      // default new Date(), diinjeksi demi determinisme
+  now?: Date,      // default new Date(), injected for determinism
 ): OldestLivingEntry[]
 ```
 
 ## AC
 
-1. Kandidat = isAlive true DAN birthDate tidak null dan terparse valid kalender (parser strict YYYY-MM-DD, tolak 2026-02-30 dan format lain, pola living-stats.ts baris 61 Ymd).
-2. Umur = penuh tahun anniversary-aware: tahun(now) minus tahun(lahir), dikurangi 1 bila ulang tahun belum lewat tahun ini (banding bulan lalu hari). Kasus tepat ulang tahun masuk usia baru.
-3. Urutan: ageYears DESC, tie-break birthDate ASC (lebih tua lahir duluan), lalu id ASC leksikograf. Deterministik penuh.
-4. topN default 10; topN <= 0 menghasilkan array kosong; topN memotong hasil.
-5. Tanpa side effect, tanpa Date.now() langsung di dalam fungsi (now diinjeksi atau default satu kali di awal).
+1. Candidate = isAlive true AND birthDate NOT null and parsed as a valid calendar date (strict YYYY-MM-DD parser, rejects 2026-02-30 and other formats, living-stats.ts pattern line 61 Ymd).
+2. Age = full years, anniversary-aware: year(now) minus year(birth), minus 1 when the birthday has not yet passed this year (compare month, then day). A case exactly on the birthday counts as the new age.
+3. Ordering: ageYears DESC, tie-break birthDate ASC (born earlier first), then id ASC lexicographic. Fully deterministic.
+4. topN default 10; topN <= 0 returns an empty array; topN truncates the result.
+5. No side effects, no direct Date.now() inside the function (now is injected or defaulted once at the top).
 
-## Kasus uji wajib (min 12)
+## MANDATORY test cases (min 12)
 
-Kosong; semua meninggal; birthDate null dikecualikan; birthDate invalid dikecualikan; umur tepat ulang tahun; belum ulang tahun (minus 1); kabisat 29 Feb lahir; urutan DESC; tie umur diecah tanggal lahir; tie penuh dipecah id; topN default 10 dengan 12 kandidat; topN 0 dan negatif kosong; topN 1.
+Empty; all deceased; birthDate null excluded; birthDate invalid excluded; age exactly on the birthday; birthday not yet reached (minus 1); leap 29 Feb birth; DESC ordering; equal age split by birth date; full tie split by id; topN default 10 with 12 candidates; topN 0 and negative return empty; topN 1.
 
-## Larangan
+## Prohibitions
 
-Sentuh file lain, family-graph, living-stats existing, schema, storage, server, StatsSidebar, lockfile. Wiring UI dan label i18n FASE II terpisah. Addendum privasi fase wiring: endpoint fase ii wajib gate member-only (jangkar webtrees Auth::isMember pada varian alive, evidence wake-52) dan data living tunduk privacyStatus.
+Do not touch other files, family-graph, the existing living-stats, schema, storage, server, StatsSidebar, lockfile. UI wiring and i18n labels are PHASE II, separate. Privacy addendum for the wiring phase: the phase ii endpoint MUST be gated member-only (webtrees anchor Auth::isMember on the alive variant, evidence wake-52) and living data is subject to privacyStatus.
 
 ## Gates (mirror v300)
 
-npm ci; npm run build rc 0 SEBELUM vitest; tsc rc 0; eslint rc 0; vitest dedikasi 12+ lulus; regresi src/lib/genealogy 2106/2106 nihil; em dash 0 di seluruh diff; guard pure core 0 hit. Commit granular min 2 (modul lalu test) dan push origin cabang.
+npm ci; npm run build rc 0 BEFORE vitest; tsc rc 0; eslint rc 0; dedicated vitest 12+ passing; regression of src/lib/genealogy 2106/2106 with NO failures; em dash 0 across the whole diff; pure core guard 0 hits. Granular commits, min 2 (module then test), and push origin branch.

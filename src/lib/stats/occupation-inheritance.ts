@@ -1,47 +1,46 @@
 /**
- * Occupation inheritance (v348 fase i): modul PURE untuk aliran
- * profesi parent ke anak, pilar statistik keluarga VISION-stemmagraph.
- * Jangkar: Statistic.php getOccupationInheritance() baris 1240 sampai
- * 1243, delegasi OccupationInheritanceRepository::occupationInheritance(),
- * payload SankeyFlowsPayload parent ke anak (tab Overview, Sankey
- * parent -> child occupation). Simetris dengan modul top-occupations
- * v333 untuk normalisasi label. Rujukan pola, bukan salinan kode.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa fs: murni
- * transformasi array menjadi angka.
+ * Occupation inheritance (v348 phase i): pure module for the flow of
+ * profession from parent to child, family statistics pillar of
+ * VISION-stemmagraph. Anchor: Statistic.php getOccupationInheritance() lines
+ * 1240 to 1243, delegating to
+ * OccupationInheritanceRepository::occupationInheritance(), a
+ * SankeyFlowsPayload from parent to child (Overview tab, Sankey parent ->
+ * child occupation). Symmetric with the top-occupations v333 module for label
+ * normalization. Pattern reference, not a code copy. No server/ imports, no
+ * prisma, no fetch, no fs: a pure transformation of an array into numbers.
  *
- * Kontrak: computeOccupationInheritance(records) menerima daftar entri
- * SATU PER ANAK { childId, childProfession, fatherProfession,
- * motherProfession }. Satu anak menghasilkan SATU flow untuk SETIAP
- * parent yang profession-nya valid, jadi anak dengan ayah dan ibu
- * berprofesi menyumbang dua flow sekaligus. Anak tanpa profession
- * valid DIBUANG (mengikuti jangkar: flow butuh dua ujung). Anak
- * berprofesi tanpa satu pun parent berprofesi tidak berkontribusi.
+ * Contract: computeOccupationInheritance(records) accepts a list with ONE
+ * entry PER CHILD { childId, childProfession, fatherProfession,
+ * motherProfession }. One child produces ONE flow for EACH parent whose
+ * profession is valid, so a child with a father and a mother in a profession
+ * contributes two flows at once. A child without a valid profession is
+ * DROPPED (following the anchor: a flow needs two ends). A child with a
+ * profession and no parent with a profession contributes nothing.
  *
- * Normalisasi label pola v333: trim, lowercase, collapse whitespace
- * beruntun jadi satu spasi. Profession null, string kosong, atau
- * whitespace saja = tidak valid. Flow like-to-like (farmer ke
- * farmer) TETAP SAH, konsisten semantik Sankey.
+ * Label normalization pattern v333: trim, lowercase, collapse consecutive
+ * whitespace into one space. A profession that is null, an empty string, or
+ * whitespace only = invalid. A like-to-like flow (farmer to farmer) stays
+ * VALID, consistent with Sankey semantics.
  *
  * Output:
- *   flows: array { from, to, count } dari profession parent ke
- *   profession anak, urut count DESC lalu tie from ASC lalu to ASC;
- *   totalFlows: jumlah count semua flows;
- *   childrenWithFlow: jumlah anak (entri) yang menyumbang minimal
- *   satu flow;
- *   childrenExcluded: jumlah anak (entri) yang dibuang.
+ *   flows: array { from, to, count } from the parent profession to the child
+ *   profession, ordered count DESC then tie from ASC then to ASC;
+ *   totalFlows: sum of count across all flows;
+ *   childrenWithFlow: number of children (entries) contributing at least one
+ *   flow;
+ *   childrenExcluded: number of children (entries) dropped.
  *
- * Parsing strict ber-index pola v333/v344/v346/v347 (prefiks
- * occupation-inheritance): records bukan array, entri bukan objek,
- * childId bukan string, childId string kosong, childProfession/
- * fatherProfession/motherProfession tipe salah (bukan string dan
- * bukan null) DILEMPAR Error ber-index, bukan difilter diam-diam.
- * childId duplikat lintas entri TIDAK didedupe: setiap entri
- * dianggap independen dan tetap dihitung, konsisten v344 v346 v347.
+ * Strict indexed parsing pattern v333/v344/v346/v347 (prefix
+ * occupation-inheritance): records not an array, entry not an object, childId
+ * not a string, childId an empty string,
+ * childProfession/fatherProfession/motherProfession of the wrong type (not a
+ * string and not null) all THROW an indexed Error instead of being silently
+ * filtered. Duplicate childId across entries is NOT deduped: every entry is
+ * treated independently and still counts, consistent with v344 v346 v347.
  *
- * Deterministik: akumulasi count per pasangan (from, to) di Map lalu
- * diurut count DESC, from ASC, to ASC, sehingga urutan input tidak
- * memengaruhi isi output. Nihil randomness, nihil jam sistem, nihil
- * I/O di jalur data.
+ * Deterministic: counts accumulate per (from, to) pair in a Map then sort by
+ * count DESC, from ASC, to ASC, so input order does not affect the output
+ * content. No randomness, no system clock, no I/O on the data path.
  */
 
 export interface OccupationInheritanceRecord {
@@ -67,16 +66,16 @@ export interface OccupationInheritanceResult {
 const ERROR_PREFIX = 'occupation-inheritance'
 
 /**
- * Normalisasi case-folded pola v333: trim, lowercase, collapse
- * whitespace beruntun jadi satu spasi.
+ * Normalize case-folded per the v333 pattern: trim, lowercase, collapse
+ * consecutive whitespace into a single space.
  */
 function normalizeProfession(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
 /**
- * Profession valid = string yang setelah normalisasi tidak kosong.
- * Kembalikan bentuk ternormalisasi, atau null bila tidak valid.
+ * A valid profession = a string that is non-empty after normalization.
+ * Returns the normalized form, or null when invalid.
  */
 function normalizeValidProfession(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
@@ -85,8 +84,8 @@ function normalizeValidProfession(raw: unknown): string | null {
 }
 
 /**
- * Field profession boleh string atau null saja; bentuk lain LEMPAR
- * Error ber-index, tidak pernah silent-filter.
+ * The profession field may only be a string or null; any other shape THROWS
+ * an indexed Error, never a silent filter.
  */
 function assertOptionalProfession(
   raw: unknown,
@@ -95,12 +94,12 @@ function assertOptionalProfession(
 ): void {
   if (raw !== null && typeof raw !== 'string') {
     throw new Error(
-      `${ERROR_PREFIX}: entri index ${index} ${field} harus string atau null`,
+      `${ERROR_PREFIX}: entry at index ${index} ${field} must be a string or null`,
     )
   }
 }
 
-/** Tambah satu flow dari from ke to di Map bersarang. */
+/** Add one flow from -> to in the nested Map. */
 function addFlow(
   flowCounts: Map<string, Map<string, number>>,
   from: string,
@@ -115,9 +114,9 @@ function addFlow(
 }
 
 /**
- * Ratakan Map bersarang jadi array flow lalu urut count DESC,
- * tie from ASC, tie to ASC. Pasangan (from, to) unik sehingga
- * hasil deterministik penuh.
+ * Flatten the nested Map into a flow array then sort count DESC, tie from
+ * ASC, tie to ASC. The (from, to) pairs are unique so the result is fully
+ * deterministic.
  */
 function flattenSortedFlows(
   flowCounts: Map<string, Map<string, number>>,
@@ -140,7 +139,7 @@ export function computeOccupationInheritance(
   records: unknown,
 ): OccupationInheritanceResult {
   if (!Array.isArray(records)) {
-    throw new Error(`${ERROR_PREFIX}: input records harus array`)
+    throw new Error(`${ERROR_PREFIX}: input records must be an array`)
   }
 
   const flowCounts = new Map<string, Map<string, number>>()
@@ -149,17 +148,17 @@ export function computeOccupationInheritance(
 
   records.forEach((entry, index) => {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} bukan objek`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} is not an object`)
     }
     const record = entry as Record<string, unknown>
     if (typeof record.childId !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} childId harus string`,
+        `${ERROR_PREFIX}: entry at index ${index} childId must be a string`,
       )
     }
     if (record.childId.length === 0) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} childId tidak boleh string kosong`,
+        `${ERROR_PREFIX}: entry at index ${index} childId must not be an empty string`,
       )
     }
     assertOptionalProfession(record.childProfession, index, 'childProfession')

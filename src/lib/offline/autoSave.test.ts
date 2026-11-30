@@ -76,7 +76,7 @@ describe('subscribeAutoSave', () => {
     vi.useRealTimers();
   });
 
-  it('debounce: dua perubahan beruntun memicu tepat satu panggilan setelah 1500ms', () => {
+  it('debounce: two changes in a row trigger exactly one call after 1500ms', () => {
     const unsub = subscribeAutoSave();
 
     setFamilyState({ members: [{ id: 'm1', name: 'A' }] });
@@ -102,7 +102,7 @@ describe('subscribeAutoSave', () => {
     unsub();
   });
 
-  it('guard: tidak menulis saat currentFamilyTreeId kosong atau null', () => {
+  it('guard: does not write when currentFamilyTreeId is empty or null', () => {
     const unsub = subscribeAutoSave();
 
     setFamilyState({ currentFamilyTreeId: '' });
@@ -116,7 +116,7 @@ describe('subscribeAutoSave', () => {
     unsub();
   });
 
-  it('guard: tidak menulis saat isLoading true', () => {
+  it('guard: does not write while isLoading is true', () => {
     const unsub = subscribeAutoSave();
 
     setFamilyState({ isLoading: true, members: [{ id: 'm1', name: 'A' }] });
@@ -126,7 +126,7 @@ describe('subscribeAutoSave', () => {
     unsub();
   });
 
-  it('unsubscribe: setelah cleanup, perubahan state tidak memicu simpan', () => {
+  it('unsubscribe: after cleanup, state changes no longer trigger a save', () => {
     const unsub = subscribeAutoSave();
     unsub();
 

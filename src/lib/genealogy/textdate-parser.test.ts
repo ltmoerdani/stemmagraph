@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseTextDate } from './textdate-parser'
 
-describe('parseTextDate: tahun tunggal', () => {
+describe('parseTextDate: single year', () => {
   it("'1945' = exact year 1945", () => {
     expect(parseTextDate('1945')).toEqual({ modifier: 'exact', year: 1945 })
   })
@@ -11,8 +11,8 @@ describe('parseTextDate: tahun tunggal', () => {
   })
 })
 
-describe('parseTextDate: tanggal GEDCOM-style', () => {
-  it("'12 MAR 1945' = exact year + phrase asli", () => {
+describe('parseTextDate: GEDCOM-style date', () => {
+  it("'12 MAR 1945' = exact year + original phrase", () => {
     const r = parseTextDate('12 MAR 1945')
     expect(r).not.toBeNull()
     expect(r?.modifier).toBe('exact')
@@ -20,7 +20,7 @@ describe('parseTextDate: tanggal GEDCOM-style', () => {
     expect(r?.phrase).toBe('12 MAR 1945')
   })
 
-  it("'mar 1945' huruf kecil = exact year + phrase asli", () => {
+  it("'mar 1945' lowercase = exact year + original phrase", () => {
     const r = parseTextDate('mar 1945')
     expect(r).not.toBeNull()
     expect(r?.modifier).toBe('exact')
@@ -49,8 +49,8 @@ describe('parseTextDate: approx prefix', () => {
   })
 })
 
-describe('parseTextDate: batas atas dan bawah', () => {
-  it("'BEF 1945' = to, BUKAN exact", () => {
+describe('parseTextDate: upper and lower bounds', () => {
+  it("'BEF 1945' = to, NOT exact", () => {
     const r = parseTextDate('BEF 1945')
     expect(r).not.toBeNull()
     expect(r?.modifier).toBe('to')
@@ -63,7 +63,7 @@ describe('parseTextDate: batas atas dan bawah', () => {
   })
 })
 
-describe('parseTextDate: rentang dan periode', () => {
+describe('parseTextDate: range and period', () => {
   it("'BET 1940 AND 1945' = range year year2", () => {
     expect(parseTextDate('BET 1940 AND 1945')).toEqual({
       modifier: 'range',
@@ -81,8 +81,8 @@ describe('parseTextDate: rentang dan periode', () => {
   })
 })
 
-describe('parseTextDate: kejujuran presisi (ADR 0011)', () => {
-  it("'sekitar zaman jepang' tak terurai = about + phrase, TANPA year palsu", () => {
+describe('parseTextDate: precision honesty (ADR 0011)', () => {
+  it("'sekitar zaman jepang' unparsed = about + phrase, WITHOUT a fake year", () => {
     const r = parseTextDate('sekitar zaman jepang')
     expect(r).not.toBeNull()
     expect(r?.modifier).toBe('about')
@@ -90,14 +90,14 @@ describe('parseTextDate: kejujuran presisi (ADR 0011)', () => {
     expect(r?.year).toBeUndefined()
   })
 
-  it("'ABT MAR 1945' menghasilkan about dengan phrase asli (bulan tak terurai penuh)", () => {
+  it("'ABT MAR 1945' yields about with the original phrase (month not fully parsed)", () => {
     const r = parseTextDate('ABT MAR 1945')
     expect(r).not.toBeNull()
     expect(r?.modifier).toBe('about')
     expect(r?.phrase).toBe('ABT MAR 1945')
   })
 
-  it("'pasca kemerdekaan' tak terurai = about + phrase utuh", () => {
+  it("'pasca kemerdekaan' unparsed = about + whole phrase", () => {
     const r = parseTextDate('pasca kemerdekaan')
     expect(r).not.toBeNull()
     expect(r?.modifier).toBe('about')
@@ -106,16 +106,16 @@ describe('parseTextDate: kejujuran presisi (ADR 0011)', () => {
   })
 })
 
-describe('parseTextDate: null dan determinisme', () => {
-  it("string kosong = null", () => {
+describe('parseTextDate: null and determinism', () => {
+  it('empty string = null', () => {
     expect(parseTextDate('')).toBeNull()
   })
 
-  it("whitespace saja = null", () => {
+  it('whitespace only = null', () => {
     expect(parseTextDate('   ')).toBeNull()
   })
 
-  it('deterministik: dua panggilan hasil identik', () => {
+  it('deterministic: two calls yield an identical result', () => {
     const a = parseTextDate('BET 1940 AND 1945')
     const b = parseTextDate('BET 1940 AND 1945')
     expect(a).toEqual(b)

@@ -7,10 +7,10 @@ import {
   type BackupRecord,
 } from './idb';
 
-// v110: mock IndexedDB dua store (trees + tree-backup) untuk putTreeLww.
-// Pola settle sama dengan idb.test.ts: request selesai lewat microtask,
-// oncomplete transaksi lewat macrotask setTimeout(0) sehingga handler
-// selalu sudah terpasang sebelum callback dijalankan.
+// v110: a two-store IndexedDB mock (trees + tree-backup) for putTreeLww.
+// Settle pattern matches idb.test.ts: requests finish via microtask,
+// transaction oncomplete via a setTimeout(0) macrotask so handlers
+// are always attached before the callback runs.
 
 class MockRequest<T> {
   result: T;
@@ -75,7 +75,7 @@ class MockIndexedDb {
     } as unknown as DOMStringList;
   }
 
-  // dipanggil onupgradeneeded untuk store tree-backup
+  // called from onupgradeneeded for the tree-backup store
   createObjectStore(name: string): void {
     this.stores.set(name, new MockObjectStore());
   }
@@ -83,7 +83,7 @@ class MockIndexedDb {
   transaction(name: string): MockTransaction {
     const store = this.stores.get(name);
     if (!store) {
-      throw new Error(`store tidak dikenal: ${name}`);
+      throw new Error(`unknown store: ${name}`);
     }
     return new MockTransaction(store);
   }
@@ -140,14 +140,14 @@ describe('putTreeLww v110 (LWW + backup single-slot)', () => {
   const MID = '2026-01-02T00:00:00.000Z';
   const NEW = '2026-01-03T00:00:00.000Z';
 
-  it('1. tulis pertama: status written, tanpa backup', async () => {
+  it('1. first write: status written, no backup', async () => {
     const status = await putTreeLww('t1', makePayload('A', OLD), OLD);
     expect(status).toBe('written');
     expect(await getBackupTree('t1')).toBeNull();
     expect(await getTree('t1')).toEqual(makePayload('A', OLD));
   });
 
-  it('2. tulis kedua lebih baru: record lama pindah ke backup, status written_with_backup', async () => {
+  it('2. second write is newer: the old record moves to backup, status written_with_backup', async () => {
     await putTreeLww('t1', makePayload('A', OLD), OLD);
     const status = await putTreeLww('t1', makePayload('B', MID), MID);
     expect(status).toBe('written_with_backup');
@@ -160,7 +160,7 @@ describe('putTreeLww v110 (LWW + backup single-slot)', () => {
     expect(await getTree('t1')).toEqual(makePayload('B', MID));
   });
 
-  it('3. incoming lebih tua: skipped_stale, existing utuh, backup tetap kosong', async () => {
+  it('3. incoming is older: skipped_stale, existing intact, backup stays empty', async () => {
     await putTreeLww('t1', makePayload('B', MID), MID);
     const status = await putTreeLww('t1', makePayload('A', OLD), OLD);
     expect(status).toBe('skipped_stale');
@@ -168,7 +168,7 @@ describe('putTreeLww v110 (LWW + backup single-slot)', () => {
     expect(await getBackupTree('t1')).toBeNull();
   });
 
-  it('4. backup satu slot terpisah dari record utama, terbaca kembali, berganti generasi', async () => {
+  it('4. the single-slot backup is separate from the main record, reads back, and rotates generation', async () => {
     await putTreeLww('t1', makePayload('A', OLD), OLD);
     await putTreeLww('t1', makePayload('B', MID), MID);
     await putTreeLww('t1', makePayload('C', NEW), NEW);
@@ -181,7 +181,7 @@ describe('putTreeLww v110 (LWW + backup single-slot)', () => {
     expect(backup?.payload).not.toEqual(main);
   });
 
-  it('5. savedAt sama: incoming tetap ditulis, record lama masuk backup', async () => {
+  it('5. same savedAt: incoming is still written, the old record goes to backup', async () => {
     await putTreeLww('t1', makePayload('A', OLD), OLD);
     const status = await putTreeLww('t1', makePayload('B', OLD), OLD);
     expect(status).toBe('written_with_backup');

@@ -1,87 +1,87 @@
-# ADR 0015: Semantik idempoten penarikan consent (v424 fase 2a AC4)
+# ADR 0015: Idempotent consent withdrawal semantics (v424 phase 2a AC4)
 
-Tanggal: 2026-11-06. Status: diterima. Mengimplementasikan GOAL v424 fase 2a
+Date: 2026-11-06. Status: accepted. Implements GOAL v424 phase 2a
 (consent withdrawal idempotent semantics).
 
-## Konteks
+## Context
 
-Ledger consent (S-06a) bersifat append-only dengan reducer pure: revoke atas
-state tanpa grant aktif adalah transisi ilegal yang melempar
-`ConsentLedgerError` dan endpoint memetakannya ke 409
-`CONSENT_INVALID_TRANSITION`. Aturan ini benar untuk menjaga kebersihan
-ledger, tetapi terlalu keras untuk permukaan API penarikan consent.
+The consent ledger (S-06a) is append-only with a pure reducer: a revoke against
+a state without an active grant is an illegal transition that throws
+`ConsentLedgerError` and the endpoint maps it to 409
+`CONSENT_INVALID_TRANSITION`. This rule is correct for keeping the ledger
+clean, but too harsh for the consent withdrawal API surface.
 
-Dua masalah konkret:
+Two concrete problems:
 
-1. Subjek data yang menekan tombol penarikan dua kali (double click,
-   retry jaringan, replay request) menerima 409 di pemanggilan kedua,
-   padahal hasil akhir yang diinginkan sudah tercapai di pemanggilan
-   pertama. Kegagalan semu ini merusak pengalaman dan memicu retry tak
-   berujung dari klien.
-2. GDPR Art. 7 ayat 3: subjek data berhak menarik persetujuannya sewaktu
-   waktu, dan penarikan harus semudah pemberian. Grant atas ledger nihil
-   berjalan mulus, sementara revoke atas kondisi yang belum pernah grant
-   (anggota baru diimpor tanpa consent, atau data historis pra-ledger)
-   menabrak 409. Jalur penarikan lebih keras daripada jalur pemberian.
+1. A data subject who presses the withdrawal button twice (double click,
+   network retry, request replay) receives 409 on the second call,
+   even though the desired end result was already reached on the first
+   call. This phantom failure damages the experience and triggers endless
+   retries from the client.
+2. GDPR Art. 7 paragraph 3: the data subject has the right to withdraw consent at
+   any time, and withdrawal must be as easy as giving it. A grant against an empty
+   ledger runs smoothly, while a revoke against a condition that was never granted
+   (a new member imported without consent, or pre-ledger historical data)
+   hits 409. The withdrawal path is harsher than the giving path.
 
-Preseden internasional: RFC 9110 bagian 9.2.2 mencatat bahwa DELETE atas
-resource yang sudah tidak ada lazim dijawab sukses (204/200) atau 404,
-dan semantik idempoten mengharuskan efek sekunder satu request identik
-untuk N request identik. Mengikuti tradisi idempoten HTTP, no-op DELETE
-atas resource yang sudah hilang dijawab sukses.
+International precedent: RFC 9110 section 9.2.2 notes that DELETE on
+a resource that no longer exists is commonly answered success (204/200) or 404,
+and idempotent semantics require the secondary effect of one request to be identical
+for N identical requests. Following the idempotent HTTP tradition, a no-op DELETE
+on a resource that is already gone is answered success.
 
-## Keputusan
+## Decision
 
-1. POST revoke (jalur owner `/api/v1/members/:memberId/consent` maupun
-   jalur self `/api/v1/members/:memberId/consent/self`) atas state tanpa
-   grant aktif adalah no-op sukses: 200 dengan bentuk respons utuh
-   `(record, granted, privacyStatus)`, tanpa baris ledger baru dan tanpa
-   perubahan privacyStatus. Deteksi memakai helper pure
-   `isIdempotentNoOpRevoke(action, state)` di
-   `src/lib/consent/dispatch.ts`: true bila action revoke dan state tidak
-   granted (belum pernah grant ATAU sudah revoked).
-2. Bentuk respons no-op: `record` berisi record ledger terakhir yang
-   membentuk state sekarang (stabil antar pemanggilan ulang, bukan record
-   semu ber-timestamp baru), null bila ledger kosong; `granted` false;
-   `privacyStatus` dibaca apa adanya dari member tanpa penulisan.
-3. Pemetaan error dilakukan di adapter (server/index.ts), tidak di
-   reducer. Reducer pure `record.ts` tetap menolak revoke tanpa grant
-   sebagai transisi ilegal di dalam transaksi; aturan ledger internal
-   tidak berubah. Yang berubah hanya respons API ketika permintaan
-   pasti no-op.
-4. Urutan cek di endpoint: validasi body (`parseConsentBody`, 400) dan
-   `createRecord` (400) berjalan lebih dulu, lalu replay ledger
-   (`replayConsentState`) untuk cek no-op. Akibatnya body invalid tetap
-   400 meski state sedang no-op, dan ledger korup tetap 409 (garansi
-   S-06e dipertahankan). Jalur normal (grant, regrant, revoke atas
-   grant aktif) tidak tersentuh dan tetap 201 via transaksi.
-5. Jalur self tidak boleh lebih keras dari jalur owner: semantik no-op
-   yang persis sama, supaya penarikan consent oleh subjek data sama
-   mudahnya dengan oleh pengelola (GDPR Art. 7 ayat 3).
-6. Tanpa endpoint baru, tanpa perubahan wire format respons jalur
-   normal. Klien lama yang tidak tahu semantik baru tetap kompatibel:
-   409 hanya berubah menjadi 200 pada kasus yang sebelumnya pasti gagal.
+1. POST revoke (owner path `/api/v1/members/:memberId/consent` and the
+   self path `/api/v1/members/:memberId/consent/self`) against a state without
+   an active grant is a successful no-op: 200 with the full response shape
+   `(record, granted, privacyStatus)`, without a new ledger row and without
+   any privacyStatus change. Detection uses the pure helper
+   `isIdempotentNoOpRevoke(action, state)` in
+   `src/lib/consent/dispatch.ts`: true when the action is revoke and the state is not
+   granted (never granted OR already revoked).
+2. No-op response shape: `record` holds the last ledger record that
+   forms the current state (stable across repeated calls, not a phantom record with a
+   new timestamp), null when the ledger is empty; `granted` false;
+   `privacyStatus` read as-is from the member without any write.
+3. Error mapping is done in the adapter (server/index.ts), not in the
+   reducer. The pure reducer `record.ts` still rejects a revoke without a grant
+   as an illegal transition inside the transaction; the internal ledger
+   rule does not change. Only the API response changes, when the request
+   is certainly a no-op.
+4. Order of checks in the endpoint: body validation (`parseConsentBody`, 400) and
+   `createRecord` (400) run first, then ledger replay
+   (`replayConsentState`) for the no-op check. As a result an invalid body still
+   returns 400 even while the state is a no-op, and a corrupt ledger still returns 409
+   (the S-06e guarantee is preserved). The normal path (grant, regrant, revoke against
+   an active grant) is untouched and still returns 201 via the transaction.
+5. The self path must not be harsher than the owner path: exactly the same no-op
+   semantics, so that consent withdrawal by the data subject is as
+   easy as by the administrator (GDPR Art. 7 paragraph 3).
+6. No new endpoint, no wire format change for the normal path
+   response. Old clients that do not know the new semantics stay compatible:
+   409 only changes to 200 in the case that previously always failed.
 
-## Konsekuensi
+## Consequences
 
-- Retry klien aman: revoke ulang atas state yang sama menghasilkan
-  respons semantik identik, tanpa efek samping ledger maupun
-  privacyStatus.
-- Ledger tidak pernah berisi baris no-op; setiap baris tetap mewakili
-  transisi nyata, jadi replay historis dan audit tetap bersih.
-- Anti-enumerasi tidak terdampak: cek no-op berjalan setelah guard role
-  dan guard self yang sudah 404/403 identik untuk member nihil.
-- Event emission tidak dipicu untuk no-op (tidak ada baris ledger, tidak
-  ada notifikasi owner palsu). Audit hanya untuk keputusan nyata.
-- Test kontrak (AC2 + AC3) di `src/server/consent-revoke-idempotent-api.test.ts`
-  memakai pola toStrictEqual + structuredClone + deepFreeze yang sama
-  dengan test API consent sebelumnya.
+- Client retries are safe: revoking again against the same state yields a
+  semantically identical response, without ledger or privacyStatus
+  side effects.
+- The ledger never holds no-op rows; every row still represents a real
+  transition, so historical replay and audit stay clean.
+- Anti-enumeration is unaffected: the no-op check runs after the role
+  guard and the self guard, which are already identical 404/403 for an absent member.
+- Event emission is not triggered for a no-op (no ledger row, no
+  phantom owner notification). Audit only for real decisions.
+- Contract tests (AC2 + AC3) in `src/server/consent-revoke-idempotent-api.test.ts`
+  use the same toStrictEqual + structuredClone + deepFreeze pattern as
+  the previous consent API tests.
 
-## Rujukan
+## References
 
-- GDPR (Regulation (EU) 2016/679) Art. 7 ayat 3: kondisi penarikan
-  persetujuan; penarikan harus sama mudahnya dengan pemberian.
-- RFC 9110 (HTTP Semantics) bagian 9.2.2: idempotent methods, DELETE
-  atas resource sudah hilang lazim dijawab sukses.
-- ADR terkait: semantik ledger S-06a/S-06b/S-06e (reducer pure, pemetaan
-  409, transaksi replay-dalam-tx) tidak diubah oleh ADR ini.
+- GDPR (Regulation (EU) 2016/679) Art. 7 paragraph 3: conditions for withdrawal
+  of consent; withdrawal must be as easy as giving it.
+- RFC 9110 (HTTP Semantics) section 9.2.2: idempotent methods, DELETE
+  on a resource that is already gone is commonly answered success.
+- Related ADRs: the S-06a/S-06b/S-06e ledger semantics (pure reducer, 409
+  mapping, replay-inside-tx transaction) are not changed by this ADR.

@@ -1,84 +1,82 @@
 /**
- * Death pyramid per birth century (v330 fase i): modul PURE untuk
- * piramida umur kematian, satu seri per sex (female, male) per
- * kohort abad kelahiran. Jangkar: wt_statistic.php baris 527-535
- * getDeathsByCenturyAgeBandSex delegasi LifeSpanRepository
- * ::deathsByCenturyAgeBandSex, pakan widget population pyramid
- * tab LifeSpan.
+ * Death pyramid per birth century (v330 phase i): pure module for the
+ * age-at-death pyramid, one series per sex (female, male) per birth-century
+ * cohort. Anchor: wt_statistic.php lines 527-535 getDeathsByCenturyAgeBandSex
+ * delegating to LifeSpanRepository::deathsByCenturyAgeBandSex, feeding the
+ * population pyramid widget on the LifeSpan tab.
  *
- * DEFINISI: umur = fullYears anniversary-aware dari birthDate ke
- * deathDate, hanya tanggal EXACT lengkap y+m+d yang dihitung;
- * bentuk parsial, non-EXACT, atau umur negatif dibuang diam.
- * Kohort = abad kelahiran floor(birthYear/100)*100.
+ * DEFINITION: age = anniversary-aware fullYears from birthDate to deathDate,
+ * only complete EXACT y+m+d dates are counted; partial, non-EXACT, or
+ * negative-age shapes are dropped silently. Cohort = birth century
+ * floor(birthYear/100)*100.
  *
- * Band 10 tahun label 'n-m' (0-9, 10-19, dst) naik. Guard
- * MIN_SAMPLES 10: TOTAL sampel kohort (female plus male, sex U
- * tidak dihitung) di bawah ambang membuang kohort utuh, bukan
- * per baris band. Baris band keluaran adalah rentang trim:
- * band kosong di ujung awal dan akhir dibuang, band kosong
- * interior dipertahankan apa adanya (0/0).
- * sex U masuk counter excludedUnknownSex, tidak masuk seri.
+ * 10-year bands labeled 'n-m' (0-9, 10-19, etc.) ascending. MIN_SAMPLES guard
+ * of 10: the TOTAL cohort sample (female plus male, sex U not counted) below
+ * the threshold drops the whole cohort, not individual band rows. The output
+ * band rows are a trimmed range: empty bands at the leading and trailing ends
+ * are dropped, empty interior bands are kept as is (0/0). sex U goes into the
+ * excludedUnknownSex counter, not into a series.
  *
- * Parser strict (pola v308 sampai v329): parseDeathPyramidPersons
- * LEMPAR Error ber-index dengan prefiks death-pyramid saat payload
- * salah; tanggal tidak valid diabaikan per orang, BUKAN throw.
+ * Strict parser (pattern v308 through v329): parseDeathPyramidPersons THROWS
+ * an indexed Error prefixed with death-pyramid on a malformed payload; an
+ * invalid date is skipped per person, NOT thrown.
  *
- * Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random.
+ * Purely deterministic: no I/O, no Date.now, no random.
  */
 
-/** Tanggal terstruktur ala kolom PartialDate (subset relevan). */
+/** Structured date in the style of the PartialDate column (relevant subset). */
 export interface DeathPyramidGedDate {
-  /** "EXACT" untuk tanggal pasti; kind lain mengecualikan orang. */
+  /** "EXACT" for a definite date; any other kind excludes the person. */
   dateKind: string
   yearStart: number | null
   monthStart: number | null
   dayStart: number | null
 }
 
-/** Satu orang: tanggal lahir, tanggal wafat, sex F M U. */
+/** One person: birth date, death date, sex F M U. */
 export interface DeathPyramidPerson {
   birthDate: DeathPyramidGedDate | null
   deathDate: DeathPyramidGedDate | null
   sex: 'F' | 'M' | 'U'
 }
 
-/** Satu baris band piramida label 'n-m' per seri sex. */
+/** One pyramid band row labeled 'n-m' per sex series. */
 export interface DeathPyramidBand {
   band: string
   female: number
   male: number
 }
 
-/** Satu kohort abad kelahiran beserta baris band lolos guard. */
+/** One birth-century cohort together with the band rows that passed the guard. */
 export interface DeathPyramidCohort {
   century: number
   bands: DeathPyramidBand[]
   excludedUnknownSex: number
 }
 
-/** Hasil akhir: daftar kohort terurut naik. */
+/** Final result: list of cohorts in ascending order. */
 export interface DeathPyramidResult {
   cohorts: DeathPyramidCohort[]
 }
 
-/** Tanggal kalender sederhana hasil parsing EXACT. */
+/** Simple calendar date produced by EXACT parsing. */
 interface Ymd {
   y: number
   m: number
   d: number
 }
 
-/** Lebar band piramida dalam tahun (kontrak fase i). */
+/** Width of a pyramid band in years (phase i contract). */
 const BAND_SPAN = 10
 
 /**
- * Ambang minimum sampel PER KOHORT: total female plus male dari
- * semua band (sex U tidak dihitung). Guard tampilan, bukan turunan
- * ambang standar lembaga (lihat catatan riset di bawah).
+ * Minimum sample threshold PER COHORT: total female plus male across all
+ * bands (sex U not counted). A display guard, not derived from any
+ * institutional standard threshold (see the research notes below).
  */
 const MIN_SAMPLES = 10
 
-/** Tanggal EXACT lengkap; bulan 1-12, hari 1-31, komponen tanpa null. */
+/** Complete EXACT date; month 1-12, day 1-31, no null component. */
 function exactYmd(date: DeathPyramidGedDate | null): Ymd | null {
   if (date === null) return null
   if (date.dateKind !== 'EXACT') return null
@@ -89,14 +87,14 @@ function exactYmd(date: DeathPyramidGedDate | null): Ymd | null {
   return { y: yearStart, m: monthStart, d: dayStart }
 }
 
-/** Umur tahun penuh antara dua tanggal kalender (pola v267 v329). */
+/** Full years of age between two calendar dates (pattern v267 v329). */
 function fullYears(from: Ymd, to: Ymd): number {
   let age = to.y - from.y
   if (to.m < from.m || (to.m === from.m && to.d < from.d)) age -= 1
   return age
 }
 
-/** Akumulator per kohort: hitungan umur per seri plus counter U. */
+/** Per-cohort accumulator: age counts per series plus the U counter. */
 interface CohortAcc {
   female: Map<number, number>
   male: Map<number, number>
@@ -105,21 +103,21 @@ interface CohortAcc {
 }
 
 /**
- * Piramida kematian per kohort abad kelahiran: band 10 tahun,
- * seri female dan male independen, guard MIN_SAMPLES per TOTAL
- * sampel kohort (female plus male), trim hanya band kosong di
- * ujung awal dan akhir, output terurut naik per kohort dan per
- * band. Band kosong interior ikut terpush.
+ * Death pyramid per birth-century cohort: 10-year bands, independent female
+ * and male series, MIN_SAMPLES guard on the TOTAL cohort sample (female plus
+ * male), trimming only empty bands at the leading and trailing ends, output
+ * sorted ascending per cohort and per band. Empty interior bands are pushed
+ * as well.
  *
- * Catatan riset 1: piramida resmi lembaga statistik (Census
- * International Data Base, Eurostat demo_pjangroup, UN WPP 2024)
- * berbasis PERIOD (kematian dalam window waktu), sedangkan
- * dimensi abad kelahiran di modul ini ekstensi genealogis yang
- * menganalogikan analisis kohort klasik; jangan diklaim setara
- * standar lembaga.
- * Catatan riset 2: MIN_SAMPLES 10 adalah guard keterbacaan
- * tampilan agar piramida tak berisik di sampel kecil, bukan
- * turunan ambang statistik standar lembaga mana pun.
+ * Research note 1: the official pyramid of statistical agencies (Census
+ * International Data Base, Eurostat demo_pjangroup, UN WPP 2024) is
+ * PERIOD-based (deaths within a time window), whereas the birth-century
+ * dimension in this module is a genealogical extension that analogizes
+ * classic cohort analysis; do not claim equivalence with an institutional
+ * standard.
+ * Research note 2: MIN_SAMPLES 10 is a display readability guard so the
+ * pyramid is not noisy on small samples, not derived from any institutional
+ * statistical threshold.
  */
 export function computeDeathPyramid(persons: DeathPyramidPerson[]): DeathPyramidResult {
   const cohorts = new Map<number, CohortAcc>()
@@ -150,8 +148,8 @@ export function computeDeathPyramid(persons: DeathPyramidPerson[]): DeathPyramid
   for (const century of centuries) {
     const acc = cohorts.get(century)
     if (acc === undefined) continue
-    // Guard PER KOHORT: total sampel F+M dari semua band; sex U
-    // tidak dihitung. Di bawah ambang: kohort utuh dibuang.
+    // PER-COHORT guard: total F+M sample across all bands; sex U is
+    // not counted. Below the threshold: the whole cohort is dropped.
     let totalSamples = 0
     for (const value of acc.female.values()) totalSamples += value
     for (const value of acc.male.values()) totalSamples += value
@@ -168,9 +166,9 @@ export function computeDeathPyramid(persons: DeathPyramidPerson[]): DeathPyramid
       }
       bands.push({ band: `${start}-${start + BAND_SPAN - 1}`, female, male })
     }
-    // Trim hanya ujung: band kosong leading dan trailing dibuang,
-    // band interior kosong (0/0) dipertahankan apa adanya. Pas
-    // firstIdx dan lastIdx pasti ada karena totalSamples >= 10.
+    // Trim the ends only: empty leading and trailing bands are dropped,
+    // empty interior bands (0/0) are kept as is. The
+    // firstIdx and lastIdx pair always exists because totalSamples >= 10.
     const firstIdx = bands.findIndex((b) => b.female + b.male >= 1)
     const lastIdx = bands.findLastIndex((b) => b.female + b.male >= 1)
     result.push({
@@ -182,25 +180,25 @@ export function computeDeathPyramid(persons: DeathPyramidPerson[]): DeathPyramid
   return { cohorts: result }
 }
 
-/** Validasi satu GedDate; null sah, bentuk salah LEMPAR Error. */
+/** Validate one GedDate; null is valid, a malformed shape THROWS. */
 function assertDate(raw: unknown, index: number, field: string): DeathPyramidGedDate | null {
   if (raw === null || raw === undefined) return null
   if (typeof raw !== 'object') {
-    throw new Error(`death-pyramid person[${index}].${field}: bukan objek atau null`)
+    throw new Error(`death-pyramid person[${index}].${field}: not an object or null`)
   }
   const date = raw as Record<string, unknown>
   for (const part of ['dateKind', 'yearStart', 'monthStart', 'dayStart'] as const) {
     if (!(part in date)) {
-      throw new Error(`death-pyramid person[${index}].${field}.${part}: hilang`)
+      throw new Error(`death-pyramid person[${index}].${field}.${part}: missing`)
     }
   }
   if (typeof date.dateKind !== 'string') {
-    throw new Error(`death-pyramid person[${index}].${field}.dateKind: bukan string`)
+    throw new Error(`death-pyramid person[${index}].${field}.dateKind: not a string`)
   }
   for (const part of ['yearStart', 'monthStart', 'dayStart'] as const) {
     const value = date[part]
     if (value !== null && typeof value !== 'number') {
-      throw new Error(`death-pyramid person[${index}].${field}.${part}: bukan number atau null`)
+      throw new Error(`death-pyramid person[${index}].${field}.${part}: must be a number or null`)
     }
   }
   return {
@@ -211,20 +209,20 @@ function assertDate(raw: unknown, index: number, field: string): DeathPyramidGed
   }
 }
 
-/** Validasi satu orang ber-index; sex wajib F M U. */
+/** Validate one indexed person; sex must be F M U. */
 function assertPerson(raw: unknown, index: number): DeathPyramidPerson {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`death-pyramid person[${index}]: hilang atau bukan objek`)
+    throw new Error(`death-pyramid person[${index}]: missing or not an object`)
   }
   const person = raw as Record<string, unknown>
   if (!('birthDate' in person)) {
-    throw new Error(`death-pyramid person[${index}].birthDate: hilang`)
+    throw new Error(`death-pyramid person[${index}].birthDate: missing`)
   }
   if (!('deathDate' in person)) {
-    throw new Error(`death-pyramid person[${index}].deathDate: hilang`)
+    throw new Error(`death-pyramid person[${index}].deathDate: missing`)
   }
   if (typeof person.sex !== 'string' || !['F', 'M', 'U'].includes(person.sex)) {
-    throw new Error(`death-pyramid person[${index}].sex: bukan F M U`)
+    throw new Error(`death-pyramid person[${index}].sex: not F M U`)
   }
   return {
     birthDate: assertDate(person.birthDate, index, 'birthDate'),
@@ -234,22 +232,21 @@ function assertPerson(raw: unknown, index: number): DeathPyramidPerson {
 }
 
 /**
- * Parser strict (pola couple-age-gap v318): menerima array objek
- * atau string JSON berisi array. Payload salah LEMPAR Error
- * ber-index dengan prefiks death-pyramid, tidak pernah silent-filter
- * di level struktur.
+ * Strict parser (pattern couple-age-gap v318): accepts an array of objects or
+ * a JSON string holding an array. A malformed payload THROWS an indexed Error
+ * prefixed with death-pyramid, never a silent filter at the structure level.
  */
 export function parseDeathPyramidPersons(payload: unknown): DeathPyramidPerson[] {
   let raw: unknown[]
   if (typeof payload === 'string') {
     const parsed: unknown = JSON.parse(payload)
     if (!Array.isArray(parsed)) {
-      throw new Error('death-pyramid: payload JSON bukan array')
+      throw new Error('death-pyramid: JSON payload is not an array')
     }
     raw = parsed
   } else {
     if (!Array.isArray(payload)) {
-      throw new Error('death-pyramid: payload bukan array')
+      throw new Error('death-pyramid: payload is not an array')
     }
     raw = payload
   }

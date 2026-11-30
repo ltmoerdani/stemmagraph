@@ -394,8 +394,8 @@ const EditableMemberCardImpl = ({
     </>
   );
 };
-// v446 M-01: kartu edit dibungkus memo agar perubahan satu kartu tidak
-// memicu re-render seluruh kartu di canvas.
+// v446 M-01: the edit card is wrapped in memo so a change to one card does not
+// trigger a re-render of every card in the canvas.
 const EditableMemberCardMemo = memo(EditableMemberCardImpl);
 EditableMemberCardMemo.displayName = 'EditableMemberCard';
 export const EditableMemberCard = EditableMemberCardMemo;

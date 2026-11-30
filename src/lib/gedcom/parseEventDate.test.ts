@@ -1,74 +1,74 @@
-// Unit test parser tanggal GEDCOM komposit (S1 fase 3 persiapan, item parser).
+// Composite GEDCOM date parser unit test (S1 phase 3 preparation, parser item).
 //
-// Fokus: seluruh dateKind (EXACT/ABOUT/BEFORE/AFTER/RANGE), fallback fail-safe
-// (gagal urai tidak melempar dan tidak mengarang presisi), serta edge case:
-// string kosong, whitespace, teks acak, tanggal parsial, BET tanpa AND,
-// tanggal mustahil, escape kalender, dan jaminan originalDateString utuh.
+// Focus: every dateKind (EXACT/ABOUT/BEFORE/AFTER/RANGE), fail-safe fallback
+// (a failed parse does not throw and does not invent precision), plus edge cases:
+// empty string, whitespace, random text, partial dates, BET without AND,
+// impossible dates, calendar escapes, and the originalDateString intact guarantee.
 
 import { describe, expect, it } from 'vitest'
 import { parseEventDate } from './parseEventDate'
 
 describe('parseEventDate - EXACT', () => {
-  it('urai tanggal lengkap hari bulan tahun', () => {
+  it('parses a full day month year date', () => {
     const r = parseEventDate('12 JAN 1900')
     expect(r).toMatchObject({ dateKind: 'EXACT', day: 12, month: 1, year: 1900 })
   })
 
-  it('urai tahun saja', () => {
+  it('parses year only', () => {
     const r = parseEventDate('1900')
     expect(r).toMatchObject({ dateKind: 'EXACT', year: 1900 })
     expect(r).not.toHaveProperty('day')
     expect(r).not.toHaveProperty('month')
   })
 
-  it('urai bulan dan tahun tanpa hari', () => {
+  it('parses month and year without a day', () => {
     const r = parseEventDate('JAN 1900')
     expect(r).toMatchObject({ dateKind: 'EXACT', month: 1, year: 1900 })
     expect(r).not.toHaveProperty('day')
   })
 
-  it('case-insensitive untuk bulan', () => {
+  it('case-insensitive months', () => {
     expect(parseEventDate('12 jan 1900')).toMatchObject({ dateKind: 'EXACT', day: 12, month: 1 })
     expect(parseEventDate('mar 1902')).toMatchObject({ dateKind: 'EXACT', month: 3, year: 1902 })
   })
 
-  it('lipat whitespace berlebih', () => {
+  it('collapses excess whitespace', () => {
     const r = parseEventDate('  12   JAN   1900  ')
     expect(r).toMatchObject({ dateKind: 'EXACT', day: 12, month: 1, year: 1900 })
   })
 
-  it('29 FEB hanya sah pada tahun kabisat', () => {
+  it('29 FEB is only valid in a leap year', () => {
     expect(parseEventDate('29 FEB 2000')).toMatchObject({ dateKind: 'EXACT', year: 2000 })
     expect(parseEventDate('29 FEB 1900')).toMatchObject({ dateKind: 'ABOUT' })
   })
 })
 
 describe('parseEventDate - ABOUT / BEFORE / AFTER', () => {
-  it('ABT memetakan ke ABOUT dengan komponen tahun', () => {
+  it('ABT maps to ABOUT with the year component', () => {
     expect(parseEventDate('ABT 1900')).toMatchObject({ dateKind: 'ABOUT', year: 1900 })
   })
 
-  it('ABOUT dengan tanggal lengkap', () => {
+  it('ABOUT with a full date', () => {
     expect(parseEventDate('ABOUT 12 JAN 1900')).toMatchObject({
       dateKind: 'ABOUT', day: 12, month: 1, year: 1900,
     })
   })
 
-  it('BEF dan BEFORE memetakan ke BEFORE', () => {
+  it('BEF and BEFORE map to BEFORE', () => {
     expect(parseEventDate('BEF MAR 1902')).toMatchObject({ dateKind: 'BEFORE', month: 3, year: 1902 })
     expect(parseEventDate('BEFORE 1 JAN 1990')).toMatchObject({
       dateKind: 'BEFORE', day: 1, month: 1, year: 1990,
     })
   })
 
-  it('AFT dan AFTER memetakan ke AFTER', () => {
+  it('AFT and AFTER map to AFTER', () => {
     expect(parseEventDate('AFT 1900')).toMatchObject({ dateKind: 'AFTER', year: 1900 })
     expect(parseEventDate('after 5 DEC 1850')).toMatchObject({
       dateKind: 'AFTER', day: 5, month: 12, year: 1850,
     })
   })
 
-  it('ABT dengan sisi tanggal rusak jatuh ke ABOUT tanpa komponen', () => {
+  it('ABT with a broken date side falls back to ABOUT without components', () => {
     const r = parseEventDate('ABT garbage')
     expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: 'ABT garbage' })
     expect(r).not.toHaveProperty('year')
@@ -78,7 +78,7 @@ describe('parseEventDate - ABOUT / BEFORE / AFTER', () => {
 })
 
 describe('parseEventDate - RANGE', () => {
-  it('BET AND dengan tahun saja', () => {
+  it('BET AND with year only', () => {
     const r = parseEventDate('BET 1900 AND 1910')
     expect(r).toMatchObject({
       dateKind: 'RANGE',
@@ -87,7 +87,7 @@ describe('parseEventDate - RANGE', () => {
     })
   })
 
-  it('BET AND dengan presisi campuran per sisi', () => {
+  it('BET AND with mixed precision per side', () => {
     const r = parseEventDate('BET 12 JAN 1900 AND MAR 1902')
     expect(r).toMatchObject({
       dateKind: 'RANGE',
@@ -98,46 +98,46 @@ describe('parseEventDate - RANGE', () => {
 })
 
 describe('parseEventDate - fallback fail-safe', () => {
-  it('string kosong menghasilkan ABOUT tanpa komponen', () => {
+  it('an empty string yields ABOUT without components', () => {
     const r = parseEventDate('')
     expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: '' })
     expect(r).not.toHaveProperty('year')
   })
 
-  it('whitespace saja menghasilkan ABOUT', () => {
+  it('whitespace only yields ABOUT', () => {
     expect(parseEventDate('   ')).toMatchObject({ dateKind: 'ABOUT' })
   })
 
-  it('teks acak tanpa tanggal menghasilkan ABOUT', () => {
+  it('random text without a date yields ABOUT', () => {
     const r = parseEventDate('teks acak bukan tanggal')
     expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: 'teks acak bukan tanggal' })
     expect(r).not.toHaveProperty('year')
   })
 
-  it('BET tanpa AND jatuh ke ABOUT, originalDateString utuh', () => {
+  it('BET without AND falls back to ABOUT, originalDateString intact', () => {
     const r = parseEventDate('BET 1900')
     expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: 'BET 1900' })
     expect(r).not.toHaveProperty('year')
   })
 
-  it('BET AND dengan sisi tujuan kosong jatuh ke ABOUT', () => {
+  it('BET AND with an empty target side falls back to ABOUT', () => {
     const r = parseEventDate('BET 1900 AND')
     expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: 'BET 1900 AND' })
   })
 
-  it('tanggal mustahil 31 FEB jatuh ke ABOUT tanpa mengarang presisi', () => {
+  it('the impossible date 31 FEB falls back to ABOUT without inventing precision', () => {
     const r = parseEventDate('31 FEB 1900')
     expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: '31 FEB 1900' })
     expect(r).not.toHaveProperty('day')
     expect(r).not.toHaveProperty('year')
   })
 
-  it('kata kunci tanpa tanggal menghasilkan ABOUT', () => {
+  it('a keyword without a date yields ABOUT', () => {
     expect(parseEventDate('ABT')).toMatchObject({ dateKind: 'ABOUT' })
     expect(parseEventDate('BEFORE')).toMatchObject({ dateKind: 'ABOUT' })
   })
 
-  it('hari 0 dan 32 ditolak', () => {
+  it('day 0 and 32 are rejected', () => {
     expect(parseEventDate('0 JAN 1900')).toMatchObject({ dateKind: 'ABOUT' })
     expect(parseEventDate('32 JAN 1900')).toMatchObject({ dateKind: 'ABOUT' })
   })
@@ -150,15 +150,15 @@ describe('parseEventDate - fallback fail-safe', () => {
   })
 })
 
-describe('parseEventDate - kontrak umum', () => {
-  it('originalDateString mengembalikan input verbatim termasuk escape kalender', () => {
+describe('parseEventDate - general contract', () => {
+  it('originalDateString returns the verbatim input including calendar escapes', () => {
     const raw = '  @#DGREGORIAN@ 12 JAN 1900 '
     const r = parseEventDate(raw)
     expect(r.originalDateString).toBe(raw)
     expect(r).toMatchObject({ dateKind: 'EXACT', day: 12, month: 1, year: 1900 })
   })
 
-  it('tidak mengarang presisi: hasil ABOUT fallback tidak punya komponen tanggal', () => {
+  it('does not invent precision: the ABOUT fallback result has no date components', () => {
     for (const bad of ['', '   ', 'xxx', 'BET 1 JAN AND 2 JAN 1900']) {
       const r = parseEventDate(bad)
       expect(r.dateKind).toBe('ABOUT')
@@ -172,26 +172,26 @@ describe('parseEventDate - kontrak umum', () => {
 })
 
 describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
-  it('urai ISO lengkap YYYY-MM-DD jadi EXACT penuh', () => {
+  it('a complete ISO YYYY-MM-DD parses to a full EXACT', () => {
     const r = parseEventDate('1945-03-15')
     expect(r).toMatchObject({ dateKind: 'EXACT', day: 15, month: 3, year: 1945 })
     expect(r.originalDateString).toBe('1945-03-15')
   })
 
-  it('urai ISO tahun-bulan tanpa mengarang hari', () => {
+  it('parses an ISO year-month without inventing a day', () => {
     const r = parseEventDate('1945-03')
     expect(r).toMatchObject({ dateKind: 'EXACT', month: 3, year: 1945 })
     expect(r).not.toHaveProperty('day')
   })
 
-  it('ISO tahun saja tetap EXACT year lewat aturan YEAR GEDCOM yang ada', () => {
+  it('an ISO year-only stays EXACT year via the existing GEDCOM YEAR rule', () => {
     const r = parseEventDate('1945')
     expect(r).toMatchObject({ dateKind: 'EXACT', year: 1945 })
     expect(r).not.toHaveProperty('month')
     expect(r).not.toHaveProperty('day')
   })
 
-  it('ABT dan ABOUT dengan tanggal ISO memetakan ke ABOUT berkomponen', () => {
+  it('ABT and ABOUT with an ISO date map to ABOUT with components', () => {
     expect(parseEventDate('ABT 1945-03-15')).toMatchObject({
       dateKind: 'ABOUT', day: 15, month: 3, year: 1945,
     })
@@ -200,7 +200,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     })
   })
 
-  it('BEF dan BEFORE dengan tanggal ISO memetakan ke BEFORE', () => {
+  it('BEF and BEFORE with an ISO date map to BEFORE', () => {
     expect(parseEventDate('BEF 1945-03-15')).toMatchObject({
       dateKind: 'BEFORE', day: 15, month: 3, year: 1945,
     })
@@ -209,7 +209,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     })
   })
 
-  it('AFT dan AFTER dengan tanggal ISO memetakan ke AFTER', () => {
+  it('AFT and AFTER with an ISO date map to AFTER', () => {
     expect(parseEventDate('AFT 1945-03-15')).toMatchObject({
       dateKind: 'AFTER', day: 15, month: 3, year: 1945,
     })
@@ -218,7 +218,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     })
   })
 
-  it('29 FEB kabisat: 2024-02-29 sah EXACT, 2023-02-29 gagal ke ABOUT', () => {
+  it('leap 29 FEB: 2024-02-29 is valid EXACT, 2023-02-29 fails to ABOUT', () => {
     expect(parseEventDate('2024-02-29')).toMatchObject({
       dateKind: 'EXACT', day: 29, month: 2, year: 2024,
     })
@@ -229,7 +229,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     expect(r).not.toHaveProperty('year')
   })
 
-  it('bulan 13 dan hari 32 ditolak, jatuh ke ABOUT tanpa komponen', () => {
+  it('month 13 and day 32 are rejected, falling back to ABOUT without components', () => {
     for (const bad of ['1945-13-01', '1945-00-10', '1945-05-32', '1945-05-00']) {
       const r = parseEventDate(bad)
       expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: bad })
@@ -239,7 +239,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     }
   })
 
-  it('ISO dengan bagian waktu gagal urai, original utuh tanpa presisi buatan', () => {
+  it('an ISO with a time part fails to parse, original intact with no invented precision', () => {
     for (const raw of ['1945-03-15T10:00:00', 'ABT 1945-03-15T10:00:00']) {
       const r = parseEventDate(raw)
       expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: raw })
@@ -249,7 +249,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     }
   })
 
-  it('whitespace di sekitar tanggal ISO dilipat', () => {
+  it('whitespace around an ISO date is folded', () => {
     expect(parseEventDate('  1945-03-15  ')).toMatchObject({
       dateKind: 'EXACT', day: 15, month: 3, year: 1945,
     })
@@ -258,7 +258,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     })
   })
 
-  it('kata kunci prefiks ISO tak case-sensitif', () => {
+  it('ISO prefix keywords are case-insensitive', () => {
     expect(parseEventDate('abt 1945-03-15')).toMatchObject({
       dateKind: 'ABOUT', day: 15, month: 3, year: 1945,
     })
@@ -270,7 +270,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     })
   })
 
-  it('bentuk ISO di luar kontrak gagal urai: satu digit, ordinal, week, tahun 0', () => {
+  it('ISO forms outside the contract fail to parse: single digit, ordinal, week, year 0', () => {
     for (const bad of ['1945-3-15', '1945-3', '1945-074', '1945-W11-3', '0000-03-15', '19450315']) {
       const r = parseEventDate(bad)
       expect(r).toMatchObject({ dateKind: 'ABOUT', originalDateString: bad })
@@ -278,7 +278,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     }
   })
 
-  it('RANGE BET AND masih tanggal GEDCOM saja pada fase ini', () => {
+  it('RANGE BET AND still only accepts GEDCOM dates in this phase', () => {
     const r = parseEventDate('BET 1945-03-15 AND 1950-06-30')
     expect(r).toMatchObject({
       dateKind: 'ABOUT',
@@ -288,7 +288,7 @@ describe('parseEventDate - ISO 8601 (S1F3-A)', () => {
     expect(r).not.toHaveProperty('to')
   })
 
-  it('format GEDCOM lama tetap berjalan berdampingan dengan ISO', () => {
+  it('the old GEDCOM format still runs alongside ISO', () => {
     expect(parseEventDate('12 JAN 1900')).toMatchObject({
       dateKind: 'EXACT', day: 12, month: 1, year: 1900,
     })

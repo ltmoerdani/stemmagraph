@@ -1,11 +1,11 @@
 /**
- * Modul pure wiring alur erasure fase III (S-09b-iii).
- * Jembatan antara state machine erasure (S-09b-i) dan lapisan endpoint:
- * membungkus pembuatan permintaan, mereplay baris event ledger menjadi
- * status erasure terkini, dan memetakan error domain ke bentuk respons.
- * Tanpa IO: tanpa database, tanpa HTTP, tanpa import server. Endpoint
- * fase berikutnya tinggal memanggil dan menangkap hasil mapErasureError.
- * Tanpa import eksternal, konsisten dengan modul consent lain.
+ * Pure wiring module for the phase III erasure flow (S-09b-iii).
+ * The bridge between the erasure state machine (S-09b-i) and the endpoint layer:
+ * it wraps request creation, replays ledger event rows into the latest erasure
+ * status, and maps domain errors into response shapes.
+ * No IO: no database, no HTTP, no server imports. The next-phase endpoints
+ * only need to call it and handle what mapErasureError returns.
+ * No external imports, consistent with the other consent modules.
  */
 
 import {
@@ -16,19 +16,19 @@ import {
   type ErasureRequest,
 } from './erasure';
 
-/** Tipe event erasure yang dikenali di ledger. */
+/** Erasure event types recognized in the ledger. */
 export type ErasureEventType = 'erasure.requested' | 'erasure.completed' | 'erasure.cancelled';
 
-/** Satu baris event erasure pada ledger; payloadJson sudah berupa string JSON. */
+/** A single erasure event row in the ledger; payloadJson is already a JSON string. */
 export interface ErasureEventRow {
   type: ErasureEventType;
   payloadJson: string;
 }
 
 /**
- * Bentuk error terpetakan untuk respons endpoint. ErasureError berarti
- * pelanggaran aturan transisi sehingga 409, Error validasi input 400,
- * dan sisanya 500 sebagai penanda kesalahan internal.
+ * Mapped error shape for endpoint responses. An ErasureError means a
+ * transition rule violation, hence 409; a validation Error is 400;
+ * everything else is 500 as an internal failure marker.
  */
 export interface MappedErasureError {
   status: 409 | 400 | 500;
@@ -37,24 +37,23 @@ export interface MappedErasureError {
 }
 
 /**
- * Buat permintaan erasure baru pada titik waktu nowIso. Murni
- * penerusan ke createErasureRequest, jadi dueAt dijamin tepat 30 hari
- * sesuai UU PDP 27/2022 dan GDPR. Input kosong atau timestamp tidak
- * valid dilempar sebagai Error biasa (mapErasureError jadikan 400).
+ * Create a new erasure request at time point nowIso. A pure
+ * passthrough to createErasureRequest, so dueAt is guaranteed to be exactly 30 days
+ * per PDP Law 27/2022 and GDPR. An empty input or invalid timestamp
+ * is thrown as a plain Error (mapErasureError turns it into 400).
  */
 export function requestErasure(memberId: string, nowIso: string): ErasureRequest {
   return createErasureRequest(memberId, nowIso);
 }
 
 /**
- * Replay barisan event erasure dari ledger menjadi status terkini.
- * Baris dibaca berurutan sesuai array; setiap tipe diteruskan ke
- * transisi state machine S-09b-i sehingga aturan status final dan
- * timestamp tidak bisa dilanggar. Pelanggaran transisi (completed
- * sebelum requested, requested ganda, cancel atas completed) melempar
- * ErasureError, payload tidak valid melempar Error biasa, dan keduanya
- * bisa dipetakan lewat mapErasureError. Array kosong menghasilkan null
- * karena memang belum ada permintaan.
+ * Replay a series of erasure events from the ledger into the latest status.
+ * Rows are read in array order; each type is forwarded to a
+ * S-09b-i state machine transition so final-status and timestamp rules
+ * cannot be violated. A transition violation (completed before requested,
+ * duplicate requested, cancel over completed) throws an ErasureError, an invalid payload
+ * throws a plain Error, and both can be mapped through mapErasureError.
+ * An empty array yields null because no request exists yet.
  */
 export function erasureStateFromEvents(rows: readonly ErasureEventRow[]): ErasureRequest | null {
   let state: ErasureRequest | null = null;
@@ -63,12 +62,12 @@ export function erasureStateFromEvents(rows: readonly ErasureEventRow[]): Erasur
     try {
       payload = JSON.parse(row.payloadJson) as Record<string, unknown>;
     } catch {
-      throw new Error(`payloadJson event ${row.type} bukan JSON valid`);
+      throw new Error(`payloadJson for event ${row.type} is not valid JSON`);
     }
     if (row.type === 'erasure.requested') {
       if (state !== null) {
         throw new ErasureError(
-          `requested ditolak: permintaan member ${state.memberId} sudah ada dengan status ${state.status}`,
+          `requested rejected: request for member ${state.memberId} already exists with status ${state.status}`,
         );
       }
       state = createErasureRequest(
@@ -77,27 +76,27 @@ export function erasureStateFromEvents(rows: readonly ErasureEventRow[]): Erasur
       );
     } else if (row.type === 'erasure.completed') {
       if (state === null) {
-        throw new ErasureError('completed ditolak: belum ada permintaan erasure untuk member ini');
+        throw new ErasureError('completed rejected: no erasure request exists for this member');
       }
       state = completeErasureRequest(state, String(payload.completedAt ?? ''));
     } else if (row.type === 'erasure.cancelled') {
       if (state === null) {
-        throw new ErasureError('cancelled ditolak: belum ada permintaan erasure untuk member ini');
+        throw new ErasureError('cancelled rejected: no erasure request exists for this member');
       }
       state = cancelErasureRequest(state, String(payload.cancelledAt ?? ''));
     } else {
-      throw new Error(`tipe event erasure tidak dikenal: ${String(row.type)}`);
+      throw new Error(`unknown erasure event type: ${String(row.type)}`);
     }
   }
   return state;
 }
 
 /**
- * Petakan error apa pun dari alur erasure ke bentuk respons endpoint.
- * ErasureError adalah pelanggaran transisi (409), Error biasa adalah
- * kegagalan validasi input (400), dan nilai bukan Error adalah kondisi
- * tak terduga (500) dengan pesan generik supaya detail internal tidak
- * bocor ke pemanggil.
+ * Map any error from the erasure flow into an endpoint response shape.
+ * ErasureError is a transition violation (409), a plain Error is an
+ * input validation failure (400), and a non-Error value is an unexpected
+ * condition (500) with a generic message so internal details do not
+ * leak to the caller.
  */
 export function mapErasureError(error: unknown): MappedErasureError {
   if (error instanceof ErasureError) {
@@ -106,5 +105,5 @@ export function mapErasureError(error: unknown): MappedErasureError {
   if (error instanceof Error) {
     return { status: 400, code: 'ERASURE_VALIDATION', message: error.message };
   }
-  return { status: 500, code: 'ERASURE_INTERNAL', message: 'kesalahan internal pada alur erasure' };
+  return { status: 500, code: 'ERASURE_INTERNAL', message: 'internal error in the erasure flow' };
 }

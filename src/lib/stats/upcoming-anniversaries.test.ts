@@ -1,19 +1,19 @@
 /**
- * Test dedikasi v275 fase i: upcoming wedding anniversaries (read-only).
+ * Dedicated test v275 phase i: upcoming wedding anniversaries (read-only).
  *
- * Harness pola preseden upcoming-birthdays.test.ts (v273): prisma di-mock
- * penuh lewat vi.hoisted, server express asli dilisten di port ephemeral
- * (rentang 40200 supaya aman paralel dengan baseline 39200, hardening
- * 39600, dan birthdays 39900), diakses via fetch native tanpa dependency
- * baru. Mock route: lifeEvent.findMany (MARRIAGE) dan
- * familyMember.findMany (partner) terpisah, tanpa relasi prisma baru.
+ * Harness pattern precedent upcoming-birthdays.test.ts (v273): prisma mocked
+ * fully through vi.hoisted, the real express server listens on an ephemeral port
+ * (range 40200 so it is safe in parallel with the 39200 baseline, the 39600
+ * hardening, and the 39900 birthdays), reached via native fetch with no new
+ * dependency. Mock routes: lifeEvent.findMany (MARRIAGE) and
+ * familyMember.findMany (partner) separate, with no new prisma relation.
  *
- * Kasus wajib kontrak: tepat hari ini; besok; hari ke-30 masuk; hari
- * ke-31 keluar; 29 Feb lanjut 1 Mar non-kabisat; satu partner deceased
- * dikecualikan; MARR tanpa tanggal atau non-EXACT dikecualikan; tanggal
- * invalid kalender dikecualikan; days=0 ditolak; days=366 ditolak;
- * days=365 sah; urutan naik plus tie-break; pasangan cermin terdedup;
- * input kosong array kosong.
+ * Contract-required cases: exactly today; tomorrow; day 30 included; day
+ * 31 excluded; 29 Feb rolls on to 1 Mar in a non leap year; one deceased partner
+ * excluded; MARR without a date or non-EXACT excluded; dates
+ * invalid on the calendar excluded; days=0 rejected; days=366 rejected;
+ * days=365 valid; ascending order plus tie-break; mirrored couples deduped;
+ * empty input yields an empty array.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -67,7 +67,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('test server not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -89,7 +89,7 @@ async function call(path: string, headers: Record<string, string> = {}): Promise
   return { status: res.status, headers: heads, rawBody: await res.text() };
 }
 
-/* Bagian modul pure: determinisme dan aturan kalender murni, now terinjeksi. */
+/* Pure module part: determinism and pure calendar rules, with now injected. */
 const NOW = new Date(Date.UTC(2026, 5, 15)); // 2026-06-15 UTC
 
 interface PairRow {
@@ -101,33 +101,33 @@ interface PairRow {
 const P = (pairId: string, names: [string, string], date: string): PairRow => ({ pairId, partnerNames: names, marriageDate: date });
 
 describe('upcoming-anniversaries modul pure (v275)', () => {
-  it('t1: hari jadi tepat hari query masuk dengan daysUntil 0', () => {
+  it('t1: an anniversary exactly on the query day is included with daysUntil 0', () => {
     const out = computeUpcomingAnniversaries([P('a:b', ['Ani', 'Budi'], '1990-06-15')], NOW, 30);
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ pairId: 'a:b', daysUntil: 0, yearsMarried: 36, nextAnniversary: '2026-06-15' });
   });
 
-  it('t2: hari jadi besok daysUntil 1', () => {
+  it('t2: anniversary tomorrow with daysUntil 1', () => {
     const out = computeUpcomingAnniversaries([P('a:b', ['Ani', 'Budi'], '1990-06-16')], NOW, 30);
     expect(out[0]).toMatchObject({ daysUntil: 1, yearsMarried: 36, nextAnniversary: '2026-06-16' });
   });
 
-  it('t3: hari ke-30 masuk (jendela inklusif)', () => {
+  it('t3: day 30 included (inclusive window)', () => {
     const out = computeUpcomingAnniversaries([P('a:b', ['Ani', 'Budi'], '1990-07-15')], NOW, 30);
     expect(out[0]).toMatchObject({ daysUntil: 30, nextAnniversary: '2026-07-15' });
   });
 
-  it('t4: hari ke-31 keluar', () => {
+  it('t4: day 31 excluded', () => {
     const out = computeUpcomingAnniversaries([P('a:b', ['Ani', 'Budi'], '1990-07-16')], NOW, 30);
     expect(out).toHaveLength(0);
   });
 
-  it('t5: 29 Feb lanjut 1 Mar pada tahun non-kabisat', () => {
+  it('t5: 29 Feb rolls on to 1 Mar in a non leap year', () => {
     const out = computeUpcomingAnniversaries([P('a:b', ['Ani', 'Budi'], '2000-02-29')], new Date(Date.UTC(2027, 1, 20)), 30);
     expect(out[0]).toMatchObject({ nextAnniversary: '2027-03-01', daysUntil: 9, yearsMarried: 27 });
   });
 
-  it('t6: marriageDate rusak atau invalid kalender dikecualikan senyap', () => {
+  it('t6: malformed or calendar-invalid marriageDate excluded silently', () => {
     const out = computeUpcomingAnniversaries(
       [P('a:b', ['Ani', 'Budi'], 'bukan-tanggal'), P('c:d', ['Citra', 'Dodi'], '1900-02-30')],
       NOW,
@@ -136,7 +136,7 @@ describe('upcoming-anniversaries modul pure (v275)', () => {
     expect(out).toHaveLength(0);
   });
 
-  it('t7: urutan naik daysUntil, tie-break marriageDate lama dulu lalu pairId', () => {
+  it('t7: ascending daysUntil, tie-break by the older marriageDate first then pairId', () => {
     const out = computeUpcomingAnniversaries(
       [
         P('m:n', ['Nia', 'Omar'], '1990-06-17'),
@@ -147,19 +147,19 @@ describe('upcoming-anniversaries modul pure (v275)', () => {
       NOW,
       30,
     );
-    // e:f daysUntil 1; sisanya daysUntil 2, marriageDate 1980 < 1985 < 1990.
+    // e:f has daysUntil 1; the rest have daysUntil 2, marriageDate 1980 < 1985 < 1990.
     expect(out.map((o) => o.pairId)).toEqual(['e:f', 'k:l', 'g:h', 'm:n']);
   });
 
-  it('t8: input kosong menghasilkan array kosong (determinisme)', () => {
+  it('t8: empty input yields an empty array (determinism)', () => {
     expect(computeUpcomingAnniversaries([], NOW, 30)).toEqual([]);
     const once = computeUpcomingAnniversaries([P('a:b', ['Ani', 'Budi'], '1990-06-15')], NOW, 30);
     expect(computeUpcomingAnniversaries([P('a:b', ['Ani', 'Budi'], '1990-06-15')], NOW, 30)).toEqual(once);
   });
 });
 
-/* Bagian endpoint: otorisasi, validasi days, filter living/EXACT, dedup
- * pasangan cermin, header hardening, 304. */
+/* Endpoint part: authorisation, days validation, living/EXACT filter, dedup
+ * mirrored couples, header hardening, 304. */
 
 const ALL_MEMBERS = [
   { id: 'mem-a', name: 'Ani', isAlive: true },
@@ -179,14 +179,14 @@ function mockAuthOk(): void {
 }
 
 describe('upcoming-anniversaries endpoint (v275)', () => {
-  it('t9: 401 tanpa kredensial membawa WWW-Authenticate Bearer', async () => {
+  it('t9: 401 without credentials carries WWW-Authenticate Bearer', async () => {
     prismaMock.user.findUnique.mockResolvedValue(null);
     const res = await call(PATH);
     expect(res.status).toBe(401);
     expect(res.headers['www-authenticate']).toBe('Bearer');
   });
 
-  it('t10: 403 non-anggota tanpa WWW-Authenticate body pola repo', async () => {
+  it('t10: 403 non-member without WWW-Authenticate, repo pattern body', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -196,7 +196,7 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     expect(JSON.parse(res.rawBody)).toHaveProperty('code', 'FORBIDDEN_TREE');
   });
 
-  it('t11: 422 untuk days=0, days=366, dan non-integer', async () => {
+  it('t11: 422 for days=0, days=366, and non-integers', async () => {
     mockAuthOk();
     for (const q of ['?days=0', '?days=366', '?days=abc', '?days=3.5']) {
       const res = await call(`${PATH}${q}`, { authorization: authHeader('user-1') });
@@ -205,7 +205,7 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     }
   });
 
-  it('t12: days=365 sah dan 200 membawa Cache-Control private no-cache plus ETag weak', async () => {
+  it('t12: days=365 valid and 200 carries Cache-Control private no-cache plus a weak ETag', async () => {
     mockAuthOk();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { id: 'le1', eventType: 'MARRIAGE', memberId: 'mem-a', partnerMemberId: 'mem-b', date: { dateKind: 'EXACT', yearStart: 1990, monthStart: 6, dayStart: 15 } },
@@ -225,7 +225,7 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     expect(body[0]).toHaveProperty('nextAnniversary');
   });
 
-  it('t13: If-None-Match sama (weak) dijawab 304 tanpa body dengan ETag sama', async () => {
+  it('t13: an equal If-None-Match (weak) is answered 304 without body with the same ETag', async () => {
     mockAuthOk();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { id: 'le1', eventType: 'MARRIAGE', memberId: 'mem-a', partnerMemberId: 'mem-b', date: { dateKind: 'EXACT', yearStart: 1990, monthStart: 6, dayStart: 15 } },
@@ -239,7 +239,7 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     expect(second.headers['etag']).toBe(etag);
   });
 
-  it('t14: If-None-Match tanpa prefix W/ tetap 304 (weak comparison)', async () => {
+  it('t14: If-None-Match without the W/ prefix still yields 304 (weak comparison)', async () => {
     mockAuthOk();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { id: 'le1', eventType: 'MARRIAGE', memberId: 'mem-a', partnerMemberId: 'mem-b', date: { dateKind: 'EXACT', yearStart: 1990, monthStart: 6, dayStart: 15 } },
@@ -251,15 +251,15 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     expect(second.status).toBe(304);
   });
 
-  it('t15: pasangan cermin (A ke B dan B ke A) terdedup satu baris', async () => {
+  it('t15: mirrored couples (A to B and B to A) deduped into one row', async () => {
     mockAuthOk();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { id: 'le1', eventType: 'MARRIAGE', memberId: 'mem-a', partnerMemberId: 'mem-b', date: { dateKind: 'EXACT', yearStart: 1990, monthStart: 6, dayStart: 15 } },
       { id: 'le2', eventType: 'MARRIAGE', memberId: 'mem-b', partnerMemberId: 'mem-a', date: { dateKind: 'EXACT', yearStart: 1990, monthStart: 6, dayStart: 15 } },
     ]);
     mockMembersById();
-    // days=365 supaya assertion isi tidak bergantung tanggal kalender
-    // saat test dieksekusi (now route diambil dari jam nyata).
+    // days=365 so the content assertions do not depend on the calendar date
+    // when the test runs (the route now comes from the real clock).
     const res = await call(`${PATH}?days=365`, { authorization: authHeader('user-1') });
     expect(res.status).toBe(200);
     const body = JSON.parse(res.rawBody);
@@ -267,7 +267,7 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     expect(body[0]).toMatchObject({ pairId: 'mem-a:mem-b', partnerNames: ['Ani', 'Budi'] });
   });
 
-  it('t16: satu partner deceased dikecualikan senyap', async () => {
+  it('t16: one deceased partner excluded silently', async () => {
     mockAuthOk();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { id: 'le1', eventType: 'MARRIAGE', memberId: 'mem-a', partnerMemberId: 'mem-c', date: { dateKind: 'EXACT', yearStart: 1990, monthStart: 6, dayStart: 15 } },
@@ -278,7 +278,7 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     expect(JSON.parse(res.rawBody)).toEqual([]);
   });
 
-  it('t17: MARR tanpa tanggal atau dateKind bukan EXACT dikecualikan', async () => {
+  it('t17: MARR without a date or with dateKind other than EXACT excluded', async () => {
     mockAuthOk();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { id: 'le1', eventType: 'MARRIAGE', memberId: 'mem-a', partnerMemberId: 'mem-b', date: null },
@@ -291,7 +291,7 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     expect(JSON.parse(res.rawBody)).toEqual([]);
   });
 
-  it('t18: tanggal invalid kalender (1900-02-30) dikecualikan', async () => {
+  it('t18: a calendar-invalid date (1900-02-30) excluded', async () => {
     mockAuthOk();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { id: 'le1', eventType: 'MARRIAGE', memberId: 'mem-a', partnerMemberId: 'mem-b', date: { dateKind: 'EXACT', yearStart: 1900, monthStart: 2, dayStart: 30 } },
@@ -302,7 +302,7 @@ describe('upcoming-anniversaries endpoint (v275)', () => {
     expect(JSON.parse(res.rawBody)).toEqual([]);
   });
 
-  it('t19: tree tanpa MARRIAGE menghasilkan array kosong', async () => {
+  it('t19: a tree without MARRIAGE yields an empty array', async () => {
     mockAuthOk();
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
     const res = await call(PATH, { authorization: authHeader('user-1') });

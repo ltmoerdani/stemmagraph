@@ -1,20 +1,20 @@
-// Import gate OBJE (STG v467-A): validasi struktural record media.
+// OBJE import gate (STG v467-A): structural validation of media records.
 //
-// Kardinalitas GEDCOM 7.0.18: record OBJE wajib membawa minimal satu
-// FILE (FILE {1:M}) dan tiap FILE wajib membawa tepat satu FORM
-// (FORM {1:1}) berpayload media type. Dokumen yang melanggar kedua
-// aturan itu ditolak saat import, sesuai halaman spek OBJE/record-OBJE
-// gedcom.io (evidence wake-354).
+// GEDCOM 7.0.18 cardinality: an OBJE record must carry at least one
+// FILE (FILE {1:M}) and each FILE must carry exactly one FORM
+// (FORM {1:1}) with a media type payload. A document that breaks either
+// of those rules is rejected on import, per the OBJE/record-OBJE spec pages
+// on gedcom.io (evidence wake-354).
 //
-// Scanner murni level teks: menelusuri struktur baris (level + tag),
-// melacak record OBJE level 0 yang sedang terbuka, dan melaporkan semua
-// pelanggaran dengan kode stabil, nomor baris 1-based, dan xref record.
-// Pointer OBJE embedded (level di atas 0) adalah referensi bukan record
-// dan tidak pernah membuka record. Baris FILE dan FORM di luar record
-// OBJE diabaikan gate ini (legalitas skema di luar cakupan).
+// Pure text-level scanner: walks the line structures (level + tag),
+// tracks the open level-0 OBJE record, and reports all
+// violations with stable codes, 1-based line numbers, and the record xref.
+// An embedded OBJE pointer (level above 0) is a reference, not a record,
+// and never opens a record. FILE and FORM lines outside the OBJE
+// record are ignored by this gate (schema legality is out of scope).
 //
-// Modul pure: tanpa database, tanpa akses environment, tanpa concerns
-// komersial apa pun.
+// Pure module: no database, no environment access, no commercial
+// concerns of any kind.
 
 export type ObjeErrorCode = 'OBJE_NO_FILE' | 'FILE_NO_FORM';
 
@@ -44,7 +44,7 @@ export function scanObjeGate(text: string): ObjeGateError[] {
   const flushPendingFile = (xref: string, pending: PendingFile) => {
     errors.push({
       code: 'FILE_NO_FORM',
-      message: 'Payload FILE ditolak: FORM wajib tepat satu di tiap FILE (kardinalitas FORM 1:1 per GEDCOM 7).',
+      message: 'FILE payload rejected: each FILE requires exactly one FORM (FORM cardinality 1:1 per GEDCOM 7).',
       line: pending.line,
       xref,
     });
@@ -55,7 +55,7 @@ export function scanObjeGate(text: string): ObjeGateError[] {
     if (open.fileCount === 0) {
       errors.push({
         code: 'OBJE_NO_FILE',
-        message: 'Record OBJE ditolak: minimal satu FILE wajib ada di record OBJE (kardinalitas FILE 1:M per GEDCOM 7).',
+        message: 'OBJE record rejected: at least one FILE is required in an OBJE record (FILE cardinality 1:M per GEDCOM 7).',
         line: open.startLine,
         xref: open.xref,
       });

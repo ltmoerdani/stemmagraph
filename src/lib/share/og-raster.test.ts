@@ -18,8 +18,8 @@ import { buildShareOgImageSvg, SHARE_OG_IMAGE_HEIGHT, SHARE_OG_IMAGE_WIDTH } fro
 // bytes 12..16, width at 16, height at 20, both big-endian).
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-// Spesifier non-literal: @resvg/resvg-js adalah optionalDependency tanpa
-// deklarasi tipe di repo ini, jadi import statis akan gagal typecheck.
+// Non-literal specifier: @resvg/resvg-js is an optionalDependency with no type
+// declarations in this repo, so a static import would fail typecheck.
 const RESVG_MODULE = '@resvg/resvg-js';
 
 async function hasResvgBinding(): Promise<boolean> {
@@ -36,11 +36,11 @@ const HAS_BINDING = await hasResvgBinding();
 const sampleSvg = buildShareOgImageSvg({ title: 'Keluarga Besar Contoh', subtitle: 'Stemmagraph' });
 
 describe('resolveOgFormat', () => {
-  it('nilai png saja yang membuka jalur raster', () => {
+  it('only the png value opens the raster path', () => {
     expect(resolveOgFormat('png')).toBe('png');
   });
 
-  it('default dan nilai lain tetap svg byte-identik v1', () => {
+  it('the default and other values stay svg byte-identical to v1', () => {
     expect(resolveOgFormat(undefined)).toBe('svg');
     expect(resolveOgFormat('')).toBe('svg');
     expect(resolveOgFormat('PNG')).toBe('svg');
@@ -49,7 +49,7 @@ describe('resolveOgFormat', () => {
 });
 
 describe('ogSvgToPng with native binding', () => {
-  it.skipIf(!HAS_BINDING)('merender PNG sungguhan signature dan IHDR 1200x630', async () => {
+  it.skipIf(!HAS_BINDING)('renders a real PNG with the signature and a 1200x630 IHDR', async () => {
     const png = await ogSvgToPng(sampleSvg);
     expect(png.byteLength).toBeGreaterThan(0);
     const bytes = Buffer.from(png);
@@ -59,12 +59,12 @@ describe('ogSvgToPng with native binding', () => {
     expect(bytes.readUInt32BE(20)).toBe(OG_RASTER_HEIGHT);
   });
 
-  it.skipIf(!HAS_BINDING)('ukuran mengikuti konstanta og-image, bukan literal baru', () => {
+  it.skipIf(!HAS_BINDING)('the size follows the og-image constants, not new literals', () => {
     expect(OG_RASTER_WIDTH).toBe(SHARE_OG_IMAGE_WIDTH);
     expect(OG_RASTER_HEIGHT).toBe(SHARE_OG_IMAGE_HEIGHT);
   });
 
-  it.skipIf(!HAS_BINDING)('SVG rusak melempar OgRasterUnavailable bukan error mentah', async () => {
+  it.skipIf(!HAS_BINDING)('broken SVG throws OgRasterUnavailable, not a raw error', async () => {
     await expect(ogSvgToPng('<svg><unclosed>')).rejects.toBeInstanceOf(OgRasterUnavailable);
   });
 });
@@ -72,7 +72,7 @@ describe('ogSvgToPng with native binding', () => {
 describe('buildOgImageResponse routing', () => {
   const raster = vi.fn(async () => new Uint8Array([1, 2, 3]));
 
-  it('format svg tidak memanggil raster sama sekali', async () => {
+  it('the svg format never calls the rasterizer', async () => {
     const image = await buildOgImageResponse(sampleSvg, 'svg', raster);
     expect(raster).not.toHaveBeenCalled();
     expect(image.kind).toBe('svg');
@@ -80,7 +80,7 @@ describe('buildOgImageResponse routing', () => {
     expect(image.kind === 'svg' && image.body).toBe(sampleSvg);
   });
 
-  it('format png memanggil raster sekali dan membungkus PNG', async () => {
+  it('the png format calls the rasterizer once and wraps the PNG', async () => {
     const image = await buildOgImageResponse(sampleSvg, 'png', raster);
     expect(raster).toHaveBeenCalledTimes(1);
     expect(image.kind).toBe('png');
@@ -88,7 +88,7 @@ describe('buildOgImageResponse routing', () => {
     expect(image.kind === 'png' && Buffer.compare(image.body, Buffer.from([1, 2, 3]))).toBe(0);
   });
 
-  it('fallback: raster OgRasterUnavailable jatuh ke SVG 200 tanpa melempar', async () => {
+  it('fallback: an OgRasterUnavailable rasterizer falls back to SVG 200 without throwing', async () => {
     const failing = vi.fn(async () => {
       throw new OgRasterUnavailable('binding missing');
     });
@@ -98,7 +98,7 @@ describe('buildOgImageResponse routing', () => {
     expect(image.kind === 'svg' && image.body).toBe(sampleSvg);
   });
 
-  it('error non-unavailable dari raster diteruskan, bukan ditelan', async () => {
+  it('a non-unavailable error from the rasterizer is forwarded, not swallowed', async () => {
     const exploding = vi.fn(async () => {
       throw new Error('boom');
     });
@@ -107,7 +107,7 @@ describe('buildOgImageResponse routing', () => {
 });
 
 describe('OgRasterUnavailable identity', () => {
-  it('membawa nama dan pesan yang jujur', () => {
+  it('carries an honest name and message', () => {
     const err = new OgRasterUnavailable('reason-x');
     expect(err.name).toBe('OgRasterUnavailable');
     expect(err.message).toContain('OG rasterization unavailable');

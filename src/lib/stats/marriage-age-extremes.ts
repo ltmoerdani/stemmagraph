@@ -1,43 +1,45 @@
 /**
- * Marriage age extremes (v362 fase i): modul PURE untuk pencarian
- * pasangan termuda dan tertua saat menikah per sex. Jangkar:
- * magicsunday/webtrees-statistics wt_statistic.php baris 754
- * getTreeRecords(), slot youngestSpouseAtMarriageRecord('M'),
+ * Marriage age extremes (v362 phase i): pure module for finding the youngest
+ * and oldest spouses at marriage per sex. Anchor:
+ * magicsunday/webtrees-statistics wt_statistic.php line 754 getTreeRecords(),
+ * slots youngestSpouseAtMarriageRecord('M'),
  * youngestSpouseAtMarriageRecord('F'), oldestSpouseAtMarriageRecord('M'),
- * oldestSpouseAtMarriageRecord('F') dari MarriageRepository.
+ * oldestSpouseAtMarriageRecord('F') from MarriageRepository.
  *
- * DEFINISI: usia pernikahan = tahun penuh (completed years, floor) antara
- * tanggal lahir dan tanggal MARR, pola fullYears living-stats.ts v267
- * (anniversary belum lewat: kurang 1). Saudara modul marriage-age.ts
- * (v280) dan marriage-duration.ts (v331).
+ * DEFINITION: marriage age = full years (completed years, floor) between the
+ * birth date and the MARR date, the fullYears pattern of living-stats.ts v267
+ * (anniversary not yet passed: minus 1). Sibling of marriage-age.ts (v280)
+ * and marriage-duration.ts (v331).
  *
- * Penyaringan PER SPOUSE (bukan per pasangan):
- *   - Tanggal lahir spouse hilang (null) atau bukan EXACT lengkap
- *     (y, m, d; bulan 1-12, hari 1-31): spouse di-skip.
- *   - Tanggal MARR pasangan hilang atau bukan EXACT lengkap: kedua
- *     spouse pasangan itu di-skip.
- *   - Usia negatif (lahir setelah menikah): spouse di-skip.
- *   - Spouse yang gagal validasi tidak menggugurkan pasangannya;
- *     spouse lain di pasangan yang sama tetap dinilai independen.
- *   - Sex selain 'M' atau 'F' tidak masuk kuadran manapun.
+ * Filtering PER SPOUSE (not per pair):
+ *   - The spouse's birth date is missing (null) or not fully EXACT (y, m, d;
+ *   month 1-12, day 1-31): the spouse is skipped.
+ *   - The pair's MARR date is missing or not fully EXACT: both spouses of
+ *   that pair are skipped.
+ *   - Negative age (born after marrying): the spouse is skipped.
+ *   - A spouse failing validation does not invalidate its partner; the other
+ *   spouse of the same pair is still evaluated independently.
+ *   - A sex other than 'M' or 'F' enters no quadrant.
  *
- * Semantik per record: satu orang dengan banyak pernikahan menjadi
- * kandidat terpisah di tiap pernikahannya dan boleh menang di lebih
- * dari satu entry. Tie-break deterministik: age optimal menang, lalu
- * pairId ascending, lalu xref ascending. Input diproses terurut
- * pairId ascending sehingga urutan input tidak mengubah hasil.
+ * Semantics per record: one person with many marriages becomes a separate
+ * candidate in each marriage and may win in more than one entry.
+ * Deterministic tie-break: the optimal age wins, then pairId ascending, then
+ * xref ascending. The input is processed in ascending pairId order so input
+ * order does not change the result.
  *
- * Output empat kuadran youngest/oldest untuk M dan F. Kuadran tanpa
- * kandidat valid = null (null-guard pola v267/v280). validSpouseCount
- * per sex menghitung spouse M dan F yang lolos seluruh validasi.
+ * Output four quadrants youngest/oldest for M and F. A quadrant without a
+ * valid candidate = null (null-guard pattern v267/v280). validSpouseCount per
+ * sex counts the M and F spouses that pass all validation.
  *
- * Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random, em dash 0.
+ * Purely deterministic: no I/O, no Date.now, no random, 0 em dashes.
  */
 
-/** Tanggal terstruktur ala kolom PartialDate (subset yang relevan). */
+/** Structured date in the style of the PartialDate column (the relevant subset). */
 export interface MarriageAgeExtremesDate {
-  /** "EXACT" untuk tanggal pasti; kind lain (ABOUT, RANGE, EST, dll)
-   *  mengecualikan pemilik tanggal itu dari kandidat. */
+  /**
+   * "EXACT" for a definite date; any other kind (ABOUT, RANGE, EST, etc)
+   *   excludes the owner of that date from the candidates.
+   */
   dateKind: string
   yearStart: number | null
   monthStart: number | null
@@ -57,7 +59,7 @@ export interface MarriageAgeExtremesPair {
   marriageDate: MarriageAgeExtremesDate | null
 }
 
-/** Satu entry kuadran: orang (xref) pada pernikahan tertentu. */
+/** One quadrant entry: a person (xref) in a particular marriage. */
 export interface MarriageAgeExtremeEntry {
   xref: string
   pairId: string
@@ -65,15 +67,15 @@ export interface MarriageAgeExtremeEntry {
 }
 
 export interface MarriageAgeExtremesResult {
-  /** Pernikahan termuda sex M; null bila nihil kandidat valid. */
+  /** Youngest marriage of sex M; null when there is no valid candidate. */
   youngestMale: MarriageAgeExtremeEntry | null
-  /** Pernikahan tertua sex M; null bila nihil kandidat valid. */
+  /** Oldest marriage of sex M; null when there is no valid candidate. */
   oldestMale: MarriageAgeExtremeEntry | null
-  /** Pernikahan termuda sex F; null bila nihil kandidat valid. */
+  /** Youngest marriage of sex F; null when there is no valid candidate. */
   youngestFemale: MarriageAgeExtremeEntry | null
-  /** Pernikahan tertua sex F; null bila nihil kandidat valid. */
+  /** Oldest marriage of sex F; null when there is no valid candidate. */
   oldestFemale: MarriageAgeExtremeEntry | null
-  /** Banyak spouse M dan F yang lolos seluruh validasi. */
+  /** Number of M and F spouses that pass all validation. */
   validSpouseCount: { male: number; female: number }
 }
 
@@ -87,7 +89,7 @@ interface Candidate extends MarriageAgeExtremeEntry {
   sex: 'M' | 'F'
 }
 
-/** Tanggal EXACT dengan komponen kalender lengkap dan dalam rentang masuk akal. */
+/** EXACT date with complete calendar components and within a plausible range. */
 function exactYmd(date: MarriageAgeExtremesDate | null): Ymd | null {
   if (date === null) return null
   if (date.dateKind !== 'EXACT') return null
@@ -98,28 +100,28 @@ function exactYmd(date: MarriageAgeExtremesDate | null): Ymd | null {
   return { y: yearStart, m: monthStart, d: dayStart }
 }
 
-/** Umur tahun penuh antara dua tanggal kalender (pola v267 living-stats). */
+/** Full years of age between two calendar dates (pattern v267 living-stats). */
 function fullYears(from: Ymd, to: Ymd): number {
   let age = to.y - from.y
   if (to.m < from.m || (to.m === from.m && to.d < from.d)) age -= 1
   return age
 }
 
-/** Kandidat lebih muda usianya; seri: pairId lalu xref ascending. */
+/** The candidate is younger in age; tie: pairId then xref ascending. */
 function betterYoungest(a: Candidate, b: Candidate): Candidate {
   if (a.age !== b.age) return a.age < b.age ? a : b
   if (a.pairId !== b.pairId) return a.pairId < b.pairId ? a : b
   return a.xref <= b.xref ? a : b
 }
 
-/** Kandidat lebih tua usianya; seri: pairId lalu xref ascending. */
+/** The candidate is older in age; tie: pairId then xref ascending. */
 function betterOldest(a: Candidate, b: Candidate): Candidate {
   if (a.age !== b.age) return a.age > b.age ? a : b
   if (a.pairId !== b.pairId) return a.pairId < b.pairId ? a : b
   return a.xref <= b.xref ? a : b
 }
 
-/** Kumpulan kandidat valid, input diproses terurut pairId ascending. */
+/** Set of valid candidates; the input is processed sorted by pairId ascending. */
 function collectCandidates(pairs: MarriageAgeExtremesPair[]): {
   candidates: Candidate[]
   counts: { male: number; female: number }
@@ -151,7 +153,7 @@ function toEntry(c: Candidate): MarriageAgeExtremeEntry {
   return { xref: c.xref, pairId: c.pairId, age: c.age }
 }
 
-/** Empat kuadran usia pernikahan ekstrem per sex plus count spouse valid. */
+/** Four quadrants of extreme marriage age per sex plus the valid spouse count. */
 export function computeMarriageAgeExtremes(
   pairs: MarriageAgeExtremesPair[],
 ): MarriageAgeExtremesResult {

@@ -1,13 +1,13 @@
 /**
- * v397 XLSX Import Fase 1: jembatan grid XLSX ke pipeline preview v386 (AC3).
+ * v397 XLSX Import Phase 1: bridge from the XLSX grid to the v386 preview pipeline (AC3).
  *
- * Kontrak tidak dilonggarkan: header baris pertama wajib identik
- * dengan CSV_TEMPLATE_HEADER (10 kolom, urutan sama). Setiap sel
- * tanggal dari serial Excel dikonversi excelSerialToIsoDate; sel
- * string tetap lewat validasi ISO v386. Grid dinormalisasi jadi
- * array baris CSV-equivalent lalu diteruskan ke previewCsvImport
- * sehingga draft valid, baris invalid, nomor baris, dan alasan
- * identik dengan import CSV. Tidak ada data loss diam-diam.
+ * The contract is not loosened: the first-row header must be identical
+ * to CSV_TEMPLATE_HEADER (10 columns, same order). Every date cell
+ * from an Excel serial is converted by excelSerialToIsoDate; string
+ * cells still go through the v386 ISO validation. The grid is normalized into
+ * CSV-equivalent row arrays and then forwarded to previewCsvImport
+ * so that valid drafts, invalid rows, row numbers, and reasons are
+ * identical to CSV import. No silent data loss.
  */
 import { previewCsvImport, type CsvImportPreview } from '../importcsv/validateCsv';
 import { excelSerialToIsoDate } from './date';

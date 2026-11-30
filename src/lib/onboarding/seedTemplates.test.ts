@@ -8,40 +8,40 @@ import {
 
 function tpl(templateId: string): SeedTemplate {
   const t = SEED_TEMPLATES.find((x) => x.templateId === templateId);
-  if (!t) throw new Error(`template ${templateId} tidak ada`);
+  if (!t) throw new Error(`template ${templateId} does not exist`);
   return t;
 }
 
 function person(t: SeedTemplate, id: string): SeedTemplate['persons'][number] {
   const p = t.persons.find((x) => x.id === id);
-  if (!p) throw new Error(`person ${id} tidak ada di ${t.templateId}`);
+  if (!p) throw new Error(`person ${id} does not exist in ${t.templateId}`);
   return p;
 }
 
 function mk(persons: SeedTemplate['persons']): SeedTemplate {
   return {
-    templateId: 't-uji',
-    nama: 'Template Uji',
-    deskripsi: 'Template sintetis untuk kasus negatif.',
+    templateId: 't-test',
+    nama: 'Test Template',
+    deskripsi: 'Synthetic template for negative cases.',
     persons,
   };
 }
 
 describe('SEED_TEMPLATES', () => {
-  it('memuat 3 template dengan templateId unik yang diharapkan', () => {
+  it('loads 3 templates with the expected unique templateIds', () => {
     expect(SEED_TEMPLATES).toHaveLength(3);
     const ids = SEED_TEMPLATES.map((t) => t.templateId);
     expect(new Set(ids).size).toBe(3);
     expect(ids).toEqual(['keluarga-inti', 'tarombo-batak', 'zupu']);
   });
 
-  it('semua template bawaan valid: 0 masalah struktural', () => {
+  it('all built-in templates are valid: 0 structural problems', () => {
     for (const t of SEED_TEMPLATES) {
       expect(validateSeedTemplate(t), `template ${t.templateId}`).toEqual([]);
     }
   });
 
-  it('keluarga-inti: 4 person, pasangan p1-p2, p3 anak p1+p2, p4 cucu p3', () => {
+  it('keluarga-inti: 4 persons, couple p1-p2, p3 child of p1+p2, p4 grandchild of p3', () => {
     const t = tpl('keluarga-inti');
     expect(t.persons).toHaveLength(4);
     expect(person(t, 'p1').pasangan).toBe('p2');
@@ -50,7 +50,7 @@ describe('SEED_TEMPLATES', () => {
     expect(person(t, 'p4').parentLinks).toEqual(['p3']);
   });
 
-  it('tarombo-batak: 3 root leluhur terpisah, cabang boru masuk via pasangan antar garis', () => {
+  it('tarombo-batak: 3 separate apical roots, a boru branch joins via marriage across lines', () => {
     const t = tpl('tarombo-batak');
     const roots = t.persons.filter((p) => p.parentLinks.length === 0).map((p) => p.id);
     expect(roots).toEqual(['r1', 'r2', 'r3']);
@@ -60,7 +60,7 @@ describe('SEED_TEMPLATES', () => {
     expect(person(t, 'g1').parentLinks).toEqual(['c2', 'd1']);
   });
 
-  it('zupu: 1 root leluhur, dua cabang paralel dari saudara se-generasi', () => {
+  it('zupu: 1 apical root, two parallel branches from same-generation siblings', () => {
     const t = tpl('zupu');
     const roots = t.persons.filter((p) => p.parentLinks.length === 0);
     expect(roots).toHaveLength(1);
@@ -70,30 +70,30 @@ describe('SEED_TEMPLATES', () => {
 });
 
 describe('validateSeedTemplate', () => {
-  it('template tanpa person dianggap valid', () => {
+  it('a template without persons is considered valid', () => {
     expect(validateSeedTemplate(mk([]))).toEqual([]);
   });
 
-  it('menandai id duplikat', () => {
+  it('flags duplicate ids', () => {
     const problems = validateSeedTemplate(
       mk([
         { id: 'a', nama: 'A', gender: 'M', parentLinks: [], childLinks: [], pasangan: null },
-        { id: 'a', nama: 'A lagi', gender: 'F', parentLinks: [], childLinks: [], pasangan: null },
+        { id: 'a', nama: 'A again', gender: 'F', parentLinks: [], childLinks: [], pasangan: null },
       ]),
     );
-    expect(problems.some((p) => p.includes('id duplikat'))).toBe(true);
+    expect(problems.some((p) => p.includes('duplicate id'))).toBe(true);
   });
 
-  it('menandai referensi parent tak dikenal', () => {
+  it('flags an unknown parent reference', () => {
     const problems = validateSeedTemplate(
       mk([
         { id: 'a', nama: 'A', gender: 'M', parentLinks: ['hantu'], childLinks: [], pasangan: null },
       ]),
     );
-    expect(problems.some((p) => p.includes('tak dikenal') && p.includes('hantu'))).toBe(true);
+    expect(problems.some((p) => p.includes('unknown id') && p.includes('hantu'))).toBe(true);
   });
 
-  it('menandai self loop parent', () => {
+  it('flags a parent self loop', () => {
     const problems = validateSeedTemplate(
       mk([
         { id: 'a', nama: 'A', gender: 'M', parentLinks: ['a'], childLinks: [], pasangan: null },
@@ -102,47 +102,47 @@ describe('validateSeedTemplate', () => {
     expect(problems.some((p) => p.includes('self loop'))).toBe(true);
   });
 
-  it('menandai parentLinks tidak dua arah: anak tak mencatat orang tuanya', () => {
+  it('flags parentLinks that are not bidirectional: the child does not record its parent', () => {
     const problems = validateSeedTemplate(
       mk([
-        { id: 'ortu', nama: 'O', gender: 'M', parentLinks: [], childLinks: ['anak'], pasangan: null },
-        { id: 'anak', nama: 'K', gender: 'U', parentLinks: [], childLinks: [], pasangan: null },
+        { id: 'parent', nama: 'O', gender: 'M', parentLinks: [], childLinks: ['child'], pasangan: null },
+        { id: 'child', nama: 'K', gender: 'U', parentLinks: [], childLinks: [], pasangan: null },
       ]),
     );
-    expect(problems.some((p) => p.includes('tak konsisten dua arah'))).toBe(true);
+    expect(problems.some((p) => p.includes('not bidirectional'))).toBe(true);
   });
 
-  it('menandai pasangan tidak dua arah', () => {
+  it('flags a spouse that is not bidirectional', () => {
     const problems = validateSeedTemplate(
       mk([
         { id: 'a', nama: 'A', gender: 'M', parentLinks: [], childLinks: [], pasangan: 'b' },
         { id: 'b', nama: 'B', gender: 'F', parentLinks: [], childLinks: [], pasangan: null },
       ]),
     );
-    expect(problems.some((p) => p.includes('pasangan tak dua arah'))).toBe(true);
+    expect(problems.some((p) => p.includes('spouse not bidirectional'))).toBe(true);
   });
 
-  it('menandai pasangan tak dikenal dan pasangan diri sendiri', () => {
+  it('flags an unknown spouse and a self spouse', () => {
     const problems = validateSeedTemplate(
       mk([
         { id: 'a', nama: 'A', gender: 'M', parentLinks: [], childLinks: [], pasangan: 'hantu' },
         { id: 'b', nama: 'B', gender: 'F', parentLinks: [], childLinks: [], pasangan: 'b' },
       ]),
     );
-    expect(problems.some((p) => p.includes('tak dikenal'))).toBe(true);
+    expect(problems.some((p) => p.includes('unknown id'))).toBe(true);
     expect(problems.some((p) => p.includes('self loop'))).toBe(true);
   });
 });
 
 describe('seedToMemberInputs', () => {
-  it('panjang dan urutan mengikuti persons', () => {
+  it('length and order follow persons', () => {
     const t = tpl('keluarga-inti');
     const out = seedToMemberInputs(t);
     expect(out).toHaveLength(t.persons.length);
     expect(out.map((m) => m.name)).toEqual(t.persons.map((p) => p.nama));
   });
 
-  it('mapping gender M male, F female, X dan U other', () => {
+  it('gender mapping M male, F female, X and U other', () => {
     const out = seedToMemberInputs(tpl('keluarga-inti'));
     expect(out.map((m) => m.gender)).toEqual(['male', 'female', 'other', 'other']);
   });

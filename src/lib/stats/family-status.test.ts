@@ -13,7 +13,7 @@ const valueOf = (res: FamilyStatusResult, kind: string) => {
 }
 
 describe('computeFamilyStatus', () => {
-  it('array kosong menghasilkan total 0 dan empat entri zero tanpa throw', () => {
+  it('empty array yields total 0 and four zeroed entries without throw', () => {
     const res = computeFamilyStatus([])
     expect(res.total).toBe(0)
     expect(res.classes).toEqual([
@@ -24,7 +24,7 @@ describe('computeFamilyStatus', () => {
     ])
   })
 
-  it('satu entri married: value married 1, lainnya 0', () => {
+  it('single married entry: married value 1, the rest 0', () => {
     const res = computeFamilyStatus([entry('married')])
     expect(res.total).toBe(1)
     expect(valueOf(res, 'married')).toBe(1)
@@ -33,28 +33,28 @@ describe('computeFamilyStatus', () => {
     expect(valueOf(res, 'divorced')).toBe(0)
   })
 
-  it('satu entri single: value single 1, lainnya 0', () => {
+  it('single single entry: single value 1, the rest 0', () => {
     const res = computeFamilyStatus([entry('single')])
     expect(res.total).toBe(1)
     expect(valueOf(res, 'single')).toBe(1)
     expect(valueOf(res, 'married')).toBe(0)
   })
 
-  it('satu entri widowed: value widowed 1, lainnya 0', () => {
+  it('single widowed entry: widowed value 1, the rest 0', () => {
     const res = computeFamilyStatus([entry('widowed')])
     expect(res.total).toBe(1)
     expect(valueOf(res, 'widowed')).toBe(1)
     expect(valueOf(res, 'married')).toBe(0)
   })
 
-  it('satu entri divorced: value divorced 1, lainnya 0', () => {
+  it('single divorced entry: divorced value 1, the rest 0', () => {
     const res = computeFamilyStatus([entry('divorced')])
     expect(res.total).toBe(1)
     expect(valueOf(res, 'divorced')).toBe(1)
     expect(valueOf(res, 'married')).toBe(0)
   })
 
-  it('campuran dua kind: hanya kind terkait yang terisi', () => {
+  it('mix of two kinds: only the related kind is filled', () => {
     const res = computeFamilyStatus([
       entry('married'),
       entry('married'),
@@ -67,7 +67,7 @@ describe('computeFamilyStatus', () => {
     expect(valueOf(res, 'widowed')).toBe(0)
   })
 
-  it('campuran empat kind sekaligus', () => {
+  it('a mix of all four kinds at once', () => {
     const res = computeFamilyStatus([
       entry('married'),
       entry('single'),
@@ -83,7 +83,7 @@ describe('computeFamilyStatus', () => {
     expect(valueOf(res, 'divorced')).toBe(1)
   })
 
-  it('total akurat menjumlahkan value empat entri', () => {
+  it('total sums the four entry values accurately', () => {
     const input = [
       ...Array.from({ length: 12 }, () => entry('married')),
       ...Array.from({ length: 4 }, () => entry('single')),
@@ -95,20 +95,20 @@ describe('computeFamilyStatus', () => {
     expect(res.classes.reduce((acc, c) => acc + c.value, 0)).toBe(res.total)
   })
 
-  it('case-insensitive: MARRIED dan Widowed tetap terhitung', () => {
+  it('case-insensitive: MARRIED and Widowed still counted', () => {
     const res = computeFamilyStatus([entry('MARRIED'), entry('Widowed')])
     expect(res.total).toBe(2)
     expect(valueOf(res, 'married')).toBe(1)
     expect(valueOf(res, 'widowed')).toBe(1)
   })
 
-  it('trim spasi pinggir: nilai dengan spasi tetap kanonik', () => {
+  it('edge whitespace trimmed: spaced values stay canonical', () => {
     const res = computeFamilyStatus([entry('  single  ')])
     expect(res.total).toBe(1)
     expect(valueOf(res, 'single')).toBe(1)
   })
 
-  it('urutan output tetap Married Single Widowed Divorced apa pun isi input', () => {
+  it('output order stays Married Single Widowed Divorced whatever the input holds', () => {
     const res = computeFamilyStatus([
       entry('divorced'),
       entry('widowed'),
@@ -118,14 +118,14 @@ describe('computeFamilyStatus', () => {
     expect(labelsOf(res)).toEqual(['Married', 'Single', 'Widowed', 'Divorced'])
   })
 
-  it('setiap entri membawa kind padanan tanpa properti class', () => {
+  it('every entry carries a matching kind without a class property', () => {
     const res = computeFamilyStatus([entry('married')])
     for (const c of res.classes) {
       expect(Object.keys(c).sort()).toEqual(['kind', 'label', 'value'])
     }
   })
 
-  it('throw bila input bukan array', () => {
+  it('throws when input is not an array', () => {
     expect(() => computeFamilyStatus('married')).toThrowError(/family-status:/)
     expect(() => computeFamilyStatus({ maritalStatus: 'married' })).toThrowError(
       /family-status:/,
@@ -133,13 +133,13 @@ describe('computeFamilyStatus', () => {
     expect(() => computeFamilyStatus(undefined)).toThrowError(/family-status:/)
   })
 
-  it('throw bila entri bukan objek ber-index', () => {
+  it('throws when an entry is not an object, with index', () => {
     expect(() => computeFamilyStatus([42])).toThrowError(/family-status:/)
     expect(() => computeFamilyStatus(['married'])).toThrowError(/family-status:/)
     expect(() => computeFamilyStatus([null])).toThrowError(/family-status:/)
   })
 
-  it('throw bila maritalStatus bukan string', () => {
+  it('throws when maritalStatus is not a string', () => {
     expect(() => computeFamilyStatus([{ maritalStatus: 1 }])).toThrowError(
       /family-status:/,
     )
@@ -149,19 +149,19 @@ describe('computeFamilyStatus', () => {
     expect(() => computeFamilyStatus([{}])).toThrowError(/family-status:/)
   })
 
-  it('throw bila nilai tak dikenal seperti engaged', () => {
+  it('throws when the value is unknown such as engaged', () => {
     expect(() => computeFamilyStatus([entry('engaged')])).toThrowError(
-      /family-status: nilai maritalStatus tidak kanonik: engaged/,
+      /family-status: maritalStatus value is not canonical: engaged/,
     )
   })
 
-  it('throw bila entri berupa array walau berisi maritalStatus', () => {
+  it('throws when the entry is an array even if it holds maritalStatus', () => {
     expect(() =>
       computeFamilyStatus([['married'] as unknown as Record<string, unknown>]),
     ).toThrowError(/family-status:/)
   })
 
-  it('hasil deterministik untuk input identik', () => {
+  it('result deterministic for identical input', () => {
     const input = [entry('married'), entry('single')]
     expect(computeFamilyStatus(input)).toEqual(computeFamilyStatus(input))
   })

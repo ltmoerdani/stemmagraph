@@ -1,4 +1,4 @@
--- Consent audit trail v431 fase 2c: one new table, additive only.
+-- Consent audit trail v431 phase 2c: one new table, additive only.
 -- A row is one auditable consent decision on one member: aksi mirrors
 -- the audit vocabulary in src/lib/consent/audit.ts ("grant" | "revoke"
 -- | "regrant" | "scope_change"), sumber records where the decision was
@@ -8,8 +8,8 @@
 -- (FK cascade). No core consent model changes: ConsentRecord and
 -- FamilyMember keep their existing columns, FamilyMember gains only
 -- the Prisma relation annotation. Writes go exclusively through
--- appendAuditEvent in server/events.ts (single write gate, pola
--- events.ts P2-2 AC-3); there is no update or delete helper.
+-- appendAuditEvent in server/events.ts (single write gate, the
+-- events.ts P2-2 AC-3 pattern); there is no update or delete helper.
 
 -- CreateTable
 CREATE TABLE "ConsentAuditEvent" (

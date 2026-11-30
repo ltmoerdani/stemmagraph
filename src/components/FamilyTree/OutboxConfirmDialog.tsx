@@ -2,12 +2,12 @@ import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /**
- * Dialog konfirmasi kirim outbox (GOAL v112 slice 3, bagian F).
- * Pola WAI-ARIA APG alertdialog: role alertdialog, aria-modal, judul dan
- * deskripsi dirujuk lewat aria-labelledby dan aria-describedby. Fokus awal
- * di tombol Batal, Escape membatalkan, klik pada overlay membatalkan,
- * fokus dikembalikan ke elemen pemanggil saat dialog ditutup (dengan guard
- * elemen masih ada di dokumen).
+ * Outbox send confirmation dialog (GOAL v112 slice 3, part F).
+ * WAI-ARIA APG alertdialog pattern: role alertdialog, aria-modal, title and
+ * description referenced via aria-labelledby and aria-describedby. Initial focus
+ * on the Cancel button, Escape cancels, clicking the overlay cancels,
+ * focus is returned to the calling element when the dialog closes (with a guard
+ * that the element still exists in the document).
  */
 interface OutboxConfirmDialogProps {
   open: boolean;
@@ -28,13 +28,13 @@ export const OutboxConfirmDialog: React.FC<OutboxConfirmDialogProps> = ({
 
   useEffect(() => {
     if (open) {
-      // Simpan elemen pemanggil sebelum fokus pindah ke dialog.
+      // Store the calling element before focus moves into the dialog.
       openerRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       cancelRef.current?.focus();
       return;
     }
-    // Tutup: kembalikan fokus ke pemanggil bila masih ada di dokumen.
+    // Close: return focus to the caller when it still exists in the document.
     const opener = openerRef.current;
     if (opener && document.contains(opener)) {
       opener.focus();
@@ -71,7 +71,7 @@ export const OutboxConfirmDialog: React.FC<OutboxConfirmDialogProps> = ({
         zIndex: 1000,
       }}
       onMouseDown={(event) => {
-        // Interaksi di luar kotak dialog dianggap batal.
+        // Interaction outside the dialog box counts as cancel.
         if (event.target === event.currentTarget) {
           onCancel();
         }

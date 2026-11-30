@@ -12,7 +12,7 @@ export function parseFamcStat(raw: string): FamcStatResult {
   if (trimmed === 'CHALLENGED' || trimmed === 'DISPROVEN' || trimmed === 'PROVEN') {
     return { kind: 'enum', value: trimmed };
   }
-  // Value lain (termasuk extTag underscore) dikembalikan utuh tanpa normalisasi.
+  // Any other value (including an underscore extTag) is returned intact without normalization.
   return { kind: 'raw', value: raw };
 }
 
@@ -37,8 +37,8 @@ export function parseCalendarDate(raw: string): CalendarDateResult {
   let calendarTag: string | undefined;
   let rest = trimmed;
 
-  // GEDCOM 7 section 6.3: tag kalender mengikat date sesudahnya.
-  // Bentuk kanonik payload: @#DGREGORIAN@ <date> (juga diterima prefiks polos).
+  // GEDCOM 7 section 6.3: the calendar tag binds to the date that follows it.
+  // Canonical payload form: @#DGREGORIAN@ <date> (the plain prefix is also accepted).
   const atForm = rest.match(/^@#D([A-Za-z0-9_]+)@\s*(.*)$/);
   if (atForm) {
     calendarTag = atForm[1].toUpperCase();
@@ -51,7 +51,7 @@ export function parseCalendarDate(raw: string): CalendarDateResult {
     }
   }
 
-  // Dual date: DATE plus PHRASE, phrase dipertahankan utuh.
+  // Dual date: DATE plus PHRASE, the phrase is kept intact.
   let phrase: string | undefined;
   const phraseMatch = rest.match(/^\s*(.*?)\s*\(PHRASE:\s*(.*?)\)\s*$/i);
   if (phraseMatch) {
@@ -59,7 +59,7 @@ export function parseCalendarDate(raw: string): CalendarDateResult {
     phrase = phraseMatch[2];
   }
 
-  // FROM-TO dan BET-AND adalah dua semantik berbeda; jangan tertukar.
+  // FROM-TO and BET-AND are two different semantics; never swap them.
   let rangeType: CalendarDateResult['rangeType'] = 'EXACT';
   const upperRest = rest.toUpperCase();
   if (upperRest.startsWith('FROM ') && /\sTO\s/.test(upperRest)) {

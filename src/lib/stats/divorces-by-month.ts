@@ -1,7 +1,7 @@
 export interface DivorcesByMonthResult {
-  months: number[]; // [12] integer non-negatif, indeks 0=januari sampai 11=desember
+  months: number[]; // [12] non-negative integers, index 0=january through 11=december
   total: number;
-  peakMonth: number | null; // 1-12, nullable saat total 0
+  peakMonth: number | null; // 1-12, nullable when total is 0
   peakCount: number | null;
 }
 

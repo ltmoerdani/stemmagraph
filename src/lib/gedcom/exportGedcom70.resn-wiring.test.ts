@@ -1,9 +1,9 @@
-// Wiring test RESN ekspor (v135): memberResn pada ExportGedcom70Input
-// tersambung ke resolveExportResn (resn-export-filter). Cakupan:
-// byte-identity tanpa memberResn, CONFIDENTIAL tidak menulis tag RESN
-// sama sekali, PRIVACY/LOCKED lolos ternormalisasi, precedence event
-// atas record, perilaku lama saat input nihil, multi-nilai koma, dan
-// cakupan jalur exportGedzip.
+// RESN export wiring test (v135): memberResn on ExportGedcom70Input
+// is connected to resolveExportResn (resn-export-filter). Coverage:
+// byte identity without memberResn, CONFIDENTIAL writes no RESN tag
+// at all, PRIVACY/LOCKED pass normalized, event precedence
+// over the record, old behaviour when input is nil, comma multi-values, and
+// coverage of the exportGedzip path.
 
 import { describe, expect, it } from 'vitest'
 import { unzipSync } from 'fflate'
@@ -44,14 +44,14 @@ function resnLines(gedcom: string): string[] {
     .filter((line) => line.includes('RESN'))
 }
 
-// Member hidup dengan consent 'private': jalur record RESN PRIVACY
-// existing pada mode full (v128-ii-c).
+// Living member with 'private' consent: the RESN PRIVACY record path
+// in full mode (v128-ii-c).
 function privateLiving(id = 'm1'): FamilyMemberRecord {
   return member({ id, privacyStatus: 'private' })
 }
 
 describe('exportGedcom70 RESN wiring (v135)', () => {
-  it('t1: tanpa memberResn keluaran byte-identik dengan omit vs undefined', () => {
+  it('t1: without memberResn the output is byte-identical for omit vs undefined', () => {
     const input = solo([privateLiving()])
     const a = exportGedcom70({
       ...input,
@@ -65,11 +65,11 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
       memberResn: undefined,
     }).gedcom
     expect(b).toBe(a)
-    // Jalur record existing tetap menulis PRIVACY.
+    // The existing record path still writes PRIVACY.
     expect(resnLines(a)).toEqual(['1 RESN PRIVACY'])
   })
 
-  it('t2: CONFIDENTIAL dihapus utuh, tanpa tag RESN kosongan', () => {
+  it('t2: CONFIDENTIAL is dropped entirely, no empty RESN tag', () => {
     const gedcom = exportGedcom70({
       members: [privateLiving()],
       relationships: [],
@@ -77,13 +77,13 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
       exportedAt: EXPORTED_AT,
       memberResn: { m1: 'CONFIDENTIAL' },
     }).gedcom
-    // Event CONFIDENTIAL mengungguli record PRIVACY lalu dibuang
-    // filter: struktur RESN hilang seluruhnya (notes/303).
+    // Event CONFIDENTIAL overrides record PRIVACY then is dropped
+    // by the filter: the RESN structure disappears entirely (notes/303).
     expect(resnLines(gedcom)).toEqual([])
     expect(gedcom).not.toContain('RESN')
   })
 
-  it('t3: PRIVACY dari memberResn lolos ternormalisasi', () => {
+  it('t3: PRIVACY from memberResn passes through normalized', () => {
     const gedcom = exportGedcom70({
       members: [member({ id: 'm1' })],
       relationships: [],
@@ -94,7 +94,7 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
     expect(resnLines(gedcom)).toEqual(['1 RESN PRIVACY'])
   })
 
-  it('t4: LOCKED dari memberResn lolos ternormalisasi', () => {
+  it('t4: LOCKED from memberResn passes through normalized', () => {
     const gedcom = exportGedcom70({
       members: [member({ id: 'm1' })],
       relationships: [],
@@ -105,20 +105,20 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
     expect(resnLines(gedcom)).toEqual(['1 RESN LOCKED'])
   })
 
-  it('t5: precedence event mengungguli record RESN', () => {
+  it('t5: event precedence over record RESN', () => {
     const base = {
       members: [privateLiving()],
       relationships: [],
       privacyMode: 'full' as const,
       exportedAt: EXPORTED_AT,
     }
-    // Event LOCKED menang: record PRIVACY tidak tertulis.
+    // The event LOCKED wins: the PRIVACY record is not written.
     const locked = exportGedcom70({
       ...base,
       memberResn: { m1: 'LOCKED' },
     }).gedcom
     expect(resnLines(locked)).toEqual(['1 RESN LOCKED'])
-    // Event CONFIDENTIAL menang lalu dibuang: tidak ada RESN.
+    // The event CONFIDENTIAL wins and is then dropped: no RESN.
     const confident = exportGedcom70({
       ...base,
       memberResn: { m1: 'CONFIDENTIAL' },
@@ -126,7 +126,7 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
     expect(resnLines(confident)).toEqual([])
   })
 
-  it('t6: memberResn nihil mempertahankan perilaku lama', () => {
+  it('t6: empty memberResn preserves the old behaviour', () => {
     const full = exportGedcom70({
       members: [
         member({ id: 'm1' }),
@@ -137,9 +137,9 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
       exportedAt: EXPORTED_AT,
       memberResn: {},
     }).gedcom
-    // Tanpa status private dan tanpa memberResn: tidak ada RESN.
+    // No private status and no memberResn: no RESN.
     expect(resnLines(full)).toEqual([])
-    // Mode clean tidak pernah menulis RESN record.
+    // Clean mode never writes a record RESN.
     const clean = exportGedcom70({
       members: [privateLiving()],
       relationships: [],
@@ -149,7 +149,7 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
     expect(resnLines(clean)).toEqual([])
   })
 
-  it('t7: multi-nilai koma dan array dinormalisasi dedup urutan', () => {
+  it('t7: comma multi-values and arrays are normalized, deduped, ordered', () => {
     const base = {
       members: [member({ id: 'm1' })],
       relationships: [],
@@ -168,7 +168,7 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
     expect(resnLines(arr)).toEqual(['1 RESN LOCKED'])
   })
 
-  it('t8: exportGedzip meneruskan memberResn ke arsip', () => {
+  it('t8: exportGedzip forwards memberResn into the archive', () => {
     const result = exportGedzip({
       members: [privateLiving()],
       relationships: [],
@@ -183,7 +183,7 @@ describe('exportGedcom70 RESN wiring (v135)', () => {
     expect(resnLines(text)).toEqual(['1 RESN LOCKED'])
   })
 
-  it('t9: memberResn untuk id tak dikenal tidak berefek', () => {
+  it('t9: memberResn for an unknown id has no effect', () => {
     const gedcom = exportGedcom70({
       members: [member({ id: 'm1' })],
       relationships: [],

@@ -1,7 +1,7 @@
 /**
- * Test v349 fase i: ringkasan endogami pasangan per union.
- * Mirror kontrak drafts/kontrak-stg-v349-endogamy-summary,
- * minimal 16 kasus (diisi 18), pola v326.
+ * Test v349 phase i: endogamy summary of couples per union.
+ * Mirrors contract drafts/kontrak-stg-v349-endogamy-summary,
+ * at least 16 cases (18 filled in), v326 pattern.
  */
 import { describe, expect, it } from 'vitest'
 import { analyzeEndogamy } from './endogamy-summary'
@@ -23,8 +23,8 @@ function graph(
   return { personIds, unions, parentEdges }
 }
 
-/* Struktur sepupu pertama: kakek-nenek K dua anak B dan C,
- * masing-masing punya anak (D dan E). D dan E menikah. */
+/* First cousin structure: grandparent K has two children B and C,
+ * each with a child (D and E). D and E marry. */
 function firstCousinGraph(): FamilyGraph {
   return graph(
     [union('F1', ['D', 'E'])],
@@ -38,35 +38,35 @@ function firstCousinGraph(): FamilyGraph {
 }
 
 describe('analyzeEndogamy', () => {
-  it('kasus 1: graph kosong menghasilkan nol tanpa throw', () => {
+  it('case 1: empty graph yields zero without throw', () => {
     const r = analyzeEndogamy(graph())
     expect(r).toEqual({ testable: 0, shared: 0, proportionPct: 0, maxDepth: 4 })
   })
 
-  it('kasus 2: union tanpa 2 spouse dilewati', () => {
+  it('case 2: a union without 2 spouses is skipped', () => {
     const r = analyzeEndogamy(graph([union('F1', ['A'])]))
     expect(r.testable).toBe(0)
     expect(r.shared).toBe(0)
     expect(r.proportionPct).toBe(0)
   })
 
-  it('kasus 3: union 2 spouse beda tanpa parentage tidak testable', () => {
+  it('case 3: a union with 2 different spouses and no parentage is not testable', () => {
     const r = analyzeEndogamy(graph([union('F1', ['A', 'B'])]))
     expect(r.testable).toBe(0)
     expect(r.shared).toBe(0)
     expect(r.proportionPct).toBe(0)
   })
 
-  it('kasus 4: sepupu pertama shared lewat kakek dist 1+1=2', () => {
+  it('case 4: first cousins shared through a grandparent at dist 1+1=2', () => {
     const r = analyzeEndogamy(firstCousinGraph())
     expect(r.testable).toBe(1)
     expect(r.shared).toBe(1)
     expect(r.proportionPct).toBe(100)
   })
 
-  it('kasus 5: sepupu jauh total 6 > default 4, testable tetap terhitung', () => {
-    /* D lewat P lalu K lalu R (dist R = 3); M lewat N lalu O lalu R
-     * (dist R = 3). Total 6 > 4, tidak shared. */
+  it('case 5: distant cousins total 6 > default 4, still counted as testable', () => {
+    /* D via P then K then R (dist R = 3); M via N then O then R
+     * (dist R = 3). Total 6 > 4, not shared. */
     const g = graph(
       [union('F1', ['D', 'M'])],
       [
@@ -85,7 +85,7 @@ describe('analyzeEndogamy', () => {
     expect(r.maxDepth).toBe(4)
   })
 
-  it('kasus 6: saudara kandung menikah, dist 1+1=2 shared', () => {
+  it('case 6: siblings who marry, dist 1+1=2 shared', () => {
     const g = graph(
       [union('F1', ['X', 'Y'])],
       [edge('X', 'F0', ['A', 'B']), edge('Y', 'F0', ['A', 'B'])],
@@ -96,8 +96,8 @@ describe('analyzeEndogamy', () => {
     expect(r.proportionPct).toBe(100)
   })
 
-  it('kasus 7: maxDepth eksplisit 2 dengan pasangan total 3 tidak shared', () => {
-    /* X anak A, A anak Z, Y anak Z. X-Y lewat Z: 2+1 = 3 > 2. */
+  it('case 7: explicit maxDepth 2 with a pair total of 3 is not shared', () => {
+     /* X is a child of A, A is a child of Z, Y is a child of Z. X-Y via Z: 2+1 = 3 > 2. */
     const g = graph(
       [union('F1', ['X', 'Y'])],
       [edge('X', 'F0a', ['A']), edge('A', 'F0c', ['Z']), edge('Y', 'F0b', ['Z'])],
@@ -108,25 +108,25 @@ describe('analyzeEndogamy', () => {
     expect(r.maxDepth).toBe(2)
   })
 
-  it('kasus 8: maxDepth 0 throw ber-index', () => {
+  it('case 8: maxDepth 0 throws with index', () => {
     expect(() => analyzeEndogamy(graph(), { maxDepth: 0 })).toThrow(/endogamy-summary/)
   })
 
-  it('kasus 9: maxDepth -1 throw', () => {
+  it('case 9: maxDepth -1 throws', () => {
     expect(() => analyzeEndogamy(graph(), { maxDepth: -1 })).toThrow(/maxDepth/)
   })
 
-  it('kasus 10: maxDepth 1.5 pecahan throw', () => {
+  it('case 10: fractional maxDepth 1.5 throws', () => {
     expect(() => analyzeEndogamy(graph(), { maxDepth: 1.5 })).toThrow(/maxDepth/)
   })
 
-  it("kasus 11: maxDepth '4' string throw", () => {
+  it('case 11: string maxDepth 4 throws', () => {
     expect(() => analyzeEndogamy(graph(), { maxDepth: '4' as unknown as number })).toThrow(
       /maxDepth/,
     )
   })
 
-  it('kasus 12: dua union testable salah satu shared, 1 dari 3 = 33.3', () => {
+  it('case 12: two testable unions, one shared, 1 of 3 = 33.3', () => {
     const g = graph(
       [
         union('F1', ['D', 'E']),
@@ -150,13 +150,13 @@ describe('analyzeEndogamy', () => {
     expect(r.proportionPct).toBe(33.3)
   })
 
-  it('kasus 13: testable 0 menghasilkan proportionPct 0', () => {
+  it('case 13: testable 0 yields proportionPct 0', () => {
     const r = analyzeEndogamy(graph([union('F1', ['A', 'B'])]))
     expect(r.testable).toBe(0)
     expect(r.proportionPct).toBe(0)
   })
 
-  it('kasus 14: parentEdges siklus A->B->A tidak crash, hasil deterministik', () => {
+  it('case 14: parentEdges cycle A->B->A does not crash, result deterministic', () => {
     const g = graph(
       [union('F1', ['A', 'B'])],
       [edge('A', 'F0a', ['B']), edge('B', 'F0b', ['A'])],
@@ -169,7 +169,7 @@ describe('analyzeEndogamy', () => {
     expect(r1.shared).toBe(1)
   })
 
-  it('kasus 15: child dengan parents duplikat di satu edge, BFS tidak dobel', () => {
+  it('case 15: child with duplicate parents in one edge, BFS does not double', () => {
     const g = graph(
       [union('F1', ['X', 'Y'])],
       [edge('X', 'F0a', ['A', 'A', 'B']), edge('Y', 'F0b', ['A', 'B', 'B'])],
@@ -180,7 +180,7 @@ describe('analyzeEndogamy', () => {
     expect(r.proportionPct).toBe(100)
   })
 
-  it('kasus 16: union spouses sama id dilewati tanpa throw', () => {
+  it('case 16: a union with equal spouse ids is skipped without throw', () => {
     const g = graph(
       [union('F1', ['A', 'A'])],
       [edge('A', 'F0', ['B'])],
@@ -191,25 +191,25 @@ describe('analyzeEndogamy', () => {
     expect(r.proportionPct).toBe(0)
   })
 
-  it('kasus 17: graph.unions string throw ber-index', () => {
+  it('case 17: string graph.unions throws with index', () => {
     const bad = { personIds: [], unions: 'bukan-array', parentEdges: [] }
     expect(() => analyzeEndogamy(bad as unknown as FamilyGraph)).toThrow(
       /endogamy-summary: graph\.unions/,
     )
   })
 
-  it('kasus 18: spouse id kosong throw', () => {
+  it('case 18: empty spouse id throws', () => {
     const g = graph([union('F1', ['A', ''])], [edge('A', 'F0', ['B'])])
     expect(() => analyzeEndogamy(g)).toThrow(/spouse index 1/)
   })
 
-  it('kasus 19 tambahan: graph null throw', () => {
+  it('case 19 extra: null graph throws', () => {
     expect(() => analyzeEndogamy(null as unknown as FamilyGraph)).toThrow(
-      /graph harus objek/,
+      /graph must be an object/,
     )
   })
 
-  it('kasus 20 tambahan: parentEdges elemen bukan objek throw', () => {
+  it('case 20 extra: parentEdges element that is not an object throws', () => {
     const bad = { personIds: [], unions: [], parentEdges: [42] }
     expect(() => analyzeEndogamy(bad as unknown as FamilyGraph)).toThrow(
       /parentEdges index 0/,

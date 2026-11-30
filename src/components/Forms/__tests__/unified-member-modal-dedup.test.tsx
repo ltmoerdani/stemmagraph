@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring peringatan duplikat v388 di UnifiedMemberModal (AC3):
- * peringatan tampil saat kandidat ada, Lanjut memanggil create, Batal
- * tidak memanggil, tanpa kandidat alur create langsung jalan.
- * Mock mengikuti pola unified-member-modal-marga.test.tsx; API duplikat
- * di-mock di level adapters supaya RestAdapter nyata tidak dipakai.
+ * Duplicate warning wiring test v388 in UnifiedMemberModal (AC3):
+ * the warning renders when a candidate exists, Continue calls create, Cancel
+ * does not call, without a candidate the create flow runs directly.
+ * The mock follows the unified-member-modal-marga.test.tsx pattern; the duplicate API
+ * is mocked at the adapters level so the real RestAdapter is not used.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -15,7 +15,7 @@ import { UnifiedMemberModal } from '../UnifiedMemberModal';
 
 const mocks = vi.hoisted(() => ({
   language: 'id' as 'id' | 'en',
-  // Vitest 4: vi.fn hanya menerima satu type argumen (tipe fungsinya).
+  // Vitest 4: vi.fn only accepts one type argument (the function type).
   suggestMargaValues: vi.fn<() => string[]>(),
   addMember: vi.fn(async () => 'new-1'),
   updateMember: vi.fn(),
@@ -96,8 +96,8 @@ function bukaDanSubmit(): void {
   fireEvent.click(screen.getByRole('button', { name: /simpan|save|tambah|add/i }));
 }
 
-describe('UnifiedMemberModal peringatan duplikat v388', () => {
-  it('tanpa kandidat, submit langsung create tanpa panel peringatan', async () => {
+describe('UnifiedMemberModal duplicate warning v388', () => {
+  it('without a candidate, submit creates directly without the warning panel', async () => {
     renderCreateModal();
     bukaDanSubmit();
     await waitFor(() => {
@@ -107,7 +107,7 @@ describe('UnifiedMemberModal peringatan duplikat v388', () => {
     expect(screen.queryByTestId('duplicate-warning')).toBeNull();
   });
 
-  it('kandidat ada: panel peringatan tampil, create tertahan', async () => {
+  it('candidate exists: the warning panel renders, create is held', async () => {
     renderCreateModal();
     mocks.checkDuplicateCandidates.mockResolvedValue({
       candidates: [{ memberId: 'm1', score: 80, reasons: ['EXACT_NAME', 'SAME_MARGA'] }],
@@ -119,7 +119,7 @@ describe('UnifiedMemberModal peringatan duplikat v388', () => {
     expect(mocks.addMember).not.toHaveBeenCalled();
   });
 
-  it('Lanjut mengacknowledge lalu create jalan', async () => {
+  it('Continue acknowledges then create runs', async () => {
     renderCreateModal();
     mocks.checkDuplicateCandidates.mockResolvedValue({
       candidates: [{ memberId: 'm1', score: 80, reasons: ['EXACT_NAME'] }],
@@ -134,7 +134,7 @@ describe('UnifiedMemberModal peringatan duplikat v388', () => {
     });
   });
 
-  it('Batal menutup panel tanpa create', async () => {
+  it('Cancel closes the panel without create', async () => {
     renderCreateModal();
     mocks.checkDuplicateCandidates.mockResolvedValue({
       candidates: [{ memberId: 'm1', score: 80, reasons: ['EXACT_NAME'] }],

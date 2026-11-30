@@ -1,14 +1,14 @@
-// DRAFT S1: model data genealogi-grade (ADR 0011).
-// Berkas ini TIDAK dimuat Prisma generator: hanya `prisma/schema.prisma`
-// yang aktif. Berkas ini spesifikasi draft add-only untuk fase 2.
-// Larangan fase 1: tanpa hapus kolom, tanpa migrasi, tanpa pola komersial.
+// S1 DRAFT: genealogy-grade data model (ADR 0011).
+// This file is NOT loaded by the Prisma generator: only `prisma/schema.prisma`
+// is active. This file is the add-only draft specification for phase 2.
+// Phase 1 prohibitions: no dropped columns, no migrations, no commercial patterns.
 
 generator client {
   provider = "prisma-client-js"
 }
 
-// Prisma 7: properti `url` tidak lagi sah di berkas skema; koneksi diambil
-// dari prisma.config.ts. Datasource di sini hanya mendeklarasikan provider.
+// Prisma 7: the `url` property is no longer valid in the schema file; the connection is taken
+// from prisma.config.ts. The datasource here only declares the provider.
 datasource db {
   provider = "sqlite"
 }
@@ -45,8 +45,8 @@ enum LifeEventType {
   OTHER
 }
 
-// Tanggal bertipe: presisi tidak pernah lebih tegas daripada sumber.
-// RANGE memakai *End; EXACT/ABOUT/BEFORE/AFTER memakai *Start saja.
+// Typed date: precision is never firmer than the source.
+// RANGE uses *End; EXACT/ABOUT/BEFORE/AFTER use *Start only.
 model PartialDate {
   id                String   @id @default(uuid())
   dateKind          DateKind
@@ -111,8 +111,8 @@ model Citation {
   @@index([sourceId])
 }
 
-// Kejadian hidup genealogis. Subjek: satu anggota, atau pasangan
-// (MARRIAGE/DIVORCE/PARTNERSHIP) lewat partnerMemberId.
+// Genealogical life event. Subject: one member, or a couple
+// (MARRIAGE/DIVORCE/PARTNERSHIP) through partnerMemberId.
 model LifeEvent {
   id              String        @id @default(uuid())
   treeId          String
@@ -122,8 +122,8 @@ model LifeEvent {
   dateId          String?
   placeId         String?
   citationId      String?
-  // Kaitan opsional ke PersonDraft (model anggota fase 2). Selama fase 1
-  // kolom `memberId` lama tetap dipakai; `personDraftId` hanya jalur tambahan.
+  // Optional link to PersonDraft (phase 2 member model). During phase 1
+  // the old `memberId` column stays in use; `personDraftId` is only an additional path.
   personDraftId   String?
   detail          String?
   notes           String?
@@ -139,9 +139,9 @@ model LifeEvent {
   @@index([eventType])
 }
 
-// Catatan pemetaan anggota ke arah enum Gender (fase 2; kolom existing
-// `gender String @default("male")` dipertahankan sampai cutover).
-// Nilai "male" -> MALE, "female" -> FEMALE, selain itu -> UNKNOWN.
+// Member-to-Gender enum mapping note (phase 2; the existing
+// `gender String @default("male")` column is kept until cutover).
+// Value "male" -> MALE, "female" -> FEMALE, anything else -> UNKNOWN.
 model PersonDraft {
   id     String @id @default(uuid())
   treeId String

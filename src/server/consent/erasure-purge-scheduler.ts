@@ -1,8 +1,8 @@
 /**
- * Modul pure scheduler purge erasure (STG v123-i).
- * Memindai daftar member, mengevaluasi status COMPLETED dan tenggat dueAt,
- * serta memanggil eksekutor purge untuk kandidat yang memenuhi syarat.
- * Murni tanpa IO langsung dan tanpa import express/server/index.
+ * Pure erasure purge scheduler module (STG v123-i).
+ * Scans the member list, evaluates COMPLETED status and the dueAt deadline,
+ * and calls the purge executor for eligible candidates.
+ * Pure with no direct IO and no express/server/index import.
  */
 
 import {
@@ -32,10 +32,10 @@ export interface ErasurePurgeSchedulerSummary {
 const REPLAY_EVENT_TYPES = new Set(['erasure.requested', 'erasure.completed', 'erasure.cancelled']);
 
 /**
- * Pindai dan jalankan purge erasure untuk semua member yang memenuhi syarat due.
- * Replay event ledger via erasureStateFromEvents, pilih state COMPLETED,
- * cek tenggat via isErasurePurgeDue, lewati yang belum due atau sudah ter-purge,
- * panggil executePurge per kandidat, dan kembalikan ringkasan deterministik.
+ * Scan and run erasure purge for every member whose due condition is met.
+ * Replay the ledger events via erasureStateFromEvents, pick the COMPLETED state,
+ * check the deadline via isErasurePurgeDue, skip those not yet due or already purged,
+ * call executePurge per candidate, and return a deterministic summary.
  */
 export async function scanErasurePurges(
   deps: ErasurePurgeSchedulerDeps,

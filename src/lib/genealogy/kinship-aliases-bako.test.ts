@@ -6,14 +6,14 @@ import {
   aliasKinds,
 } from './kinship-aliases'
 /**
- * v253-ix: bako (uncle pihak ayah Minangkabau, dual-source, kontrak PM
- * kontrak-v253ix-stg-bako-2026-10-10.md). Total key global naik PERSIS +1
- * (84 jadi 85), entri di map global dengan region Minangkabau pola mamak
- * (v253-vii); blok KINSHIP_ALIASES_REGIONAL.Minangkabau nihil di tip dan
- * tidak dibuat di task ini.
+ * v253-ix: bako (uncle paternal side Minangkabau, dual-source, PM contract
+ * kontrak-v253ix-stg-bako-2026-10-10.md). Total global key up exactly +1
+ * (84 becomes 85), entry in global map with region Minangkabau pattern mamak
+ * (v253-vii); block KINSHIP_ALIASES_REGIONAL.Minangkabau none in tip and
+ * not created in task this.
  */
 describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', () => {
-  it('1. entri live: bako di map global, kind parent-sibling, depth 1, qualifier minangkabau, region Minangkabau', () => {
+  it('1. live entry: bako in global map, kind parent-sibling, depth 1, qualifier minangkabau, region Minangkabau', () => {
     const e = KINSHIP_ALIASES['bako']
     expect(e).toBeDefined()
     expect(e.kind).toBe('parent-sibling')
@@ -22,7 +22,7 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     expect(e.region).toBe('Minangkabau')
   })
 
-  it('2. resolveAlias bako dengan region Minangkabau: entri global terjangkau lewat fallback blok nihil', () => {
+  it('2. resolveAlias bako with region Minangkabau: the global entry is reachable via the fallback block, none', () => {
     const r = resolveAlias('bako', 'Minangkabau')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('parent-sibling')
@@ -31,7 +31,7 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     expect(KINSHIP_ALIASES_REGIONAL['Minangkabau']).toBeUndefined()
   })
 
-  it('3. note memuat glosa KBBI keluarga pihak ayah dan penanda dua sumber', () => {
+  it('3. note contains gloss KBBI family paternal side and marker TWO SOURCES', () => {
     const note = resolveAlias('bako')?.note ?? ''
     expect(note).toContain('keluarga dari pihak ayah')
     expect(note).toContain('DUA SUMBER')
@@ -41,7 +41,7 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     expect(note).toContain('api.php')
   })
 
-  it('4. guard homograf KBBI: empat homograf bernomor cukup tercatat TIDAK dipetakan', () => {
+  it('4. guard KBBI homograph: four homograph numbered sufficiently recorded not mapped', () => {
     const note = resolveAlias('bako')?.note ?? ''
     expect(note).toContain('GUARD HOMOGRAF')
     expect(note).toContain('ba.ko2')
@@ -58,14 +58,14 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     expect(KINSHIP_ALIASES['ba.ko5']).toBeUndefined()
   })
 
-  it('5. negatif tanpa region sesuai semantik resolver aktual: bako global resolve, tetangga nihil tetap nihil', () => {
+  it('5. negative without a region according to actual resolver semantics: bako global resolve, neighbor none remains absent', () => {
     expect(resolveAlias('bako')).not.toBeNull()
     expect(resolveAlias('beko')).toBeNull()
     expect(resolveAlias('bakok')).toBeNull()
     expect(resolveAlias('bakak')).toBeNull()
   })
 
-  it('6. guard homonim antarbahasa Wiktionary: bako Sunda dan bako Using tembakau TIDAK dipetakan', () => {
+  it('6. guard cross-language homonym Wiktionary: bako Sunda and bako Using tembakau not mapped', () => {
     const note = resolveAlias('bako')?.note ?? ''
     expect(note).toContain('GUARD HOMONIM ANTARBAHASA')
     expect(note).toContain('Sunda')
@@ -73,7 +73,7 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     expect(note).toContain('tembakau')
   })
 
-  it('7. non-regresi tetangga gugus saudara orang tua: emang, mang, pakde, mamak, tulang lulus ulang', () => {
+  it('7. non-regression neighbor group sibling parent: emang, mang, pakde, mamak, tulang passes again', () => {
     expect(resolveAlias('emang')?.kind).toBe('parent-sibling')
     expect(resolveAlias('emang')?.qualifier).toBe('sunda')
     expect(resolveAlias('mang')?.kind).toBe('parent-sibling')
@@ -84,7 +84,7 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     expect(resolveAlias('tulang', 'Toba')?.kind).toBe('parent-sibling')
   })
 
-  it('8. daftar key parent-sibling global PERSIS tujuh pasca v253-ix, bako menyisip alfabetis', () => {
+  it('8. list key parent-sibling global exactly seven after v253-ix, bako inserted alphabetical', () => {
     const ps = Object.keys(KINSHIP_ALIASES)
       .filter((k) => KINSHIP_ALIASES[k]?.kind === 'parent-sibling')
       .sort()
@@ -92,12 +92,12 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     expect(ps).toHaveLength(23)
   })
 
-  it('9. guard bump total key PERSIS +1: 84 menjadi 85 di map global dan aliasKinds', () => {
+  it('9. guard bump total key exactly +1: 84 becomes 85 in global map and aliasKinds', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('10. anti-dup: key bako muncul tepat satu kali di daftar global dan nihil di semua blok regional', () => {
+  it('10. anti-dup: key bako appears exactly once in list global and none in all regional block', () => {
     const all = Object.keys(KINSHIP_ALIASES)
     expect(all.filter((k) => k === 'bako')).toHaveLength(1)
     expect(aliasKinds().filter((k) => k === 'bako')).toHaveLength(1)
@@ -106,13 +106,13 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     }
   })
 
-  it('11. normalisasi: BAKO, spasi pinggir, dan titik tengah sama dengan bako', () => {
+  it('11. normalization: BAKO, edge whitespace, and middle dot equal to bako', () => {
     expect(resolveAlias('BAKO')).toEqual(resolveAlias('bako'))
     expect(resolveAlias('  Bako ')).toEqual(resolveAlias('bako'))
-    expect(resolveAlias('ba.ko')).toBeNull() // titik ASCII tidak dibuang normalizer, hanya titik tengah U+00B7 pola e.mang
+    expect(resolveAlias('ba.ko')).toBeNull() // the ASCII dot is not stripped by the normalizer, only the U+00B7 middle dot of the e.mang pattern
   })
 
-  it('12. guard jebakan sitasi: note mencatat min.wiktionary tidak dipakai dan status sumber ketiga UNAND jujur', () => {
+  it('12. guard citation trap: note records min.wiktionary not used and status source third UNAND honest', () => {
     const note = resolveAlias('bako')?.note ?? ''
     expect(note).toContain('min.wiktionary')
     expect(note).toContain('TIDAK dipakai')
@@ -121,6 +121,6 @@ describe('kinship-aliases bako (v253-ix, parent-sibling depth 1 Minangkabau)', (
     const mk = Object.keys(KINSHIP_ALIASES)
       .filter((k) => KINSHIP_ALIASES[k]?.qualifier === 'minangkabau')
       .sort()
-    expect(mk).toEqual(['amak', 'bako', 'etek', 'mamak', 'mandeh']) // amak menyisip pasca v253-xi
+    expect(mk).toEqual(['amak', 'bako', 'etek', 'mamak', 'mandeh']) // amak inserted after v253-xi
   })
 })

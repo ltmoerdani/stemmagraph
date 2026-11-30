@@ -1,62 +1,62 @@
-# KONTRAK STG-V313-SURNAME-MARRIAGE-MATRIX (FASE I, PURE)
+# CONTRACT STG-V313-SURNAME-MARRIAGE-MATRIX (PHASE I, PURE)
 
-Tanggal kukuh: 20 Okt 2026, 00:1x WIB (PM Ardi, wake-71)
-Project: Stemmagraph. Item vision: statistik pohon (pilar riset 4, arsip jangkar webtrees-statistics).
-Status: fase i modul pure tanpa I/O, tanpa wiring UI. Pola v312/v311.
+KUKUH date: 20 Oct 2026, 00:1x WIB (PM Ardi, wake-71)
+Project: Stemmagraph. Vision item: tree statistics (research pillar 4, webtrees-statistics anchor archive).
+Status: phase i pure module without I/O, without UI wiring. v312/v311 pattern.
 
-## JANGKAR (terverifikasi first-hand PM wake-71)
+## ANCHOR (verified first-hand by PM wake-71)
 
-Modul rujukan: magicsunday/webtrees-statistics src/Statistic.php (GPL-3.0, rujukan pola bukan salin kode):
-- getSurnameMarriageMatrix(int $topN = 8): ChordMatrixPayload, baris 156, matriks simetris surname x surname untuk chord diagram tab Names.
-- Kontrak jangkar: Top-N surname per jumlah perkawinan; matriks simetris sehingga [i][j] === [j][i] untuk setiap sel off-diagonal.
-- Repository pendukung: MarriageMatrixRepository::surnameMarriageMatrix.
+Reference module: magicsunday/webtrees-statistics src/Statistic.php (GPL-3.0, a pattern reference, NOT a code copy):
+- getSurnameMarriageMatrix(int $topN = 8): ChordMatrixPayload, line 156, a symmetric surname x surname matrix for the chord diagram on the Names tab.
+- Anchor contract: Top-N surnames by marriage count; a symmetric matrix so [i][j] === [j][i] for every off-diagonal cell.
+- Supporting repository: MarriageMatrixRepository::surnameMarriageMatrix.
 
-## SCOPE (2 berkas baru saja)
+## SCOPE (2 new files only)
 
 1. src/lib/stats/surname-marriage-matrix.ts
 2. src/lib/stats/surname-marriage-matrix.test.ts
 
-DILARANG menyentuh berkas lain. DILARANG merge sendiri ke develop.
+FORBIDDEN to touch other files. FORBIDDEN to self-merge into develop.
 
-## SPESIFIKASI
+## SPECIFICATION
 
-- Input abstrak: daftar pasangan { husbandSurname, wifeSurname } bertipe string | null. Pemetaan dari FamilyRelationship plus surname member adalah urusan fase ii; modul pure menerima array pasangan surname saja.
-- Pasangan dengan salah satu sisi null, empty, atau whitespace-only masuk skippedMissing dan tidak masuk matriks.
-- Pasangan dengan surname sama (case-insensitive) tetap dihitung pada sel diagonal [i][i], konsisten matriks simetris.
-- Normalisasi surname: trim. Kunci dedup lowercase; label node memakai bentuk kemunculan pertama (fold varian ejaan pola v311).
-- Seleksi node: topN surname berdasar total keterlibatan (kemunculan sebagai sisi husband atau wife), count DESC, tie key ASC alfabetis.
-- Output: { nodes: string[], matrix: number[][], pairs: Array<{ a: string, b: string, count: number }>, skippedMissing: number, totalPairs: number }. pairs terurut count DESC tie key ASC.
-- matrix[i][j] = jumlah pasangan antara node i dan node j; simetris; diagonal termasuk.
-- Null guard: array input kosong mengembalikan null (pola v267).
-- Deterministik: nihil randomness, nihil jam sistem di jalur data, agregasi urutan-tidak-sensitif.
-- Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan, nihil dependency baru. Add-only.
+- Abstract input: a list of pairs { husbandSurname, wifeSurname } typed string | null. Mapping from FamilyRelationship plus member surname is phase ii work; the pure module accepts only an array of surname pairs.
+- A pair with either side null, empty, or whitespace-only lands in skippedMissing and stays out of the matrix.
+- A pair with the same surname (case-insensitive) is still counted in the diagonal cell [i][i], consistent with the symmetric matrix.
+- Surname normalization: trim. The dedup key is lowercase; the node label uses the first-seen form (spelling variant fold, v311 pattern).
+- Node selection: the topN surnames by total involvement (occurrences on the husband or wife side), count DESC, tie key ASC alphabetical.
+- Output: { nodes: string[], matrix: number[][], pairs: Array<{ a: string, b: string, count: number }>, skippedMissing: number, totalPairs: number }. pairs sorted by count DESC, tie key ASC.
+- matrix[i][j] = the number of pairs between node i and node j; symmetric; the diagonal included.
+- Null guard: an empty input array returns null (v267 pattern).
+- Deterministic: no randomness, no system clock on the data path, order-insensitive aggregation.
+- No server/ imports, no prisma, no fetch, no network, no new dependency. Add-only.
 
-## TEST (vitest, dedikasi, minimal 12 kasus)
+## TESTS (vitest, dedicated, at least 12 cases)
 
-1. Array kosong mengembalikan null.
-2. Satu pasangan beda surname: 2 node, matriks 2x2 simetris, count 1.
-3. Pasangan surname sama: satu node, diagonal bertambah.
-4. Varian kapital (Anshari vs anshari): satu node, label pertama menang.
-5. Whitespace di trim.
-6. skippedMissing menghitung null, empty, dan whitespace-only.
-7. topN memotong node terlemah keluar matriks.
-8. Tie count: urutan alfabetis key ASC.
-9. Simetri [i][j] sama [j][i] pada beberapa sel.
-10. pairs terurut count DESC.
-11. totalPairs dan skippedMissing akurat.
-12. Determinisme: urutan input diacak menghasilkan output identik.
+1. An empty array returns null.
+2. One pair with different surnames: 2 nodes, a 2x2 symmetric matrix, count 1.
+3. A pair with the same surname: one node, the diagonal increments.
+4. A capitalization variant (Anshari vs anshari): one node, the first label wins.
+5. Whitespace is trimmed.
+6. skippedMissing counts null, empty, and whitespace-only.
+7. topN cuts the weakest nodes out of the matrix.
+8. Count tie: alphabetical key order ASC.
+9. Symmetry [i][j] equals [j][i] across several cells.
+10. pairs ordered by count DESC.
+11. totalPairs and skippedMissing exact.
+12. Determinism: a shuffled input order yields an identical output.
 
 ## GATES (mirror v311/v312)
 
-- npm ci, lockfile tidak berubah (cek porcelain sebelum dan sesudah).
-- npm run build exit 0 (build dulu sebelum vitest, pola mirror v298/v304/v309).
-- npx vitest run src/lib/stats/surname-marriage-matrix.test.ts, semua lulus.
+- npm ci, the lockfile unchanged (check porcelain before and after).
+- npm run build exit 0 (build before vitest, mirror pattern v298/v304/v309).
+- npx vitest run src/lib/stats/surname-marriage-matrix.test.ts, all passing.
 - npx tsc --noEmit exit 0.
 - npm run lint exit 0.
-- Grep em dash nihil di kedua berkas scope.
-- Baseline 12 testfile fail warisan wiring v303 di develop wajib tidak bertambah.
-- Komit granular, push cabang, DILARANG merge sendiri ke develop.
+- Grep em dash: NONE in both scope files.
+- The baseline of 12 failing test files inherited from the v303 wiring on develop is MANDATORY not to grow.
+- Granular commits, push the branch, FORBIDDEN to self-merge into develop.
 
 ## BRANCH
 
-improve/stg-v313-surname-marriage-matrix, dibuat dari origin/develop df62cef.
+improve/stg-v313-surname-marriage-matrix, created from origin/develop df62cef.

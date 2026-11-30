@@ -6,7 +6,7 @@ import {
   type FamilyBirthGroup,
 } from './multiple-birth-rate'
 
-/** Birth lengkap satu baris; null => parsial/undated. */
+/* Full birth on one line; null => partial/undated. */
 function b(year: number | null, month: number | null, day: number | null): FamilyBirth {
   return { birthYear: year, birthMonth: month, birthDay: day }
 }
@@ -15,7 +15,7 @@ function fam(familyId: string, ...births: FamilyBirth[]): FamilyBirthGroup {
   return { familyId, births }
 }
 
-/** Tuple [y, m, d]; null pada komponen mana pun berarti parsial. */
+/* Tuple [y, m, d]; null on any component means partial. */
 type Ymd = [number | null, number | null, number | null]
 
 function groupOf(familyId: string, members: Ymd[]): FamilyBirthGroup {
@@ -23,43 +23,43 @@ function groupOf(familyId: string, members: Ymd[]): FamilyBirthGroup {
 }
 
 describe('parseFamilyBirthGroups', () => {
-  it('payload bukan array: lempar Error menyebut payload', () => {
+  it('payload not an array: the thrown Error names the payload', () => {
     expect(() => parseFamilyBirthGroups({})).toThrow(/payload/)
   })
 
-  it('elemen bukan objek: lempar Error dengan indeks family', () => {
+  it('non-object element: throws an Error with the family index', () => {
     expect(() => parseFamilyBirthGroups([42])).toThrow(/family\[0\]/)
   })
 
-  it('familyId bukan string: lempar Error dengan nama field', () => {
+  it('non-string familyId: throws an Error with the field name', () => {
     expect(() => parseFamilyBirthGroups([{ familyId: 7, births: [] }])).toThrow(
       /family\[0\]\.familyId/,
     )
   })
 
-  it('births bukan array: lempar Error dengan nama field', () => {
+  it('non-array births: throws an Error with the field name', () => {
     expect(() => parseFamilyBirthGroups([{ familyId: 'F1', births: 'x' }])).toThrow(
       /family\[0\]\.births/,
     )
   })
 
-  it('field tanggal bukan number/null: lempar Error dengan indeks ganda', () => {
-    // Payload rusak sengaja (month 'x'): uji validasi runtime parser, jadi
-    // tuple dilebarkan lewat unknown, bukan dihapus kasusnya.
+  it('date field that is not number/null: throws an Error with a double index', () => {
+    // Deliberately malformed payload (month x): tests runtime parser validation, so
+    // the tuple is widened through unknown, the case is not removed.
     const payload = [groupOf('F1', [[2000, 1, 1]]), groupOf('F2', [[2000, 'x', 1] as unknown as Ymd])]
     expect(() => parseFamilyBirthGroups(payload)).toThrow(
       /family\[1\]\.births\[0\]\.birthMonth/,
     )
   })
 
-  it('payload valid: struktur lolos parser utuh', () => {
+  it('valid payload: the structure passes the parser intact', () => {
     const payload = [groupOf('F1', [[1999, 12, 31], [1999, 12, 31]])]
     expect(parseFamilyBirthGroups(payload)).toEqual(payload)
   })
 })
 
 describe('computeMultipleBirthRate', () => {
-  it('input kosong: payload utuh tanpa throw', () => {
+  it('empty input: payload intact without throw', () => {
     expect(computeMultipleBirthRate([])).toEqual({
       centuries: [],
       series: [],
@@ -69,7 +69,7 @@ describe('computeMultipleBirthRate', () => {
     })
   })
 
-  it('pasangan kembar tepat 0 hari: multiplicity 2, count 2', () => {
+  it('twins exactly 0 days apart: multiplicity 2, count 2', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1980, 5, 10], [1980, 5, 10]]),
     ])
@@ -79,7 +79,7 @@ describe('computeMultipleBirthRate', () => {
     ])
   })
 
-  it('pasangan berjarak 1 hari tetap kembar', () => {
+  it('couples one day apart still count as twins', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1980, 5, 10], [1980, 5, 11]]),
     ])
@@ -88,7 +88,7 @@ describe('computeMultipleBirthRate', () => {
     expect(result.series[0].multiplicity).toBe(2)
   })
 
-  it('berjarak 2 hari: GUGUR, bukan multiple birth', () => {
+  it('2 days apart: DROPPED, not a multiple birth', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1980, 5, 10], [1980, 5, 12]]),
     ])
@@ -97,20 +97,20 @@ describe('computeMultipleBirthRate', () => {
     expect(result.datedBirths).toBe(2)
   })
 
-  it('lintas tengah malam 31 Des ke 1 Jan: selisih 1 hari, sah kembar', () => {
+  it('across midnight from 31 Dec to 1 Jan: a 1 day difference, still twins', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1999, 12, 31], [2000, 1, 1]]),
     ])
     expect(result.multipleBirths).toBe(2)
-    // Lintas abad: abad anggota PERTAMA lahir (1999 => 1900). Base
-    // dated abad 1900 hanya 1 birth (birth 2000 masuk abadnya),
-    // sehingga share 2/1*100 = 200: konsekuensi aritmetika kontrak.
+    // Cross-century: the century of the FIRST member's birth (1999 => 1900). Base
+    // only 1 dated birth in the 1900 century (the 2000 birth belongs to its own century),
+    // so share 2/1*100 = 200: an arithmetic consequence of the contract.
     expect(result.series[0].cells).toEqual([
       { centuryStart: 1900, sharePct: 200, count: 2 },
     ])
   })
 
-  it('triplet transitif: A-B kembar, B-C kembar, A-C berjarak 2', () => {
+  it('transitive triplet: A-B twins, B-C twins, A-C 2 days apart', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1980, 5, 10], [1980, 5, 11], [1980, 5, 12]]),
     ])
@@ -120,7 +120,7 @@ describe('computeMultipleBirthRate', () => {
     expect(result.series[0].cells[0].count).toBe(3)
   })
 
-  it('multiplicity 4: empat birth berantai berjarak 1 hari', () => {
+  it('multiplicity 4: four chained births 1 day apart', () => {
     const result = computeMultipleBirthRate([
       fam('F1', b(2001, 3, 1), b(2001, 3, 2), b(2001, 3, 3), b(2001, 3, 4)),
     ])
@@ -129,7 +129,7 @@ describe('computeMultipleBirthRate', () => {
     ])
   })
 
-  it('tanggal parsial SAH dan dihitung undated', () => {
+  it('partial dates are VALID and counted as undated', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1980, 5, null], [1980, 5, 10]]),
       groupOf('F2', [[null, 5, 10]]),
@@ -140,9 +140,9 @@ describe('computeMultipleBirthRate', () => {
     expect(result.series).toEqual([])
   })
 
-  it('sharePct dibulatkan 1 desimal', () => {
-    // 2 multiple births dari 7 dated births: 2/7*100 = 28.571 => 28.6
-    // setelah pembulatan 1 desimal.
+  it('sharePct rounded to 1 decimal', () => {
+    // 2 multiple births out of 7 dated births: 2/7*100 = 28.571 => 28.6
+    // after rounding to 1 decimal.
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1980, 1, 1], [1980, 1, 1]]),
       groupOf('F2', [[1981, 1, 1]]),
@@ -155,7 +155,7 @@ describe('computeMultipleBirthRate', () => {
     expect(result.series[0].cells[0].sharePct).toBe(28.6)
   })
 
-  it('multi-abad: cells hanya count > 0, urut centuryStart ascending', () => {
+  it('multi-century: cells only with count > 0, sorted centuryStart ascending', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1850, 1, 1], [1850, 1, 1]]),
       groupOf('F2', [[2050, 1, 1], [2050, 1, 1]]),
@@ -169,17 +169,17 @@ describe('computeMultipleBirthRate', () => {
     expect(result.series[0].cells.map((cell) => cell.centuryStart)).toEqual([1800, 2000])
   })
 
-  it('determinisme: urutan array input tidak mengubah output', () => {
+  it('determinism: input array order does not change the output', () => {
     const a = groupOf('F1', [[1980, 5, 10], [1980, 5, 11]])
     const c = groupOf('F3', [[1850, 1, 1], [1850, 1, 1]])
     const forward = computeMultipleBirthRate([a, c])
     const backward = computeMultipleBirthRate([c, a])
     expect(backward).toEqual(forward)
-    // Nilai absolut ikut diverifikasi, bukan hanya relasi.
+    // Absolute values are verified as well, not only relations.
     expect(forward.series.map((entry) => entry.multiplicity)).toEqual([2])
   })
 
-  it('family berbeda dengan birth bersamaan: TIDAK digabung', () => {
+  it('different families with simultaneous births: NOT merged', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1980, 5, 10]]),
       groupOf('F2', [[1980, 5, 10]]),
@@ -188,7 +188,7 @@ describe('computeMultipleBirthRate', () => {
     expect(result.series).toEqual([])
   })
 
-  it('multiplicity 3 di dua abad berbeda masuk satu series', () => {
+  it('multiplicity 3 in two different centuries enters one series', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1900, 1, 1], [1900, 1, 1], [1900, 1, 2]]),
       groupOf('F2', [[2000, 1, 1], [2000, 1, 1], [2000, 1, 2]]),
@@ -204,12 +204,12 @@ describe('computeMultipleBirthRate', () => {
     ])
   })
 
-  it('label abad memakai format start-start+99', () => {
+  it('century label uses the start-start+99 format', () => {
     const result = computeMultipleBirthRate([groupOf('F1', [[2000, 1, 1]])])
     expect(result.centuries).toEqual([{ start: 2000, label: '2000-2099' }])
   })
 
-  it('totalBirths mencakup semua birth termasuk undated', () => {
+  it('totalBirths covers every birth including undated', () => {
     const result = computeMultipleBirthRate([
       groupOf('F1', [[1980, 5, 10], [1980, 5, 10], [null, null, null]]),
     ])

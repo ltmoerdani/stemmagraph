@@ -1,16 +1,16 @@
 /**
- * DagreTierEngine (S-09 AC1, refactor v458 fase 1).
+ * DagreTierEngine (S-09 AC1, v458 phase 1 refactor).
  *
- * Isi asli file ini adalah PINDAHAN logika layout dari
- * ReactFlowFamilyTree.tsx. v458 fase 1 memindahkan inti perhitungan ke
- * modul murni (tierPlan.ts dan dagrePlan.ts) yang dipakai bersama jalur
- * Web Worker (layoutService.ts). Konstanta, angka spacing, dan urutan
- * langkah dipertahankan apa adanya supaya hasil render identik dengan
- * sebelum refactor.
+ * The original content of this file is the MOVE of layout logic from
+ * ReactFlowFamilyTree.tsx. v458 phase 1 moved the computation core to
+ * pure modules (tierPlan.ts and dagrePlan.ts) shared with the
+ * Web Worker path (layoutService.ts). The constants, spacing numbers, and step order
+ * are preserved as-is so the render result is identical to
+ * before the refactor.
  *
- * Engine ini tetap sinkron (kontrak LayoutEngine, dipakai test dan
- * pemanggil non-komponen); komponen memakai jalur async computeLayoutAsync
- * (layoutApply.ts) yang menjalankan compute yang sama via worker.
+ * This engine stays synchronous (LayoutEngine contract, used by tests and
+ * non-component callers); the component uses the async computeLayoutAsync path
+ * (layoutApply.ts) which runs the same compute via the worker.
  */
 import { Position, type Edge } from '@xyflow/react';
 import type { FamilyMemberFlowNode } from '../nodes/FamilyMemberNode';
@@ -25,8 +25,8 @@ import type {
 } from './types';
 
 /**
- * Snap grid generasi: TB rata pada grid agar kartu sejajar baris generasi,
- * LR bebas. Dipertahankan dari kontrak lama.
+ * Generation grid snap: TB snaps to a grid so cards align on generation rows,
+ * LR is free. Preserved from the old contract.
  */
 export const getSnapGrid = (direction: LayoutDirection): LayoutSnapGrid =>
   direction === 'TB'
@@ -34,9 +34,9 @@ export const getSnapGrid = (direction: LayoutDirection): LayoutSnapGrid =>
     : { snapToGrid: false, snapGrid: [25, 50] };
 
 /**
- * Layout dagre murni (LR): posisi terpusat dan arah handle kiri/kanan.
- * Dipindah apa adanya dari getLayoutedElements lama; inti compute ada
- * di dagrePlan.ts (modul murni worker-safe).
+ * Pure dagre layout (LR): centered positions and left/right handle direction.
+ * Moved as-is from the old getLayoutedElements; the compute core lives
+ * in dagrePlan.ts (pure worker-safe module).
  */
 const getLayoutedElements = (
   nodes: FamilyMemberFlowNode[],
@@ -67,7 +67,7 @@ const nowMs = (): number =>
     : Date.now();
 
 /**
- * Engine gabungan: TB memakai tier layout generasi, LR memakai dagre.
+ * Combined engine: TB uses the generation tier layout, LR uses dagre.
  */
 export class DagreTierEngine implements LayoutEngine {
   readonly name = 'dagre-tier';
@@ -120,5 +120,5 @@ export class DagreTierEngine implements LayoutEngine {
   }
 }
 
-/** Instance tunggal, dipakai komponen via interface LayoutEngine. */
+/** Single instance, used by the component via the LayoutEngine interface. */
 export const dagreTierEngine: LayoutEngine = new DagreTierEngine();

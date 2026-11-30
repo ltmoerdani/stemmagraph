@@ -1,15 +1,16 @@
 /**
- * Test dedikasi route duplicates v388
+ * Dedicated duplicates route tests v388
  * (GET /api/v1/trees/:treeId/members/duplicates).
  *
- * Pola persis src/server/generations-api.test.ts (v284): prisma di-mock
- * penuh lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL dan tanpa generated prisma client. Server express asli
- * dilisten di port ephemeral lalu diakses via fetch native.
+ * Mirrors src/server/generations-api.test.ts (v284): prisma is fully mocked
+ * via vi.hoisted so server/index.ts can be imported without DATABASE_URL and
+ * without a generated prisma client. The real express server listens on an
+ * ephemeral port and is reached through native fetch.
  *
- * AC kontrak v388: 401 challenge Bearer, 403 FORBIDDEN_TREE tanpa
- * WWW-Authenticate, 422 INVALID_NAME tanpa query name, 200 { candidates }
- * berisi kandidat dari modul pure, 500 DUPLICATES_ERROR.
+ * v388 contract ACs: 401 Bearer challenge, 403 FORBIDDEN_TREE without
+ * WWW-Authenticate, 422 INVALID_NAME when the name query is missing, 200
+ * { candidates } holding candidates from the pure module, 500
+ * DUPLICATES_ERROR.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -77,7 +78,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -91,14 +92,14 @@ afterAll(async () => {
 });
 
 describe('GET /api/v1/trees/:treeId/members/duplicates (v388)', () => {
-  it('401 tanpa kredensial dengan challenge Bearer', async () => {
+  it('401 without credentials with a Bearer challenge', async () => {
     mockGuardAman();
     const out = await get(`${PATH}?name=Andi`);
     expect(out.status).toBe(401);
     expect(out.wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 bukan anggota tree tanpa WWW-Authenticate', async () => {
+  it('403 for a non-member of the tree without WWW-Authenticate', async () => {
     mockGuardAman();
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     const out = await get(`${PATH}?name=Andi`, { Authorization: authHeader('user-1') });
@@ -107,14 +108,14 @@ describe('GET /api/v1/trees/:treeId/members/duplicates (v388)', () => {
     expect((out.body as { code?: string }).code).toBe('FORBIDDEN_TREE');
   });
 
-  it('422 bila query name kosong atau absen', async () => {
+  it('422 when the name query is empty or absent', async () => {
     mockGuardAman();
     const out = await get(PATH, { Authorization: authHeader('user-1') });
     expect(out.status).toBe(422);
     expect((out.body as { code?: string }).code).toBe('INVALID_NAME');
   });
 
-  it('200 kandidat dari modul pure untuk anggota tree', async () => {
+  it('200 candidates from the pure module for the tree members', async () => {
     mockGuardAman();
     prismaMock.treeMember.findUnique.mockResolvedValue({ id: 'tm-1', userId: 'user-1', treeId: 'tree-1', role: 'editor' });
     prismaMock.familyMember.findMany.mockResolvedValue([
@@ -128,7 +129,7 @@ describe('GET /api/v1/trees/:treeId/members/duplicates (v388)', () => {
     expect(candidates[0]!.reasons).toContain('EXACT_NAME');
   });
 
-  it('200 kandidat kosong bila tidak ada kemiripan', async () => {
+  it('200 empty candidates when there is no similarity', async () => {
     mockGuardAman();
     prismaMock.treeMember.findUnique.mockResolvedValue({ id: 'tm-1', userId: 'user-1', treeId: 'tree-1', role: 'editor' });
     prismaMock.familyMember.findMany.mockResolvedValue([

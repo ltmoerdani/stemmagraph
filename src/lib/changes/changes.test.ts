@@ -224,12 +224,12 @@ describe('reviewAutoAccept (narrow policy)', () => {
   });
 });
 
-// Regresi editor-proposal 400: UnifiedMemberModal menaruh marga di afterJson,
-// tetapi MEMBER_PROPOSAL_FIELDS tidak memuatnya sehingga setiap usulan yang
-// membawa marga ditolak CHANGE_PAYLOAD_INVALID. Kontrak tetap tertutup:
-// key asing dan privacyStatus masih ditolak.
-describe('member proposal contract: marga (regresi editor 400)', () => {
-  /** Bentuk afterJson persis seperti yang dibangun UnifiedMemberModal. */
+// Editor-proposal 400 regression: UnifiedMemberModal puts marga in afterJson,
+// but MEMBER_PROPOSAL_FIELDS does not include it, so every proposal that
+// carries marga was rejected with CHANGE_PAYLOAD_INVALID. The contract stays closed:
+// foreign keys and privacyStatus are still rejected.
+describe('member proposal contract: marga (editor 400 regression)', () => {
+  /** afterJson shape exactly as built by UnifiedMemberModal. */
   const modalAfterJson = {
     name: 'Opung Sitompul',
     nickname: null,

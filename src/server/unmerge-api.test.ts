@@ -1,21 +1,21 @@
 /**
- * Test dedikasi route un-merge anggota v391
+ * Dedicated member un-merge route tests v391
  * (POST /api/v1/trees/:treeId/members/:memberId/unmerge).
  *
- * Pola persis src/server/merge-api.test.ts (v390): prisma di-mock penuh
- * lewat vi.hoisted, server express asli dilisten di port ephemeral lalu
- * diakses via fetch native.
+ * Mirrors src/server/merge-api.test.ts (v390): prisma is fully mocked via
+ * vi.hoisted, the real express server listens on an ephemeral port and is
+ * reached through native fetch.
  *
- * AC kontrak v391 (AC7): 401 challenge Bearer, 403 FORBIDDEN_TREE tanpa
- * WWW-Authenticate, 404 member, 422 belum merged / tanpa jurnal
- * (pra-v391) / primary merged / jurnal state mismatch, 200 unmerged
- * true dengan eksekusi ops balik lengkap dalam satu transaksi.
+ * v391 contract ACs (AC7): 401 Bearer challenge, 403 FORBIDDEN_TREE without
+ * WWW-Authenticate, 404 member, 422 when not merged / no journal (pre-v391)
+ * / primary already merged / journal state mismatch, and 200 unmerged true
+ * with the full set of reverse ops executed in one transaction.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
-// Prisma.DbNull adalah satu-satunya nilai sah untuk mengosongkan kolom
-// Json nullable; null JS biasa ditolak client saat runtime.
+// Prisma.DbNull is the only valid value for clearing a nullable Json column;
+// a plain JS null is rejected by the client at runtime.
 import { Prisma } from '../../generated/prisma/client';
 
 const prismaMock = vi.hoisted(() => ({
@@ -130,7 +130,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -144,14 +144,14 @@ afterAll(async () => {
 });
 
 describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
-  it('401 tanpa kredensial dengan challenge Bearer', async () => {
+  it('401 without credentials with a Bearer challenge', async () => {
     mockGuardAman();
     const out = await post(PATH);
     expect(out.status).toBe(401);
     expect(out.wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 bukan anggota tree tanpa WWW-Authenticate', async () => {
+  it('403 for a non-member of the tree without WWW-Authenticate', async () => {
     mockGuardAman();
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     const out = await post(PATH, { Authorization: authHeader('user-1') });
@@ -160,7 +160,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
     expect(out.body['code']).toBe('FORBIDDEN_TREE');
   });
 
-  it('404 member tidak ada di tree', async () => {
+  it('404 when the member does not exist in the tree', async () => {
     mockGuardAman();
     prismaMock.familyMember.findUnique.mockResolvedValue(null);
     const out = await post(PATH, { Authorization: authHeader('user-1') });
@@ -168,7 +168,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
     expect(out.body['code']).toBe('NOT_FOUND');
   });
 
-  it('422 member belum merged', async () => {
+  it('422 when the member is not merged', async () => {
     mockGuardAman();
     prismaMock.familyMember.findUnique.mockResolvedValue({ ...DUP_MERGED, mergedIntoId: null, mergedAt: null, mergeJournal: null });
     const out = await post(PATH, { Authorization: authHeader('user-1') });
@@ -176,7 +176,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
     expect(out.body['code']).toBe('NOT_MERGED');
   });
 
-  it('422 merge pra-v391 tanpa jurnal, pesan jelas', async () => {
+  it('422 for a pre-v391 merge without a journal, with a clear message', async () => {
     mockGuardAman();
     prismaMock.familyMember.findUnique.mockResolvedValue({ ...DUP_MERGED, mergeJournal: null });
     const out = await post(PATH, { Authorization: authHeader('user-1') });
@@ -185,7 +185,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
     expect(String(out.body['message'])).toContain('cannot be undone');
   });
 
-  it('422 primary sendiri sudah merged ke pihak lain', async () => {
+  it('422 when the primary itself is already merged into another party', async () => {
     mockGuardAman();
     prismaMock.familyMember.findUnique
       .mockResolvedValueOnce(DUP_MERGED)
@@ -195,7 +195,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
     expect(out.body['code']).toBe('PRIMARY_MERGED');
   });
 
-  it('422 jurnal mismatch saat state sudah berubah (relasi hilang)', async () => {
+  it('422 journal mismatch when the state has already changed (relationship gone)', async () => {
     mockGuardAman();
     prismaMock.familyMember.findUnique
       .mockResolvedValueOnce(DUP_MERGED)
@@ -208,7 +208,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
     expect(out.body['code']).toBe('JOURNAL_MISMATCH');
   });
 
-  it('200 unmerged true: satu transaksi membalik rewire, recreate relasi terhapus, pindah facts balik, bersihkan kolom audit', async () => {
+  it('200 unmerged true: one transaction reverts the rewire, recreates deleted rels, moves facts back and clears the audit columns', async () => {
     mockGuardAman();
     mockUnmergeBahagia();
     const out = await post(PATH, { Authorization: authHeader('user-1') });
@@ -216,7 +216,8 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/unmerge (v391)', () => {
     expect(out.body).toEqual({ unmerged: true, duplicateId: 'dup-1' });
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     const ops = prismaMock.$transaction.mock.calls[0]![0] as Array<ReturnType<typeof vi.fn>>;
-    // 5 operasi balik: rewire r-w balik ke dup, recreate r-d, e-1 balik, le-1 balik, clearMerge.
+    // 5 reverse ops: rewire r-w back to dup, recreate r-d, move e-1 back,
+    // move le-1 back, clearMerge.
     expect(ops).toHaveLength(5);
     expect(prismaMock.familyRelationship.update).toHaveBeenCalledWith({ where: { id: 'r-w' }, data: { relatedId: 'dup-1' } });
     expect(prismaMock.familyRelationship.create).toHaveBeenCalledWith({

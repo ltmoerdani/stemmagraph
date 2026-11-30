@@ -22,8 +22,8 @@ function union(
   }
 }
 
-describe('remarriage interval v327 fase i', () => {
-  it('1. input kosong: bands 7 entri nol tanpa throw', () => {
+describe('remarriage interval v327 phase i', () => {
+  it('1. empty input: bands with 7 zero entries without throw', () => {
     const out = computeRemarriageIntervals([])
     expect(out.bands).toHaveLength(7)
     expect(out.bands.map((b) => b.band)).toEqual(['<6', '6-11', '12-23', '24-35', '36-47', '48-59', '60+'])
@@ -33,7 +33,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(out.personsWithChains).toBe(0)
   })
 
-  it('2. satu union: nihil rantai', () => {
+  it('2. one union: no chains', () => {
     const out = computeRemarriageIntervals([
       union('u1', d(1990, 5, 10), [
         { id: 'p1', sex: 'M', death: null },
@@ -55,7 +55,7 @@ describe('remarriage interval v327 fase i', () => {
         { id: 'p3', sex: 'M', death: null },
       ]),
     ])
-    // DEAT p1 1985-03-15 ke MARR 1985-12-01: 8 bulan penuh.
+    // DEAT p1 1985-03-15 to MARR 1985-12-01: 8 full months.
     expect(out.bands.find((b) => b.band === '6-11')?.count).toBe(1)
     expect(out.survivorsTotal).toBe(1)
     expect(out.anomalies).toBe(0)
@@ -77,7 +77,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(out.survivorsTotal).toBe(1)
   })
 
-  it('5. dua rantai beda person', () => {
+  it('5. two chains with different people', () => {
     const unions = [
       union('a1', d(1980, 1, 1), [
         { id: 'f1', sex: 'F', death: d(1980, 7, 1) },
@@ -101,7 +101,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(out.personsWithChains).toBe(2)
   })
 
-  it('6. MARR non-EXACT gugur dari rantai', () => {
+  it('6. non-EXACT MARR drops out of the chain', () => {
     const out = computeRemarriageIntervals([
       union('u1', d(1980, 1, 1), [
         { id: 'f1', sex: 'F', death: d(1980, 7, 1) },
@@ -116,7 +116,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(out.personsWithChains).toBe(0)
   })
 
-  it('7. DEAT non-EXACT gugur syarat', () => {
+  it('7. a non-EXACT DEAT fails the requirement', () => {
     const out = computeRemarriageIntervals([
       union('u1', d(1980, 1, 1), [
         { id: 'f1', sex: 'F', death: nd(1980, 7, 1) },
@@ -130,7 +130,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(out.survivorsTotal).toBe(0)
   })
 
-  it('8. anomali MARR sebelum DEAT masuk counter, tidak masuk band', () => {
+  it('8. anomaly MARR before DEAT enters the counter, not the band', () => {
     const out = computeRemarriageIntervals([
       union('u1', d(1980, 1, 1), [
         { id: 'f1', sex: 'F', death: d(1985, 7, 1) },
@@ -146,7 +146,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(out.personsWithChains).toBe(1)
   })
 
-  it('9. satu person dua rantai beruntun', () => {
+  it('9. one person, two consecutive chains', () => {
     const out = computeRemarriageIntervals([
       union('u1', d(1970, 1, 1), [
         { id: 'f1', sex: 'F', death: d(1970, 7, 1) },
@@ -161,14 +161,14 @@ describe('remarriage interval v327 fase i', () => {
         { id: 'f3', sex: 'F', death: null },
       ]),
     ])
-    // Dua interval: u1->u2 dan u2->u3, keduanya 24 bulan penuh (1972-07-01
-    // ke 1974-01-01 = 18 bulan; 1970-07-01 ke 1972-01-01 = 18 bulan).
+    // Two intervals: u1->u2 and u2->u3, both (1972-07-01
+    // to 1974-01-01 = 18 months; 1970-07-01 to 1972-01-01 = 18 months).
     expect(out.survivorsTotal).toBe(2)
     expect(out.personsWithChains).toBe(1)
     expect(out.bands.find((b) => b.band === '12-23')?.count).toBe(2)
   })
 
-  it('10. boundary tepat 6 bulan masuk 6-11, tepat 60 masuk 60+', () => {
+  it('10. exact 6 month boundary enters 6-11, exactly 60 enters 60+', () => {
     const six = [
       union('u1', d(1980, 1, 15), [
         { id: 'f1', sex: 'F', death: d(1980, 7, 15) },
@@ -195,7 +195,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(outSixty.bands.find((b) => b.band === '60+')?.count).toBe(1)
   })
 
-  it('11. survivorsTotal dan anomalies konsisten dengan band', () => {
+  it('11. survivorsTotal and anomalies consistent with the bands', () => {
     const unions = [
       union('u1', d(1980, 1, 1), [
         { id: 'f1', sex: 'F', death: d(1980, 2, 1) },
@@ -223,15 +223,15 @@ describe('remarriage interval v327 fase i', () => {
       ]),
     ]
     const out = computeRemarriageIntervals(unions)
-    // m1: 1980-02-01 ke 1980-09-01 = 7 bulan -> 6-11.
-    // m2: 1990-03-01 ke 1991-06-01 = 15 bulan -> 12-23.
-    // m3: MARR 2001-01-01 sebelum DEAT 2005-01-01 -> anomali.
+    // m1: 1980-02-01 to 1980-09-01 = 7 months -> 6-11.
+    // m2: 1990-03-01 to 1991-06-01 = 15 months -> 12-23.
+    // m3: MARR 2001-01-01 before DEAT 2005-01-01 -> anomaly.
     expect(out.survivorsTotal).toBe(2)
     expect(out.anomalies).toBe(1)
     expect(out.bands.reduce((acc, b) => acc + b.count, 0)).toBe(out.survivorsTotal)
   })
 
-  it('12. personsWithChains hitung person unik', () => {
+  it('12. personsWithChains counts unique persons', () => {
     const out = computeRemarriageIntervals([
       union('u1', d(1980, 1, 1), [
         { id: 'f1', sex: 'F', death: d(1980, 7, 1) },
@@ -246,12 +246,12 @@ describe('remarriage interval v327 fase i', () => {
         { id: 'm9', sex: 'M', death: null },
       ]),
     ])
-    // Hanya m1 yang punya interval; DEAT pasangan f2 (m1) null jadi
-    // rantai f2 tidak membentuk interval (kontrak butir 3). 1 person.
+    // Only m1 has an interval; the partner f2 DEAT for (m1) is null so
+    // the f2 chain forms no interval (contract item 3). 1 person.
     expect(out.personsWithChains).toBe(1)
   })
 
-  it('13. urutan input diacak hasil identik', () => {
+  it('13. shuffled input order yields identical results', () => {
     const a = computeRemarriageIntervals([
       union('u1', d(1980, 1, 1), [
         { id: 'f1', sex: 'F', death: d(1980, 7, 1) },
@@ -291,7 +291,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(a).toEqual(b)
   })
 
-  it('14. survivor tanpa pernikahan berikutnya nihil', () => {
+  it('14. a survivor without a following marriage yields nothing', () => {
     const out = computeRemarriageIntervals([
       union('u1', d(1980, 1, 1), [
         { id: 'f1', sex: 'F', death: d(1980, 7, 1) },
@@ -303,7 +303,7 @@ describe('remarriage interval v327 fase i', () => {
     expect(out.personsWithChains).toBe(0)
   })
 
-  it('15. parser strict: bukan array lempar Error', () => {
+  it('15. strict parser: not an array throws an Error', () => {
     expect(() => parseRemarriageUnions({})).toThrow()
     expect(() => parseRemarriageUnions([{ unionId: 'x' }])).toThrow(/spouses/)
     expect(() => parseRemarriageUnions([{ unionId: 'x', marriageDate: null, spouses: [{ id: 1, sex: 'M', deathDate: null }] }])).toThrow(/id/)

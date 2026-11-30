@@ -7,11 +7,11 @@ const entry = (referenceYear: number, childIds: string[]) => ({
 })
 
 describe('computeFamilySizeStackedByDecade', () => {
-  it('input kosong menghasilkan bars kosong tanpa throw', () => {
+  it('empty input yields empty bars without throw', () => {
     expect(computeFamilySizeStackedByDecade([]).bars).toEqual([])
   })
 
-  it('satu dekade satu keluarga 2 anak: bar two 1 dan total 1', () => {
+  it('single decade, one family with 2 children: bar two 1 and total 1', () => {
     const res = computeFamilySizeStackedByDecade([entry(1952, ['c1', 'c2'])])
     expect(res.bars).toEqual([
       {
@@ -26,7 +26,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     ])
   })
 
-  it('multi dekade terurut ASC meski input acak', () => {
+  it('multiple decades sorted ASC despite shuffled input', () => {
     const res = computeFamilySizeStackedByDecade([
       entry(1963, ['a']),
       entry(1951, ['b', 'c', 'd']),
@@ -38,7 +38,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     expect(res.bars[1].childless).toBe(1)
   })
 
-  it('segmen fourPlus: keluarga 4, 6, 9 anak semua masuk fourPlus', () => {
+  it('fourPlus segment: families with 4, 6, 9 children all land in fourPlus', () => {
     const res = computeFamilySizeStackedByDecade([
       entry(1901, ['a', 'b', 'c', 'd']),
       entry(1905, Array.from({ length: 6 }, (_, i) => `c${i}`)),
@@ -51,7 +51,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     expect(res.bars[0].three).toBe(0)
   })
 
-  it('keluarga 0 anak masuk childless dan tidak masuk stack', () => {
+  it('a family with 0 children lands in childless and not in the stack', () => {
     const res = computeFamilySizeStackedByDecade([entry(1975, [])])
     expect(res.bars[0].childless).toBe(1)
     expect(res.bars[0].one).toBe(0)
@@ -61,7 +61,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     expect(res.bars[0].total).toBe(1)
   })
 
-  it('total = jumlah kelima segmen', () => {
+  it('total = sum of the five segments', () => {
     const res = computeFamilySizeStackedByDecade([
       entry(1920, []),
       entry(1921, ['a']),
@@ -82,7 +82,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     expect(bar.total).toBe(6)
   })
 
-  it('dekade kosong tengah dipertahankan dengan semua segmen 0', () => {
+  it('empty decade in the middle preserved with all segments 0', () => {
     const res = computeFamilySizeStackedByDecade([
       entry(1912, ['a']),
       entry(1944, ['b', 'c']),
@@ -127,7 +127,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     ])
   })
 
-  it('dekade kosong leading dan trailing dipangkas', () => {
+  it('leading and trailing empty decades trimmed', () => {
     const res = computeFamilySizeStackedByDecade([
       entry(1904, ['a']),
       entry(1950, ['b']),
@@ -139,7 +139,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     expect(res.bars[5].total).toBe(1)
   })
 
-  it('boundary dekade: 1900 dan 1909 sama-sama dekade 1900, 1910 masuk 1910', () => {
+  it('decade boundary: 1900 and 1909 are both decade 1900, 1910 goes to 1910', () => {
     const res = computeFamilySizeStackedByDecade([
       entry(1900, ['a']),
       entry(1909, ['b']),
@@ -152,7 +152,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     expect(res.bars[1].total).toBe(1)
   })
 
-  it('tahun negatif dan tahun kecil menghasilkan dekade benar tanpa throw', () => {
+  it('negative and small years yield a correct decade without throw', () => {
     const res = computeFamilySizeStackedByDecade([
       entry(45, ['a']),
       entry(-3, ['b']),
@@ -164,7 +164,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     expect(res.bars[5].total).toBe(1)
   })
 
-  it('throw bila input bukan array', () => {
+  it('throws when input is not an array', () => {
     expect(() => computeFamilySizeStackedByDecade(undefined)).toThrowError(
       /family-size-stacked-by-decade:/,
     )
@@ -176,7 +176,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     )
   })
 
-  it('throw bila entri tidak sah: bukan objek, referenceYear bukan integer berhingga, childIds bukan array of string', () => {
+  it('throws when an entry is invalid: not an object, referenceYear not a finite integer, childIds not an array of strings', () => {
     const prefix = /family-size-stacked-by-decade:/
     expect(() => computeFamilySizeStackedByDecade([42])).toThrowError(prefix)
     expect(() => computeFamilySizeStackedByDecade([null])).toThrowError(prefix)
@@ -200,7 +200,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     ).toThrowError(prefix)
   })
 
-  it('determinisme: dua urutan input berbeda menghasilkan bars identik', () => {
+  it('determinism: two different input orders yield identical bars', () => {
     const a = computeFamilySizeStackedByDecade([
       entry(1952, ['a', 'b']),
       entry(1955, ['c']),
@@ -214,7 +214,7 @@ describe('computeFamilySizeStackedByDecade', () => {
     expect(a.bars).toEqual(b.bars)
   })
 
-  it('beberapa keluarga dalam satu dekade terakumulasi per segmen', () => {
+  it('several families within one decade accumulate per segment', () => {
     const res = computeFamilySizeStackedByDecade([
       entry(1980, ['a']),
       entry(1982, ['b', 'c']),

@@ -1,34 +1,33 @@
 /**
- * Age groups PBB (v269 fase i): modul PURE untuk partisi kelompok umur
- * standar PBB di atas data anggota hidup, pilar 2 VISION-stemmagraph.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan:
- * murni transformasi array member menjadi angka.
+ * UN age groups (v269 phase i): pure module for the standard UN age-group
+ * partition over living member data, pillar 2 of VISION-stemmagraph. No
+ * server/ imports, no prisma, no fetch, no network: a pure transformation of
+ * the member array into numbers.
  *
- * Ambang eksak standar PBB (terverifikasi wake 17 Okt 2026 via dua
- * acuan terbuka): dependents 0-14 tahun, working-age 15-64 tahun,
- * 65 tahun ke atas. Referensi: World Bank indikator SP.POP.DPND dan
- * SP.POP.DPND.OL (metadata resmi, sumber data UN Population Division
- * WPP), artikel publik Dependency_ratio yang merujuk esa.un.org/unpd/wpp.
+ * Exact UN standard thresholds (verified wake 17 Oct 2026 via two open
+ * references): dependents 0-14 years, working-age 15-64 years, 65 years and
+ * above. References: World Bank indicators SP.POP.DPND and SP.POP.DPND.OL
+ * (official metadata, UN Population Division WPP data source), the public
+ * Dependency_ratio article pointing to esa.un.org/unpd/wpp.
  *
- * Kontrak: computeAgeGroupsPBB(members) sesuai signature wajib;
- * parameter kedua now opsional (default jam sistem) sehingga
- * pemanggilan satu argumen tetap valid. Injeksi now dipakai test
- * untuk determinisme penuh.
+ * Contract: computeAgeGroupsPBB(members) follows the required signature; the
+ * second parameter now is optional (defaults to the system clock) so
+ * single-argument calls stay valid. Injecting now is used by tests for full
+ * determinism.
  *
- * Parsing tanggal lokal: strict YYYY-MM-DD dengan tahun 4 digit dan
- * validasi kalender (bulan 01-12, hari sesuai panjang bulan Gregorian
- * termasuk kabisat). Pola parser lokal kecil dipakai ulang dari
- * living-stats.ts (v267) karena util existing tidak cocok untuk
- * bentuk ini; nihil dependency baru.
+ * Local date parsing: strict YYYY-MM-DD with a 4-digit year and calendar
+ * validation (month 01-12, day within the Gregorian month length including
+ * leap years). The small local parser is reused from living-stats.ts (v267)
+ * because the existing util does not fit this shape; zero new dependencies.
  *
- * Semantik output:
- *   HANYA member LIVING dengan birthDate terparse yang masuk kelompok.
- *   Deceased, birthDate gagal parse, dan umur negatif (birth di masa
- *   depan) keluar dari semua kelompok. Nilai tidak pernah negatif.
- *   Umur = tahun penuh (anniversary belum lewat: kurang 1).
+ * Output semantics:
+ *   ONLY LIVING members with a parseable birthDate enter a group. Deceased
+ *   members, birthDate parse failures, and negative age (birth in the future)
+ *   leave every group. A value is never negative. Age = full years
+ *   (anniversary not yet passed: minus 1).
  *
- * Deterministik: nihil randomness, nihil jam tersembunyi di jalur data
- * (now eksplisit bila diinjeksi), urutan input tidak mengubah hasil.
+ * Deterministic: no randomness, no hidden clock on the data path (now is
+ * explicit when injected), input order does not change the result.
  */
 
 export interface AgeGroupsMember {
@@ -58,7 +57,7 @@ function daysInMonth(y: number, m: number): number {
   return lengths[m - 1]
 }
 
-/** Parser lokal strict: YYYY-MM-DD, tahun 4 digit, kalender Gregorian. */
+/** Strict local parser: YYYY-MM-DD, 4-digit year, Gregorian calendar. */
 function parseLocalYmd(input: string | null | undefined): Ymd | null {
   if (input === null || input === undefined) return null
   const match = YMD_RE.exec(String(input).trim())
@@ -71,12 +70,12 @@ function parseLocalYmd(input: string | null | undefined): Ymd | null {
   return { y, m, d }
 }
 
-/** Komponen kalender dari Date dalam UTC agar bebas offset zona waktu. */
+/** Calendar components from a Date in UTC so there is no timezone offset. */
 function utcYmd(date: Date): Ymd {
   return { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() }
 }
 
-/** Umur tahun penuh antara dua tanggal kalender (anniversary belum lewat: kurang 1). */
+/** Full years of age between two calendar dates (anniversary not yet passed: minus 1). */
 function fullYears(from: Ymd, to: Ymd): number {
   let age = to.y - from.y
   if (to.m < from.m || (to.m === from.m && to.d < from.d)) age -= 1

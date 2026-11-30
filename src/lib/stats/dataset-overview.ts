@@ -1,36 +1,35 @@
 /**
- * Dataset overview (v379 fase i): modul PURE ringkasan agregat
- * lintas modul statistik VISION-stemmagraph. Menggabungkan hasil
- * enam modul statistik yang sudah ada menjadi satu objek ringkasan
- * dengan headline numbers per modul plus field coverage.
+ * Dataset overview (v379 phase i): pure module for a cross-module aggregate
+ * summary of the VISION-stemmagraph statistics modules. It combines the
+ * results of six existing statistics modules into one summary object with
+ * headline numbers per module plus a coverage field.
  *
- * Sumber modul (semua pure, tanpa I/O):
- *   computeRecordInventory   -> totalRecords
- *   computeFamilySizeStats   -> avgFamilySize
- *   computeLivingStats       -> totalLiving
+ * Source modules (all pure, no I/O):
+ *   computeRecordInventory -> totalRecords
+ *   computeFamilySizeStats -> avgFamilySize
+ *   computeLivingStats -> totalLiving
  *   computeSourceRecordStats -> totalSources, orphanCount
- *   computeCitationQuality   -> pctQuay3, quayDistribution
+ *   computeCitationQuality -> pctQuay3, quayDistribution
  *   computeCitationNoteStats -> percentWithNote
  *
- * Kontrak: computeDatasetOverview(input?) menerima objek opsional
- * dengan field opsional per modul. Field null, undefined, atau tak
- * disediakan di-skip tanpa crash dan coverage ikut turun. SEMUA
- * input nihil tetap menghasilkan objek valid dengan coverage
- * { included: [], count: 0 }, bukan throw. Input top-level yang
- * disediakan tapi bukan objek DILEMPAR Error ber-index. Field yang
- * disediakan tapi bentuknya bukan hasil modul asalnya juga DILEMPAR
- * Error ber-index (pola parser strict source-record-stats), bukan
- * difilter diam-diam.
+ * Contract: computeDatasetOverview(input?) accepts an optional object with
+ * optional fields per module. A field that is null, undefined, or not
+ * supplied is skipped without crashing and coverage drops accordingly. ALL
+ * inputs empty still yields a valid object with coverage { included: [],
+ * count: 0 }, not a throw. A supplied top-level input that is not an object
+ * THROWS an indexed Error. A supplied field whose shape is not the output of
+ * its source module also THROWS an indexed Error (strict parser pattern
+ * source-record-stats), instead of being silently filtered.
  *
- * Angka modul asal di-pass-through tanpa pembulatan ulang. Satu
- * pengecualian: pctQuay3 adalah persentase agregat baru (share
- * sitasi quay "3" terhadap total sitasi), dibulatkan 2 desimal
- * via Math.round(x * 100) / 100.
+ * Numbers from the source modules are passed through without re-rounding. One
+ * exception: pctQuay3 is a new aggregate percentage (share of quay "3"
+ * citations over total citations), rounded to 2 decimals via Math.round(x *
+ * 100) / 100.
  *
- * Deterministik: urutan properti input tidak memengaruhi output.
- * coverage.included selalu urut kanonik enam nama modul, hasil
- * pemanggilan ulang dengan data sama identik. Nihil randomness,
- * nihil jam sistem, nihil I/O di jalur data.
+ * Deterministic: input property order does not affect the output.
+ * coverage.included always follows the canonical order of the six module
+ * names, and calling again with the same data is identical. No randomness, no
+ * system clock, no I/O on the data path.
  */
 
 import type { RecordInventoryResult } from './record-inventory'
@@ -208,7 +207,7 @@ export function computeDatasetOverview(
   }
 
   if (!isRecord(input)) {
-    throw new Error(`${ERROR_PREFIX}: input harus objek atau dikosongkan`)
+    throw new Error(`${ERROR_PREFIX}: input must be an object or left empty`)
   }
 
   const raw = input as {
@@ -233,7 +232,7 @@ export function computeDatasetOverview(
   if (raw.recordInventory !== undefined && raw.recordInventory !== null) {
     if (!hasRecordInventoryShape(raw.recordInventory)) {
       throw new Error(
-        `${ERROR_PREFIX}.recordInventory: bukan hasil computeRecordInventory yang valid`,
+        `${ERROR_PREFIX}.recordInventory: not a valid computeRecordInventory result`,
       )
     }
     totalRecords = (raw.recordInventory as RecordInventoryResult).total
@@ -243,7 +242,7 @@ export function computeDatasetOverview(
   if (raw.familySize !== undefined && raw.familySize !== null) {
     if (!hasFamilySizeShape(raw.familySize)) {
       throw new Error(
-        `${ERROR_PREFIX}.familySize: bukan hasil computeFamilySizeStats yang valid`,
+        `${ERROR_PREFIX}.familySize: not a valid computeFamilySizeStats result`,
       )
     }
     avgFamilySize = (raw.familySize as FamilySizeStats).average
@@ -253,7 +252,7 @@ export function computeDatasetOverview(
   if (raw.living !== undefined && raw.living !== null) {
     if (!hasLivingShape(raw.living)) {
       throw new Error(
-        `${ERROR_PREFIX}.living: bukan hasil computeLivingStats yang valid`,
+        `${ERROR_PREFIX}.living: not a valid computeLivingStats result`,
       )
     }
     totalLiving = (raw.living as LivingStatsResult).living
@@ -263,7 +262,7 @@ export function computeDatasetOverview(
   if (raw.sourceRecords !== undefined && raw.sourceRecords !== null) {
     if (!hasSourceRecordStatsShape(raw.sourceRecords)) {
       throw new Error(
-        `${ERROR_PREFIX}.sourceRecords: bukan hasil computeSourceRecordStats yang valid`,
+        `${ERROR_PREFIX}.sourceRecords: not a valid computeSourceRecordStats result`,
       )
     }
     const modul = raw.sourceRecords as SourceRecordStats
@@ -275,7 +274,7 @@ export function computeDatasetOverview(
   if (raw.citationQuality !== undefined && raw.citationQuality !== null) {
     if (!hasCitationQualityShape(raw.citationQuality)) {
       throw new Error(
-        `${ERROR_PREFIX}.citationQuality: bukan hasil computeCitationQuality yang valid`,
+        `${ERROR_PREFIX}.citationQuality: not a valid computeCitationQuality result`,
       )
     }
     const modul = raw.citationQuality as CitationQualityResult
@@ -289,7 +288,7 @@ export function computeDatasetOverview(
   if (raw.citationNotes !== undefined && raw.citationNotes !== null) {
     if (!hasCitationNoteStatsShape(raw.citationNotes)) {
       throw new Error(
-        `${ERROR_PREFIX}.citationNotes: bukan hasil computeCitationNoteStats yang valid`,
+        `${ERROR_PREFIX}.citationNotes: not a valid computeCitationNoteStats result`,
       )
     }
     percentWithNote = (raw.citationNotes as CitationNoteStats).percentWithNote

@@ -1,23 +1,23 @@
 /**
- * v417 fase 1: pemetaan hasil pipeline dry-run ke ringkasan respons
- * preview GEDCOM.
+ * v417 phase 1: mapping the dry-run pipeline result into the GEDCOM preview
+ * response summary.
  *
- * Satu fungsi murni agar angka di body JSON punya satu sumber kebenaran
- * dan bisa diuji unit tanpa server. Tidak ada efek samping.
+ * A single pure function so the numbers in the JSON body have one source of truth
+ * and can be unit tested without a server. No side effects.
  *
- * Modul PURE: tanpa DB, tanpa server, tanpa filesystem.
+ * PURE module: no DB, no server, no filesystem.
  */
 import type { MergePlan, MergePlanEntry } from './importMergePlan';
 
 export interface PreviewSummary {
-  /** Jumlah entri merge plan (INDI + FAM yang bisa dinilai). */
+  /** Number of merge plan entries (INDI + FAM that can be assessed). */
   total: number;
   new: number;
   matchCandidate: number;
   skipped: number;
-  /** Jumlah baris tertolak import-gate. */
+  /** Number of lines rejected by import-gate. */
   gateRejectCount: number;
-  /** Anggota rencana import yang tersarankan living. */
+  /** Import plan members suggested as living. */
   livingAffected: number;
 }
 

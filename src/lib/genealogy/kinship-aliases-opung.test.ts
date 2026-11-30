@@ -6,12 +6,12 @@ import {
 } from './kinship-aliases'
 
 /**
- * v253-iii: opung (grandparent Toba, dual-source, kontrak kontrak-v253iii-stg-opung-2026-10-09.md).
- * Kanon ejaan opung mengikuti KBBI (keputusan PM); ompung (dobel m) diarahkan ke
- * komposit 'ompung suhut' depth 2 yang entri terpisah dan JANGAN disentuh.
+ * v253-iii: opung (grandparent Toba, dual-source, contract kontrak-v253iii-stg-opung-2026-10-09.md).
+ * Canonical spelling opung follows KBBI (PM decision); ompung (double m) is routed to
+ * the compound 'ompung suhut' (depth 2), a separate entry that must not be touched.
  */
-describe('kinship-aliases opung (v253-iii, grandparent Toba, nihil depth eksplisit)', () => {
-  it('1. entri live: opung di KINSHIP_ALIASES_REGIONAL.Toba, kind grandparent, region Toba, tanpa depth field', () => {
+describe('kinship-aliases opung (v253-iii, grandparent Toba, none depth explicit)', () => {
+  it('1. live entry: opung in KINSHIP_ALIASES_REGIONAL.Toba, kind grandparent, region Toba, without depth field', () => {
     const entry = KINSHIP_ALIASES_REGIONAL.Toba['opung']
     expect(entry).toBeDefined()
     expect(entry.kind).toBe('grandparent')
@@ -27,7 +27,7 @@ describe('kinship-aliases opung (v253-iii, grandparent Toba, nihil depth eksplis
     expect(note).toContain('JANGAN disentuh')
   })
 
-  it('2. resolveAlias opung dengan region Toba grandparent; tanpa region nihil karena opung regional bukan alias global', () => {
+  it('2. resolveAlias opung with region Toba grandparent; without a region none because opung regional not a global alias', () => {
     const r = resolveAlias('opung', 'Toba')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
@@ -36,7 +36,7 @@ describe('kinship-aliases opung (v253-iii, grandparent Toba, nihil depth eksplis
     expect(KINSHIP_ALIASES['opung']).toBeUndefined()
   })
 
-  it('3. guard anti-dup komposit: ompung standalone nihil, ompung suhut tetap grandparent depth 2', () => {
+  it('3. guard anti-dup compound: ompung standalone none, ompung suhut remains grandparent depth 2', () => {
     expect(resolveAlias('ompung')).toBeNull()
     expect(resolveAlias('ompung', 'Toba')).toBeNull()
     expect(KINSHIP_ALIASES_REGIONAL.Toba['ompung']).toBeUndefined()
@@ -47,7 +47,7 @@ describe('kinship-aliases opung (v253-iii, grandparent Toba, nihil depth eksplis
     expect(komp?.region).toBe('Toba')
   })
 
-  it('4. guard homonim: kakek tetap grandparent map utama tanpa pergeseran, nihil key opung di KINSHIP_ALIASES', () => {
+  it('4. guard homonym: kakek remains grandparent main map without pergeseran, no key opung in KINSHIP_ALIASES', () => {
     const kakek = resolveAlias('kakek')
     expect(kakek).not.toBeNull()
     expect(kakek?.kind).toBe('grandparent')
@@ -55,9 +55,9 @@ describe('kinship-aliases opung (v253-iii, grandparent Toba, nihil depth eksplis
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('opung')
   })
 
-  it('5. guard bump: key Toba PERSIS 13 alfabetis, urutan ompung suhut lalu opung lalu pahompu', () => {
+  it('5. guard bump: key Toba exactly 13 alphabetical, order ompung suhut then opung then pahompu', () => {
     const keys = Object.keys(KINSHIP_ALIASES_REGIONAL.Toba).sort()
-    expect(keys).toHaveLength(15) // v253-v bump: parumaen masuk
+    expect(keys).toHaveLength(15) // v253-v bump: parumaen entered
     expect(keys).toEqual([
       'amangboru',
       'boru',
@@ -82,7 +82,7 @@ describe('kinship-aliases opung (v253-iii, grandparent Toba, nihil depth eksplis
     expect(iPahompu).toBe(iOpung + 1)
   })
 
-  it('6. non-regresi tetangga Toba: butet child dan pariban cousin tetap utuh', () => {
+  it('6. non-regression neighbor Toba: butet child and pariban cousin remains intact', () => {
     const butet = resolveAlias('butet', 'Toba')
     expect(butet).not.toBeNull()
     expect(butet?.kind).toBe('child')

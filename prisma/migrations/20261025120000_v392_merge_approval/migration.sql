@@ -1,13 +1,13 @@
--- Additive table merge approval (v392 Approval Workflow Merge Berisiko fase 1).
--- Satu baris = satu permintaan persetujuan merge berisiko tinggi dibuat route
--- merge saat assessMergeRisk menyatakan NEEDS_APPROVAL. Merge baru dieksekusi
--- setelah role owner/editor lain (decider berbeda dari requester) menyetujui.
+-- Additive merge approval table (v392 Risky Merge Approval Workflow phase 1).
+-- One row = one high-risk merge approval request created by the merge route
+-- when assessMergeRisk reports NEEDS_APPROVAL. The merge is only executed
+-- after another owner/editor role (decider different from the requester) approves.
 -- Safe on existing data; no backfill required.
--- SQLite dialect: FK dideklarasikan inline di dalam CREATE TABLE, karena
--- SQLite tidak mendukung ALTER TABLE ... ADD CONSTRAINT FOREIGN KEY
--- (dulu menyebabkan migrate deploy gagal P3018 near "CONSTRAINT").
--- Nama constraint tetap "MergeApproval_treeId_fkey" agar cocok dengan schema
--- Prisma dan tidak memicu drift saat migrasi dibandingkan dengan datamodel.
+-- SQLite dialect: the FK is declared inline inside CREATE TABLE, because
+-- SQLite does not support ALTER TABLE ... ADD CONSTRAINT FOREIGN KEY
+-- (this used to make migrate deploy fail with P3018 near "CONSTRAINT").
+-- The constraint name stays "MergeApproval_treeId_fkey" so it matches the
+-- Prisma schema and triggers no drift when the migration is compared with the datamodel.
 CREATE TABLE "MergeApproval" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "treeId" TEXT NOT NULL,

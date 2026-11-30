@@ -1,6 +1,6 @@
-// Kontrak: kinshipAliasPhrase menerjemahkan frasa kekerabatan bebas (alias KBBI)
-// menjadi label baku id atau en. Return null bila frasa tidak dikenali.
-// Pure function, tanpa dependensi react, zustand, prisma, atau server.
+// Contract: kinshipAliasPhrase translates a free kinship phrase (KBBI alias)
+// into the standard id or en label. Return null when the phrase is unrecognized.
+// Pure function, no react, zustand, prisma, or server dependency.
 
 import { resolveAlias } from './kinship-aliases';
 import { kinshipLabel, kinshipLabelWithDepth } from './kinship-labels';

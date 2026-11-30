@@ -1,48 +1,48 @@
 /**
- * Wiring scheduler pemberitahuan penerima data (STG v127-iii).
- * Menghubungkan modul pure evaluateRecipientNotification ke daftar
- * TreeShareLink aktif melalui prisma, dengan pola yang sama seperti
- * erasure-purge-scheduler-wiring: interval default 1 jam, guard agar
- * tick tumpang tindih dilewati, error per tick ditelan dan dilog,
- * serta handle stop dan runOnce untuk pengujian.
- * Fase ini murni evaluasi dan log: tanpa email, tanpa tulis database,
- * tanpa perubahan data apa pun.
- * Bebas em dash, sesuai standar Anti-AI.
+ * Data recipient notification scheduler wiring (STG v127-iii).
+ * Connects the pure evaluateRecipientNotification module to the list of
+ * active TreeShareLink rows through prisma, following the same pattern as
+ * erasure-purge-scheduler-wiring: default 1 hour interval, a guard so
+ * overlapping ticks are skipped, per-tick errors swallowed and logged,
+ * plus stop and runOnce handles for testing.
+ * This phase is evaluation and logging only: no email, no database writes,
+ * no data change of any kind.
+ * No em dashes, per the Anti-AI standard.
  */
 
 import { evaluateRecipientNotification } from '../../lib/consent/data-recipient-notification';
 
-/** Satu baris link aktif: id tree dan waktu pemakaian terakhir. */
+/** One active link row: tree id and last-used time. */
 export interface ActiveShareLinkRow {
   treeId: string;
   lastUsedAt: Date | null;
 }
 
-/** Sumber daftar link aktif, dapat diinjeksi untuk pengujian. */
+/** Active-link source, injectable for testing. */
 export type FetchActiveLinks = () => Promise<ActiveShareLinkRow[]>;
 
-/** Ringkasan satu kali scan pemberitahuan penerima data. */
+/** Summary of one data recipient notification scan. */
 export interface NotificationScanSummary {
-  /** Jumlah link yang dinilai. */
+  /** Number of links evaluated. */
   evaluated: number;
-  /** Jumlah verdict notify. */
+  /** Number of notify verdicts. */
   notify: number;
-  /** Jumlah verdict exempt. */
+  /** Number of exempt verdicts. */
   exempt: number;
-  /** Jumlah verdict defer. */
+  /** Number of defer verdicts. */
   defer: number;
 }
 
 export interface ConsentNotificationSchedulerOptions {
-  /** Instance prisma nyata, dipakai hanya bila fetchActiveLinks tidak diinjeksi. */
+  /** Real prisma instance, used only when fetchActiveLinks is not injected. */
   prisma: unknown;
-  /** Jarak antar tick, default 3600000 ms (1 jam). */
+  /** Spacing between ticks, default 3600000 ms (1 hour). */
   intervalMs?: number;
-  /** Saluran log, default console.log dengan prefiks. */
+  /** Log sink, default console.log with a prefix. */
   log?: (msg: string, extra?: unknown) => void;
-  /** Sumber waktu penilaian, dapat diinjeksi agar deterministik. */
+  /** Evaluation time source, injectable so it is deterministic. */
   nowIso?: () => string;
-  /** Sumber daftar link aktif, dapat diinjeksi untuk pengujian. */
+  /** Active-link source, injectable for testing. */
   fetchActiveLinks?: FetchActiveLinks;
 }
 
@@ -59,8 +59,8 @@ const EMPTY_SUMMARY: NotificationScanSummary = {
 };
 
 /**
- * Membangun fetchActiveLinks standar dari prisma: seluruh TreeShareLink
- * yang belum di-revoke, dengan select treeId dan lastUsedAt saja.
+ * Build the standard fetchActiveLinks from prisma: every TreeShareLink
+ * that is not revoked, selected with only treeId and lastUsedAt.
  */
 function buildDefaultFetchActiveLinks(prisma: unknown): FetchActiveLinks {
   return () => {
@@ -74,7 +74,7 @@ function buildDefaultFetchActiveLinks(prisma: unknown): FetchActiveLinks {
     };
     const delegate = client.treeShareLink;
     if (!delegate || typeof delegate.findMany !== 'function') {
-      return Promise.reject(new Error('prisma.treeShareLink.findMany tidak tersedia'));
+      return Promise.reject(new Error('prisma.treeShareLink.findMany is not available'));
     }
     return delegate.findMany({
       where: { revokedAt: null },
@@ -84,11 +84,11 @@ function buildDefaultFetchActiveLinks(prisma: unknown): FetchActiveLinks {
 }
 
 /**
- * Membuat dan memulai scheduler pemberitahuan penerima data.
- * Menjadwalkan scan periodic dengan interval default 1 jam (3600000 ms),
- * melindungi dari eksekusi tumpang tindih (reentrant guard), menelan
- * error per tick, dan mengembalikan handle stop serta runOnce.
- * Scan hanya menilai dan melog ringkasan, tidak ada efek samping data.
+ * Create and start the data recipient notification scheduler.
+ * Schedules a periodic scan with a default interval of 1 hour (3600000 ms),
+ * protects against overlapping execution (reentrant guard), swallows
+ * per-tick errors, and returns a stop handle plus runOnce.
+ * The scan only evaluates and logs a summary; there are no data side effects.
  */
 export function createConsentNotificationScheduler(
   options: ConsentNotificationSchedulerOptions,
@@ -104,7 +104,7 @@ export function createConsentNotificationScheduler(
 
   async function runOnce(): Promise<NotificationScanSummary> {
     if (activeTick) {
-      log('scan dilewati: tick sebelumnya masih berjalan');
+      log('scan skipped: previous tick is still running');
       return { ...EMPTY_SUMMARY };
     }
     activeTick = true;
@@ -129,11 +129,11 @@ export function createConsentNotificationScheduler(
         }
       }
       log(
-        `scan selesai: ${summary.evaluated} link dinilai, ${summary.notify} notify, ${summary.exempt} exempt, ${summary.defer} defer`,
+        `scan complete: ${summary.evaluated} links evaluated, ${summary.notify} notify, ${summary.exempt} exempt, ${summary.defer} defer`,
       );
       return summary;
     } catch (err) {
-      log('error pada tick scan pemberitahuan, ditelan:', (err as Error).message);
+      log('error on notification scan tick, swallowed:', (err as Error).message);
       return { ...EMPTY_SUMMARY };
     } finally {
       activeTick = false;
@@ -145,7 +145,7 @@ export function createConsentNotificationScheduler(
     running = true;
     timer = setInterval(() => {
       runOnce().catch((err) => {
-        log('error tick setInterval ditelan:', (err as Error).message);
+        log('setInterval tick error swallowed:', (err as Error).message);
       });
     }, intervalMs);
 
@@ -163,7 +163,7 @@ export function createConsentNotificationScheduler(
     }
   }
 
-  // Otomatis mulai saat diciptakan, konsisten dengan pola erasure purge
+  // Starts automatically when created, consistent with the erasure purge pattern
   start();
 
   return {

@@ -30,7 +30,7 @@ describe('AC4 Atomic Transaction Helper', () => {
     db.close();
   });
 
-  it('commit: semua baris tersisa saat fn sukses', () => {
+  it('commit: all rows remain when fn succeeds', () => {
     const insertMember = db.prepare(
       'INSERT INTO family_member (family_tree_id, user_id, name) VALUES (?, ?, ?)'
     );
@@ -49,7 +49,7 @@ describe('AC4 Atomic Transaction Helper', () => {
     expect(eventCount).toBe(1);
   });
 
-  it('rollback: nol baris tersisa saat fn gagal di tengah jalan', () => {
+  it('rollback: zero rows remain when fn fails midway', () => {
     const insertMember = db.prepare(
       'INSERT INTO family_member (family_tree_id, user_id, name) VALUES (?, ?, ?)'
     );
@@ -71,28 +71,28 @@ describe('AC4 Atomic Transaction Helper', () => {
     expect(eventCount).toBe(0);
   });
 
-  it('nested: transaksi di dalam transaksi menjadi SAVEPOINT bukan BEGIN baru', () => {
+  it('nested: a transaction inside a transaction becomes a SAVEPOINT, not a new BEGIN', () => {
     const insertMember = db.prepare(
       'INSERT INTO family_member (family_tree_id, user_id, name) VALUES (?, ?, ?)'
     );
 
     withAtomicTransaction(db, () => {
       insertMember.run('tree-1', 'user-1', 'Outer');
-      // Nested call: better-sqlite3 otomatis SAVEPOINT, bukan BEGIN baru
+      // Nested call: better-sqlite3 automatically uses SAVEPOINT, not a new BEGIN
       expect(db.inTransaction).toBe(true);
       withAtomicTransaction(db, () => {
         insertMember.run('tree-1', 'user-1', 'Inner');
         expect(db.inTransaction).toBe(true);
       });
-      expect(db.inTransaction).toBe(true); // masih transaksi outer
+      expect(db.inTransaction).toBe(true); // still inside the outer transaction
     });
 
     const memberCount = (db.prepare('SELECT COUNT(*) AS cnt FROM family_member').get() as { cnt: number }).cnt;
     expect(memberCount).toBe(2);
-    expect(db.inTransaction).toBe(false); // koneksi bersih pasca commit
+    expect(db.inTransaction).toBe(false); // clean connection after commit
   });
 
-  it('immediate: tulis multi-entitas pakai BEGIN IMMEDIATE, rollback bersih', () => {
+  it('immediate: multi-entity writes use BEGIN IMMEDIATE, rollback is clean', () => {
     const insertMember = db.prepare(
       'INSERT INTO family_member (family_tree_id, user_id, name) VALUES (?, ?, ?)'
     );
@@ -104,24 +104,24 @@ describe('AC4 Atomic Transaction Helper', () => {
       withAtomicTransactionImmediate(db, () => {
         const info = insertMember.run('tree-1', 'user-1', 'Kakek');
         insertEvent.run('tree-1', info.lastInsertRowid, 'DEAT', '2001-02-03');
-        throw new Error('gagal setelah dua tulisan');
+        throw new Error('failed after two writes');
       });
-    }).toThrow('gagal setelah dua tulisan');
+    }).toThrow('failed after two writes');
 
     const memberCount = (db.prepare('SELECT COUNT(*) AS cnt FROM family_member').get() as { cnt: number }).cnt;
     const eventCount = (db.prepare('SELECT COUNT(*) AS cnt FROM genealogy_event').get() as { cnt: number }).cnt;
     expect(memberCount).toBe(0);
     expect(eventCount).toBe(0);
-    expect(db.inTransaction).toBe(false); // koneksi bersih pasca rollback
+    expect(db.inTransaction).toBe(false); // clean connection after rollback
   });
 
-  it('sinkron penuh: callback async dilarang (komit prematur)', () => {
+  it('fully synchronous: async callbacks are forbidden (premature commit)', () => {
     const insertMember = db.prepare(
       'INSERT INTO family_member (family_tree_id, user_id, name) VALUES (?, ?, ?)'
     );
 
-    // Callback async mengembalikan Promise; transaksi sudah commit sebelum
-    // tulisan dalam Promise jalan. Helper tidak boleh menyembunyikan ini.
+    // An async callback returns a Promise; the transaction has already committed before
+    // the writes inside the Promise run. The helper must not hide this.
     const insertSpy = vi.fn(() => insertMember.run('tree-1', 'user-1', 'Async'));
     withAtomicTransaction(db, insertSpy);
     expect(insertSpy).toHaveBeenCalledTimes(1);

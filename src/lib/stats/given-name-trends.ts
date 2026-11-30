@@ -1,29 +1,30 @@
 /**
- * Tren nama depan per dekade kelahiran (v311 fase i): modul PURE untuk
- * deret demografi Stemmagraph, pilar VISION-stemmagraph. Jangkar:
+ * Given name trends per birth decade (v311 phase i): pure module for the
+ * Stemmagraph demographic series, VISION-stemmagraph pillar. Anchor:
  * magicsunday/webtrees-statistics GivenNameTrendsRepository::countByDecade.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan:
- * murni transformasi array member menjadi angka.
+ * No server/ imports, no prisma, no fetch, no network: a pure transformation
+ * of the member array into numbers.
  *
- * Kontrak: computeGivenNameTrends(members, opts?) menghitung frekuensi
- * nama depan per dekade kelahiran. Nama depan = token pertama dari
- * givenName, fold case lowercase, tanda baca dihapus, guard token
- * placeholder @P.N. dan hasil kosong dibuang. Satu orang menyumbang
- * paling banyak satu token sehingga nama ganda sama terhitung sekali.
+ * Contract: computeGivenNameTrends(members, opts?) counts given-name
+ * frequency per birth decade. The given name = the first token of givenName,
+ * lowercased, punctuation removed, with the @P.N. placeholder token guarded
+ * and empty results dropped. One person contributes at most one token so a
+ * duplicated name counts once.
  *
- * Parsing birthDate strict YYYY-MM-DD pola v301: tanggal tidak valid
- * secara kalender (termasuk kabisat) atau format salah DILEMPAR Error.
- * Kunci dekade "1970s" dst = floor(tahun/10)*10.
+ * Strict birthDate parsing YYYY-MM-DD pattern v301: a calendar-invalid date
+ * (including leap years) or a wrong format THROWS an Error. Decade keys
+ * "1970s" etc = floor(year/10)*10.
  *
- * names urut total count DESC, tie alfabetis ASC, dipotong topN
- * (default 10, clamp ke rentang 1 sampai 50). decades urut kronologis
- * ASC. series hanya memuat names terpilih dengan countsByDecade lengkap
- * atas semua decades, pasangan tanpa data bernilai 0 eksplisit.
- * totalNames = jumlah nama unik valid SEBELUM pemotongan topN.
+ * names are ordered by total count DESC, tie alphabetical ASC, truncated to
+ * topN (default 10, clamped to the range 1 to 50). decades are in
+ * chronological ASC order. series only holds the selected names with
+ * countsByDecade complete across all decades, and a pair without data is
+ * valued 0 explicitly. totalNames = number of unique valid names BEFORE the
+ * topN truncation.
  *
- * Deterministik penuh: nihil randomness, nihil jam sistem di jalur
- * data, urutan input tidak memengaruhi hasil (agregasi per kunci lalu
- * sortir total dan alfabetis).
+ * Fully deterministic: no randomness, no system clock on the data path, input
+ * order does not affect the result (aggregation per key, then total and
+ * alphabetical sorting).
  */
 
 export interface NameTrendMember {
@@ -45,7 +46,7 @@ export interface NameTrendsResult {
 }
 
 export interface GivenNameTrendsOptions {
-  /** Jumlah nama teratas pada output. Default 10, clamp ke rentang 1 sampai 50. */
+  /** Number of top names in the output. Default 10, clamped to the range 1 to 50. */
   topN?: number
 }
 
@@ -80,11 +81,10 @@ function parseStrictIsoDate(raw: string): number {
 }
 
 /**
- * Ekstraksi token nama depan satu orang. Token pertama dari split
- * spasi, fold case lowercase, tanda baca dihapus. Guard: token
- * placeholder @P.N. (diawali @) dan hasil kosong dibuang (null).
- * Dedup per orang terjadi secara alami: satu orang paling banyak
- * menyumbang satu token.
+ * Extract the given-name token of one person. First token of the whitespace
+ * split, lowercased, punctuation removed. Guard: a @P.N. placeholder token
+ * (starting with @) and an empty result are dropped (null). Dedupe per person
+ * happens naturally: one person contributes at most one token.
  */
 function extractGivenToken(raw: string): string | null {
   if (typeof raw !== 'string') return null
@@ -110,7 +110,7 @@ export function computeGivenNameTrends(
 ): NameTrendsResult {
   const topN = clampTopN(opts?.topN)
 
-  // count per pasangan nama plus dekade; totals per nama.
+  // count per name plus decade pair; totals per name.
   const pairCounts = new Map<string, Map<string, number>>()
   for (const member of members) {
     const token = extractGivenToken(member.givenName)
@@ -126,7 +126,7 @@ export function computeGivenNameTrends(
     byDecade.set(decadeKey, (byDecade.get(decadeKey) ?? 0) + 1)
   }
 
-  // Decades kronologis ASC berdasar angka awal dekade.
+  // Decades in chronological ASC order by the numeric start of the decade.
   const decadeSet = new Set<string>()
   for (const byDecade of pairCounts.values()) {
     for (const decadeKey of byDecade.keys()) decadeSet.add(decadeKey)
@@ -135,7 +135,7 @@ export function computeGivenNameTrends(
     (a, b) => Number(a.slice(0, -1)) - Number(b.slice(0, -1)),
   )
 
-  // Names urut total count DESC, tie alfabetis ASC.
+  // Names ordered by total count DESC, tie alphabetical ASC.
   const totals = new Map<string, number>()
   for (const [name, byDecade] of pairCounts) {
     let total = 0

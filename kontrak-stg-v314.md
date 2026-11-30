@@ -1,68 +1,68 @@
-# Kontrak v314-STG-MORTALITY-ANOMALIES FASE I (modul pure + test)
+# Contract v314-STG-MORTALITY-ANOMALIES PHASE I (pure module + test)
 
-Tanggal: 2026-10-20. Penyusun: PM Ardi (derivasi mandiri dari VISION Stemmagraph, fallback first-hand pasca improver sync timeout ketiga beruntun).
+Date: 2026-10-20. Author: PM Ardi (independent derivation from the VISION of Stemmagraph, first-hand fallback after the third consecutive improver sync timeout).
 
-## Jangkar (terverifikasi first-hand PM)
+## Anchor (verified first-hand by PM)
 
-- wt_statistic.php baris 579: getMortalityAnomalies(float $zScoreThreshold = 2.0, int $topN = 10): array, mendelegasikan ke lifeSpanRepository->mortalityAnomalies($zScoreThreshold, $topN).
-- Doc comment jangkar: tahun dengan jumlah kematian yang menyimpang dari baseline sekitarnya, sidik jari statistik tahun epidemi, perang, atau kelaparan, diranking standard score menurun.
-- Item VISION: differensiator data Stemmagraph (statistik genealogis pure, tanpa komersial).
+- wt_statistic.php line 579: getMortalityAnomalies(float $zScoreThreshold = 2.0, int $topN = 10): array, delegating to lifeSpanRepository->mortalityAnomalies($zScoreThreshold, $topN).
+- Anchor doc comment: years whose death count deviates from the surrounding baseline, a statistical fingerprint of epidemic, war, or famine years, ranked by standard score descending.
+- VISION item: a Stemmagraph data differentiator (pure genealogical statistics, without commercial features).
 
-## Anti-dup (diverifikasi PM 20 Okt)
+## Anti-dup (verified by PM 20 Oct)
 
-- grep mortalit di src/ server/ hanya menyentuh child-mortality.ts (modul U5, beda substantif: mortalitas anak di bawah 5 tahun per kohort abad, bukan anomali tahunan z-score).
-- grep zscore|z-score|zScore NIHIL di src/ dan server/.
-- anomal di generation-length.ts hanyalah komentar, bukan modul.
-- v314|mortality-anomal NIHIL di GOAL_HISTORY.md.
-- Kesimpulan: BERSIH, boleh dispatch.
+- grep mortalit in src/ server/ only touches child-mortality.ts (the U5 module, different substance: under-5 child mortality per century cohort, NOT a yearly z-score anomaly).
+- grep zscore|z-score|zScore: NONE in src/ and server/.
+- anomal in generation-length.ts is only a comment, NOT a module.
+- v314|mortality-anomal: NONE in GOAL_HISTORY.md.
+- Conclusion: CLEAN, may be dispatched.
 
-## Scope (2 berkas BARU saja, plus kontrak ini)
+## Scope (2 NEW files only, plus this contract)
 
-1. src/lib/stats/mortality-anomalies.ts (modul pure, tanpa I/O, tanpa import komersial).
-2. src/lib/stats/mortality-anomalies.test.ts (vitest, 12 sampai 14 kasus).
+1. src/lib/stats/mortality-anomalies.ts (pure module, no I/O, no commercial imports).
+2. src/lib/stats/mortality-anomalies.test.ts (vitest, 12 to 14 cases).
 
-DILARANG menyentuh berkas lain. DILARANG mengubah lockfile. DILARANG merge sendiri ke develop.
+FORBIDDEN to touch other files. FORBIDDEN to change the lockfile. FORBIDDEN to self-merge into develop.
 
-## Spesifikasi perilaku (keputusan desain PM, preseden modul pure v307 sampai v313)
+## Behaviour specification (PM design decisions, pure module precedent v307 to v313)
 
-Input: array persons { deathDate: string | null } (ISO date atau null, pola input v267/v310). Person tanpa deathDate diabaikan.
+Input: an array of persons { deathDate: string | null } (an ISO date or null, input pattern v267/v310). A person without a deathDate is ignored.
 
-Proses:
-1. Hitung kematian per tahun kalender dari tahun deathDate.
-2. Rentang baseline: semua tahun dari min tahun sampai max tahun kematian (zero-filled, tahun tanpa kematian tetap masuk dengan count 0).
-3. mean = rata-rata count atas seluruh rentang; stdev = simpangan baku POPULASI (pembagi N, bukan N-1) atas rentang yang sama.
-4. zScore per tahun = (count - mean) / stdev; jika stdev === 0 (atau rentang kosong) hasil array kosong, JANGAN NaN, JANGAN throw.
+Process:
+1. Count deaths per calendar year from the deathDate year.
+2. Baseline range: every year from the minimum death year to the maximum (zero-filled; a year without deaths still counts with 0).
+3. mean = the average count over the whole range; stdev = the POPULATION standard deviation (divisor N, NOT N-1) over the same range.
+4. zScore per year = (count - mean) / stdev; when stdev === 0 (or the range is empty) the result is an empty array, do NOT produce NaN, do NOT throw.
 5. Filter zScore >= zScoreThreshold (default 2.0).
-6. Urutan: zScore menurun; tie-break year menaik.
-7. Potong topN (default 10).
+6. Ordering: zScore descending; tie-break year ascending.
+7. Truncate to topN (default 10).
 
-Output per entri: { year: number; deaths: number; mean: number; stdev: number; zScore: number } dengan mean 2 desimal, stdev 2 desimal, zScore 2 desimal (Math.round x100 / 100, konsisten satu cara).
+Output per entry: { year: number; deaths: number; mean: number; stdev: number; zScore: number } with mean 2 decimals, stdev 2 decimals, zScore 2 decimals (Math.round x100 / 100, one consistent way).
 
-## Ketahanan input (parser strict, pola koreksi QA v308 yang WAJIB)
+## Input robustness (strict parser, the MANDATORY v308 QA correction pattern)
 
-- deathDate bukan string dan bukan null: LEMPAR Error (bukan silent-filter).
-- deathDate string tapi gagal parse sebagai tanggal valid: LEMPAR Error.
-- deathDate dengan tahun di luar 1 sampai 9999: LEMPAR Error.
-- Array kosong: kembalikan array kosong (bukan throw).
+- deathDate neither a string nor null: THROWS Error (NOT a silent filter).
+- deathDate a string that fails to parse as a valid date: THROWS Error.
+- deathDate with a year outside 1 to 9999: THROWS Error.
+- Empty array: returns an empty array (NOT a throw).
 
-## Gate (wajib semua lulus sebelum lapor)
+## Gate (every one mandatory to pass before reporting)
 
-1. npm ci tanpa mengubah package-lock.json (verifikasi git status --porcelain package.json package-lock.json kosong).
-2. npx vitest run src/lib/stats/mortality-anomalies.test.ts lulus semua kasus.
-3. Baseline regresi: 12 testfile fail warisan wiring v303 TIDAK BOLEH bertambah (hitung total fail suite, bandingkan).
+1. npm ci without changing package-lock.json (verify git status --porcelain package.json package-lock.json is empty).
+2. npx vitest run src/lib/stats/mortality-anomalies.test.ts passes every case.
+3. Regression baseline: the 12 failing test files inherited from the v303 wiring must NOT grow (count the suite fail total, compare).
 4. npm run build exit 0.
 5. npx tsc --noEmit exit 0.
-6. npx eslint src/lib/stats/mortality-anomalies.ts src/lib/stats/mortality-anomalies.test.ts nihil temuan.
-7. Em dash 0 di seluruh berkas baru (cek karakter U+2014).
-8. Komit granular dengan pesan jelas, push ke cabang.
+6. npx eslint src/lib/stats/mortality-anomalies.ts src/lib/stats/mortality-anomalies.test.ts: no findings.
+7. Em dash 0 across the new files (check the U+2014 character).
+8. Granular commits with clear messages, push to the branch.
 
-## Git (WAJIB urut)
+## Git (MANDATORY, in order)
 
-1. git checkout develop && git pull origin develop di repo /home/zeroclaw/projects/stemmagraph (harus 4824fd9 atau lebih baru).
-2. Buat cabang improve/stg-v314-mortality-anomalies DARI develop.
-3. Kerjakan sesuai scope dan spesifikasi di atas.
-4. Commit granular + push origin cabang tersebut.
-5. Sebelum lapor: git merge develop ke cabang (resolve jika perlu), push ulang.
-6. Lapor: repo, berkas diubah, hasil semua gate (angka nyata), nama cabang.
+1. git checkout develop && git pull origin develop in the repo /home/zeroclaw/projects/stemmagraph (must be 4824fd9 or newer).
+2. Create the branch improve/stg-v314-mortality-anomalies FROM develop.
+3. Work per the scope and specification above.
+4. Granular commits + push origin to that branch.
+5. Before reporting: git merge develop into the branch (resolve if needed), push again.
+6. Report: repo, files changed, results of every gate (real numbers), branch name.
 
-DILARANG merge ke develop (merge hanya atas perintah PM pasca QA). DILARANG menyentuh main dan staging.
+FORBIDDEN to merge into develop (merging only on a PM order after QA). FORBIDDEN to touch main and staging.

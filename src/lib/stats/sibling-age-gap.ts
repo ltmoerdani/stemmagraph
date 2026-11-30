@@ -1,43 +1,41 @@
 /**
- * Sibling age gap (v344 fase i): modul PURE untuk distribusi jarak
- * tahun antar saudara berurutan, pilar statistik pohon
- * VISION-stemmagraph. Jangkar: wt_statistic.php baris 976 sampai 985
- * getSiblingAgeGapDistribution() yang mendelegasikan ke
- * childrenRepository->siblingAgeGapDistribution(), doc comment
- * jangkar resmi "Distribution of gaps (years) between consecutive
- * siblings". Rujukan pola, bukan salinan kode. Tanpa import
- * server/, tanpa prisma, tanpa fetch: murni transformasi array
- * keluarga menjadi angka.
+ * Sibling age gap (v344 phase i): pure module for the distribution of year
+ * gaps between consecutive siblings, tree statistics pillar of
+ * VISION-stemmagraph. Anchor: wt_statistic.php lines 976 to 985
+ * getSiblingAgeGapDistribution() delegating to
+ * childrenRepository->siblingAgeGapDistribution(), the official anchor doc
+ * comment "Distribution of gaps (years) between consecutive siblings".
+ * Pattern reference, not a code copy. No server/ imports, no prisma, no
+ * fetch: a pure transformation of a family array into numbers.
  *
- * Kontrak: computeSiblingAgeGap(families, options?) menerima daftar
- * keluarga { familyId: string; children: { id: string; birthDate:
- * string }[] } dan menghasilkan:
- *   gapsByYears: peta kunci string tahun gap ('0', '1', '2', ...)
- *   dari pasangan KONSEKUTIF anak terurut birthDate ascending; gap
- *   = selisih komponen tahun kalender, bukan selisih hari; gap 0
- *   kembar tahun sama masuk kunci '0';
- *   totalPairs: jumlah seluruh pasangan konsekutif terhitung;
- *   familiesCounted: jumlah keluarga UNIK penyumbang minimal satu
- *   pasangan (familyId duplikat tetap dihitung gap-nya);
- *   maxGap: gap terbesar terhitung, NULL saat nihil pasangan.
+ * Contract: computeSiblingAgeGap(families, options?) accepts a list of
+ * families { familyId: string; children: { id: string; birthDate: string }[]
+ * } and produces:
+ *   gapsByYears: a map keyed by the gap year as a string ('0', '1', '2', ...)
+ *   from CONSECUTIVE child pairs sorted by birthDate ascending; gap = the
+ *   calendar year component difference, not the day difference; gap 0
+ *   (same-year twins) goes into the key '0';
+ *   totalPairs: number of all counted consecutive pairs;
+ *   familiesCounted: number of UNIQUE families contributing at least one pair
+ *   (a duplicate familyId still has its gaps counted);
+ *   maxGap: the largest counted gap, NULL when there is no pair.
  *
- * options.maxGapCap integer >= 1 default 30: gap di atas cap tetap
- * masuk totalPairs TAPI bucket-nya digabung ke kunci literal
- * `>=${maxGapCap}` (misal '>=30'), mirror semangat histogram
- * jangkar agar output bounded.
+ * options.maxGapCap integer >= 1 default 30: a gap above the cap still enters
+ * totalPairs BUT its bucket is merged into the literal key `>=${maxGapCap}`
+ * (e.g. '>=30'), mirroring the anchor histogram intent so the output stays
+ * bounded.
  *
- * Parsing strict ber-index pola v339 (prefiks sibling-age-gap):
- * families bukan array, entri bukan objek, familyId bukan string,
- * children bukan array, anak bukan objek, id bukan string,
- * birthDate bukan string, format bukan YYYY-MM-DD, bulan di luar
- * 1 sampai 12, tanggal tidak valid kalender (termasuk 29 Feb
- * non-kabisat), atau maxGapCap bukan integer >= 1 DILEMPAR Error
- * ber-index, bukan difilter diam-diam. Keluarga dengan anak dated
- * kurang dari 2 di-skip tanpa error (nihil gap terhitung).
+ * Strict indexed parsing pattern v339 (prefix sibling-age-gap): families not
+ * an array, entry not an object, familyId not a string, children not an
+ * array, child not an object, id not a string, birthDate not a string, format
+ * not YYYY-MM-DD, month outside 1 to 12, a calendar-invalid date (including
+ * 29 Feb in a non-leap year), or maxGapCap not an integer >= 1 all THROW an
+ * indexed Error instead of being silently filtered. A family with fewer than
+ * 2 dated children is skipped without error (no gap to count).
  *
- * Deterministik: nihil randomness, nihil jam sistem di jalur data.
- * Akumulasi di peta sehingga urutan input families tidak
- * memengaruhi nilai output.
+ * Deterministic: no randomness, no system clock on the data path.
+ * Accumulation happens in a map so the input order of families does not
+ * affect the output values.
  */
 
 export interface SiblingAgeGapSibling {
@@ -76,13 +74,13 @@ function parseStrictIsoDateYear(
   familyIndex: number,
   childIndex: number,
 ): number {
-  const where = `keluarga index ${familyIndex} anak index ${childIndex}`
+  const where = `family at index ${familyIndex} child at index ${childIndex}`
   if (typeof raw !== 'string') {
-    throw new Error(`${ERROR_PREFIX}: ${where} birthDate harus string`)
+    throw new Error(`${ERROR_PREFIX}: ${where} birthDate must be a string`)
   }
   if (!DATE_PATTERN.test(raw)) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} birthDate format bukan YYYY-MM-DD`,
+      `${ERROR_PREFIX}: ${where} birthDate format is not YYYY-MM-DD`,
     )
   }
   const year = Number(raw.slice(0, 4))
@@ -90,12 +88,12 @@ function parseStrictIsoDateYear(
   const day = Number(raw.slice(8, 10))
   if (month < 1 || month > 12) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} birthDate bulan di luar 1 sampai 12`,
+      `${ERROR_PREFIX}: ${where} birthDate month out of range 1..12`,
     )
   }
   if (day < 1 || day > daysInMonth(year, month)) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} birthDate bukan tanggal kalender valid`,
+      `${ERROR_PREFIX}: ${where} birthDate is not a valid calendar date`,
     )
   }
   return year
@@ -106,14 +104,14 @@ export function computeSiblingAgeGap(
   options?: { maxGapCap?: number },
 ): SiblingAgeGapResult {
   if (!Array.isArray(families)) {
-    throw new Error(`${ERROR_PREFIX}: input families harus array`)
+    throw new Error(`${ERROR_PREFIX}: input families must be an array`)
   }
 
   let maxGapCap = DEFAULT_MAX_GAP_CAP
   if (options !== undefined && options.maxGapCap !== undefined) {
     const cap = options.maxGapCap
     if (!Number.isInteger(cap) || cap < 1) {
-      throw new Error(`${ERROR_PREFIX}: maxGapCap harus integer >= 1`)
+      throw new Error(`${ERROR_PREFIX}: maxGapCap must be an integer >= 1`)
     }
     maxGapCap = cap
   }
@@ -126,39 +124,39 @@ export function computeSiblingAgeGap(
   families.forEach((family, familyIndex) => {
     if (typeof family !== 'object' || family === null || Array.isArray(family)) {
       throw new Error(
-        `${ERROR_PREFIX}: keluarga index ${familyIndex} bukan objek`,
+        `${ERROR_PREFIX}: family at index ${familyIndex} is not an object`,
       )
     }
     const record = family as Record<string, unknown>
     if (typeof record.familyId !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: keluarga index ${familyIndex} familyId harus string`,
+        `${ERROR_PREFIX}: family at index ${familyIndex} familyId must be a string`,
       )
     }
     if (!Array.isArray(record.children)) {
       throw new Error(
-        `${ERROR_PREFIX}: keluarga index ${familyIndex} children harus array`,
+        `${ERROR_PREFIX}: family at index ${familyIndex} children must be an array`,
       )
     }
 
     const datedChildren = record.children.map((child, childIndex) => {
       if (typeof child !== 'object' || child === null || Array.isArray(child)) {
         throw new Error(
-          `${ERROR_PREFIX}: keluarga index ${familyIndex} anak index ${childIndex} bukan objek`,
+          `${ERROR_PREFIX}: family at index ${familyIndex} child at index ${childIndex} is not an object`,
         )
       }
       const entry = child as Record<string, unknown>
       if (typeof entry.id !== 'string') {
         throw new Error(
-          `${ERROR_PREFIX}: keluarga index ${familyIndex} anak index ${childIndex} id harus string`,
+          `${ERROR_PREFIX}: family at index ${familyIndex} child at index ${childIndex} id must be a string`,
         )
       }
-      // Guard eksplisit: parseStrictIsoDateYear juga memvalidasi, tapi
-      // narrowing-nya tidak terbawa ke objek hasil sehingga perbandingan
-      // string pada sort di bawah tidak bisa dijamin tanpa cek ini.
+      // Explicit guard: parseStrictIsoDateYear also validates, but its
+      // narrowing does not carry over to the result object, so the string
+      // comparison in the sort below cannot be guaranteed without this check.
       if (typeof entry.birthDate !== 'string') {
         throw new Error(
-          `${ERROR_PREFIX}: keluarga index ${familyIndex} anak index ${childIndex} birthDate harus string`,
+          `${ERROR_PREFIX}: family at index ${familyIndex} child at index ${childIndex} birthDate must be a string`,
         )
       }
       return {

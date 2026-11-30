@@ -1,27 +1,27 @@
-// Bridge parser tanggal teks legacy (v145-i) ke kolom PartialDate backfill
-// (v145-ii, ADR 0011 fase 2). Modul pure: tanpa import dari server/, store,
-// atau dependensi eksternal.
+// Bridges the legacy text date parser (v145-i) to the PartialDate backfill
+// columns (v145-ii, ADR 0011 phase 2). Pure module: no imports from server/,
+// store, or external dependencies.
 //
-// Alur: teks legacy -> parseTextDate (S1F2-A gaya v145-i, hasil
-// GenealogicalDate) -> genealogicalDateToPartialDateColumns -> kolom
-// PartialDate yang siap dipakai create Prisma oleh skrip backfill.
+// Flow: legacy text -> parseTextDate (S1F2-A, v145-i style, result
+// GenealogicalDate) -> genealogicalDateToPartialDateColumns -> PartialDate
+// columns ready for a Prisma create by the backfill script.
 //
-// Pemetaan modifier GenealogicalDate ke dateKind PartialDate:
-//   exact      -> EXACT   (year ke yearStart)
-//   calculated -> ABOUT   (year ke yearStart)
-//   estimated  -> ABOUT   (year ke yearStart)
-//   about      -> ABOUT   (year ke yearStart bila ada)
-//   from       -> AFTER   (year ke yearStart)
-//   to         -> BEFORE  (year ke yearStart)
-//   range      -> RANGE   (year ke yearStart, year2 ke yearEnd)
-//   about tanpa year (phrase tak terurai) -> ABOUT, semua kolom angka null.
+// Mapping of the GenealogicalDate modifier to the PartialDate dateKind:
+//   exact      -> EXACT   (year to yearStart)
+//   calculated -> ABOUT   (year to yearStart)
+//   estimated  -> ABOUT   (year to yearStart)
+//   about      -> ABOUT   (year to yearStart when present)
+//   from       -> AFTER   (year to yearStart)
+//   to         -> BEFORE  (year to yearStart)
+//   range      -> RANGE   (year to yearStart, year2 to yearEnd)
+//   about without a year (unparseable phrase) -> ABOUT, all numeric columns null.
 //
-// originalDateString menyimpan teks terverifikasi: phrase asli bila ada,
-// selain itu hasil formatHuman(g).
+// originalDateString keeps the verified text: the original phrase when present,
+// otherwise the formatHuman(g) result.
 //
-// Slot kosong/null/whitespace atau hasil parser null masuk skips dengan
-// alasan 'empty-source' (satu-satunya alasan non-aksi di kontrak
-// BackfillSkip; modul ini tidak pernah mengarang tanggal).
+// An empty/null/whitespace slot or a null parser result goes into skips with
+// reason 'empty-source' (the only non-action reason in the BackfillSkip
+// contract; this module never invents a date).
 
 import type { GenealogicalDate } from '../genealogy/genealogical-date'
 import { formatHuman } from '../genealogy/genealogical-date'
@@ -33,8 +33,8 @@ import type {
 } from './backfillPlan'
 
 /**
- * Konversi GenealogicalDate hasil parser v145-i ke kolom PartialDate.
- * Pure: tidak mengubah input, tidak punya efek samping.
+ * Converts a GenealogicalDate from the v145-i parser into PartialDate columns.
+ * Pure: does not modify the input, has no side effects.
  */
 export function genealogicalDateToPartialDateColumns(
   g: GenealogicalDate,
@@ -95,10 +95,10 @@ export function genealogicalDateToPartialDateColumns(
 }
 
 /**
- * Perencana backfill berteknologi parser v145-i: parse tiap slot tanggal
- * legacy lalu delegasi konversi ke genealogicalDateToPartialDateColumns.
- * Slot kosong/null/whitespace atau gagal parse (parser null) masuk skips,
- * bukan actions; urutan hasil deterministik mengikuti urutan input.
+ * Backfill planner powered by the v145-i parser: parses each legacy date slot
+ * then delegates conversion to genealogicalDateToPartialDateColumns.
+ * An empty/null/whitespace slot or a failed parse (null parser) goes into skips,
+ * not actions; result order is deterministic and follows input order.
  */
 export function buildTextDateBackfillPlan(
   members: BackfillMemberInput[],

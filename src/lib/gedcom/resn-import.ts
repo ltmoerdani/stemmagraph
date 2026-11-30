@@ -1,4 +1,4 @@
-// Delegasi RESN import ke fungsi pure di privacy/resn (v128-ii-a).
+// RESN import delegation to the pure function in privacy/resn (v128-ii-a).
 import { resnToPrivacyStatus } from '../privacy/resn'
 
 export function privacyStatusFromResn(resn: string | null | undefined): 'private' | null {
@@ -6,30 +6,30 @@ export function privacyStatusFromResn(resn: string | null | undefined): 'private
 }
 
 /**
- * Adapter RESN multi-nilai untuk import GEDCOM (v130-i).
+ * Multi-value RESN adapter for GEDCOM import (v130-i).
  *
- * Jembatan pure antara payload RESN mentah hasil parse baris GEDCOM
- * (v128-ii-d membawa nilai verbatim, contoh 'CONFIDENTIAL, LOCKED')
- * dan privacyStatus internal Stemmagraph.
+ * Pure bridge between the raw RESN payload from GEDCOM line parsing
+ * (v128-ii-d carries the verbatim value, e.g. 'CONFIDENTIAL, LOCKED')
+ * and the internal Stemmagraph privacyStatus.
  *
- * Fase ini HANYA menyediakan fungsi pure. Pemanggilan nyata pada
- * importIndividuals.ts adalah ruang lingkup fase ii; di sini tidak ada
- * wiring, tidak ada I/O.
+ * This phase ONLY provides pure functions. The real call site in
+ * importIndividuals.ts is phase ii scope; here there is no
+ * wiring, no I/O.
  */
 
 import { parseResnList, resnListToPrivacyStatus } from '../privacy/resn-list'
 
 /**
- * Petakan nilai RESN mentah (satuan maupun multi-nilai) ke
+ * Maps a raw RESN value (single or multi-value) to
  * privacyStatus.
  *
- * - 'CONFIDENTIAL, LOCKED' dan 'CONFIDENTIAL,LOCKED' sama-sama
- *   mengembalikan 'private' (bentuk multi-nilai resmi testfile
- *   maximal70.ged kini termap, tidak lagi jatuh ke default null).
- * - Satu nilai valid ('CONFIDENTIAL'/'PRIVACY'/'LOCKED', toleran
- *   case) mengembalikan 'private', konsisten resnToPrivacyStatus v128.
- * - Item tak dikenal diabaikan; bila seluruh item tak dikenal,
- *   null/undefined/empty, hasilnya null: tidak ada RESN tercatat.
+ * - 'CONFIDENTIAL, LOCKED' and 'CONFIDENTIAL,LOCKED' both
+ *   return 'private' (the official multi-value form in the maximal70.ged
+ *   testfile now maps, no longer falling back to the null default).
+ * - A single valid value ('CONFIDENTIAL'/'PRIVACY'/'LOCKED', tolerant of
+ *   case) returns 'private', consistent with resnToPrivacyStatus v128.
+ * - Unknown items are ignored; when every item is unknown,
+ *   null/undefined/empty, the result is null: no RESN recorded.
  */
 export function applyResnToPrivacyStatus(
   raw: string | null | undefined,

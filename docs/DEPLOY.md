@@ -1,38 +1,38 @@
-# Panduan Self-Host Stemmagraph (Docker)
+# Stemmagraph Self-Host Guide (Docker)
 
-Panduan ini untuk menjalankan Stemmagraph di server Anda sendiri dengan Docker. Rujukan pola penyebaran: dokumentasi Gramps Web, https://www.grampsweb.org/install_setup/deployment/ (diakses 14 Oktober 2026).
+This guide explains how to run Stemmagraph on your own server with Docker. Deployment pattern reference: the Gramps Web documentation, https://www.grampsweb.org/install_setup/deployment/ (accessed 14 October 2026).
 
-## Prasyarat
+## Prerequisites
 
-- Docker Engine dan Docker Compose v2 terpasang di host.
-- Port 3000 tersedia untuk layanan aplikasi.
-- Perhatikan bahwa image dibangun dengan `node:22-alpine` dan basis data memakai SQLite melalui Prisma.
+- Docker Engine and Docker Compose v2 installed on the host.
+- Port 3000 available for the application service.
+- Note that the image is built with `node:22-alpine` and the database uses SQLite through Prisma.
 
-## Menjalankan
+## Running
 
 ```sh
 docker compose up -d --build
 ```
 
-Perintah itu membangun image multi-stage, lalu menjalankan migrasi (`npx prisma migrate deploy`) sebelum server hidup. Aplikasi melayani di `http://<host>:3000`. Alternatif tanpa mengetik compose langsung: `npm run docker:build` lalu `npm run docker:up`.
+That command builds a multi-stage image, then runs migrations (`npx prisma migrate deploy`) before the server comes up. The application serves at `http://<host>:3000`. Alternative without typing compose directly: `npm run docker:build` then `npm run docker:up`.
 
-## Konfigurasi dan Persistensi
+## Configuration and Persistence
 
-`docker-compose.yml` mengatur `DATABASE_URL=file:/app/data/stemmagraph.db`. Berkas basis data hidup di dalam volume bernama `stg_db` yang di-mount ke `/app/data`, jadi data tetap utuh saat kontainer dihentikan, diperbarui, atau dibangun ulang. Ubah baris `environment` di compose bila Anda perlu mengarah ke lokasi lain.
+`docker-compose.yml` sets `DATABASE_URL=file:/app/data/stemmagraph.db`. The database file lives inside a named volume `stg_db` mounted to `/app/data`, so data stays intact when the container is stopped, updated, or rebuilt. Change the `environment` line in compose if you need to point at another location.
 
-## Perubahan v178-ii: Non-root, Healthcheck, dan tini
+## v178-ii Changes: Non-root, Healthcheck, and tini
 
-Sejak v178-ii, kontainer berjalan sebagai user `node`, bukan root. Proses utama diawali `tini` sebagai PID 1 sehingga sinyal stop dari Docker diteruskan ke Node dan kontainer berhenti rapi. Image juga membawa HEALTHCHECK yang mengakses `http://127.0.0.1:3000/` tiap 30 detik (timeout 5 detik, start-period 30 detik, dinyatakan unhealthy setelah 3 kegagalan). Status HTTP apa pun dihitung hidup karena healthcheck ini menguji proses server merespons.
+Since v178-ii, the container runs as the `node` user, not root. The main process is started by `tini` as PID 1 so stop signals from Docker are forwarded to Node and the container shuts down cleanly. The image also carries a HEALTHCHECK that requests `http://127.0.0.1:3000/` every 30 seconds (5 second timeout, 30 second start-period, declared unhealthy after 3 failures). Any HTTP status counts as alive because this healthcheck only tests that the server process responds.
 
-Cara verifikasi:
+How to verify:
 
 ```sh
 docker inspect --format '{{json .State.Health}}' $(docker compose ps -q app)
 ```
 
-Kontainer baru berstatus `starting`, lalu menjadi `healthy` setelah permintaan pertama sukses. Bila tetap `unhealthy`, periksa log lewat `docker compose logs app`.
+A new container starts as `starting`, then becomes `healthy` after the first successful request. If it stays `unhealthy`, check the logs via `docker compose logs app`.
 
-Kepemilikan volume: direktori `/app/data` di image dimiliki `node:node`, jadi volume `stg_db` yang baru mewarisi kepemilikan itu pada pemakaian pertama dan migrasi Prisma bisa menulis berkas SQLite. Volume bawaan pemasangan lama terlanjur dimiliki root; perbaiki sekali setelah upgrade:
+Volume ownership: the `/app/data` directory in the image is owned by `node:node`, so a fresh `stg_db` volume inherits that ownership on first use and the Prisma migration can write the SQLite file. Volumes created by older installations are already owned by root; fix this once after upgrading:
 
 ```sh
 docker compose down
@@ -40,34 +40,34 @@ docker run --rm -v stg_db:/data alpine chown -R node:node /data
 docker compose up -d
 ```
 
-## Peringatan Keamanan: HTTPS Wajib untuk Akses Publik
+## Security Warning: HTTPS is Mandatory for Public Access
 
-Menjalankan Stemmagraph di jaringan publik tanpa HTTPS TIDAK aman. Tanpa enkripsi, kredensial login dan data silsilah keluarga lewat dalam bentuk teks terbuka dan bisa disadap. Pola yang sama ditegaskan pada dokumentasi penerapan Gramps Web. Untuk akses publik, letakkan reverse proxy di depan aplikasi (misalnya Caddy atau nginx) dan terbitkan sertifikat Let's Encrypt untuk domain Anda, kemudian batasi compose agar hanya melayani di localhost atau jaringan internal sampai TLS terpasang.
+Running Stemmagraph on a public network without HTTPS is NOT safe. Without encryption, login credentials and family silsilah (genealogy) data travel as plain text and can be intercepted. The same pattern is asserted in the Gramps Web deployment documentation. For public access, put a reverse proxy in front of the application (for example Caddy or nginx) and issue a Let's Encrypt certificate for your domain, then restrict compose to serve only on localhost or the internal network until TLS is in place.
 
 ## Backup
 
-Volume `stg_db` berisi satu berkas SQLite, sehingga backup cukup dengan menyalin isinya:
+The `stg_db` volume holds a single SQLite file, so a backup only needs to copy its contents:
 
 ```sh
 docker run --rm -v stg_db:/data -v "$PWD":/backup alpine tar czf /backup/stg_db-backup.tar.gz -C /data .
 ```
 
-Simpan arsip hasil perintah itu di lokasi terpisah dari server. Pulihkan dengan membongkar arsip ke volume yang sama.
+Store the archive produced by that command in a location separate from the server. Restore by unpacking the archive into the same volume.
 
-### Backup otomatis via scripts/backup-db.mjs
+### Automatic backup via scripts/backup-db.mjs
 
-Selain salin volume manual, repo menyediakan script backup menggunakan perintah `db.backup` bawaan better-sqlite3 sehingga aman terhadap transaksi yang sedang berjalan. Script membaca `DATABASE_URL` (fallback `file:./prisma/dev.db`) dan menulis hasil ke folder `.backup` selevel berkas database dengan nama `stemmagraph-<YYYYMMDD-HHmmss>.db`.
+Besides copying the volume manually, the repo provides a backup script that uses the built-in `db.backup` command of better-sqlite3, so it is safe against transactions that are still running. The script reads `DATABASE_URL` (fallback `file:./prisma/dev.db`) and writes the result to a `.backup` folder at the same level as the database file, named `stemmagraph-<YYYYMMDD-HHmmss>.db`.
 
-Jalankan sekali secara manual atau pasang cron harian pukul 02.00:
+Run it once manually or install a daily cron at 02:00:
 
 ```sh
 0 2 * * * node scripts/backup-db.mjs
 ```
 
-Retensi ditangani manual: hapus berkas `.backup` lama sesuai kebutuhan, misalnya sisakan 7 terbaru dengan `ls -1 .backup/*.db | head -n -7 | xargs rm -f`. Fungsi `selectBackupsToKeep` di `src/lib/server/backup-plan.ts` bisa dipakai sebagai acuan urutan retensi N terbaru.
+Retention is handled manually: delete old `.backup` files as needed, for example keep the 7 newest with `ls -1 .backup/*.db | head -n -7 | xargs rm -f`. The `selectBackupsToKeep` function in `src/lib/server/backup-plan.ts` can be used as a reference for the newest-N retention order.
 
-Catatan kenapa bukan litestream: replikasi litestream bergantung pada WAL yang tidak jalan andal di network FS (NFS dan sejenisnya). Backup berkala via `db.backup` menghasilkan berkas SQLite utuh yang aman disalin ke storage jaringan mana pun.
+Note on why not litestream: litestream replication relies on WAL, which does not work reliably on network FS (NFS and similar). Periodic backup via `db.backup` produces an intact SQLite file that is safe to copy to any network storage.
 
-## Catatan Arsitektur
+## Architecture Notes
 
-Perbandingan berikut dari catatan riset 14 Oktober 2026 (sesi riset Sena atas Gramps Web dan webtrees). Gramps Web menyebarkan tiga layanan sekaligus: aplikasi, celery untuk pekerjaan latar, dan valkey sebagai perantara pesan, karena basis datanya butuh antrean tugas. Webtrees berjalan di PHP dengan MySQL dan panduannya menyebut sekitar lima langkah penyiapan basis data. Stemmagraph memakai SQLite sehingga cukup satu layanan: aplikasi dan basis data hidup di satu kontainer dengan satu volume, migrasi jalan otomatis saat mulai, dan tidak ada redis maupun celery yang perlu dioperasikan. Pilihan ini menyederhanakan self-host untuk keluarga atau instansi kecil yang mengelola sendiri servernya.
+The following comparison comes from research notes of 14 October 2026 (Sena's research session on Gramps Web and webtrees). Gramps Web deploys three services at once: the application, celery for background jobs, and valkey as a message broker, because its database needs a task queue. Webtrees runs on PHP with MySQL and its guide mentions around five database setup steps. Stemmagraph uses SQLite so a single service is enough: application and database live in one container with one volume, migrations run automatically on start, and there is no redis or celery to operate. This choice simplifies self-hosting for families or small institutions that manage their own server.

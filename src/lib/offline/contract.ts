@@ -1,32 +1,32 @@
-// Kontrak endpoint batch ops outbox (slice 2A, interface-only).
-// File ini HANYA mendefinisikan bentuk request/response dan konstanta error.
-// Implementasi server sungguhan menyusul di goal terpisah.
+// Batch ops outbox endpoint contract (slice 2A, interface-only).
+// This file ONLY defines the request/response shapes and error constants.
+// The real server implementation follows in a separate goal.
 import type { OutboxOpKind } from './outbox';
 
-// Payload satu operasi anggota di dalam batch.
-// kind mengikuti tipe operasi outbox existing (member.add, member.update,
-// member.remove); data opsional untuk kebutuhan member.add/member.update.
+// Payload of one member operation inside the batch.
+// kind follows the existing outbox operation types (member.add, member.update,
+// member.remove); data is optional for the member.add/member.update needs.
 export interface BatchOpPayload {
   kind: OutboxOpKind;
   memberId: string;
   data?: Record<string, unknown>;
 }
 
-// Body request POST batch: kumpulan ops dikirim sekaligus dalam satu request.
+// Body of the batch POST request: a set of ops sent together in one request.
 export interface BatchOpsRequestBody {
   ops: BatchOpPayload[];
 }
 
-// Respons sukses batch.
-// replay bernilai true saat server menjawab ulang respons request asli untuk
-// key sama yang sudah selesai (semantik idempotency key, draft-08 IETF).
-// Klien memakai replay untuk tahu bahwa ini jawaban lama, bukan eksekusi baru.
+// Successful batch response.
+// replay is true when the server re-answers the original response for the
+// same key that already completed (idempotency key semantics, IETF draft-08).
+// Clients use replay to know this is an old answer, not a new execution.
 export interface BatchOpsSuccessResponse {
   applied: number;
   replay: boolean;
 }
 
-// Bentuk body error mengikuti RFC 9457 application/problem+json.
+// Error body shape follows RFC 9457 application/problem+json.
 export interface ProblemDetail {
   type: string;
   title: string;
@@ -35,30 +35,30 @@ export interface ProblemDetail {
   instance?: string;
 }
 
-// 400: header Idempotency-Key hilang atau kosong.
+// 400: the Idempotency-Key header is missing or empty.
 export const BATCH_ERR_MISSING_KEY = 400;
 
-// 422: key dipakai ulang untuk payload berbeda.
-// Server membandingkan fingerprint payload; key sama + payload beda = tolak.
+// 422: the key is reused for a different payload.
+// The server compares payload fingerprints; same key + different payload = reject.
 export const BATCH_ERR_KEY_REUSE = 422;
 
-// 409: masih ada request lain dengan key/konteks sama yang belum selesai
-// (concurrent outstanding). Jawaban final, TIDAK di-retry oleh klien.
-// Hanya kegagalan transport (exception jaringan) yang di-retry; 4xx/5xx
-// adalah jawaban final dari server.
-// Pemutus konflik akhir tetap di server: LWW existing + revision,
-// mengikuti putTreeLww di idb.ts (LWW berbasis savedAt + slot backup).
+// 409: another request with the same key/context is still outstanding
+// (concurrent outstanding). A final answer, NOT retried by the client.
+// Only transport failures (network exceptions) are retried; 4xx/5xx
+// are final answers from the server.
+// The final conflict breaker stays on the server: existing LWW + revision,
+// following putTreeLww in idb.ts (savedAt-based LWW + backup slot).
 export const BATCH_ERR_CONCURRENT = 409;
 
-// Deskripsi kontrak endpoint batch ops.
+// Description of the batch ops endpoint contract.
 export interface BatchOpsContract {
   path: string;
   method: 'POST';
   idempotencyHeader: 'Idempotency-Key';
 }
 
-// Kontrak tetap: POST /api/trees/:treeId/members/batch dengan header
-// Idempotency-Key berisi UUID RFC 9562 per batch.
+// Fixed contract: POST /api/trees/:treeId/members/batch with an
+// Idempotency-Key header containing an RFC 9562 UUID per batch.
 export const BATCH_OPS_CONTRACT: BatchOpsContract = {
   path: '/api/trees/:treeId/members/batch',
   method: 'POST',

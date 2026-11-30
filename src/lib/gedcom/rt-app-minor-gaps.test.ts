@@ -1,13 +1,13 @@
-// Test round-trip testfile resmi level aplikasi (STG v170-i).
+// Application-level round-trip test of the official testfiles (STG v170-i).
 //
-// Pola copy-adapt eksak rt-testfiles.validation.test.ts: testfile publik
-// gedcom.io diunduh saat test via fetch dengan mirror fallback GitHub;
-// kegagalan jaringan kedua sumber = skip (bukan fail). Fokus tiga grup
-// kasus minor yang belum tercakup: FAMS berulang (remarriage2), FAMC
-// ganda satu INDI, dan FAM tanpa HUSB/WIFE hanya CHIL.
+// Exact copy-adapt of the rt-testfiles.validation.test.ts pattern: public
+// gedcom.io testfiles downloaded during the test via fetch with a GitHub mirror fallback;
+// failure of both network sources = skip (not fail). Focus on three groups
+// of minor cases not yet covered: repeated FAMS (remarriage2), multiple FAMC
+// on one INDI, and a FAM without HUSB/WIFE that only has CHIL.
 //
-// Semua kasus round-trip: invariant jumlah dan bentuk dipertahankan
-// sebelum dan sesudah export dengan exportedAt tetap.
+// All round-trip cases: count and shape invariants preserved
+// before and after export with a fixed exportedAt.
 
 import { describe, expect, it } from 'vitest'
 import { importIndividuals, type ImportedIndividual } from './importIndividuals'
@@ -33,7 +33,7 @@ const SUMBER_TESTFILE = [
 
 type SumberTestfile = (typeof SUMBER_TESTFILE)[number]
 
-/** Mengambil satu testfile: URL utama dulu, mirror fallback bila gagal. */
+/** Fetches one testfile: primary URL first, then a mirror fallback on failure. */
 async function ambilTestfile(sumber: SumberTestfile): Promise<string> {
   let pesanGagal = ''
   for (const url of [sumber.url, sumber.mirror]) {
@@ -48,10 +48,10 @@ async function ambilTestfile(sumber: SumberTestfile): Promise<string> {
       pesanGagal += `${url}: ${String(err)}; `
     }
   }
-  throw new Error(`gagal jaringan ambil ${sumber.id} dari semua sumber (${pesanGagal})`)
+  throw new Error(`network failure fetching ${sumber.id} from all sources (${pesanGagal})`)
 }
 
-/** Strip BOM UTF-8 bila tiga byte pertama EF BB BF. */
+/** Strips the UTF-8 BOM when the first three bytes are EF BB BF. */
 function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
 }
@@ -82,8 +82,8 @@ function jenisKelamin(sex: string | undefined): FamilyMemberRecord['gender'] {
 }
 
 /**
- * Menyusun FamilyMemberRecord[] dari hasil importIndividuals.
- * id memakai xref, bila xref undefined memakai 'I'+index.
+ * Builds FamilyMemberRecord[] from the importIndividuals result.
+ * id uses the xref, or 'I'+index when the xref is undefined.
  */
 function bentukMembers(indis: readonly ImportedIndividual[]): FamilyMemberRecord[] {
   return indis.map((indi, index) => ({
@@ -99,7 +99,7 @@ function bentukMembers(indis: readonly ImportedIndividual[]): FamilyMemberRecord
   }))
 }
 
-/** Kunci pasangan ortu satu FAM: dua id ortu terurut digabung '+'. */
+/** Parent couple key of one FAM: the two sorted parent ids joined with '+'. */
 function kunciPasangan(fam: ImportedFamily): string {
   return [fam.husband, fam.wife]
     .filter((v): v is string => typeof v === 'string')
@@ -108,10 +108,10 @@ function kunciPasangan(fam: ImportedFamily): string {
 }
 
 /**
- * Menyusun MemberRelationship[] dari hasil importFamilies: tiap pasangan
- * HUSB/WIFE mendapat relasi spouse dua arah, tiap CHIL mendapat relasi
- * child ke tiap orang tua yang ada di FAM. FAM tanpa ortu tetap di-skip
- * untuk relasi (anak tercakup via famcStat, bukan relasi child).
+ * Builds MemberRelationship[] from the importFamilies result: every couple
+ * HUSB/WIFE gets a two-way spouse relation, each CHIL gets a
+ * child to every parent present in the FAM. A FAM without parents is skipped
+ * for relations (children are covered via famcStat, not child relations).
  */
 function bentukRelationships(fams: readonly ImportedFamily[]): MemberRelationship[] {
   const out: MemberRelationship[] = []
@@ -149,8 +149,8 @@ function roundTrip(text: string): {
   return { awal, akhir }
 }
 
-describe('testfile resmi GEDCOM 7 level aplikasi: remarriage2 (FAMS berulang)', () => {
-  it('dua FAM satu pasangan sama terbaca dua entri FAM (kardinalitas INDI-FAMS 0:M)', async () => {
+describe('official GEDCOM 7 testfile, application level: remarriage2 (repeated FAMS)', () => {
+  it('two FAMs with the same couple are read as two FAM entries (INDI-FAMS cardinality 0:M)', async () => {
     await denganTestfile(SUMBER_TESTFILE[0], (text) => {
       const fams = importFamilies(text)
       expect(fams.length).toBeGreaterThanOrEqual(2)
@@ -164,7 +164,7 @@ describe('testfile resmi GEDCOM 7 level aplikasi: remarriage2 (FAMS berulang)', 
     })
   })
 
-  it('round-trip: xref INDI tetap lengkap pasca export dua pernikahan', async () => {
+  it('round-trip: INDI xrefs stay complete after exporting two marriages', async () => {
     await denganTestfile(SUMBER_TESTFILE[0], (text) => {
       const { awal, akhir } = roundTrip(text)
       const xrefAwal = [...new Set(awal.indis.map((i) => i.xref))].sort()
@@ -174,7 +174,7 @@ describe('testfile resmi GEDCOM 7 level aplikasi: remarriage2 (FAMS berulang)', 
     })
   })
 
-  it('round-trip: setiap pasangan unik tetap terwakili satu FAM', async () => {
+  it('round trip: every unique couple is still represented by one FAM', async () => {
     await denganTestfile(SUMBER_TESTFILE[0], (text) => {
       const { awal, akhir } = roundTrip(text)
       const pasanganUnik = [...new Set(awal.fams.map(kunciPasangan))].sort()
@@ -184,13 +184,13 @@ describe('testfile resmi GEDCOM 7 level aplikasi: remarriage2 (FAMS berulang)', 
     })
   })
 
-  it('round-trip: karakterisasi dedup pasangan, tiap pasangan unik tetap punya relasi spouse dua arah', async () => {
+  it('round trip: characterized couple dedupe, every unique couple still has a two-way spouse relation', async () => {
     await denganTestfile(SUMBER_TESTFILE[0], (text) => {
       const { awal, akhir } = roundTrip(text)
-      // Kontrak model saat ini: pasangan sama di banyak FAM terdedup jadi
-      // satu relasi spouse (gap terdokumentasi, motivasi v171 fase i).
-      // Invariant yang wajib terjaga: tiap pasangan unik tetap terwakili
-      // relasi spouse dua arah sesudah round-trip.
+      // Current model contract: the same couple in many FAMs is deduped into
+      // a single spouse relation (documented gap, the motivation for v171 phase i).
+      // The invariant that must hold: every unique couple is still represented
+      // by a two-way spouse relation after the round trip.
       const pasanganAwal = [...new Set(awal.fams.map(kunciPasangan))]
       const relAkhir = bentukRelationships(akhir.fams)
       for (const key of pasanganAwal) {
@@ -204,10 +204,10 @@ describe('testfile resmi GEDCOM 7 level aplikasi: remarriage2 (FAMS berulang)', 
   })
 })
 
-describe('testfile resmi GEDCOM 7 level aplikasi: FAMC ganda satu INDI', () => {
-  // GEDCOM 7: kardinalitas INDI-FAMC 0:M, satu INDI boleh menunjuk
-  // dua FAM (mis. adopsi lalu keluarga kandung). famcStat wajib satu
-  // entri per FAMC berpointer, urut dokumen.
+describe('official GEDCOM 7 testfile, application level: double FAMC on one INDI', () => {
+  // GEDCOM 7: INDI-FAMC cardinality 0:M, one INDI may point to
+  // two FAMs (e.g. adoption then biological family). famcStat must hold one
+  // entry per pointer-bearing FAMC, in document order.
   function gedFamcGanda(): string {
     return [
       '0 HEAD',
@@ -244,7 +244,7 @@ describe('testfile resmi GEDCOM 7 level aplikasi: FAMC ganda satu INDI', () => {
     ].join('\n')
   }
 
-  it('dua FAMC pointer terbaca dua entri famcStat urut dokumen', () => {
+  it('two FAMC pointers are read as two famcStat entries in document order', () => {
     const indis = importIndividuals(gedFamcGanda())
     expect(indis).toHaveLength(5)
     expect(indis[0]!.famcStat).toHaveLength(2)
@@ -254,7 +254,7 @@ describe('testfile resmi GEDCOM 7 level aplikasi: FAMC ganda satu INDI', () => {
     expect(indis[0]!.famcStat?.[1]?.stat.value).toBeUndefined()
   })
 
-  it('round-trip: FAMC ganda dipertahankan via CHIL dua FAM', () => {
+  it('round-trip: double FAMC is preserved through CHIL on two FAMs', () => {
     const text = gedFamcGanda()
     const { awal, akhir } = roundTrip(text)
     expect(awal.fams).toHaveLength(2)
@@ -264,7 +264,7 @@ describe('testfile resmi GEDCOM 7 level aplikasi: FAMC ganda satu INDI', () => {
     }
   })
 
-  it('round-trip: xref lima INDI tetap lengkap', () => {
+  it('round-trip: xrefs of five INDIs stay complete', () => {
     const { awal, akhir } = roundTrip(gedFamcGanda())
     const xrefAwal = [...new Set(awal.indis.map((i) => i.xref))].sort()
     const xrefAkhir = [...new Set(akhir.indis.map((i) => i.xref))].sort()
@@ -273,7 +273,7 @@ describe('testfile resmi GEDCOM 7 level aplikasi: FAMC ganda satu INDI', () => {
   })
 })
 
-describe('testfile resmi GEDCOM 7 level aplikasi: FAM tanpa HUSB/WIFE hanya CHIL', () => {
+describe('official GEDCOM 7 testfile, application level: FAM without HUSB/WIFE only CHIL', () => {
   function gedFamAnakSaja(): string {
     return [
       '0 HEAD',
@@ -289,7 +289,7 @@ describe('testfile resmi GEDCOM 7 level aplikasi: FAM tanpa HUSB/WIFE hanya CHIL
     ].join('\n')
   }
 
-  it('FAM tanpa ortu terbaca: children terisi, husband wife undefined', () => {
+  it('a FAM without parents is read: children filled, husband wife undefined', () => {
     const fams = importFamilies(gedFamAnakSaja())
     expect(fams).toHaveLength(1)
     expect(fams[0]!.children).toEqual(['I1'])
@@ -297,37 +297,37 @@ describe('testfile resmi GEDCOM 7 level aplikasi: FAM tanpa HUSB/WIFE hanya CHIL
     expect(fams[0]!.wife).toBeUndefined()
   })
 
-  it('relasi child nihil untuk FAM tanpa ortu (anak bukan relasi ke diri sendiri)', () => {
+  it('no child relations for a FAM without parents (a child is not a relation to itself)', () => {
     const fams = importFamilies(gedFamAnakSaja())
     const rel = bentukRelationships(fams)
     expect(rel.filter((r) => r.type === 'child')).toHaveLength(0)
     expect(rel.filter((r) => r.type === 'spouse')).toHaveLength(0)
   })
 
-  it('round-trip: karakterisasi FAM tanpa ortu, INDI tetap diekspor, FAM tidak terekonstruksi', () => {
+  it('round trip: characterized FAM without parents, INDI still exported, FAM not rebuilt', () => {
     const text = gedFamAnakSaja()
     const { awal, akhir } = roundTrip(text)
     expect(awal.fams).toHaveLength(1)
-    // Batasan model terdokumentasi (exportGedcom70): relasi child
-    // membutuhkan ortu tercatat, jadi FAM hanya-CHIL tidak punya jalur
-    // rekonstruksi. Gap ini terekam jujur sebagai karakterisasi.
+    // Documented model limitation (exportGedcom70): a child relation
+    // requires recorded parents, so a CHIL-only FAM has no path
+    // to reconstruction. This gap is recorded honestly as a characterization.
     expect(akhir.fams).toHaveLength(0)
-    // Yang wajib terjaga: INDI anak tetap diekspor, tidak hilang.
+    // What must hold: the child INDI is still exported, not lost.
     expect(akhir.indis).toHaveLength(1)
   })
 
-  it('round-trip: karakterisasi INDI isolasi tanpa ortu tetap ada satu', () => {
+  it('round trip: characterized isolated INDI without parents still exists as one', () => {
     const { awal, akhir } = roundTrip(gedFamAnakSaja())
     expect(awal.indis.map((i) => i.xref)).toEqual(['I1'])
-    // Serializer vendor hanya mencetak xref untuk record yang ditunjuk
-    // (terdokumentasi di exportGedcom70), jadi INDI isolasi diimpor
-    // ulang dengan xref fallback, jumlah INDI tetap satu.
+    // The vendor serializer only prints an xref for records referenced by a pointer
+    // (documented in exportGedcom70), so an isolated INDI is imported
+    // again with a fallback xref, so the INDI count stays one.
     expect(akhir.indis).toHaveLength(1)
   })
 })
 
-describe('testfile resmi GEDCOM 7 level aplikasi: minimal70 struktur kosong', () => {
-  it('minimal70 tetap round-trip aman tanpa INDI dan FAM', async () => {
+describe('official GEDCOM 7 testfile, application level: minimal70 empty structure', () => {
+  it('minimal70 still round-trips safely without INDI and FAM', async () => {
     await denganTestfile(SUMBER_TESTFILE[1], (text) => {
       const { awal, akhir } = roundTrip(text)
       expect(awal.indis).toHaveLength(0)

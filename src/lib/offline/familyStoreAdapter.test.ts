@@ -63,8 +63,8 @@ class MockTransaction {
   }
 
   constructor(private store: MockObjectStore) {
-    // Macrotask: handler oncomplete harus terpasang dulu (pola await request
-    // sebelum transaction) sebelum callback dijalankan.
+    // Macrotask: the oncomplete handler must be attached first (the await-request-
+    // before-transaction pattern) before the callback runs.
     setTimeout(() => {
       this.oncomplete?.();
     }, 0);
@@ -90,8 +90,8 @@ class MockIndexedDb {
     return new MockTransaction(this.store);
   }
 
-  // v110: onupgradeneeded membuat store tree-backup; mock ini tak memakai
-  // store kedua, cukup no-op agar upgrade path tidak melempar.
+  // v110: onupgradeneeded creates the tree-backup store; this mock does not use
+  // the second store, a no-op is enough so the upgrade path does not throw.
   createObjectStore(): void {
     // no-op in mock
   }
@@ -156,7 +156,7 @@ describe('familyStoreAdapter', () => {
     vi.unstubAllGlobals();
   });
 
-  it('1. roundtrip: serialize 3 member + 2 relationship, put, get, deserialize, isi equal penuh', async () => {
+  it('1. roundtrip: serialize 3 members + 2 relationships, put, get, deserialize, content fully equal', async () => {
     const members = [
       makeMember('m1', 'Ali'),
       makeMember('m2', 'Budi'),
@@ -180,14 +180,14 @@ describe('familyStoreAdapter', () => {
     expect(restored.relationships.map((r) => r.type)).toEqual(['spouse', 'spouse']);
   });
 
-  it('2. deleteTree: getTree null dan listTreeIds kosong', async () => {
-    await serializeAndStore('tree-2', 'Hapus Saya', [makeMember('m1', 'Ali')], []);
+  it('2. deleteTree: getTree null and listTreeIds empty', async () => {
+    await serializeAndStore('tree-2', 'Delete Me', [makeMember('m1', 'Ali')], []);
     await deleteTree('tree-2');
     expect(await getTree('tree-2')).toBeNull();
     expect(await listTreeIds()).toEqual([]);
   });
 
-  it('3. listTreeIds berisi id pohon yang disimpan', async () => {
+  it('3. listTreeIds contains the saved tree ids', async () => {
     await serializeAndStore('tree-a', 'A', [makeMember('m1', 'Ali')], []);
     await serializeAndStore('tree-b', 'B', [makeMember('m1', 'Budi')], []);
     const ids = await listTreeIds();
@@ -196,7 +196,7 @@ describe('familyStoreAdapter', () => {
     expect(ids).toHaveLength(2);
   });
 
-  it('4. clearAll mengosongkan semua', async () => {
+  it('4. clearAll empties everything', async () => {
     await serializeAndStore('tree-x', 'X', [makeMember('m1', 'Ali')], []);
     await serializeAndStore('tree-y', 'Y', [makeMember('m1', 'Budi')], []);
     await clearAll();
@@ -205,29 +205,29 @@ describe('familyStoreAdapter', () => {
     expect(await getTree('tree-y')).toBeNull();
   });
 
-  it('5a. invalid_shape: raw.members bukan array', () => {
+  it('5a. invalid_shape: raw.members is not an array', () => {
     const raw = {
       treeId: 't',
       name: 'n',
       savedAt: '2026-01-01T00:00:00.000Z',
-      members: 'bukan-array',
+      members: 'not-an-array',
       relationships: [],
     };
     expect(() => deserializeTree(raw)).toThrow(/invalid_shape/);
   });
 
-  it('5b. invalid_shape: member tanpa id', () => {
+  it('5b. invalid_shape: member without id', () => {
     const raw = {
       treeId: 't',
       name: 'n',
       savedAt: '2026-01-01T00:00:00.000Z',
-      members: [{ name: 'tanpa-id' }],
+      members: [{ name: 'no-id' }],
       relationships: [],
     };
     expect(() => deserializeTree(raw)).toThrow(/invalid_shape/);
   });
 
-  it('5c. invalid_shape: relationship tanpa type', () => {
+  it('5c. invalid_shape: relationship without type', () => {
     const raw = {
       treeId: 't',
       name: 'n',
@@ -238,7 +238,7 @@ describe('familyStoreAdapter', () => {
     expect(() => deserializeTree(raw)).toThrow(/invalid_shape/);
   });
 
-  it('6. payload besar: 5000 member, serialize + put + get + deserialize utuh', async () => {
+  it('6. large payload: 5000 members, serialize + put + get + deserialize intact', async () => {
     const members: FamilyMember[] = [];
     for (let i = 0; i < 5000; i++) {
       members.push(makeMember('m' + i, 'Anggota ' + i));
@@ -257,10 +257,10 @@ describe('familyStoreAdapter', () => {
     expect(restored.members[4999].name).toBe('Anggota 4999');
   });
 
-  it('7. serializeTree dengan field function melempar serializable_violation', () => {
+  it('7. serializeTree with a function field throws serializable_violation', () => {
     const member = makeMember('m1', 'Ali') as unknown as FamilyMember;
-    // Pelebaran lewat unknown: FamilyMember tidak punya index signature,
-    // dan uji ini sengaja menempelkan field function yang tidak ada di kontrak.
+    // Widening through unknown: FamilyMember has no index signature,
+    // and this test deliberately attaches a function field outside the contract.
     (member as unknown as Record<string, unknown>).callback = () => 'x';
     expect(() => serializeTree('tree-f', 'F', [member], [])).toThrow(/serializable_violation/);
   });

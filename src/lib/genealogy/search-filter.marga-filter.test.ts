@@ -1,8 +1,8 @@
 /**
- * Test GOAL v252-v: filter marga satu dimensi via dropdown saran.
- * Add-only testfile baru, kasus deterministik, pure engine.
- * Non-regresi: kasus marga lain di search-filter.marga.test.ts dan
- * search-filter.marga-tolerant.test.ts tetap hijau tanpa perubahan.
+ * GOAL v252-v test: single-dimensional marga filter via the suggestion dropdown.
+ * Add-only new testfile, deterministic cases, pure engine.
+ * Non-regression: other marga cases in search-filter.marga.test.ts and
+ * search-filter.marga-tolerant.test.ts stay green without change.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -58,52 +58,52 @@ const members: SearchMember[] = [
   }),
 ];
 
-describe('applySearchFilter opsi marga (v252-v)', () => {
-  it('kasus f1: filter satu marga menemukan anggota marga itu saja', () => {
+describe('applySearchFilter marga option (v252-v)', () => {
+  it('case f1: a single-marga filter finds only members of that marga', () => {
     const result = applySearchFilter(members, '', { marga: 'Simanjuntak' });
     expect(result.map((m) => m.id)).toEqual(['vf4']);
   });
 
-  it('kasus f2: kombinasi query teks plus filter marga berlaku AND', () => {
+  it('case f2: a text query combined with a marga filter applies as AND', () => {
     const result = applySearchFilter(members, 'serpas', { marga: 'Sembiring' });
     expect(result.map((m) => m.id)).toEqual(['vf2']);
   });
 
-  it('kasus f3: filter kosong meloloskan semua', () => {
+  it('case f3: an empty filter passes everything', () => {
     const result = applySearchFilter(members, '', { marga: '' });
     expect(result).toHaveLength(5);
   });
 
-  it('kasus f4: reset filter (opsi hilang) kembali ke semua', () => {
+  it('case f4: resetting the filter (option removed) returns to all', () => {
     const withFilter = applySearchFilter(members, '', { marga: 'Sembiring' });
     expect(withFilter).toHaveLength(2);
     const reset = applySearchFilter(members, '', {});
     expect(reset).toHaveLength(5);
   });
 
-  it('kasus f5: varian ejaan melipat, Peranginangin cocok Perangin-Angin', () => {
+  it('case f5: spelling variants fold, Peranginangin matches Perangin-Angin', () => {
     const result = applySearchFilter(members, '', { marga: 'Peranginangin' });
     expect(result.map((m) => m.id)).toEqual(['vf3']);
   });
 
-  it('kasus f6: negatif, marga nihil anggota menghasilkan kosong', () => {
+  it('case f6: negative, a marga with no member yields empty', () => {
     const result = applySearchFilter(members, '', { marga: 'Karokaro' });
     expect(result).toHaveLength(0);
   });
 
-  it('kasus f7: guard substring, query Purba tidak menangkap Karokaro Purba sebagai beda marga', () => {
+  it('case f7: substring guard, the query Purba does not treat Karokaro Purba as a different marga', () => {
     const local = [
       makeMember({ id: 'f7a', name: 'A Karokaro', marga: 'Karokaro Purba' }),
       makeMember({ id: 'f7b', name: 'B Purba', marga: 'Purba' }),
     ];
-    // Filter 'Purba' menangkap keduanya via dua arah substring tolerant:
-    // tercatat 'Karokaro Purba' memuat kunci query 'purba' (arah recorded
-    // includes query) dan kunci tercatat 'purba' sama dengan query.
+    // The filter 'Purba' catches both via the tolerant two-way substring:
+    // recorded 'Karokaro Purba' contains the query key 'purba' (the recorded
+    // includes query direction) and the recorded key 'purba' equals the query.
     const result = applySearchFilter(local, '', { marga: 'Purba' });
     expect(result.map((m) => m.id)).toEqual(['f7a', 'f7b']);
   });
 
-  it('kasus f8: non-regresi opsi lama, birthPlace dan gender tetap bekerja', () => {
+  it('case f8: non-regression of the old options, birthPlace and gender still work', () => {
     const byPlace = applySearchFilter(members, '', { birthPlace: 'kabanjahe' });
     expect(byPlace).toHaveLength(0);
     const byGender = applySearchFilter(members, '', { gender: 'F' });

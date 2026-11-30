@@ -1,25 +1,25 @@
 /**
- * Marriage months (v283 fase i): modul PURE untuk komputasi distribusi bulan
- * pernikahan pertama per orang, pilar 2 VISION-stemmagraph.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan.
+ * Marriage months (v283 phase i): pure module for computing the
+ * first-marriage month distribution per person, pillar 2 of
+ * VISION-stemmagraph. No server/ imports, no prisma, no fetch, no network.
  *
- * Semantik (kontrak kukuh v283, 18 Okt 2026, jangkar webtrees
+ * Semantics (firm contract v283, 18 Oct 2026, webtrees anchor
  * countFirstMarriagesByMonth):
- *   Pasangan sah bila monthStart integer 1 sampai 12, apa pun dateKind.
- *   Non-EXACT (ABT, EST, RANGE) dengan bulan terisi TETAP masuk; ini beda
- *   sengaja dari v280 yang mensyaratkan EXACT, konsisten jangkar webtrees
- *   d_julianday2. Tahun-only (monthStart null) gugur filter.
- *   Kandidat sah diurut deterministik: yearStart asc, monthStart asc,
- *   dayStart asc dengan null dianggap 0, tie pairId ascending.
- *   Greedy dedup per orang: pasangan masuk hitungan hanya bila spouseAId
- *   DAN spouseBId keduanya belum pernah menjadi anggota pasangan yang
- *   sudah masuk hitungan lebih awal (seen array diisi saat pasangan
- *   diterima, semantik jangkar webtrees).
- *   marriageCount = banyak pasangan masuk; excludedCount = banyak pasangan
- *   gugur filter bulan. Pasangan sah yang gugur karena dedup tidak masuk
+ *   A pair is valid when monthStart is an integer 1 to 12, whatever the
+ *   dateKind. Non-EXACT (ABT, EST, RANGE) with a filled month STILL counts;
+ *   this is deliberately different from v280 which requires EXACT, consistent
+ *   with the webtrees anchor d_julianday2. Year-only (monthStart null) fails
+ *   the filter.
+ *   Valid candidates are ordered deterministically: yearStart asc, monthStart
+ *   asc, dayStart asc with null treated as 0, tie pairId ascending.
+ *   Greedy dedupe per person: a pair enters the count only when spouseAId AND
+ *   spouseBId have never been a member of a pair accepted earlier (the seen
+ *   array is filled when a pair is accepted, webtrees anchor semantics).
+ *   marriageCount = number of pairs accepted; excludedCount = number of pairs
+ *   failing the month filter. A valid pair rejected by dedupe does not enter
  *   excludedCount.
  *
- * Deterministik: urutan input tidak mengubah hasil.
+ * Deterministic: input order does not change the result.
  */
 
 export interface MarriagePairInput {
@@ -38,7 +38,7 @@ export interface MarriageMonthsResult {
   excludedCount: number;
 }
 
-/** Kode bulan GEDCOM urut Januari sampai Desember; kunci output tetap 12. */
+/** GEDCOM month codes in January to December order; the output key set stays 12. */
 const MONTH_CODES = [
   'JAN',
   'FEB',
@@ -54,12 +54,12 @@ const MONTH_CODES = [
   'DEC',
 ] as const;
 
-/** Nilai urut komponen tanggal: null dianggap 0 (paling awal). */
+/** Date component sort value: null is treated as 0 (earliest). */
 function datePart(v: number | null): number {
   return v === null ? 0 : v;
 }
 
-/** Sah bila monthStart integer di rentang 1 sampai 12. */
+/** Valid when monthStart is an integer in the range 1 to 12. */
 function isValidMonth(p: MarriagePairInput): boolean {
   return (
     p.monthStart !== null &&
@@ -80,7 +80,7 @@ export function computeMarriageMonths(
   const valid = pairs.filter((p) => isValidMonth(p));
   const excludedCount = pairs.length - valid.length;
 
-  // Urutan kanonik kandidat sah; tie terakhir pairId ascending.
+  // Canonical order of valid candidates; the final tie is pairId ascending.
   const sorted = [...valid].sort((a, b) => {
     const ya = datePart(a.yearStart);
     const yb = datePart(b.yearStart);
@@ -103,7 +103,7 @@ export function computeMarriageMonths(
     return 0;
   });
 
-  // Greedy dedup: sekali orang terhitung menikah, ia tidak masuk pasangan lain.
+  // Greedy dedupe: once a person is counted as married, they enter no other pair.
   const seen = new Set<string>();
   let marriageCount = 0;
   for (const p of sorted) {

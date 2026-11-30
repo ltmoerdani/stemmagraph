@@ -1,14 +1,14 @@
 /**
  * @vitest-environment jsdom
  *
- * v445 fase 2 AC3: test UI RelationshipPrivacyPanel.
- * Kasus kunci: role non-admin (viewer) TIDAK merender form sama sekali
- * (guard di level render), owner/editor merender form dengan field
- * steps, mode, pasca-kematian; guard submit ganda lewat flag saving.
+ * v445 phase 2 AC3: RelationshipPrivacyPanel UI test.
+ * Key cases: a non-admin role (viewer) does NOT render the form at all
+ * (guard at render level), owner/editor render the form with the
+ * steps, mode, post-death fields; double submit guarded via the saving flag.
  *
- * Sejak P0 fix, panel memakai surface opsional getPrivacySettingsApi()
- * (bukan fetch mentah) sehingga tidak pernah 401 karena header
- * Authorization hilang; surface mock disuntik lewat vi.mock modul adapter.
+ * Since the P0 fix, the panel uses the optional surface getPrivacySettingsApi()
+ * (not a raw fetch) so it never gets 401 because the Authorization header is
+ * missing; the mock surface is injected through vi.mock of the adapter module.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -49,33 +49,33 @@ beforeEach(() => {
 });
 
 describe('RelationshipPrivacyPanel (v445 AC3)', () => {
-  it('role viewer (non-admin) tidak merender apa pun', () => {
+  it('viewer role (non-admin) renders nothing', () => {
     const { container } = render(<RelationshipPrivacyPanel treeId="t1" treeRole="viewer" />);
     expect(container.innerHTML).toBe('');
   });
 
-  it('role owner merender form dengan tiga field pengaturan', async () => {
+  it('owner role renders the form with three settings fields', async () => {
     render(<RelationshipPrivacyPanel treeId="t1" treeRole="owner" />);
     await waitFor(() => expect(document.getElementById('rp-steps')).toBeTruthy());
     expect(screen.getByTestId('relationship-privacy-panel')).toBeTruthy();
-    // Tanpa provider i18n, t() mengembalikan kunci; field dicari per id.
+    // Without an i18n provider, t() returns the key; fields are looked up by id.
     expect(document.getElementById('rp-mode')).toBeTruthy();
     expect(document.getElementById('rp-posthumous')).toBeTruthy();
   });
 
-  it('role editor merender form', async () => {
+  it('editor role renders the form', async () => {
     render(<RelationshipPrivacyPanel treeId="t1" treeRole="editor" />);
     await waitFor(() => expect(screen.getByTestId('relationship-privacy-panel')).toBeTruthy());
     expect(document.getElementById('rp-steps')).toBeTruthy();
   });
 
-  it('memuat pengaturan lewat adapter API, bukan fetch mentah', async () => {
+  it('loads settings through the API adapter, not a raw fetch', async () => {
     render(<RelationshipPrivacyPanel treeId="t1" treeRole="owner" />);
     await waitFor(() => expect(mocks.getPrivacySettings).toHaveBeenCalledWith('t1'));
     await waitFor(() => expect(document.getElementById('rp-steps')).toBeTruthy());
   });
 
-  it('adapter tanpa surface (mock/supabase) menampilkan state tidak tersedia, bukan error fetch', async () => {
+  it('adapter without surface (mock/supabase) shows the unavailable state, not a fetch error', async () => {
     state.apiNull = true;
     render(<RelationshipPrivacyPanel treeId="t1" treeRole="owner" />);
     await waitFor(() => expect(screen.getByTestId('relationship-privacy-unavailable')).toBeTruthy());
@@ -84,14 +84,14 @@ describe('RelationshipPrivacyPanel (v445 AC3)', () => {
     expect(mocks.getPrivacySettings).not.toHaveBeenCalled();
   });
 
-  it('kegagalan API sungguhan menampilkan loadFailed dan tombol retry', async () => {
+  it('a real API failure shows loadFailed and the retry button', async () => {
     mocks.getPrivacySettings.mockRejectedValueOnce(new Error('HTTP 500'));
     render(<RelationshipPrivacyPanel treeId="t1" treeRole="owner" />);
     await waitFor(() => expect(screen.getByText('relationshipPrivacy.loadFailed')).toBeTruthy());
     expect(screen.getByText('relationshipPrivacy.retry')).toBeTruthy();
   });
 
-  it('422 dengan serverErrors menampilkan kunci error per field pertama', async () => {
+  it('422 with serverErrors shows the per-field error key for the first field', async () => {
     const rejection = Object.assign(new Error('HTTP 422'), {
       serverErrors: ['relationshipPrivacy.error.stepsOutOfRange'],
     });

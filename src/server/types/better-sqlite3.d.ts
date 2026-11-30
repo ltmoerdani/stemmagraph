@@ -1,20 +1,20 @@
 /**
- * Deklarasi tipe lokal untuk `better-sqlite3` v12.
+ * Local type declaration for `better-sqlite3` v12.
  *
- * Paket runtime ini tidak mengirim file .d.ts dan `@types/better-sqlite3`
- * bukan devDependency repo, sehingga tanpa deklarasi ini TypeScript
- * memperlakukan modulnya sebagai `any` implisit (TS7016).
+ * This runtime package ships no .d.ts file and `@types/better-sqlite3` is
+ * not a repo devDependency, so without this declaration TypeScript treats
+ * the module as an implicit `any` (TS7016).
  *
- * Lingkup sengaja sempit: hanya API yang benar-benar dipakai repo, yaitu
+ * Scope is intentionally narrow: only the API the repo actually uses, namely
  * server/index.ts (snapshot restore), src/server/backup/backupRunner.ts
- * (backup), dan src/lib/db/transaction-helper.ts (transaksi atomik).
- * Bentuk mengikuti dokumentasi resmi better-sqlite3. Tidak ada `any` di
- * permukaan publik; hasil query SQL memang `unknown` dan dipersempit
- * pemanggil.
+ * (backup), and src/lib/db/transaction-helper.ts (atomic transaction).
+ * The shape follows the official better-sqlite3 documentation. There is no
+ * `any` on the public surface; SQL query results are genuinely `unknown` and
+ * narrowed by the caller.
  */
 declare module 'better-sqlite3' {
   namespace BetterSqlite3 {
-    /** Opsi konstruktor Database. */
+    /** Database constructor options. */
     interface Options {
       readonly?: boolean;
       fileMustExist?: boolean;
@@ -23,19 +23,19 @@ declare module 'better-sqlite3' {
       nativeBinding?: string;
     }
 
-    /** Metadata progres backup yang dikirim ke callback progress. */
+    /** Backup progress metadata passed to the progress callback. */
     interface BackupMetadata {
       totalPages: number;
       remainingPages: number;
     }
 
-    /** Hasil statement yang menulis (run). */
+    /** Result of a writing statement (run). */
     interface RunResult {
       changes: number;
       lastInsertRowid: number | bigint;
     }
 
-    /** Kolom pada hasil `columns()`. */
+    /** Column entry in the `columns()` result. */
     interface ColumnDefinition {
       name: string;
       column: string | null;
@@ -45,9 +45,9 @@ declare module 'better-sqlite3' {
     }
 
     /**
-     * Statement yang sudah dikompilasi. Parameter bind bertipe `unknown`
-     * karena better-sqlite3 menerima posisional maupun bernama; pemanggil
-     * yang menyempitkan tipe hasil lewat cast seperti pola repo.
+     * Compiled statement. Bind parameters are typed `unknown` because
+     * better-sqlite3 accepts positional and named parameters; callers
+     * narrow the result type via a cast, matching the repo pattern.
      */
     interface Statement {
       readonly source: string;
@@ -65,9 +65,9 @@ declare module 'better-sqlite3' {
     }
 
     /**
-     * Fungsi transaksi hasil `db.transaction(fn)`: memanggilnya membungkus
-     * fn dengan BEGIN/COMMIT/ROLLBACK, dan varian *deferred/immediate/
-     * exclusive* memilih mode BEGIN. Nested call menjadi SAVEPOINT.
+     * Transaction function returned by `db.transaction(fn)`: calling it wraps
+     * fn in BEGIN/COMMIT/ROLLBACK, and the *deferred/immediate/exclusive*
+     * variants pick the BEGIN mode. Nested calls become SAVEPOINTs.
      */
     interface Transaction<F extends (...args: never[]) => unknown> {
       (...args: Parameters<F>): ReturnType<F>;
@@ -78,7 +78,7 @@ declare module 'better-sqlite3' {
       readonly default: Transaction<F>;
     }
 
-    /** Koneksi database SQLite sinkron. */
+    /** Synchronous SQLite database connection. */
     interface Database {
       readonly name: string;
       readonly open: boolean;
@@ -100,7 +100,7 @@ declare module 'better-sqlite3' {
     }
   }
 
-  /** Bentuk nilai modul: konstruktor sekaligus namespace tipe. */
+  /** Module value shape: constructor plus type namespace. */
   interface BetterSqlite3Constructor {
     new (filename?: string | Buffer, options?: BetterSqlite3.Options): BetterSqlite3.Database;
     (filename?: string | Buffer, options?: BetterSqlite3.Options): BetterSqlite3.Database;

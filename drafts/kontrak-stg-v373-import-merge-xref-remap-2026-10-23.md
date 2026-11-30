@@ -1,24 +1,24 @@
-# Kontrak Stemmagraph v373: Import Merge Plan dan Remap XREF (GAP #2)
+# Contract Stemmagraph v373: Import Merge Plan and XREF Remap (GAP #2)
 
-- Tanggal: 23 Okt 2026 (wake-134). Branch kerja: `improve/stg-v373-import-merge-xref-remap` dari develop. Eksekutor: fullstack.
-- Latar: GEDCOM 7.0.18 bagian 1.3, XREF hanya unik dalam satu data document dan tidak dipertahankan antar data stream, jadi XREF dilarang jadi kunci penggabungan dua berkas. Identitas lintas berkas hanya lewat UID, EXID, REFN. Modul `src/lib/gedcom/importMergePlan.ts` (272 baris, pure) sudah ada di branch hasil salvase PM, belum ada test.
-- Anti-dup: bersih, nihil importMergePlan/merge-plan serupa di develop (terverifikasi PM 23 Okt wake-134).
+- Date: 23 Oct 2026 (wake-134). Working branch: `improve/stg-v373-import-merge-xref-remap` from develop. Executor: fullstack.
+- Background: GEDCOM 7.0.18 section 1.3, an XREF is unique only inside one data document and is not preserved across data streams, so an XREF is forbidden as a merge key for two files. Cross-file identity only goes through UID, EXID, REFN. The module `src/lib/gedcom/importMergePlan.ts` (272 lines, pure) already exists on the branch from the PM salvage, with no test yet.
+- Anti-dup: clean, NONE similar importMergePlan/merge-plan in develop (verified by PM 23 Oct wake-134).
 
-## Tugas
+## Task
 
-Test dedikasi `src/lib/gedcom/importMergePlan.test.ts` (vitest) untuk modul yang sudah ada. Modul tidak diubah kecuali bug nyata ditemukan; kalau diubah, sebut alasan di pesan komit.
+A dedicated `src/lib/gedcom/importMergePlan.test.ts` (vitest) for the existing module. The module is not changed unless a real bug is found; if changed, state the reason in the commit message.
 
 ## AC
 
-1. Test pure: tanpa import server, tanpa Date, tanpa I/O, tanpa network.
-2. Kasus wajib (minimal):
-   - buildMergePlan: remap semua xref masuk dapat ID internal baru `@M<n>@` tanpa tabrakan, hormati `usedIds` existing dan `startCounter` non-1.
-   - xrefMap berisi peta xref sumber ke ID baru; remapPointer memetakan pointer terdaftar; pointer tak terdaftar kembali apa adanya (tidak difabrikasi).
-   - Prioritas pencocokan durable: EXID bertipe dulu, lalu UID, lalu REFN; kecocokan pertama menang; hasil hanya MATCH_CANDIDATE (tidak ada status MERGED otomatis, tidak ada auto-merge).
-   - EXID tanpa TYPE tidak dipakai pencocokan otomatis (status NEW kecuali kena jalur UID/REFN).
-   - Input rusak: incoming bukan array, record null/bukan objek, source tak dikenal: masuk skipped dengan skipReason dan tetap tercatat di entries; fungsi tidak pernah melempar.
-   - extractDurableIdentity: UID level 1, REFN level 1, EXID level 1 dengan TYPE level 2 subordinate; EXID tanpa TYPE hasil type undefined; pendingExidType reset setelah EXID; baris rusak dilewati tanpa throw; input bukan array hasil identitas kosong.
-   - firstPreferred: nilai pertama yang terisi menang, urutan dipertahankan.
-   - Determinisme: input sama dipanggil ulang hasil identik.
-3. Gate QA: npm ci (lockfile nihil berubah), vitest file test baru standalone lulus penuh, npm run build rc 0, npm run lint 0 error di berkas baru, em dash 0 di semua berkas dan pesan komit, pure core bersih (tidak ada isPremium/paywall/billing/subscription di berkas baru), scope TEPAT: kontrak + modul + test baru.
-4. ATURAN GIT WAJIB: repo stemmagraph `/home/zeroclaw/projects/stemmagraph`, branch `improve/stg-v373-import-merge-xref-remap` SUDAH ADA (checkout branch itu, JANGAN buat baru). Commit granular + PUSH PER KOMIT ke origin (`git push origin improve/stg-v373-import-merge-xref-remap`) setiap selesai komit. Sebelum selesai: `git merge develop` ke branch (saat ini no-op, tip identik), resolve konflik bila ada, push. Lapor: repo, file diubah, hasil vitest/build/lint, hash komit, nama branch. JANGAN merge ke develop, JANGAN sentuh main/staging.
+1. Pure test: no server imports, no Date, no I/O, no network.
+2. MANDATORY cases (at minimum):
+   - buildMergePlan: every incoming xref gets a new internal ID `@M<n>@` without collision, respecting the existing `usedIds` and a non-1 `startCounter`.
+   - xrefMap holds the source xref to new ID map; remapPointer maps registered pointers; an unregistered pointer comes back as-is (not fabricated).
+   - Durable match priority: typed EXID first, then UID, then REFN; the first match wins; the result is only MATCH_CANDIDATE (no automatic MERGED status, no auto-merge).
+   - An EXID without TYPE is not used for automatic matching (status NEW unless it hits the UID/REFN path).
+   - Broken input: incoming not an array, a record that is null/not an object, an unknown source: lands in skipped with a skipReason and is still recorded in entries; the function never throws.
+   - extractDurableIdentity: UID level 1, REFN level 1, EXID level 1 with a level-2 TYPE subordinate; an EXID without TYPE yields type undefined; pendingExidType is reset after an EXID; a broken line is skipped without throw; an input that is not an array yields an empty identity result.
+   - firstPreferred: the first filled value wins, order preserved.
+   - Determinism: the same input called again gives an identical result.
+3. QA gate: npm ci (lockfile NOT changed), vitest on the new test file standalone fully passing, npm run build rc 0, npm run lint 0 errors in the new file, em dash 0 in every file and commit message, pure core clean (no isPremium/paywall/billing/subscription in the new files), scope EXACTLY: contract + module + new test.
+4. MANDATORY GIT RULES: the stemmagraph repo `/home/zeroclaw/projects/stemmagraph`, the branch `improve/stg-v373-import-merge-xref-remap` ALREADY EXISTS (check out that branch, do NOT create a new one). Granular commits + PUSH PER COMMIT to origin (`git push origin improve/stg-v373-import-merge-xref-remap`) after every commit. Before finishing: `git merge develop` into the branch (currently a no-op, identical tip), resolve any conflict, push. Report: repo, files changed, vitest/build/lint results, commit hashes, branch name. Do NOT merge into develop, do NOT touch main/staging.

@@ -2,22 +2,23 @@
 // Poster PDF structure harness for Stemmagraph (S-10 U6), dev-only.
 //
 // Mirrors the verify-canvas-scale/verify-gedcom70 pattern:
-//   (a) Dataset sintetis deterministik (seeded PRNG mulberry32):
-//       satu pasangan akar, cabang bervariasi, target > 30 individu
-//       tersebar minimal 3 generasi.
-//   (b) Nama unicode wajib: satu nama aksara Jawa (blok U+A980..U+A9DF)
-//       dan satu nama latin extended diacritics (Latin Extended-A),
-//       plus satu nama aksara Bali sebagai bonus cakupan font U3.
-//   (c) Renderer asli (src/lib/poster/) dibundle on-the-fly dengan
-//       esbuild dari node_modules (tanpa dependency baru). Font Noto OFL
-//       dibaca dari public/fonts dan diinjeksikan lewat opsi renderer
-//       (jalur Node harness, bukan fetch browser).
-//   (d) Verifikasi struktur dengan pdf-lib load balik per pilihan
-//       kertas (A4 dan A1): tepat 1 halaman, ukuran halaman sesuai
-//       mm kertas terpilih (toleransi 0.5 pt), minimal 1 font embedded,
-//       dan ukuran byte < 5 MB.
+//   (a) Deterministic synthetic dataset (seeded mulberry32 PRNG):
+//       one root couple, varying branches, target > 30 individuals
+//       spread across at least 3 generations.
+//   (b) Mandatory unicode names: one Javanese script name (block
+//       U+A980..U+A9DF) and one Latin extended diacritics name
+//       (Latin Extended-A), plus one Balinese script name as a bonus for
+//       the U3 font coverage.
+//   (c) The real renderer (src/lib/poster/) is bundled on the fly with
+//       esbuild from node_modules (no new dependency). Noto OFL fonts
+//       are read from public/fonts and injected through the renderer options
+//       (Node harness path, not a browser fetch).
+//   (d) Structure verification by loading the result back with pdf-lib per
+//       paper choice (A4 and A1): exactly 1 page, page size matching the
+//       selected paper in mm (0.5 pt tolerance), at least 1 embedded font,
+//       and byte size < 5 MB.
 //
-// Exit code 0 = semua assertion lulus.
+// Exit code 0 = all assertions passed.
 
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -30,9 +31,9 @@ const ROOT = join(SCRIPT_DIR, '..')
 const WORK_DIR = join(SCRIPT_DIR, '.verify-poster-work')
 const FONTS_DIR = join(ROOT, 'public', 'fonts')
 
-/** Batas ukuran file poster menurut AC U6. */
+/** Poster file size limit per AC U6. */
 const MAX_BYTES = 5 * 1024 * 1024
-/** Toleransi konversi mm ke pt saat membandingkan ukuran halaman. */
+/** mm to pt conversion tolerance when comparing page size. */
 const SIZE_TOL_PT = 0.5
 const PT_PER_MM = 72 / 25.4
 
@@ -64,13 +65,13 @@ const mulberry32 = (seed) => {
   }
 }
 
-// ---- Dataset sintetis ---------------------------------------------------
+// ---- Synthetic dataset -------------------------------------------------
 
-/** Nama aksara Jawa (Sekar) untuk cakupan glyph U+A980..U+A9DF. */
+/** Javanese script name (Sekar) for U+A980..U+A9DF glyph coverage. */
 const JAVANESE_NAME = 'ꦱꦼꦏꦂ'
-/** Nama latin extended diacritics (a-akut, r-caron: Latin Extended-A). */
+/** Latin extended diacritics name (a-acute, r-caron: Latin Extended-A). */
 const LATIN_EXTENDED_NAME = 'Lukáš Dvořák'
-/** Nama aksara Bali (Suyini) sebagai bonus cakupan blok U+1B00..U+1B7F. */
+/** Balinese script name (Suyini) as a bonus for U+1B00..U+1B7F block coverage. */
 const BALINESE_NAME = 'ᬲᬸᬬᬶ'
 
 const isJavaneseText = (text) =>
@@ -94,12 +95,12 @@ const mkMember = (generation, parentIds, name) => ({
 })
 
 /**
- * Pohon sintetis satu pasangan akar, deterministik, target individu
- * ditentukan pemanggil. Mirip data hidrasi store asli: relasi ortu
- * terisi dua arah (parentIds pada anak, childrenIds pada ortu).
- * Tiga slot nama khusus dipasang pada anak generasi 2 (Jawa),
- * generasi 3 (latin extended), dan generasi 4 (Bali) agar setiap
- * skrip teruji pada baris layout yang beda.
+ * Synthetic single-root-couple tree, deterministic, target individual count
+ * decided by the caller. Mimics the real store hydration data: parent
+ * relations are filled in both directions (parentIds on the child,
+ * childrenIds on the parent). Three special name slots are placed on
+ * generation 2 (Javanese), generation 3 (Latin extended) and generation 4
+ * (Balinese) so each script is exercised on a different layout row.
  */
 const generatePosterTree = (targetCount, seed) => {
   const rng = mulberry32(seed)
@@ -123,7 +124,7 @@ const generatePosterTree = (targetCount, seed) => {
   byId.set(root.id, root)
   byId.set(spouse.id, spouse)
 
-  // Slot nama unicode: ( nama, generasi target, sudah terpakai )
+  // Unicode name slots: ( name, target generation, already used )
   const slots = [
     { name: JAVANESE_NAME, generation: 2, used: false },
     { name: LATIN_EXTENDED_NAME, generation: 3, used: false },
@@ -150,7 +151,7 @@ const generatePosterTree = (targetCount, seed) => {
   return members
 }
 
-// ---- Font bundle dari disk (jalur Node harness) ------------------------
+// ---- Font bundle from disk (Node harness path) ------------------------
 
 const readFontBundle = () => ({
   latin: new Uint8Array(
@@ -164,16 +165,16 @@ const readFontBundle = () => ({
   ),
 })
 
-// ---- Verifikasi struktur via pdf-lib load balik ------------------------
+// ---- Structure verification via pdf-lib load back ----------------------
 
 /**
- * FontDescriptor sebuah font halaman. Font subset TrueType pdf-lib
- * bertipe Type0: descriptor-nya berada di DescendantFonts[0]
- * (CIDFontType2), bukan di dict induknya.
+ * FontDescriptor of a page font. pdf-lib subset TrueType fonts are Type0:
+ * their descriptor sits in DescendantFonts[0] (CIDFontType2), not in the
+ * parent dict.
  */
 const findFontDescriptor = (font) => {
-  // Lookup bertipe di pdf-lib melempar saat objek absen, jadi pakai
-  // lookup polos lalu periksa instanceof sendiri.
+  // Typed lookups in pdf-lib throw when the object is absent, so use a plain
+  // lookup and check instanceof ourselves.
   const direct = font.lookup(PDFName.of('FontDescriptor'))
   if (direct instanceof PDFDict) return direct
   const descendants = font.lookup(PDFName.of('DescendantFonts'))
@@ -188,11 +189,11 @@ const findFontDescriptor = (font) => {
 }
 
 /**
- * Inventaris font halaman. Catatan perilaku pdf-lib 1.17.1: setiap
- * drawText mendaftarkan ALIAS kunci resource baru (TODO di pustaka
- * mereka) yang menunjuk objek font yang sama, jadi jumlah kunci bisa
- * jauh melebihi jumlah font. Program font unik didedupe lewat nama
- * BaseFont agar angka yang dilaporkan jujur.
+ * Page font inventory. pdf-lib 1.17.1 behaviour note: every drawText
+ * registers a new resource-key ALIAS (a TODO in their library) pointing to
+ * the same font object, so the key count can far exceed the font count.
+ * Unique font programs are deduped by BaseFont name so the reported number
+ * is honest.
  */
 const pageFontInfo = (pdf) => {
   const resources = pdf.getPage(0).node.Resources()
@@ -214,40 +215,40 @@ const pageFontInfo = (pdf) => {
 }
 
 const verifyStructure = async (label, bytes, paper) => {
-  section(`verifikasi struktur ${label}`)
+  section(`structure verification ${label}`)
   check(
-    `${label}: ukuran byte < 5 MB`,
+    `${label}: byte size < 5 MB`,
     bytes.byteLength < MAX_BYTES,
     `${(bytes.byteLength / 1024).toFixed(1)} KB`
   )
   const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true })
-  check(`${label}: tepat 1 halaman`, pdf.getPageCount() === 1, `pages=${pdf.getPageCount()}`)
+  check(`${label}: exactly 1 page`, pdf.getPageCount() === 1, `pages=${pdf.getPageCount()}`)
   const { width, height } = pdf.getPage(0).getSize()
   const expectW = paper.widthMm * PT_PER_MM
   const expectH = paper.heightMm * PT_PER_MM
   check(
-    `${label}: lebar halaman sesuai kertas`,
+    `${label}: page width matches the paper`,
     Math.abs(width - expectW) < SIZE_TOL_PT,
     `${width.toFixed(2)} pt vs ${expectW.toFixed(2)} pt (${paper.kind} ${paper.widthMm} mm)`
   )
   check(
-    `${label}: tinggi halaman sesuai kertas`,
+    `${label}: page height matches the paper`,
     Math.abs(height - expectH) < SIZE_TOL_PT,
     `${height.toFixed(2)} pt vs ${expectH.toFixed(2)} pt (${paper.kind} ${paper.heightMm} mm)`
   )
   const { aliases, programs } = pageFontInfo(pdf)
   const names = [...programs].join(', ')
   check(
-    `${label}: minimal 1 font embedded`,
+    `${label}: at least 1 embedded font`,
     programs.size >= 1,
-    `programUnik=${programs.size} (alias kunci=${aliases}): ${names}`
+    `uniquePrograms=${programs.size} (keyAliases=${aliases}): ${names}`
   )
   check(
-    `${label}: font aksara Jawa ter-embed`,
+    `${label}: Javanese script font embedded`,
     [...programs].some((n) => n.includes('NotoSansJavanese'))
   )
   check(
-    `${label}: font aksara Bali ter-embed`,
+    `${label}: Balinese script font embedded`,
     [...programs].some((n) => n.includes('NotoSansBalinese'))
   )
 }
@@ -282,21 +283,21 @@ const main = async () => {
     const { buildPosterSpec, renderPosterPdf, ISO_PAPER_SIZES_MM, DEFAULT_PAPER_KIND } =
       await import(outfile)
 
-    section('dataset sintetis')
+    section('synthetic dataset')
     const members = generatePosterTree(42, 20260819)
     const generations = new Set(members.map((m) => m.generation))
-    check('jumlah individu > 30', members.length > 30, `count=${members.length}`)
-    check('minimal 3 generasi', generations.size >= 3, `generations=${generations.size}`)
+    check('individual count > 30', members.length > 30, `count=${members.length}`)
+    check('at least 3 generations', generations.size >= 3, `generations=${generations.size}`)
     check(
-      'memuat satu nama aksara Jawa',
+      'includes one Javanese script name',
       members.some((m) => isJavaneseText(m.name))
     )
     check(
-      'memuat satu nama latin extended diacritics',
+      'includes one Latin extended diacritics name',
       members.some((m) => isLatinExtendedText(m.name))
     )
     check(
-      'memuat satu nama aksara Bali (bonus)',
+      'includes one Balinese script name (bonus)',
       members.some((m) => isBalineseText(m.name))
     )
 
@@ -314,22 +315,22 @@ const main = async () => {
       const spec = buildPosterSpec({
         members,
         paper,
-        title: 'Keluarga Purnama (harness)',
+        title: 'Purnama Family (harness)',
       })
       check(
-        `spec ${testCase.label}: semua individu punya posisi`,
+        `spec ${testCase.label}: all individuals have positions`,
         spec.individuals.length === members.length &&
           Object.keys(spec.positions).length === members.length,
         `individuals=${spec.individuals.length}, positions=${Object.keys(spec.positions).length}`
       )
       check(
-        `spec ${testCase.label}: ada konektor orang tua ke anak`,
+        `spec ${testCase.label}: connectors from parent to child exist`,
         spec.connectors.length > 0,
         `connectors=${spec.connectors.length}`
       )
       const { pdfBytes, warnings } = await renderPosterPdf(spec, { fonts })
       check(
-        `render ${testCase.label}: tanpa peringatan font`,
+        `render ${testCase.label}: no font warnings`,
         !warnings.some((w) => w.code === 'missing-font-glyphs'),
         `warnings=${warnings.length}`
       )
@@ -340,8 +341,8 @@ const main = async () => {
   }
 
   console.log(
-    `\nhasil: ${passedCount} lulus, ${failedCount} gagal` +
-      (failedCount === 0 ? ' (semua assertion OK)' : ' (ADA KEGAGALAN)')
+    `\nresult: ${passedCount} passed, ${failedCount} failed` +
+      (failedCount === 0 ? ' (all assertions OK)' : ' (FAILURES PRESENT)')
   )
   if (failedCount > 0) process.exit(1)
 }

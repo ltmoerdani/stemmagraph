@@ -1,11 +1,11 @@
 /**
- * v458 fase 1: menerapkan rencana layout (plain) ke node React Flow
- * penuh di main thread, dan orchestrator async untuk komponen.
+ * v458 phase 1: apply the (plain) layout plan to full React Flow nodes
+ * on the main thread, and the async orchestrator for the component.
  *
- * Pemisahan ini kunci arsitektur worker: payload yang dikirim ke worker
- * hanya field minimal (extractTierInput), hasil rencana diterima dan
- * di-apply ke objek node penuh di sini (apply). Callbacks di node.data
- * tidak pernah menyeberang ke worker, jadi bebas DataCloneError.
+ * This separation is the key to the worker architecture: the payload sent to the worker
+ * only contains minimal fields (extractTierInput), the plan result is received and
+ * applied to the full node objects here (apply). Callbacks in node.data
+ * never cross into the worker, so it is free of DataCloneError.
  */
 import { Position, type Edge } from '@xyflow/react';
 import type { FamilyMemberFlowNode } from '../nodes/FamilyMemberNode';
@@ -17,9 +17,9 @@ import type { LayoutDirection } from './types';
 import type { TierLayout } from './tierLayout';
 
 /**
- * Input minimal per node untuk tier plan. member dibaca defensif:
- * kode layout lama juga menangani member null/undefined secara runtime
- * (tierLayout lama: member?.generation ?? 0).
+ * Minimal input per node for the tier plan. member is read defensively:
+ * the old layout code also handled null/undefined members at runtime
+ * (old tierLayout: member?.generation ?? 0).
  */
 export const extractTierInput = (
   nodes: FamilyMemberFlowNode[]
@@ -36,9 +36,9 @@ export const extractTierInput = (
   });
 
 /**
- * Terapkan rencana tier ke node penuh. Disiplin S-09 AC4 dipertahankan:
- * objek data lama dipakai ulang bila stamp tier tidak berubah supaya
- * referensi node stabil untuk bagian tak berubah (React.memo guard).
+ * Apply the tier plan to full nodes. The S-09 AC4 discipline is preserved:
+ * the old data object is reused when the tier stamp is unchanged so the node
+ * reference stays stable for unchanged parts (React.memo guard).
  */
 export const applyTierPlan = (
   nodes: FamilyMemberFlowNode[],
@@ -76,7 +76,7 @@ export const applyTierPlan = (
   });
 };
 
-/** Terapkan rencana dagre (LR): posisi plus arah handle kiri/kanan. */
+/** Apply the dagre plan (LR): positions plus left/right handle direction. */
 export const applyDagrePlan = (
   nodes: FamilyMemberFlowNode[],
   plan: DagrePlanResult
@@ -92,10 +92,10 @@ export const applyDagrePlan = (
     };
   });
 
-/** Hasil layout async, bentuk dipertahankan dari kontrak LayoutEngine. */
+/** Async layout result, shape preserved from the LayoutEngine contract. */
 export interface AsyncLayoutResult {
   nodes: FamilyMemberFlowNode[];
-  /** Edge dikembalikan apa adanya, konsisten engine lama (semua arah). */
+  /** Edges returned as-is, consistent with the old engine (all directions). */
   edges: Edge[];
   tiers: TierLayout[];
   meta: {
@@ -104,7 +104,7 @@ export interface AsyncLayoutResult {
     nodeCount: number;
     edgeCount: number;
     tierCount: number;
-    /** Durasi wall-clock termasuk round-trip worker bila dipakai. */
+    /** Wall-clock duration including the worker round-trip when used. */
     computeMs: number;
   };
 }
@@ -113,8 +113,8 @@ const toEdgePairs = (edges: Edge[]): Array<{ source: string; target: string }> =
   edges.map((edge) => ({ source: edge.source, target: edge.target }));
 
 /**
- * Orchestrator async layout untuk komponen: tier (TB) atau dagre (LR)
- * via layoutService (worker + fallback), lalu apply di main thread.
+ * Async layout orchestrator for the component: tier (TB) or dagre (LR)
+ * via layoutService (worker + fallback), then apply on the main thread.
  */
 export const computeLayoutAsync = async (
   nodes: FamilyMemberFlowNode[],

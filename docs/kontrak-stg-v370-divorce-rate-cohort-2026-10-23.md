@@ -1,62 +1,62 @@
-# KONTRAK V370-STG-DIVORCE-RATE-BY-MARRIAGE-COHORT FASE I (2026-10-23, PM Ardi)
+# CONTRACT V370-STG-DIVORCE-RATE-BY-MARRIAGE-COHORT PHASE I (2026-10-23, PM Ardi)
 
-Repo: /home/zeroclaw/projects/stemmagraph. Cabang kerja: improve/stg-v370-divorce-rate-cohort (DARI origin/develop 3c5d6f2). Base: 3c5d6f2.
+Repo: /home/zeroclaw/projects/stemmagraph. Work branch: improve/stg-v370-divorce-rate-cohort (FROM origin/develop 3c5d6f2). Base: 3c5d6f2.
 
-## Jangkar (terverifikasi first-hand wake-130)
-- webtrees wt_statistic.php getDivorceRateByMarriageCohort() baris 950 sampai 952: delegasi DivorceRepository::divorceRateByMarriageCohort(), return array<int, float> (tab Family, tingkat perceraian per kohort pernikahan).
-- Konteks metodologi evidence Sena wake-129 (notes/2026-10-23-wake129-evidence-stg-v370-divorce-cohort.md): ONS cohort first-hand, denominator kohort MARR, unit rate per kohort; Eurostat crude rate hanya sanity check, beda unit.
-- Simetris dengan v347 divorces-by-century (event perceraian per keluarga) dan pola bucketing dekade v352/v369 floor(year/10)*10.
-- BEDA UNIT dari modul existing: v347 count absolut per abad, v355 age-at-divorce umur saat cerai, v328 survival-cohort-century kohort abad KELAHIRAN.
-- Anti-dup BERSIH first-hand wake-130: git grep divorce-rate-by-marriage-cohort dan divorceRateByMarriageCohort NIHIL di origin/develop, nihil di GOAL_HISTORY dan drafts.
+## Anchor (first-hand verified wake-130)
+- webtrees wt_statistic.php getDivorceRateByMarriageCohort() lines 950 to 952: delegates to DivorceRepository::divorceRateByMarriageCohort(), return array<int, float> (Family tab, divorce rate per marriage cohort).
+- Methodology context from Sena evidence wake-129 (notes/2026-10-23-wake129-evidence-stg-v370-divorce-cohort.md): ONS cohort first-hand, MARR cohort denominator, rate unit per cohort; the Eurostat crude rate is only a sanity check, a different unit.
+- Symmetric to v347 divorces-by-century (the family divorce event) and to the decade bucketing pattern v352/v369 floor(year/10)*10.
+- A DIFFERENT UNIT from the existing modules: v347 absolute count per century, v355 age-at-divorce age at divorce, v328 survival-cohort-century a BIRTH century cohort.
+- Anti-Duplicate Check CLEAN first-hand wake-130: git grep divorce-rate-by-marriage-cohort and divorceRateByMarriageCohort NONE on origin/develop, NONE in GOAL_HISTORY and drafts.
 
-## Deliverable: modul PURE src/lib/stats/divorce-rate-by-marriage-cohort.ts + test vitest
+## Deliverable: PURE module src/lib/stats/divorce-rate-by-marriage-cohort.ts + vitest test
 
-1. Input: computeDivorceRateByMarriageCohort(records), satu entri PER KELUARGA:
+1. Input: computeDivorceRateByMarriageCohort(records), one entry PER FAMILY:
    { familyId: string; marriageDate: string | null; divorceDate: string | null }
-2. marriageDate null = keluarga tanpa tanggal pernikahan terverifikasi: SAH, masuk penghitung undated, BUKAN error, TIDAK masuk denominator kohort.
-3. divorceDate null pada keluarga bertanggal pernikahan = keluarga bertahan: masuk denominator (married), bukan pembilang (divorced).
-4. Kohort = dekade pernikahan, floor(tahun / 10) * 10, label string '1950', '1960', dst.
+2. marriageDate null = family without a verified marriage date: VALID, goes into the undated counter, NOT an error, does NOT enter the cohort denominator.
+3. divorceDate null in a family with a marriage date = a surviving family: enters the denominator (married), not the numerator (divorced).
+4. Cohort = marriage decade, floor(year / 10) * 10, string label '1950', '1960', etc.
 5. Output:
-   - cohorts: array { cohort: string, married: number, divorced: number, rate: number } urut ASC numerik, hanya kohort dengan married >= 1;
-   - rate = divorced / married dibulatkan 2 desimal (pola survivalFraction v328);
-   - totalMarried: jumlah married semua kohort;
-   - totalDivorced: jumlah divorced semua kohort;
-   - undated: jumlah marriageDate null.
-6. divorceDate TANPA marriageDate pada entri yang sama: throw Error ber-index (perceraian tanpa pernikahan tidak valid untuk kohort).
-7. divorceDate sebelum marriageDate: throw Error ber-index (konsistensi kronologis; di sini dua tanggal dibandingkan satu entri).
-8. Parser strict ber-index pola v339/v344/v346/v347, prefiks 'divorce-rate-by-marriage-cohort'. WAJIB throw Error ber-index (bukan filter diam): records bukan array; entri bukan objek; familyId bukan string; familyId string kosong; marriageDate tipe salah (bukan string dan bukan null); divorceDate tipe salah; format bukan YYYY-MM-DD; bulan di luar 1 sampai 12 termasuk 00 dan 13; tanggal tidak valid kalender (31 Feb, 31 April, dst); 29 Feb pada tahun non-kabisat (untuk kedua tanggal).
-9. familyId duplikat TIDAK didedupe: semua entri tetap dihitung (konsisten v344 v346 v347).
-10. Deterministik: akumulasi married dan divorced per kohort di Map, lalu urut ASC numerik. Urutan input tidak memengaruhi isi output. Nihil randomness, nihil jam sistem, nihil I/O di jalur data.
-11. PURE: dilarang import server/, prisma, fetch, fs, path. Murni transformasi array menjadi angka. PURE CORE: nihil kode komersial billing/premium/paywall/subscription.
+   - cohorts: array { cohort: string, married: number, divorced: number, rate: number } sorted ASC numeric, only cohorts with married >= 1;
+   - rate = divorced / married rounded to 2 decimals (survivalFraction pattern v328);
+   - totalMarried: the married sum across all cohorts;
+   - totalDivorced: the divorced sum across all cohorts;
+   - undated: the number of null marriageDate.
+6. divorceDate WITHOUT marriageDate in the same entry: throw an indexed Error (a divorce without a marriage is not valid for the cohort).
+7. divorceDate before marriageDate: throw an indexed Error (chronological consistency; here the two dates are compared within one entry).
+8. Strict parser with index pattern v339/v344/v346/v347, prefix 'divorce-rate-by-marriage-cohort'. MANDATORY to throw an indexed Error (not a silent filter): records not an array; entry not an object; familyId not a string; familyId empty string; marriageDate wrong type (not a string and not null); divorceDate wrong type; format not YYYY-MM-DD; month outside 1 to 12 including 00 and 13; calendar-invalid date (31 Feb, 31 April, etc.); 29 Feb in a non-leap year (for both dates).
+9. Duplicate familyId is NOT deduped: every entry is still counted (consistent with v344 v346 v347).
+10. Deterministic: accumulate married and divorced per cohort in a Map, then sort ASC numeric. Input order does not affect the output contents. NONE randomness, NONE system clock, NONE I/O on the data path.
+11. PURE: FORBIDDEN to import server/, prisma, fetch, fs, path. A pure transformation of an array into numbers. PURE CORE: NONE commercial code billing/premium/paywall/subscription.
 
-## Test vitest: minimal 16 kasus, wajib mencakup
-- Distribusi dasar multi kohort dekade, urut ASC.
-- Urutan input diacak, output identik.
-- Kohort tunggal; input kosong (cohorts [], totalMarried 0, totalDivorced 0, undated 0).
-- Semua marriageDate null (hanya undated).
-- Campuran dated, undated, dan bertahan (divorceDate null masuk denominator).
-- familyId duplikat tetap dihitung dua kali.
-- Rate benar: 1 dari 4 = 0.25; 1 dari 3 = 0.33 (pembulatan 2 desimal).
-- Kohort rate 0 dan kohort rate 1.
-- divorceDate tanpa marriageDate throw.
-- divorceDate sebelum marriageDate throw.
-- Throw ber-index: records bukan array, entri bukan objek, familyId kosong, marriageDate tipe salah, marriageDate format salah, divorceDate tipe salah, divorceDate format salah.
-- Bulan 00 dan 13 throw (kedua tanggal).
-- 29 Feb kabisat SAH, 29 Feb non-kabisat throw.
-- Tanggal kalender invalid throw (31 Feb, 31 April).
-- Dekade boundary: 1900 dan 1909 masuk '1900', 1910 pindah '1910'.
-- Tahun batas 4 digit (0001 masuk dekade 0 label '0', 9999 masuk dekade 9990).
+## vitest test: at least 16 cases, must cover
+- Basic multi cohort decade distribution, ASC order.
+- Shuffled input order, identical output.
+- Single cohort; empty input (cohorts [], totalMarried 0, totalDivorced 0, undated 0).
+- All marriageDate null (undated only).
+- A mix of dated, undated, and surviving (null divorceDate enters the denominator).
+- Duplicate familyId still counted twice.
+- Correct rate: 1 of 4 = 0.25; 1 of 3 = 0.33 (2 decimal rounding).
+- A cohort with rate 0 and a cohort with rate 1.
+- divorceDate without marriageDate throws.
+- divorceDate before marriageDate throws.
+- Indexed throw: records not an array, entry not an object, empty familyId, marriageDate wrong type, marriageDate wrong format, divorceDate wrong type, divorceDate wrong format.
+- Month 00 and 13 throw (both dates).
+- 29 Feb leap VALID, 29 Feb non-leap throw.
+- Calendar-invalid date throw (31 Feb, 31 April).
+- Decade boundary: 1900 and 1909 fall in '1900', 1910 moves to '1910'.
+- 4-digit year boundary (0001 falls in decade 0 label '0', 9999 falls in decade 9990).
 
-## Gates QA (semua wajib rc 0 / lulus)
+## QA Gates (all must be rc 0 / pass)
 - npm ci rc 0.
-- vitest dedikasi src/lib/stats/divorce-rate-by-marriage-cohort.test.ts lulus penuh.
+- Dedicated vitest src/lib/stats/divorce-rate-by-marriage-cohort.test.ts fully passes.
 - npm run build rc 0. npx tsc --noEmit rc 0.
-- npx eslint kedua file rc 0. Em dash 0 di seluruh berkas.
-- Scope TEPAT 3 berkas vs 3c5d6f2: kontrak ini + modul + test. Lockfile NIHIL berubah.
+- npx eslint on both files rc 0. Em dash 0 across all files.
+- Scope EXACTLY 3 files vs 3c5d6f2: this contract + module + test. Lockfile NONE changed.
 
-## PROSES WAJIB
-- Kerjakan di cabang improve/stg-v370-divorce-rate-cohort (kontrak ini komit pertama).
-- Commit granular: komit modul, komit test (atau gabung wajar). Push ke origin SEGERA setiap komit (push per komit, pola v364).
-- Sebelum selesai: git merge develop ke cabang, resolve konflik bila ada, push.
-- DILARANG merge ke develop, DILARANG merge cabang lain, DILARANG menyentuh main, staging, atau develop. Merge dilakukan PM setelah QA.
-- Lapor akhir: repo, daftar file diubah, output gates, nama cabang, tip commit.
+## Mandatory Process
+- Work on branch improve/stg-v370-divorce-rate-cohort (this contract is the first commit).
+- Granular commits: commit the module, commit the test (or a reasonable merge). Push to origin IMMEDIATELY after each commit (push per commit, pattern v364).
+- Before finishing: git merge develop into the branch, resolve conflicts if any, push.
+- FORBIDDEN to merge into develop, FORBIDDEN to merge other branches, FORBIDDEN to touch main, staging, or develop. The merge is done by PM after QA.
+- Final report: repo, list of changed files, gates output, branch name, commit tip.

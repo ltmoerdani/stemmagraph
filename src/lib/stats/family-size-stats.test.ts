@@ -1,12 +1,12 @@
 /**
- * Test dedikasi v287 fase i: computeFamilySizeStats
+ * Dedicated test v287 phase i: computeFamilySizeStats
  * (src/lib/stats/family-size-stats.ts).
  *
- * Test-only, pure: nihil DB, nihil jaringan, nihil prisma. Kasus mengikuti
- * daftar kontrak KUKUH pm Ardi 18 Okt 2026: nihil keluarga null; keluarga
- * tanpa anak masuk zero dan average nol; median ganjil; median genap; max;
- * batas bucket 2 dan 3; batas bucket 4 dan 5; determinisme urutan input;
- * campuran valid dan rusak (excludedCount); kasus besar konsisten.
+ * Test-only, pure: no DB, no network, no prisma. Cases follow the
+ * KUKUH contract list from Ardi, 18 Oct 2026: no families null; families
+ * without children go to zero with average zero; odd median; even median; max;
+ * bucket boundary 2 and 3; bucket boundary 4 and 5; input order determinism;
+ * mixed valid and malformed (excludedCount); large case consistent.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -19,17 +19,17 @@ function family(childIds: string[]): FamilySizeInput {
   return { childIds }
 }
 
-/** Entry rusak pola v283: childIds bukan array, dibangun lewat cast. */
+/* Malformed entry, v283 pattern: childIds is not an array, built through a cast. */
 function broken(): FamilySizeInput {
   return { childIds: 'rusak' as unknown as string[] }
 }
 
-describe('computeFamilySizeStats (v287 fase i)', () => {
-  it('array families kosong menghasilkan null', () => {
+describe('computeFamilySizeStats (v287 phase i)', () => {
+  it('empty families array yields null', () => {
     expect(computeFamilySizeStats([])).toBeNull()
   })
 
-  it('keluarga tanpa anak masuk bucket zero dan average nol', () => {
+  it('family without children lands in bucket zero with average zero', () => {
     const r = computeFamilySizeStats([family([]), family([])])
     expect(r).not.toBeNull()
     expect(r?.distribution.zero).toBe(2)
@@ -40,11 +40,11 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
     expect(r?.excludedCount).toBe(0)
   })
 
-  it('semua entry rusak menghasilkan null meski array families tidak kosong', () => {
+  it('all entries malformed yields null even though the families array is not empty', () => {
     expect(computeFamilySizeStats([broken(), broken()])).toBeNull()
   })
 
-  it('median ganjil: nilai tengah dari 5 keluarga', () => {
+  it('odd median: the middle value of 5 families', () => {
     const r = computeFamilySizeStats([
       family(['a']),
       family(['a', 'b', 'c']),
@@ -52,26 +52,26 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
       family(['a', 'b']),
       family(['a', 'b', 'c', 'd', 'e']),
     ])
-    // sizes terurut: 0 1 2 3 5, median 2, average 11/5 = 2.2
+    // sorted sizes: 0 1 2 3 5, median 2, average 11/5 = 2.2
     expect(r?.median).toBe(2)
     expect(r?.average).toBe(2.2)
     expect(r?.max).toBe(5)
     expect(r?.familyCount).toBe(5)
   })
 
-  it('median genap: rata dua nilai tengah', () => {
+  it('even median: mean of the two middle values', () => {
     const r = computeFamilySizeStats([
       family(['a']),
       family(['a', 'b']),
       family(['a', 'b', 'c']),
       family(['a', 'b', 'c', 'd']),
     ])
-    // sizes terurut: 1 2 3 4, median (2+3)/2 = 2.5, average 10/4 = 2.5
+    // sorted sizes: 1 2 3 4, median (2+3)/2 = 2.5, average 10/4 = 2.5
     expect(r?.median).toBe(2.5)
     expect(r?.average).toBe(2.5)
   })
 
-  it('max mengambil ukuran keluarga terbesar', () => {
+  it('max takes the largest family size', () => {
     const r = computeFamilySizeStats([
       family(['a']),
       family(['a', 'b', 'c', 'd', 'e', 'f', 'g']),
@@ -81,7 +81,7 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
     expect(r?.distribution.fivePlus).toBe(1)
   })
 
-  it('batas bucket 2 dan 3: size 2 oneToTwo, size 3 threeToFour', () => {
+  it('bucket boundaries 2 and 3: size 2 oneToTwo, size 3 threeToFour', () => {
     const r = computeFamilySizeStats([family(['a', 'b']), family(['a', 'b', 'c'])])
     expect(r?.distribution.oneToTwo).toBe(1)
     expect(r?.distribution.threeToFour).toBe(1)
@@ -89,7 +89,7 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
     expect(r?.distribution.fivePlus).toBe(0)
   })
 
-  it('batas bucket 4 dan 5: size 4 threeToFour, size 5 fivePlus', () => {
+  it('bucket boundaries 4 and 5: size 4 threeToFour, size 5 fivePlus', () => {
     const r = computeFamilySizeStats([
       family(['a', 'b', 'c', 'd']),
       family(['a', 'b', 'c', 'd', 'e']),
@@ -99,7 +99,7 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
     expect(r?.distribution.oneToTwo).toBe(0)
   })
 
-  it('determinisme: urutan input tidak mengubah hasil agregat', () => {
+  it('determinism: input order does not change the aggregate result', () => {
     const a = [
       family(['a', 'b', 'c']),
       family([]),
@@ -115,7 +115,7 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
     expect(computeFamilySizeStats(a)).toEqual(computeFamilySizeStats(b))
   })
 
-  it('campuran valid dan rusak: excludedCount benar, valid tetap dihitung', () => {
+  it('mixed valid and malformed: excludedCount correct, valid families still counted', () => {
     const r = computeFamilySizeStats([
       family(['a']),
       broken(),
@@ -126,7 +126,7 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
     expect(r).not.toBeNull()
     expect(r?.familyCount).toBe(3)
     expect(r?.excludedCount).toBe(2)
-    // sizes: 0 1 3, total 4, average 4/3 = 1.333 dibulatkan 1.3
+    // sizes: 0 1 3, total 4, average 4/3 = 1.333 rounded to 1.3
     expect(r?.average).toBe(1.3)
     expect(r?.median).toBe(1)
     expect(r?.distribution.zero).toBe(1)
@@ -134,10 +134,10 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
     expect(r?.distribution.threeToFour).toBe(1)
   })
 
-  it('kasus besar konsisten: 200 keluarga pola berulang', () => {
+  it('large case consistent: 200 families with a repeating pattern', () => {
     const families: FamilySizeInput[] = []
     for (let i = 0; i < 200; i += 1) {
-      const size = i % 8 // 0 sampai 7, masing-masing 25 kali
+      const size = i % 8 // 0 through 7, each 25 times
       families.push(family(Array.from({ length: size }, (_, k) => `c${k}`)))
     }
     const r = computeFamilySizeStats(families)
@@ -146,25 +146,25 @@ describe('computeFamilySizeStats (v287 fase i)', () => {
     expect(r?.excludedCount).toBe(0)
     // total sizes = 25 * (0+1+...+7) = 25 * 28 = 700, average 3.5
     expect(r?.average).toBe(3.5)
-    // median: elemen terurut ke-99 = 3 dan ke-100 = 4 (0-based), rata 3.5
+    // median: sorted element 99 = 3 and element 100 = 4 (0-based), mean 3.5
     expect(r?.median).toBe(3.5)
     expect(r?.max).toBe(7)
     expect(r?.distribution.zero).toBe(25)
     expect(r?.distribution.oneToTwo).toBe(50)
     expect(r?.distribution.threeToFour).toBe(50)
     expect(r?.distribution.fivePlus).toBe(75)
-    // jumlah seluruh bucket = familyCount
+    // the sum of all buckets equals familyCount
     const d = r?.distribution
     expect(d ? d.zero + d.oneToTwo + d.threeToFour + d.fivePlus : -1).toBe(200)
   })
 
-  it('pembulatan 1 desimal: average 5/3 tampil 1.7', () => {
+  it('1-decimal rounding: an average of 5/3 shows as 1.7', () => {
     const r = computeFamilySizeStats([
       family(['a', 'b', 'c']),
       family(['d', 'e']),
       family([]),
     ])
-    // total 5 dari 3 keluarga: 1.6666 dibulatkan 1.7
+    // total 5 from 3 families: 1.6666 rounded to 1.7
     expect(r?.average).toBe(1.7)
     expect(r?.median).toBe(2)
   })

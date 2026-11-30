@@ -1,30 +1,30 @@
 /**
- * Age at death bands (v299 fase i): modul PURE untuk distribusi usia
- * kematian per dekade di atas data anggota, pilar 2 VISION-stemmagraph.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan:
- * murni transformasi array member menjadi angka.
+ * Age at death bands (v299 phase i): pure module for the age-at-death
+ * distribution per decade over member data, pillar 2 of VISION-stemmagraph.
+ * No server/ imports, no prisma, no fetch, no network: a pure transformation
+ * of the member array into numbers.
  *
- * Kontrak: computeAgeAtDeathBands(members) menerima daftar member
- * { birthDate, deathDate, isAlive } dan mengembalikan hasil agregat
- * atau null bila array kosong (null-guard pola v267). Band dekade
- * tetap: 0-9, 10-19, 20-29, 30-39, 40-49, 50-59, 60-69, 70-79, 80+.
+ * Contract: computeAgeAtDeathBands(members) accepts a list of members {
+ * birthDate, deathDate, isAlive } and returns an aggregate result, or null
+ * when the array is empty (null-guard pattern v267). Fixed decade bands: 0-9,
+ * 10-19, 20-29, 30-39, 40-49, 50-59, 60-69, 70-79, 80+.
  *
- * Semantik output:
- *   Member isAlive true diabaikan sepenuhnya (tidak counted, tidak
- *   skipped). Member meninggal dengan birthDate atau deathDate null
- *   atau gagal parse YMD masuk skippedMissing. Usia negatif (kematian
- *   sebelum lahir) masuk skippedPartial. Sisanya masuk band dekade
- *   sesuai usia penuh (anniversary belum lewat: kurang 1).
+ * Output semantics:
+ *   Members with isAlive true are ignored entirely (not counted, not
+ *   skipped). Deceased members with a null birthDate or deathDate, or a
+ *   failed YMD parse, go to skippedMissing. Negative age (death before birth)
+ *   goes to skippedPartial. The rest enter a decade band by full years of age
+ *   (anniversary not yet passed: minus 1).
  *
- * Parsing tanggal lokal: strict YYYY-MM-DD dengan tahun 4 digit dan
- * validasi kalender Gregorian termasuk kabisat, pola yang sama dengan
- * age-groups.ts (v269). Parser lokal kecil agar modul self-contained
- * dan add-only; nihil dependency baru.
+ * Local date parsing: strict YYYY-MM-DD with a 4-digit year and Gregorian
+ * calendar validation including leap years, the same pattern as age-groups.ts
+ * (v269). The small local parser keeps the module self-contained and
+ * add-only; zero new dependencies.
  *
- * Deterministik: nihil randomness, nihil jam sistem di jalur data,
- * agregasi per member sehingga urutan input tidak mengubah hasil.
- * Semua key band selalu hadir di output (nilai 0 bila kosong) supaya
- * konsumen tidak perlu cek key satu per satu.
+ * Deterministic: no randomness, no system clock on the data path, aggregation
+ * per member so input order does not change the result. Every band key is
+ * always present in the output (value 0 when empty) so consumers do not need
+ * to check each key one by one.
  */
 
 export interface AgeAtDeathMember {

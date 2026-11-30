@@ -1,22 +1,23 @@
-// Definisi tipe ParsedCitation dan helper capture untuk sitasi event-level
-// GEDCOM 7.0 (v151-i).
+// ParsedCitation type definition and capture helpers for event-level GEDCOM
+// 7.0 citations (v151-i).
 //
-// Kontrak modul ini pure: tanpa DB, tanpa env, tanpa network, tanpa import
-// react/zustand. Aturan pure core berlaku: tidak ada kode komersial.
-// Payload diteruskan verbatim tanpa normalisasi, disiplin yang sama dengan
-// RESN dan noAssertions pada importIndividuals/importFamilies.
+// This module's contract is pure: no DB, no env, no network, no import of
+// react/zustand. The pure core rule applies: no commercial code.
+// Payloads are passed through verbatim without normalization, the same
+// discipline used for RESN and noAssertions in
+// importIndividuals/importFamilies.
 
 import { GEDCStruct } from './vendor/gedcstruct.js'
 
-/** Struktur satu sitasi SOUR event-level (BIRT/DEAT/MARR/DIV). */
+/** Structure of one event-level SOUR citation (BIRT/DEAT/MARR/DIV). */
 export interface ParsedCitation {
-  /** Pointer SOUR verbatim, misal '@S1@' atau string bebas bila tidak menunjuk record terdaftar. */
+  /** SOUR pointer verbatim, e.g. '@S1@', or a free string when it points to no registered record. */
   sourcePointer: string
-  /** Sub-struktur PAGE verbatim, atau undefined bila tidak ada. */
+  /** PAGE sub-structure verbatim, or undefined when absent. */
   page?: string
-  /** Sub-struktur QUAY verbatim (disimpan apa adanya, misal '3' atau nilai non-standar), atau undefined bila tidak ada. */
+  /** QUAY sub-structure verbatim (stored as-is, e.g. '3' or a non-standard value), or undefined when absent. */
   quay?: string
-  /** Payload NOTE verbatim di bawah SOUR tersebut, atau undefined bila tidak ada. */
+  /** NOTE payload verbatim under that SOUR, or undefined when absent. */
   note?: string
 }
 
@@ -27,10 +28,10 @@ function payloadOf(struct: GEDCStruct | undefined): string | undefined {
 }
 
 /**
- * Pointer payload dari satu struktur SOUR, selalu verbatim:
- * pointer yang menunjuk record terdaftar menghasilkan '@<xref>@',
- * pointer ke record yang tidak ada menghasilkan '@VOID@', dan payload
- * non-pointer diteruskan apa adanya. Tidak ada normalisasi.
+ * Pointer payload of one SOUR structure, always verbatim: a pointer to a
+ * registered record yields '@<xref>@', a pointer to a missing record yields
+ * '@VOID@', and a non-pointer payload is passed through as-is. No
+ * normalization.
  */
 function sourcePointerOf(sour: GEDCStruct): string {
   const p = sour.payload
@@ -40,9 +41,9 @@ function sourcePointerOf(sour: GEDCStruct): string {
 }
 
 /**
- * Semua sitasi SOUR langsung di bawah satu struktur event (BIRT/DEAT/MARR/DIV),
- * urutan file dipertahankan. Setiap SOUR menyimpan pointer, PAGE, QUAY, dan
- * NOTE verbatim. SOUR tanpa sub-struktur tetap masuk daftar. Pure, never throws.
+ * All SOUR citations directly under one event structure (BIRT/DEAT/MARR/DIV),
+ * in file order. Each SOUR keeps pointer, PAGE, QUAY, and NOTE verbatim. A SOUR
+ * without sub-structures still makes the list. Pure, never throws.
  */
 export function citationsOf(event: GEDCStruct | undefined): ParsedCitation[] {
   if (!event) return []

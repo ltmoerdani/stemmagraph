@@ -1,38 +1,36 @@
 /**
- * Deaths by century (v366 fase i): modul PURE untuk distribusi
- * kematian per abad, pilar statistik demografi VISION-stemmagraph.
- * Jangkar: wt_statistic.php getDeathsByCentury() baris 430 sampai
- * 433, delegasi EventRepository::eventsByCentury('DEAT'), tab Life
- * span. Simetris dengan divorces-by-century v347 dan
- * weddings-by-century v346 (centuryStart string, undated counter).
- * Rujukan pola, bukan salinan kode. Tanpa import server/, tanpa
- * prisma, tanpa fetch: murni transformasi array menjadi angka.
+ * Deaths by century (v366 phase i): pure module for the death distribution
+ * per century, demographic statistics pillar of VISION-stemmagraph. Anchor:
+ * wt_statistic.php getDeathsByCentury() lines 430 to 433, delegating to
+ * EventRepository::eventsByCentury('DEAT'), Life span tab. Symmetric with
+ * divorces-by-century v347 and weddings-by-century v346 (centuryStart string,
+ * undated counter). Pattern reference, not a code copy. No server/ imports,
+ * no prisma, no fetch: a pure transformation of an array into numbers.
  *
- * Kontrak: computeDeathsByCentury(records) menerima daftar entri
- * SATU per orang { personId: string; deathDate: string | null }.
- * deathDate null berarti orang tanpa tanggal kematian terverifikasi:
- * SAH, masuk penghitung undated, bukan error. Abad dihitung
- * floor(tahun/100)*100, label string '1500', '1600', dst. Output:
- *   centuries: array { century, count } urut ASC numerik centuryStart,
- *   hanya abad dengan count >= 1 yang muncul (kohor nihil tidak masuk
- *   output pola v328);
- *   total: jumlah count semua abad;
- *   undated: jumlah deathDate null.
+ * Contract: computeDeathsByCentury(records) accepts a list with ONE entry per
+ * person { personId: string; deathDate: string | null }. A null deathDate
+ * means a person without a verified death date: VALID, counted in undated,
+ * not an error. Century is computed as floor(year/100)*100, label string
+ * '1500', '1600', etc.
+ * Output:
+ *   centuries: array { century, count } in ASC numeric order of centuryStart,
+ *   only centuries with count >= 1 appear (an empty cohort does not enter the
+ *   output, pattern v328);
+ *   total: sum of count across all centuries;
+ *   undated: count of null deathDate.
  *
- * Parsing strict ber-index pola v339/v346/v365 (prefiks pesan
- * deaths-by-century:): records bukan array, entri bukan objek,
- * personId bukan string, personId string kosong, deathDate tipe
- * selain string dan null, format bukan YYYY-MM-DD, bulan di luar
- * 1 sampai 12 (termasuk 00 dan 13), tanggal tidak valid kalender,
- * atau 29 Feb non-kabisat DILEMPAR Error ber-prefiks, bukan
- * difilter diam-diam. 29 Feb kabisat (2000-02-29) VALID. personId
- * duplikat lintas entri TIDAK didedupe: semua entri tetap dihitung,
- * konsisten v344 v346.
+ * Strict indexed parsing pattern v339/v346/v365 (message prefix
+ * deaths-by-century:): records not an array, entry not an object, personId
+ * not a string, personId an empty string, deathDate a type other than string
+ * and null, format not YYYY-MM-DD, month outside 1 to 12 (including 00 and
+ * 13), an invalid calendar date, or 29 Feb in a non-leap year all THROW a
+ * prefixed Error instead of being silently filtered. 29 Feb in a leap year
+ * (2000-02-29) is VALID. Duplicate personId across entries is NOT deduped:
+ * every entry still counts, consistent with v344 v346.
  *
- * Deterministik: akumulasi count per centuryStart di Map lalu
- * diurut ASC numerik, sehingga urutan input tidak memengaruhi isi
- * output. Nihil randomness, nihil jam sistem, nihil I/O di jalur
- * data.
+ * Deterministic: count accumulates per centuryStart in a Map then sorts in
+ * ASC numeric order, so input order does not affect the output content. No
+ * randomness, no system clock, no I/O on the data path.
  */
 
 export interface DeathRecord {
@@ -60,15 +58,14 @@ function daysInMonth(year: number, month: number): number {
 }
 
 /**
- * Validasi satu tanggal kematian dan kembalikan centuryStart.
- * Melempar Error ber-prefiks deaths-by-century: untuk setiap
- * pelanggaran kontrak format atau kalender.
+ * Validate one death date and return centuryStart. Throws a prefixed
+ * deaths-by-century: Error for any format or calendar contract violation.
  */
 function centuryStartOf(deathDate: string): number {
   const match = DATE_PATTERN.exec(deathDate)
 
   if (match === null) {
-    throw new Error(`${ERROR_PREFIX}: format tanggal harus YYYY-MM-DD`)
+    throw new Error(`${ERROR_PREFIX}: date format must be YYYY-MM-DD`)
   }
 
   const year = Number(match[1])
@@ -76,23 +73,23 @@ function centuryStartOf(deathDate: string): number {
   const day = Number(match[3])
 
   if (month < 1 || month > 12) {
-    throw new Error(`${ERROR_PREFIX}: bulan harus 1 sampai 12`)
+    throw new Error(`${ERROR_PREFIX}: month must be 1 to 12`)
   }
 
   if (day < 1 || day > daysInMonth(year, month)) {
-    throw new Error(`${ERROR_PREFIX}: tanggal tidak valid secara kalender`)
+    throw new Error(`${ERROR_PREFIX}: date is not a valid calendar date`)
   }
 
   return Math.floor(year / 100) * 100
 }
 
 /**
- * Agregasi distribusi kematian per abad dari daftar entri satu per
- * orang. Lihat dokumentasi modul untuk kontrak lengkap.
+ * Aggregate the death distribution per century from a one-entry-per-person
+ * list. See the module documentation for the full contract.
  */
 export function computeDeathsByCentury(records: unknown): DeathsByCenturyResult {
   if (!Array.isArray(records)) {
-    throw new Error(`${ERROR_PREFIX}: records harus array`)
+    throw new Error(`${ERROR_PREFIX}: records must be an array`)
   }
 
   const counts = new Map<number, number>()
@@ -100,18 +97,18 @@ export function computeDeathsByCentury(records: unknown): DeathsByCenturyResult 
 
   for (const record of records) {
     if (record === null || typeof record !== 'object') {
-      throw new Error(`${ERROR_PREFIX}: entri harus objek`)
+      throw new Error(`${ERROR_PREFIX}: entry must be an object`)
     }
 
     const entry = record as Record<string, unknown>
     const personId = entry.personId
 
     if (typeof personId !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: personId harus string`)
+      throw new Error(`${ERROR_PREFIX}: personId must be a string`)
     }
 
     if (personId === '') {
-      throw new Error(`${ERROR_PREFIX}: personId tidak boleh string kosong`)
+      throw new Error(`${ERROR_PREFIX}: personId must not be an empty string`)
     }
 
     const deathDate = entry.deathDate
@@ -122,7 +119,7 @@ export function computeDeathsByCentury(records: unknown): DeathsByCenturyResult 
     }
 
     if (typeof deathDate !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: deathDate harus string atau null`)
+      throw new Error(`${ERROR_PREFIX}: deathDate must be a string or null`)
     }
 
     const centuryStart = centuryStartOf(deathDate)

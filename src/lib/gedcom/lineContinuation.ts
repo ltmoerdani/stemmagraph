@@ -1,53 +1,53 @@
 /**
- * Pembaca baris import GEDCOM dengan penggabung continuation
+ * GEDCOM import line reader with a continuation joiner
  * (STG v464 unit 1b).
  *
- * Dua tag continuation melanjutkan payload struktur induknya: CONT
- * menyisipkan U+000A di antara potongan, CONC (warisan 5.x, masih
- * sah di GEDCOM 7) menyambung langsung tanpa pemisah. Baris dibaca
- * dengan toleransi EOL campur CRLF/LF/CR; CRLF dihitung satu pemisah
- * supaya tidak muncul baris kosong palsu.
+ * The two continuation tags extend the payload of their parent structure: CONT
+ * inserts U+000A between chunks, CONC (5.x legacy, still
+ * valid in GEDCOM 7) joins directly with no separator. Lines are read
+ * tolerating mixed CRLF/LF/CR; CRLF counts as one separator
+ * so no phantom empty lines appear.
  *
- * Urutan pemakaian bersama unit 1a: jalankan runCharsetGate lebih
- * dulu, lalu berikan text bersih (tanpa BOM) ke resolveLineContinuations.
- * Helper resolveAfterCharsetGate merangkai keduanya sekaligus dan
- * meneruskan reject gate apa adanya, jadi sifat fail-closed tetap
- * terjaga sampai resolusi continuation.
+ * Usage order together with unit 1a: run runCharsetGate first,
+ * then hand the clean text (no BOM) to resolveLineContinuations.
+ * The resolveAfterCharsetGate helper chains both at once and
+ * passes gate rejects through unchanged, so the fail-closed property is
+ * kept all the way to continuation resolution.
  *
- * CONT/CONC tanpa induk level-1 di atasnya dibiarkan jadi baris
- * biasa (fail-soft terdokumentasi); validasi keabsahan dokumen tetap
- * tugas import-gate. Nomor baris fisik tiap entri dicatat dari baris
- * pertama grupnya, siap dipakai pelaporan reject per baris.
+ * A CONT/CONC without a level-1 parent above it is left as a plain
+ * line (documented fail-soft); validating document legality stays
+ * the import-gate job. The physical line number of each entry is recorded from the
+ * first line of its group, ready for per-line reject reporting.
  *
- * Pemilahan LEVEL [XREF] TAG payload memakai pola yang sama dengan
- * modul preview sejenis (previewIncoming), jadi perilaku pemisahan
- * whitespace payload konsisten di seluruh jalur import.
+ * Splitting LEVEL [XREF] TAG payload follows the same pattern as
+ * similar preview modules (previewIncoming), so payload whitespace
+ * splitting behaviour is consistent across the whole import path.
  *
- * Modul PURE: tanpa import server/, store/, UI, tanpa filesystem.
+ * PURE module: no server/, store/, or UI imports, no filesystem.
  */
 import { runCharsetGate, type CharsetGateError } from './charsetGate';
 
-/** Satu baris logis GEDCOM dengan payload continuation tergabung. */
+/** One logical GEDCOM line with continuation payload joined. */
 export interface GedcomSourceLine {
-  /** Level angka dari baris awal grup. */
+  /** Numeric level from the first line of the group. */
   level: number;
-  /** Xref tanpa pembatas @, bila baris awal grup membawanya. */
+  /** Xref without the @ delimiters, when the group first line carries one. */
   xref: string | undefined;
-  /** Tag baris awal grup; CONT/CONC tergabung tidak muncul di sini. */
+  /** Tag of the group first line; joined CONT/CONC does not appear here. */
   tag: string;
-  /** Payload penuh: potongan CONT disambung U+000A, CONC tanpa pemisah. */
+  /** Full payload: CONT chunks joined with U+000A, CONC with no separator. */
   payload: string;
-  /** Nomor baris fisik (1-based) baris pertama grup. */
+  /** Physical line number (1-based) of the group's first line. */
   line: number;
 }
 
-/** LEVEL [XREF] TAG [payload]; pola identik dengan previewIncoming. */
+/** LEVEL [XREF] TAG [payload]; identical pattern to previewIncoming. */
 const LINE_RE = /^\s*(\d+)\s+(?:@([^@]+)@\s+)?([A-Za-z0-9_]+)\s*(.*)$/;
 
 /**
- * Pecah teks jadi baris fisik dengan EOL campur: CRLF dihitung satu
- * pemisah, LF dan CR tunggal masing-masing satu. Ujung berkas tanpa
- * EOL tetap menghasilkan baris terakhirnya.
+ * Splits text into physical lines with mixed EOL: CRLF counts as one
+ * separator, a lone LF and a lone CR each as one. A file end without
+ * EOL still yields its last line.
  */
 export function splitGedcomLines(text: string): string[] {
   const lines: string[] = [];
@@ -73,9 +73,9 @@ export function splitGedcomLines(text: string): string[] {
 }
 
 /**
- * Baca teks GEDCOM jadi baris logis dengan CONT/CONC tergabung ke
- * payload induk level-1 di atasnya. Baris tak terparse diabaikan;
- * CONT/CONC yatim dibiarkan sebagai baris biasa (fail-soft).
+ * Reads GEDCOM text into logical lines with CONT/CONC joined into
+ * the level-1 parent payload above it. Unparsable lines are ignored;
+ * orphan CONT/CONC are left as plain lines (fail-soft).
  */
 export function resolveLineContinuations(text: string): GedcomSourceLine[] {
   const result: GedcomSourceLine[] = [];
@@ -95,8 +95,8 @@ export function resolveLineContinuations(text: string): GedcomSourceLine[] {
           tag === 'CONT' ? parent.payload + '\n' + payload : parent.payload + payload;
         continue;
       }
-      // Yatim: jatuh ke jalur baris biasa di bawah supaya tetap
-      // terlihat oleh pemeriksa hilir, bukan hilang diam-diam.
+      // Orphan: falls through to the plain-line path below so it stays
+      // visible to downstream checkers instead of vanishing silently.
     }
     for (let lv = lastAtLevel.length - 1; lv >= level; lv--) {
       lastAtLevel[lv] = undefined;
@@ -108,13 +108,13 @@ export function resolveLineContinuations(text: string): GedcomSourceLine[] {
   return result;
 }
 
-/** Jalur penuh unit 1a + 1b: gate lolos, baris continuation tergabung. */
+/** Full unit 1a + 1b path: gate passes, continuation lines are joined. */
 export interface ContinuationPipelineOk {
   ok: true;
   lines: GedcomSourceLine[];
 }
 
-/** Gate menolak: daftar error offset byte diteruskan tanpa resolusi. */
+/** Gate rejects: the byte offset error list is passed through without resolution. */
 export interface ContinuationPipelineReject {
   ok: false;
   errors: CharsetGateError[];
@@ -125,9 +125,9 @@ export type ContinuationPipelineResult =
   | ContinuationPipelineReject;
 
 /**
- * Rangkai runCharsetGate (unit 1a) dengan resolusi continuation: BOM
- * ter-strip di gate, payload bersih masuk pembaca baris. Reject gate
- * diteruskan apa adanya, fail-closed.
+ * Chains runCharsetGate (unit 1a) with continuation resolution: the BOM
+ * is stripped at the gate, the clean payload enters the line reader. Gate
+ * rejects are passed through unchanged, fail-closed.
  */
 export function resolveAfterCharsetGate(payload: string): ContinuationPipelineResult {
   const gate = runCharsetGate(payload);

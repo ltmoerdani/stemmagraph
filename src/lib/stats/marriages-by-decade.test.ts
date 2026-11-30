@@ -9,7 +9,7 @@ function rec(familyId: string, marriageDate: string | null): MarriageRecord {
 }
 
 describe('computeMarriagesByDecades', () => {
-  it('distribusi dasar multi dekade urut ASC', () => {
+  it('basic multi-decade distribution sorted ASC', () => {
     const result = computeMarriagesByDecades([
       rec('F1', '1972-05-10'),
       rec('F2', '1954-01-02'),
@@ -25,7 +25,7 @@ describe('computeMarriagesByDecades', () => {
     expect(result.undated).toBe(0)
   })
 
-  it('urutan input diacak menghasilkan output identik', () => {
+  it('shuffled input order yields identical output', () => {
     const base = [
       rec('F1', '1950-01-01'),
       rec('F2', '1988-08-08'),
@@ -45,7 +45,7 @@ describe('computeMarriagesByDecades', () => {
     )
   })
 
-  it('dekade tunggal', () => {
+  it('single decade', () => {
     const result = computeMarriagesByDecades([
       rec('F1', '1941-02-03'),
       rec('F2', '1945-06-07'),
@@ -55,12 +55,12 @@ describe('computeMarriagesByDecades', () => {
     expect(result.total).toBe(3)
   })
 
-  it('input kosong menghasilkan decades kosong total 0 undated 0', () => {
+  it('empty input yields empty decades, total 0, undated 0', () => {
     const result = computeMarriagesByDecades([])
     expect(result).toEqual({ decades: [], total: 0, undated: 0 })
   })
 
-  it('semua null menghasilkan decades kosong total 0 undated N', () => {
+  it('all null yields empty decades, total 0, undated N', () => {
     const result = computeMarriagesByDecades([
       rec('F1', null),
       rec('F2', null),
@@ -69,7 +69,7 @@ describe('computeMarriagesByDecades', () => {
     expect(result).toEqual({ decades: [], total: 0, undated: 3 })
   })
 
-  it('batas dekade 1969 masuk 1960s dan 1970 masuk 1970s', () => {
+  it('decade boundary 1969 enters 1960s and 1970 enters 1970s', () => {
     const result = computeMarriagesByDecades([
       rec('F1', '1969-12-31'),
       rec('F2', '1970-01-01'),
@@ -80,7 +80,7 @@ describe('computeMarriagesByDecades', () => {
     ])
   })
 
-  it('mixed null dan dated', () => {
+  it('mixed null and dated', () => {
     const result = computeMarriagesByDecades([
       rec('F1', null),
       rec('F2', '1935-04-04'),
@@ -92,7 +92,7 @@ describe('computeMarriagesByDecades', () => {
     expect(result.undated).toBe(2)
   })
 
-  it('familyId duplikat tetap dihitung dua kali', () => {
+  it('duplicate familyId still counted twice', () => {
     const result = computeMarriagesByDecades([
       rec('F1', '1955-01-01'),
       rec('F1', '1957-02-02'),
@@ -101,7 +101,7 @@ describe('computeMarriagesByDecades', () => {
     expect(result.total).toBe(2)
   })
 
-  it('total tepat sebagai jumlah count semua dekade', () => {
+  it('total exactly the sum of counts across all decades', () => {
     const result = computeMarriagesByDecades([
       rec('F1', '1901-01-01'),
       rec('F2', '1949-06-06'),
@@ -112,7 +112,7 @@ describe('computeMarriagesByDecades', () => {
     expect(result.total).toBe(4)
   })
 
-  it('dekade tanpa pernikahan tidak muncul di output', () => {
+  it('decades without a marriage do not appear in the output', () => {
     const result = computeMarriagesByDecades([
       rec('F1', '1910-02-02'),
       rec('F2', '1970-08-09'),
@@ -123,13 +123,13 @@ describe('computeMarriagesByDecades', () => {
     ])
   })
 
-  it('label decade string dengan sufiks s', () => {
+  it('decade label is a string with the s suffix', () => {
     const result = computeMarriagesByDecades([rec('F1', '1983-04-05')])
     expect(result.decades[0]?.decade).toBe('1980s')
     expect(typeof result.decades[0]?.decade).toBe('string')
   })
 
-  it('input bukan array throw dengan prefiks', () => {
+  it('non-array input throws with a prefix', () => {
     expect(() => computeMarriagesByDecades('bukan array')).toThrowError(
       /marriages-by-decade/,
     )
@@ -141,10 +141,10 @@ describe('computeMarriagesByDecades', () => {
     )
   })
 
-  it('entri bukan objek throw ber-index', () => {
+  it('non-object entry throws with index', () => {
     const input = [rec('F1', '1950-01-01'), 42]
     expect(() => computeMarriagesByDecades(input)).toThrowError(
-      /marriages-by-decade: entri index 1 bukan objek/,
+      /marriages-by-decade: entry at index 1 is not an object/,
     )
     expect(() => computeMarriagesByDecades([null])).toThrowError(
       /marriages-by-decade/,
@@ -154,27 +154,27 @@ describe('computeMarriagesByDecades', () => {
     )
   })
 
-  it('familyId bukan string throw ber-index', () => {
+  it('a non-string familyId throws with index', () => {
     const input = [
       rec('F1', '1950-01-01'),
       { familyId: 7, marriageDate: null },
     ]
     expect(() => computeMarriagesByDecades(input)).toThrowError(
-      /marriages-by-decade: entri index 1 familyId harus string/,
+      /marriages-by-decade: entry at index 1 familyId must be a string/,
     )
   })
 
-  it('familyId string kosong throw ber-index', () => {
+  it('empty familyId string throws with index', () => {
     const input = [rec('', '1950-01-01')]
     expect(() => computeMarriagesByDecades(input)).toThrowError(
-      /marriages-by-decade: entri index 0 familyId tidak boleh string kosong/,
+      /marriages-by-decade: entry at index 0 familyId must not be an empty string/,
     )
   })
 
-  it('marriageDate tipe salah throw ber-index', () => {
+  it('a wrong-typed marriageDate throws with the index', () => {
     expect(() =>
       computeMarriagesByDecades([{ familyId: 'F1', marriageDate: 19500101 }]),
-    ).toThrowError(/marriages-by-decade: entri index 0/)
+    ).toThrowError(/marriages-by-decade: entry at index 0/)
     expect(() =>
       computeMarriagesByDecades([{ familyId: 'F1', marriageDate: {} }]),
     ).toThrowError(/marriages-by-decade/)
@@ -183,31 +183,31 @@ describe('computeMarriagesByDecades', () => {
     ).toThrowError(/marriages-by-decade/)
   })
 
-  it('format salah abc dan 1970-1-1 throw', () => {
+  it('a wrong format abc and 1970-1-1 throw', () => {
     expect(() => computeMarriagesByDecades([rec('F1', 'abc')])).toThrowError(
-      /marriages-by-decade: entri index 0 marriageDate format bukan YYYY-MM-DD/,
+      /marriages-by-decade: entry at index 0 marriageDate format is not YYYY-MM-DD/,
     )
     expect(() => computeMarriagesByDecades([rec('F1', '1970-1-1')])).toThrowError(
-      /marriages-by-decade: entri index 0 marriageDate format bukan YYYY-MM-DD/,
+      /marriages-by-decade: entry at index 0 marriageDate format is not YYYY-MM-DD/,
     )
   })
 
-  it('bulan 00 dan 13 throw', () => {
+  it('month 00 and 13 throw', () => {
     expect(() => computeMarriagesByDecades([rec('F1', '1970-00-10')])).toThrowError(
-      /marriages-by-decade: entri index 0 marriageDate bulan di luar 1 sampai 12/,
+      /marriages-by-decade: entry at index 0 marriageDate month out of range 1..12/,
     )
     expect(() => computeMarriagesByDecades([rec('F1', '1970-13-10')])).toThrowError(
-      /marriages-by-decade: entri index 0 marriageDate bulan di luar 1 sampai 12/,
+      /marriages-by-decade: entry at index 0 marriageDate month out of range 1..12/,
     )
   })
 
   it('30 Feb throw', () => {
     expect(() => computeMarriagesByDecades([rec('F1', '2024-02-30')])).toThrowError(
-      /marriages-by-decade: entri index 0 marriageDate bukan tanggal kalender valid/,
+      /marriages-by-decade: entry at index 0 marriageDate is not a valid calendar date/,
     )
   })
 
-  it('29 Feb kabisat valid dan non-kabisat throw', () => {
+  it('29 Feb in a leap year valid, in a non leap year throws', () => {
     const ok = computeMarriagesByDecades([rec('F1', '2024-02-29')])
     expect(ok.decades).toEqual([{ decade: '2020s', count: 1 }])
 
@@ -222,7 +222,7 @@ describe('computeMarriagesByDecades', () => {
     )
   })
 
-  it('pesan error selalu memuat prefiks marriages-by-decade', () => {
+  it('error messages always carry the marriages-by-decade prefix', () => {
     const samples = [
       () => computeMarriagesByDecades(123),
       () => computeMarriagesByDecades([true]),

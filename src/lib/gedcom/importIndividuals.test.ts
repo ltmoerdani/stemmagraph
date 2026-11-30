@@ -1,7 +1,7 @@
-// Test importIndividuals (S1F5-A): kasus inti urai INDI, termasuk
-// round-trip nyata exportGedcom70 lalu importIndividuals. Kasus sanitasi
-// tanggal/place detail sudah diuji di parseEventDate.test.ts dan
-// placePayload.test.ts; di sini cukup wiring level lib.
+// importIndividuals test (S1F5-A): core INDI parse cases, including a real
+// round trip through exportGedcom70 then importIndividuals. Sanitization cases
+// date/place details are already tested in parseEventDate.test.ts and
+// placePayload.test.ts; here lib-level wiring is enough.
 
 import { describe, expect, it } from 'vitest'
 import { importIndividuals } from './importIndividuals'

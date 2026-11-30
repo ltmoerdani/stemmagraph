@@ -1,9 +1,10 @@
 /**
- * Test enforcement tiga level RESN (GOAL v423 AC2e).
+ * Tests for three-level RESN enforcement (GOAL v423 AC2e).
  *
- * Kontrak test PM: toStrictEqual (bukan toEqual), baseline structuredClone,
- * guard deepFreeze (Object.freeze shallow). Kasus mengikuti kontrak AC2e
- * GOAL plus kontrak evidence Gramps (merge paling membatasi, fail-closed).
+ * PM test contract: toStrictEqual (not toEqual), structuredClone baseline,
+ * deepFreeze guard (Object.freeze is shallow). Cases follow the GOAL AC2e
+ * contract plus the Gramps evidence contract (most restrictive merge,
+ * fail-closed).
  */
 
 import { describe, expect, it } from 'vitest'
@@ -21,7 +22,7 @@ function deepFreeze<T>(value: T): T {
   return value
 }
 
-/** Jalankan enforcement pada input beku, assert input tak berubah. */
+/** Run enforcement on frozen input, assert the input is unchanged. */
 function frozen(verbatim: string | null) {
   const baseline = verbatim === null ? null : structuredClone(verbatim)
   const input = deepFreeze({ resnVerbatim: verbatim })
@@ -31,40 +32,40 @@ function frozen(verbatim: string | null) {
 }
 
 describe('resolveResnEnforcement', () => {
-  it('kasus 1: komposit LOCKED plus PRIVACY = hidden true locked true (paling membatasi menang)', () => {
+  it('case 1: composite LOCKED plus PRIVACY = hidden true locked true (most restrictive wins)', () => {
     const result = frozen('LOCKED,PRIVACY')
     expect(result).toStrictEqual({ hidden: true, locked: true })
   })
 
-  it('kasus 2: verbatim token tak dikenal = paling membatasi fail-closed', () => {
+  it('case 2: an unknown token verbatim = the most restrictive fail-closed', () => {
     const result = frozen('SUPERSECRET')
     expect(result).toStrictEqual({ hidden: true, locked: true })
     expect(isResnHidden({ resnVerbatim: 'SUPERSECRET' })).toBe(true)
     expect(isResnLocked({ resnVerbatim: 'SUPERSECRET' })).toBe(true)
   })
 
-  it('kasus 3: null, undefined, kosong, whitespace = baseline utuh', () => {
+  it('case 3: null, undefined, empty, whitespace = baseline intact', () => {
     expect(resolveResnEnforcement({ resnVerbatim: null })).toStrictEqual({ hidden: false, locked: false })
     expect(resolveResnEnforcement({ resnVerbatim: undefined })).toStrictEqual({ hidden: false, locked: false })
     expect(resolveResnEnforcement({ resnVerbatim: '' })).toStrictEqual({ hidden: false, locked: false })
     expect(resolveResnEnforcement({ resnVerbatim: '   ' })).toStrictEqual({ hidden: false, locked: false })
   })
 
-  it('kasus 4: axis mutasi LOCKED menolak (isResnLocked true), CONFIDENTIAL tidak', () => {
+  it('case 4: LOCKED rejects on the mutation axis (isResnLocked true), CONFIDENTIAL does not', () => {
     expect(isResnLocked({ resnVerbatim: 'LOCKED' })).toBe(true)
     expect(isResnLocked({ resnVerbatim: 'CONFIDENTIAL' })).toBe(false)
     expect(isResnLocked({ resnVerbatim: 'PRIVACY' })).toBe(false)
     expect(isResnLocked({ resnVerbatim: null })).toBe(false)
   })
 
-  it('kasus 5: axis baca CONFIDENTIAL disembunyikan (isResnHidden true), PRIVACY tidak', () => {
+  it('case 5: CONFIDENTIAL is hidden on the read axis (isResnHidden true), PRIVACY is not', () => {
     expect(isResnHidden({ resnVerbatim: 'CONFIDENTIAL' })).toBe(true)
     expect(isResnHidden({ resnVerbatim: 'LOCKED' })).toBe(true)
     expect(isResnHidden({ resnVerbatim: 'PRIVACY' })).toBe(false)
     expect(isResnHidden({ resnVerbatim: null })).toBe(false)
   })
 
-  it('kasus 6: enforcement konsisten dengan resolver komposit AC1 untuk tiap kombinasi', () => {
+  it('case 6: enforcement is consistent with the AC1 composite resolver for every combination', () => {
     const combos = ['CONFIDENTIAL', 'PRIVACY', 'LOCKED', 'CONFIDENTIAL,PRIVACY', 'CONFIDENTIAL, LOCKED', 'LOCKED,PRIVACY', 'CONFIDENTIAL,PRIVACY,LOCKED']
     for (const raw of combos) {
       const expected = resolveResnComposite(parseResnList(raw))
@@ -72,12 +73,12 @@ describe('resolveResnEnforcement', () => {
     }
   })
 
-  it('kasus 7: campuran dikenal dan tak dikenal tetap fail-closed paling membatasi', () => {
+  it('case 7: a mix of known and unknown stays fail-closed, most restrictive', () => {
     const result = frozen('LOCKED,WEIRD_TOKEN')
     expect(result).toStrictEqual({ hidden: true, locked: true })
   })
 
-  it('kasus 8: parse toleran case lowercase locked tetap dikenali', () => {
+  it('case 8: case-tolerant parse still recognizes lowercase locked', () => {
     const result = frozen('locked')
     expect(result).toStrictEqual({ hidden: true, locked: true })
   })

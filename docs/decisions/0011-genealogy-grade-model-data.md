@@ -1,76 +1,76 @@
-# ADR 0011: Model data genealogi-grade
+# ADR 0011: Genealogy-grade data model
 
 ## Status
 
-Proposed (draft S1, 11 September 2026). Disetujui Pak untuk fase draft (GO 10 Sep 2026 "approve semaunya", eksekusi berfase). Belum Accepted: cutover menunggu rehearsal migrasi di dump data dan QA terpisah.
+Proposed (draft S1, 11 September 2026). Approved by Pak for the draft phase (GO 10 Sep 2026 "approve as you see fit", phased execution). Not yet Accepted: cutover waits for a migration rehearsal on the data dump and a separate QA.
 
 ## Context
 
-GAP #1 visi Stemmagraph: model data belum genealogi-grade. Kondisi `prisma/schema.prisma` hari ini:
+GAP #1 of the Stemmagraph vision: the data model is not genealogy-grade yet. The current state of `prisma/schema.prisma`:
 
-- `FamilyMember.birthDate` dan `deathDate` bertipe `String` bebas. Tidak ada cara membedakan "12 Mar 1945", "sekitar 1945", "sebelum 1950", atau tanggal yang hanya diketahui tahunnya. Kalkulator kekerabatan dan export GEDCOM harus menebak.
-- `gender` adalah `String @default("male")`. Nilai lain tidak terkontrol, `unknown` tidak ada, dan default ke "male" adalah bias data.
-- Tempat adalah teks bebas (`birthPlace`, `currentLocation`). Tidak ada entitas Place, jadi tidak bisa dinormalisasi, di-share, atau dipetakan antar anggota yang lahir di tempat yang sama.
-- Tidak ada Source dan Citation. Silsilah tanpa sumber hanyalah rumor yang rapi.
-- Multi-pasangan hanya tersirat lewat `maritalStatus` dan baris `FamilyRelationship`; tidak ada pasangan pernikahan yang eksplisit dengan tanggal dan tempat pernikahan.
+- `FamilyMember.birthDate` and `deathDate` are free-form `String`. There is no way to distinguish "12 Mar 1945", "around 1945", "before 1950", or a date only known by its year. The kekerabatan (kinship) calculator and the GEDCOM export have to guess.
+- `gender` is `String @default("male")`. Other values are uncontrolled, `unknown` does not exist, and defaulting to "male" is data bias.
+- Place is free text (`birthPlace`, `currentLocation`). There is no Place entity, so places cannot be normalised, shared, or mapped between members born at the same place.
+- There is no Source and Citation. Silsilah (genealogy) without sources is only a tidy rumour.
+- Multiple partners are only implied through `maritalStatus` and `FamilyRelationship` rows; there is no explicit marriage partnership with a marriage date and place.
 
-Akibatnya empat fitur visi tertahan: consent flow penuh, marga dan multi-pasangan, kalkulator kekerabatan yang benar, dan presisi import GEDCOM. Gate T0-T1 visi sudah 2 dari 4; dua sisanya diblokir model data ini.
+As a result four vision features are held back: the full consent flow, marga (clan name) and multi-partnership, a correct kekerabatan (kinship) calculator, and GEDCOM import precision. The T0-T1 vision gates are already 2 of 4; the remaining two are blocked by this data model.
 
 ## Decision
 
-Lima keputusan desain (add-only, tanpa menghapus atau mengubah kolom existing pada fase ini):
+Five design decisions (add-only, without deleting or changing existing columns in this phase):
 
-1. **Tanggal bertipe.** Setiap tanggal kejadian hidup disimpan sebagai komposit: `dateKind` (`EXACT | ABOUT | BEFORE | AFTER | RANGE`), `year`/`month`/`day` sebagai `Int?`, `yearEnd`/`monthEnd`/`dayEnd` untuk RANGE, plus `originalDateString` yang menyimpan tulisan asli sumber. Aturan kebenaran: persisi yang disimpan tidak pernah lebih tegas daripada sumbernya.
-2. **Gender terkontrol.** Enum `MALE | FEMALE | UNKNOWN | OTHER`, tanpa default yang memihak. Nilai lama "male"/"female" dimigrasi berkala; nilai tak dikenal menjadi `UNKNOWN`.
-3. **Place sebagai entitas.** `Place` dengan nama tampil, nama ternormalisasi untuk pencocokan, dan tempat opsional untuk koordinat. Kolom teks existing (`birthPlace` dll.) tetap ada sebagai teks; entitas Place dirujuk dari kejadian hidup baru.
-4. **Source dan Citation.** `Source` adalah sumber dokumen (buku, arsip, akta, URL arsip digital). `Citation` merujuk satu Source dengan kualifier (halaman, nomor akta) dan transkripsi opsional. Kejadian hidup merujuk Citation, bukan langsung Source.
-5. **Multi-pasangan eksplisit.** Pernikahan menjadi `LifeEvent` bertipe `MARRIAGE` yang mengaitkan dua anggota, plus `FamilyRelationship` bertipe pasangan tetap jadi tulang punggung graf. Cerai (`DIVORCE`) dan pasangan tanpa pernikahan (`PARTNER`) jadi tipe kejadian/relasi tersendiri.
+1. **Typed dates.** Every life event date is stored as a composite: `dateKind` (`EXACT | ABOUT | BEFORE | AFTER | RANGE`), `year`/`month`/`day` as `Int?`, `yearEnd`/`monthEnd`/`dayEnd` for RANGE, plus `originalDateString` that stores the source's original wording. Truth rule: the stored precision is never firmer than its source.
+2. **Controlled gender.** Enum `MALE | FEMALE | UNKNOWN | OTHER`, without a sided default. Legacy values "male"/"female" are migrated in batches; unknown values become `UNKNOWN`.
+3. **Place as an entity.** `Place` with a display name, a normalised name for matching, and an optional place for coordinates. The existing text columns (`birthPlace` etc.) stay as text; the Place entity is referenced from new life events.
+4. **Source and Citation.** `Source` is a document source (book, archive, certificate, digital archive URL). `Citation` points to one Source with qualifiers (page, certificate number) and an optional transcription. Life events point to a Citation, not directly to a Source.
+5. **Explicit multi-partnership.** Marriage becomes a `LifeEvent` of type `MARRIAGE` linking two members, plus `FamilyRelationship` of type partner stays the backbone of the graph. Divorce (`DIVORCE`) and partnership without marriage (`PARTNER`) become their own event/relation types.
 
-Skema lengkap ada di `prisma/schema-genealogy-draft.prisma` (DRAFT, tidak dimuat generator; lihat kepala berkas). Model `LifeEvent` meliputi `BIRTH | DEATH | MARRIAGE | DIVORCE | PARTNERSHIP | ADOPTION | CENSUS | IMMIGRATION | EMMIGRATION | BURIAL | BAPTISM | OCCUPATION | RESIDENCE | OTHER`.
+The full schema is in `prisma/schema-genealogy-draft.prisma` (DRAFT, not loaded by the generator; see the file header). The `LifeEvent` model covers `BIRTH | DEATH | MARRIAGE | DIVORCE | PARTNERSHIP | ADOPTION | CENSUS | IMMIGRATION | EMMIGRATION | BURIAL | BAPTISM | OCCUPATION | RESIDENCE | OTHER`.
 
-## Pemetaan GEDCOM 7
+## GEDCOM 7 Mapping
 
-| GEDCOM 7 | Target skema draft | Catatan |
+| GEDCOM 7 | Draft schema target | Notes |
 |---|---|---|
-| `INDI.SEX` | `PersonDraft.gender` (enum Gender) | `U` dan kosong menjadi `UNKNOWN` |
-| `INDI.BIRT.DATE` | `LifeEvent(BIRTH).date*` | `ABT` ke ABOUT, `BEF` ke BEFORE, `AFT` ke AFTER, `FROM/TO` ke RANGE |
-| `INDI.DEAT.DATE` | `LifeEvent(DEATH)` | sama seperti atas |
+| `INDI.SEX` | `PersonDraft.gender` (enum Gender) | `U` and empty become `UNKNOWN` |
+| `INDI.BIRT.DATE` | `LifeEvent(BIRTH).date*` | `ABT` to ABOUT, `BEF` to BEFORE, `AFT` to AFTER, `FROM/TO` to RANGE |
+| `INDI.DEAT.DATE` | `LifeEvent(DEATH)` | same as above |
 | `INDI.CHR`, `INDI.BAPM` | `LifeEvent(BAPTISM)` | |
 | `INDI.BURI` | `LifeEvent(BURIAL)` | |
-| `INDI.OCCU` | `LifeEvent(OCCUPATION)` | nilai ke dalam `detail` |
+| `INDI.OCCU` | `LifeEvent(OCCUPATION)` | value into `detail` |
 | `INDI.RESI` | `LifeEvent(RESIDENCE)` | |
-| `FAM.MARR` | `LifeEvent(MARRIAGE)` mengaitkan HUSB+WIFE | `DIV` ke `DIVORCE` |
-| `FAM` tanpa `MARR` (HUSB/WIFE ada) | `FamilyRelationship` pasangan + opsional `PARTNERSHIP` | pasangan tanpa tanggal pernikahan tetap eksplisit |
-| `INDI.FAMC` / `INDI.FAMS` | relasi anak-anak existing (`FamilyRelationship` anak) | tidak berubah |
-| `INDI.BIRT.PLAC` | `LifeEvent.placeId` ke `Place` | nama tampil dari `PLAC`, ternormalisasi untuk pencocokan |
-| `INDI.SOUR` | `Citation` ke `Source` | `PAGE` ke kualifier, `NOTE`/`DATA.TEXT` ke transkripsi |
-| `INDI.NOTE` (tanpa SOUR) | `LifeEvent.notes` / anggota | teks bebas tetap teks bebas |
-| Tanggal tak terurai | `originalDateString` + `dateKind=ABOUT` | aturan kejujuran: jangan mengarang presisi |
+| `FAM.MARR` | `LifeEvent(MARRIAGE)` linking HUSB+WIFE | `DIV` to `DIVORCE` |
+| `FAM` without `MARR` (HUSB/WIFE present) | `FamilyRelationship` partner + optional `PARTNERSHIP` | a partnership without a marriage date stays explicit |
+| `INDI.FAMC` / `INDI.FAMS` | existing child relations (`FamilyRelationship` child) | unchanged |
+| `INDI.BIRT.PLAC` | `LifeEvent.placeId` to `Place` | display name from `PLAC`, normalised for matching |
+| `INDI.SOUR` | `Citation` to `Source` | `PAGE` to qualifier, `NOTE`/`DATA.TEXT` to transcription |
+| `INDI.NOTE` (without SOUR) | `LifeEvent.notes` / member | free text stays free text |
+| Unparsed date | `originalDateString` + `dateKind=ABOUT` | honesty rule: do not invent precision |
 
-## Cutover (v384, kontrak fase akhir GAP 0.6)
+## Cutover (v384, final phase contract of GAP 0.6)
 
-Status cutover agregasi by-century ke sumber LifeEvent, sesuai pola expand-contract (engine sama, tanpa pergantian database):
+Cutover status of by-century aggregation to the LifeEvent source, following the expand-contract pattern (same engine, without a database swap):
 
-1. **Tahapan.** expand (schema add-only, tuntas v380) lalu backfill (skrip idempoten add-only, lihat butir 4) lalu dual-write dan dual-read (tuntas v380, terverifikasi modul event-entity-parity) lalu flip baca (v383, empat route by-century dilayani dari LifeEvent) lalu contract (drop kolom legacy, DI LUAR v384, gerbang di butir 3).
-2. **Saklar dan rollback.** Sumber baca dipilih env `STATS_READ_SOURCE` (`entity` | `legacy`, default `entity`) di server; `legacy` menjalankan compute legacy existing atas rekaman yang dipetakan dari baris LifeEvent yang sama. Rollback instan tanpa redeploy: restart dengan env `legacy`. Nilai env tidak dikenal jatuh ke default.
-3. **Kriteria flip dan retensi (pemilik keputusan: Pak).** Flip permanen (menghapus jalur legacy) hanya setelah mismatch paritas dekat nol stabil minimal 3 hari berjalan (observasi operasional milik Pak, bukti harness shadow-read paritas); jalur baca lama read-only dipertahankan minimal satu siklus backup penuh + satu minggu kerja pasca-flip sebelum contract/drop kolom String legacy. Status ADR tetap Proposed sampai rehearsal migrasi di dump data lulus QA.
-4. **Backfill batched resumable.** Perencana backfill (backfillPlan.ts untuk BIRTH/DEATH, backfillFamilyPlan.ts untuk MARRIAGE/DIVORCE) murni menghasilkan actions idempoten: member/event yang sudah ada di-skip (`already-exists`), sumber kosong di-skip tanpa mengarang (`empty-source`), sehingga skrip eksekutor aman dijalankan ulang (resume) per chunk sumber tanpa transaksi panjang yang menghambat DDL; rate limit eksekusi ditentukan skrip eksekutor di lingkungan yang menjalankannya.
-5. **Alat verifikasi.** Harness shadow-read paritas (shadow-read-parity.ts) menjalankan compute legacy vs compute entity atas data sama dan menghasilkan laporan diff deterministik ber-fingerprint sha256; fingerprint menjadi penanda rekam jejak paritas per pemeriksaan.
+1. **Stages.** expand (add-only schema, completed in v380) then backfill (idempotent add-only script, see item 4) then dual-write and dual-read (completed in v380, verified by the event-entity-parity module) then read flip (v383, four by-century routes served from LifeEvent) then contract (drop legacy columns, OUTSIDE v384, gated in item 3).
+2. **Switch and rollback.** The read source is selected by the `STATS_READ_SOURCE` env (`entity` | `legacy`, default `entity`) on the server; `legacy` runs the existing legacy compute over records mapped from the same LifeEvent rows. Instant rollback without redeploy: restart with the `legacy` env. Unknown env values fall back to the default.
+3. **Flip criteria and retention (owner of the decision: Pak).** A permanent flip (removing the legacy path) only after the parity mismatch is near zero and stable for at least 3 running days (operational observation owned by Pak, evidence from the shadow-read parity harness); the old read path is kept read-only for at least one full backup cycle plus one working week after the flip before contract/drop of the legacy String columns. The ADR status stays Proposed until the migration rehearsal on the data dump passes QA.
+4. **Batched resumable backfill.** The backfill planners (backfillPlan.ts for BIRTH/DEATH, backfillFamilyPlan.ts for MARRIAGE/DIVORCE) purely produce idempotent actions: members/events that already exist are skipped (`already-exists`), empty sources are skipped without inventing data (`empty-source`), so the executor script is safe to run again (resume) per source chunk without long transactions that block DDL; the execution rate limit is decided by the executor script in the environment that runs it.
+5. **Verification tools.** The shadow-read parity harness (shadow-read-parity.ts) runs legacy compute vs entity compute over the same data and produces a deterministic diff report with a sha256 fingerprint; the fingerprint marks the parity track record per check.
 
-## Strategi migrasi bertahap
+## Phased Migration Strategy
 
-- **Fase 1 (draft ini):** berkas skema draft terpisah, nol sentuhan ke `schema.prisma`, nol migrasi database. Kode existing tidak dapat rusak.
-- **Fase 2 (menyusul):** gabung add-only ke `schema.prisma`, migrasi Prisma add-only (tabel baru + kolom nullable), backfill skrip: parse `birthDate`/`deathDate` teks menjadi `LifeEvent` dengan `originalDateString` terjaga, gender lama dipetakan ke enum.
-- **Fase 3 (cutover):** hanya setelah rehearsal lulus: restore dump produksi ke database staging, jalankan migrasi penuh, rekonsiliasi hitung baris (anggota vs kejadian BIRTH/DEATH) dan spot-check 20 baris acak, ukur durasi. Temuan rehearsal jadi prasyarat keputusan cutover (keputusan terpisah, ke Pak).
-- **Rollback:** fase 1 dan 2 memundurkan bersih (tabel/kolom baru dihapus); fase 3 butuh jendela dan backup pra-migrasi.
+- **Phase 1 (this draft):** a separate draft schema file, zero touches to `schema.prisma`, zero database migrations. Existing code cannot break.
+- **Phase 2 (following):** merge add-only into `schema.prisma`, add-only Prisma migrations (new tables + nullable columns), backfill script: parse the text `birthDate`/`deathDate` into `LifeEvent` while keeping `originalDateString`, legacy gender mapped to the enum.
+- **Phase 3 (cutover):** only after the rehearsal passes: restore the production dump into a staging database, run the full migration, reconcile row counts (members vs BIRTH/DEATH events) and spot-check 20 random rows, measure duration. Rehearsal findings become prerequisites for the cutover decision (separate decision, to Pak).
+- **Rollback:** phases 1 and 2 revert cleanly (new tables/columns are dropped); phase 3 needs a window and a pre-migration backup.
 
-## Konsekuensi
+## Consequences
 
-- Kebenaran genealogis jadi bisa diekspresikan: "lahir sekitar 1945, tercatat di akta no. 88, lihat arsip X".
-- Kalkulator kekerabatan dan export GEDCOM berhenti menebak; import GEDCOM 7 punya rumah yang jujur untuk setiap klaim.
-- Biaya: satu lapisan model baru dan backfill yang harus diuji; itulah sebabnya fase 3 digerbangi rehearsal, bukan kepercayaan.
-- Risiko utama: date parse backfill salah presisi. Mitigasi: `originalDateString` tidak pernah ditimpa, parse boleh gagal ke `ABOUT` tanpa kehilangan data.
+- Genealogical truth becomes expressible: "born around 1945, recorded in certificate no. 88, see archive X".
+- The kekerabatan (kinship) calculator and the GEDCOM export stop guessing; GEDCOM 7 import has an honest home for every claim.
+- Cost: one new model layer and a backfill that must be tested; that is why phase 3 is gated by a rehearsal, not by trust.
+- Main risk: the date parse backfill has the wrong precision. Mitigation: `originalDateString` is never overwritten, the parse may fail to `ABOUT` without losing data.
 
-## Next steps (di luar draft ini)
+## Next Steps (outside this draft)
 
-Parser tanggal teks (lib murni beruji), migrasi fase 2, rencana rehearsal terinci dengan dump asli.
+Text date parser (tested pure lib), phase 2 migration, detailed rehearsal plan with the real dump.

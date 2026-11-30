@@ -1,84 +1,84 @@
-// Perencana backfill place, murni tanpa DB (ADR 0011 keputusan 3 fase 2,
-// item S1F2-C, saudara S1F2-B untuk tanggal). Skrip scripts/backfill-places.ts
-// membaca LifeEvent anggota satu treeId beserta teks place legacy dari
-// FamilyMember.birthPlace, lalu menyerahkan keputusan ke modul ini: place
-// mana yang perlu dibuat, event mana yang di-link, dan event mana yang
-// di-skip beserta alasannya. Modul ini TIDAK mengakses database, file, atau
-// environment sehingga aman dijalankan ulang dan mudah diuji.
+// Place backfill planner, pure with no DB (ADR 0011 decision 3 phase 2,
+// item S1F2-C, sibling of S1F2-B for dates). The script scripts/backfill-places.ts
+// reads the LifeEvents of members of one treeId together with legacy place text from
+// FamilyMember.birthPlace, then hands the decision to this module: which
+// places must be created, which events are linked, and which events
+// are skipped along with the reason. This module does NOT touch the database,
+// files, or the environment, so it is safe to re-run and easy to test.
 //
-// Aturan rencana per event:
-//   1. Event sudah punya placeId terisi -> skip 'already-linked'
-//      (inilah kunci idempotensi antar-run).
-//   2. Teks place kosong/null/whitespace -> skip 'empty-place'
-//      (jangan mengarang nama tempat).
-//   3. Selain itu -> link ke place berkunci normalizedName per treeId.
-//      Bila kunci belum ada (baik di daftar place existing maupun di
-//      rencana ini sendiri), place baru dijadwalkan lewat createPlaces.
+// Plan rules per event:
+//   1. The event already has a filled placeId -> skip 'already-linked'
+//      (this is the key to idempotency across runs).
+//   2. Place text empty/null/whitespace -> skip 'empty-place'
+//      (never invent a place name).
+//   3. Otherwise -> link to a place keyed by normalizedName per treeId.
+//      When the key does not exist yet (neither in the existing place list nor in
+//      this plan itself), a new place is scheduled through createPlaces.
 //
-// displayName adalah ejaan sumber setelah whitespace dirapikan (trim dan
-// collapse beruntun menjadi satu spasi) sehingga kapital asli tetap tampil;
-// normalizedName adalah versi lowercase dari displayName dan dipakai sebagai
-// kunci dedupe per treeId, mengikuti @unique([treeId, normalizedName]) pada
-// model Place. currentLocation TIDAK termasuk scope item ini.
+// displayName is the source spelling after whitespace is tidied (trim and
+// collapse runs into a single space) so the original capitalization still shows;
+// normalizedName is the lowercase version of displayName and is used as the
+// dedupe key per treeId, following @unique([treeId, normalizedName]) on the
+// Place model. currentLocation is NOT in the scope of this item.
 
-/** Rapikan whitespace: trim lalu collapse beruntun menjadi satu spasi, kapital dibiarkan. */
+/** Tidies whitespace: trim then collapse runs into a single space, capitalization left alone. */
 export function collapsePlaceWhitespace(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ')
 }
 
 /**
- * Normalisasi nama place untuk kunci pembanding: trim, collapse whitespace
- * beruntun menjadi satu spasi, lalu lowercase. Teks asli tetap dipertahankan
- * pemanggil untuk display (lihat collapsePlaceWhitespace dan hasil plan).
- * Null, undefined, atau teks kosong menghasilkan string kosong tanpa melempar.
+ * Normalizes a place name for the comparison key: trim, collapse whitespace
+ * runs into a single space, then lowercase. The original text is kept
+ * by the caller for display (see collapsePlaceWhitespace and the plan result).
+ * Null, undefined, or empty text yields an empty string without throwing.
  */
 export function normalizePlaceName(raw: string | null | undefined): string {
   return collapsePlaceWhitespace(raw ?? '').toLowerCase()
 }
 
-/** Data event minimum yang diperlukan perencana. */
+/** Minimum event data the planner needs. */
 export interface PlaceBackfillEventInput {
   eventId: string
   treeId: string
   memberId: string
   eventType: string
-  /** placeId yang sudah terisi pada LifeEvent; null/undefined bila belum. */
+  /** placeId already filled on the LifeEvent; null/undefined when not yet. */
   existingPlaceId?: string | null
-  /** Teks place sumber untuk event ini (mis. birthPlace member); null bila tidak ada. */
+  /** Source place text for this event (e.g. the member birthPlace); null when absent. */
   placeText?: string | null
 }
 
-/** Place yang sudah ada di DB untuk satu tree; pasangan kunci dedupenya. */
+/** Place already in the DB for one tree; its dedupe key pair. */
 export interface ExistingPlaceInput {
   treeId: string
   normalizedName: string
-  /** Opsional, hanya untuk laporan: ejaan tampil place existing. */
+  /** Optional, for reporting only: the display spelling of the existing place. */
   displayName?: string
 }
 
-/** Place baru yang perlu dibuat; unik per pasangan (treeId, normalizedName). */
+/** New place that must be created; unique per (treeId, normalizedName) pair. */
 export interface PlaceToCreate {
   treeId: string
-  /** Ejaan sumber setelah whitespace dirapikan, kapital asli dipertahankan. */
+  /** Source spelling after whitespace is tidied; original capitalization preserved. */
   displayName: string
-  /** Versi lowercase displayName; kunci unik per treeId. */
+  /** Lowercase version of displayName; the unique key per treeId. */
   normalizedName: string
 }
 
-/** Satu penulisan placeId ke LifeEvent. */
+/** One placeId write to a LifeEvent. */
 export interface PlaceLinkAction {
   eventId: string
   treeId: string
   memberId: string
   eventType: string
-  /** Ejaan kanonikal place target, untuk laporan dan pembuatan place. */
+  /** Canonical spelling of the target place, for reporting and place creation. */
   displayName: string
   normalizedName: string
-  /** true bila place harus dibuat dulu (lihat createPlaces), false bila sudah ada di DB. */
+  /** true when the place must be created first (see createPlaces), false when it already exists in the DB. */
   needsCreate: boolean
 }
 
-/** Satu event yang tidak jadi ditulis, beserta alasannya. */
+/** One event that was not written, along with its reason. */
 export interface PlaceBackfillSkip {
   eventId: string
   treeId: string
@@ -87,7 +87,7 @@ export interface PlaceBackfillSkip {
   reason: 'already-linked' | 'empty-place'
 }
 
-/** Hasil perencanaan; createPlaces dan linkEvents ditulis skrip, skips hanya untuk laporan. */
+/** Planning result; createPlaces and linkEvents are written by the script, skips are for reporting only. */
 export interface PlaceBackfillPlan {
   createPlaces: PlaceToCreate[]
   linkEvents: PlaceLinkAction[]
@@ -104,10 +104,10 @@ function placeKey(treeId: string, normalizedName: string): string {
 }
 
 /**
- * Susun rencana backfill place dari daftar event. Murni: tanpa DB, tanpa
- * I/O, deterministik untuk input yang sama sehingga dipanggil dua kali
- * hasilnya identik. Dedupe memakai normalizedName per treeId: dua ejaan
- * yang berbeda kapital atau spasinya menunjuk place yang sama.
+ * Builds the place backfill plan from a list of events. Pure: no DB, no
+ * I/O, deterministic for the same input so calling it twice
+ * yields an identical result. Dedupe uses normalizedName per treeId: two spellings
+ * with different capitalization or spacing point at the same place.
  */
 export function buildPlaceBackfillPlan(
   events: readonly PlaceBackfillEventInput[],

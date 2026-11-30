@@ -1,21 +1,21 @@
 /**
- * v458 fase 1: client Web Worker layout, satu API async untuk pemanggil.
+ * v458 phase 1: layout Web Worker client, one async API for callers.
  *
- * Fitur (anchor riset wake-324 Evidence 1 dan 4):
- * - feature detection: typeof Worker belum ada, compute langsung main
+ * Features (anchors wake-324 research Evidence 1 and 4):
+ * - feature detection: no typeof Worker yet, compute directly on the main
  *   thread (MDN Using Web Workers).
- * - pola Vite resmi: new URL langsung di dalam new Worker, options
- *   statis, chunk worker terpisah di build produksi.
- * - fallback onerror: worker gagal load chunk atau crash, semua request
- *   pending beralih ke compute main-thread, flag workerFailed permanen
- *   supaya tidak retry terus pada worker yang rusak.
- * - timeout guard: balasan tidak datang dalam 15 detik, compute main
- *   thread untuk request itu, worker dianggap macet.
- * - lifecycle: dispose() menghentikan worker (terminate) dan menyelesaikan
- *   pending lewat jalur main-thread; idle timer menghentikan worker
- *   kosong agar tidak menggantung, request berikutnya membuat ulang.
- * - payload plain-object saja (layout-worker-protocol.ts) karena node
- *   React Flow membawa callbacks yang tidak bisa di-structured-clone.
+ * - official Vite pattern: new URL directly inside new Worker, static
+ *   options, separate worker chunk in the production build.
+ * - onerror fallback: the worker fails to load a chunk or crashes, all pending
+ *   requests switch to main-thread compute, the workerFailed flag is permanent
+ *   so it does not retry endlessly on a broken worker.
+ * - timeout guard: no reply within 15 seconds, main-thread compute for that
+ *   request, the worker is considered stuck.
+ * - lifecycle: dispose() stops the worker (terminate) and resolves
+ *   pending work through the main-thread path; the idle timer stops an empty
+ *   worker so it does not hang, the next request creates a new one.
+ * - plain-object payload only (layout-worker-protocol.ts) because React Flow
+ *   nodes carry callbacks that cannot be structured-cloned.
  */
 import { computeDagrePlan } from './dagrePlan';
 import { computeTierPlan } from './tierPlan';
@@ -44,8 +44,8 @@ interface PendingEntry {
 }
 
 /**
- * Service layout async: pemanggil menunggu Promise hasil rencana layout;
- * pemilihan jalur worker vs main-thread terjadi di dalam kelas ini.
+ * Async layout service: the caller awaits a Promise of the layout plan result;
+ * the worker vs main-thread path selection happens inside this class.
  */
 class LayoutService {
   private worker: Worker | null = null;
@@ -56,10 +56,10 @@ class LayoutService {
 
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Worker terbukti rusak (onerror): jangan coba lagi sesi ini. */
+  /** The worker is proven broken (onerror): do not retry this session. */
   private workerFailed = false;
 
-  /** Tercatat true setelah minimal satu balasan valid dari worker. */
+  /** Recorded true after at least one valid reply from the worker. */
   private workerResponded = false;
 
   private ensureWorker(): Worker | null {
@@ -88,7 +88,7 @@ class LayoutService {
     }
   }
 
-  /** Worker gagal permanen: semua pending selesai via main-thread. */
+  /** The worker failed permanently: every pending request resolves via main-thread. */
   private handleWorkerFailure(): void {
     this.workerFailed = true;
     this.settleAllViaFallback();
@@ -132,9 +132,9 @@ class LayoutService {
       }
 
       const timer = setTimeout(() => {
-        // Balasan tidak pernah datang: request ini selesai main-thread.
-        // Worker macet tidak dimatikan di sini; onerror berikutnya yang
-        // memutus permanen. Request berikutnya tetap dicoba via worker.
+        // No reply ever arrives: this request resolves on the main thread.
+        // A stuck worker is not killed here; the next onerror
+        // severs it permanently. The next request is still tried via the worker.
         const entry = this.pending.get(requestId);
         if (!entry || entry.settled) return;
         entry.settled = true;
@@ -164,7 +164,7 @@ class LayoutService {
     }, IDLE_TERMINATE_MS);
   }
 
-  /** Tier layout (arah TB, jalur default initial load). */
+  /** Tier layout (TB direction, default path for the initial load). */
   async computeTierLayout(members: TierPlanMemberInput[]): Promise<TierPlanResult> {
     this.touchIdleTimer();
     const computeFallback = (): LayoutWorkerResponse => {
@@ -185,7 +185,7 @@ class LayoutService {
     return computeTierPlan(members);
   }
 
-  /** Layout dagre (arah LR). */
+  /** Dagre layout (LR direction). */
   async computeDagreLayout(
     nodeIds: string[],
     edges: Array<{ source: string; target: string }>,
@@ -215,14 +215,14 @@ class LayoutService {
   }
 
   /**
-   * True bila minimal satu compute benar-benar dijawab worker (bukan
-   * fallback main-thread). Dipakai host benchmark sebagai probe jalur.
+   * True when at least one compute was actually answered by the worker (not
+   * a main-thread fallback). Used by the benchmark host as a path probe.
    */
   get respondedViaWorker(): boolean {
     return this.workerResponded;
   }
 
-  /** Unmount/idle: matikan worker, pending selesai via main-thread. */
+  /** Unmount/idle: stop the worker, pending requests settle on the main thread. */
   dispose(): void {
     if (this.idleTimer) {
       clearTimeout(this.idleTimer);

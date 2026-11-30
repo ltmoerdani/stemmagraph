@@ -1,15 +1,15 @@
 /**
- * Deteksi duplikat anggota keluarga (pure, tanpa I/O, tanpa import berkas lain).
- * GOAL v146-STG-DEDUP-DETECT fase i.
+ * Family member duplicate detection (pure, no I/O, no import of other files).
+ * GOAL v146-STG-DEDUP-DETECT phase i.
  *
- * Skor komposisi (0..100):
- * - Nama depan sama persis (case-insensitive, trim): +45
- * - Nama belakang sama persis (case-insensitive, trim): +35
- * - Tahun lahir sama (4 digit pertama dari string tanggal apa pun): +20
+ * Composition score (0..100):
+ * - Identical first name (case-insensitive, trim): +45
+ * - Identical last name (case-insensitive, trim): +35
+ * - Same birth year (first 4 digits of any date string): +20
  *
- * Hanya pasangan dengan skor >= threshold (default 80) yang dikembalikan.
- * Hasil deterministik: pasangan dinormalisasi idA < idB leksikal, kandidat
- * unik per kombinasi id, daftar diurutkan berdasarkan idA lalu idB.
+ * Only pairs with score >= threshold (default 80) are returned.
+ * Deterministic result: the pair is normalized to idA < idB lexically, unique
+ * candidate per id combination, the list is sorted by idA then idB.
  */
 
 export interface DedupCandidate {
@@ -29,7 +29,7 @@ export interface DedupPersonInput {
 }
 
 export interface FindDuplicatePairsOptions {
-  /** Skor minimum (0..100) agar pasangan dilaporkan. Default 80. */
+  /** Minimum score (0..100) for a pair to be reported. Default 80. */
   threshold?: number;
 }
 
@@ -49,8 +49,8 @@ function normalizeName(value: string | undefined): string {
 }
 
 /**
- * Ambil 4 digit pertama yang muncul pada string tanggal apa pun
- * (ISO, lokal, atau lainnya). Kembalikan null bila tidak ada.
+ * Take the first 4 digits that appear in any date string
+ * (ISO, local, or other). Return null when there are none.
  */
 function extractBirthYear(birthDate: string | undefined): string | null {
   if (!birthDate) {
@@ -60,7 +60,7 @@ function extractBirthYear(birthDate: string | undefined): string | null {
   return match ? match[0] : null;
 }
 
-/** Orang tanpa nama (nama depan dan belakang kosong) tidak dipasangkan. */
+/** A person without a name (empty first and last name) is not paired. */
 function hasAnyName(person: DedupPersonInput): boolean {
   return normalizeName(person.firstName) !== '' || normalizeName(person.lastName) !== '';
 }
@@ -87,7 +87,7 @@ export function findDuplicatePairs(
         continue;
       }
 
-      // Normalisasi pasangan: idA < idB leksikal, agar urutan input tidak berpengaruh.
+      // Normalize the pair: idA < idB lexically, so input order has no effect.
       const swap = compareId(q.id, p.id) < 0;
       const first = swap ? q : p;
       const second = swap ? p : q;

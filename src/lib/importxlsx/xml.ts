@@ -1,16 +1,16 @@
 /**
- * v397 XLSX Import Fase 1: parser XML minimal, implementasi sendiri
- * tanpa dependency (kontrak AC1).
+ * v397 XLSX Import Phase 1: minimal XML parser, implemented in-house
+ * with no dependency (AC1 contract).
  *
- * Cakupan sengaja sempit untuk kebutuhan XLSX terkontrol (Excel
- * modern, LibreOffice, Google Sheets): tag pembuka dan penutup, tag
- * self-closing, atribut ber-kutip tunggal atau ganda, teks, entity
- * dasar (amp, lt, gt, quot, apos, numeric), serta pelewatkan XML
- * declaration, komentar, processing instruction, dan DOCTYPE.
- * CDATA dan prefix namespace eksotis di luar scope fase 1; nama tag
- * dengan prefix tetap dibaca dan konsumen memakai localName().
- * Tag self-closing memancarkan onStartTag lalu onEndTag supaya
- * konsumen memakai sarang simetris.
+ * Scope is deliberately narrow for the controlled XLSX needs (modern Excel,
+ * LibreOffice, Google Sheets): start and end tags, self-closing tags,
+ * single- or double-quoted attributes, text, basic entities (amp, lt, gt,
+ * quot, apos, numeric), and skipping of the XML declaration, comments,
+ * processing instructions, and DOCTYPE.
+ * CDATA and exotic namespace prefixes are outside phase 1 scope; tag names
+ * with a prefix are still read and consumers use localName().
+ * Self-closing tags emit onStartTag then onEndTag so consumers
+ * get symmetric nesting.
  */
 
 export interface MiniXmlHandlers {
@@ -113,7 +113,7 @@ export function parseMiniXml(input: string, handlers: MiniXmlHandlers): void {
       const closing = inner.slice(1).trim();
       const opened = openStack.pop();
       if (opened !== closing) {
-        throw new Error(`parseMiniXml: tag penutup ${closing} tidak cocok dengan ${opened ?? 'nis'} yang terbuka`);
+        throw new Error(`parseMiniXml: closing tag ${closing} does not match the open tag ${opened ?? 'none'}`);
       }
       handlers.onEndTag(closing);
     } else {

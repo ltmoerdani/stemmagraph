@@ -4,7 +4,7 @@ import {
   randomBytes,
 } from 'node:crypto';
 
-// Kode error terstruktur untuk kegagalan decrypt field.
+// Structured error codes for field decrypt failures.
 export class FieldDecryptError extends Error {
   code:
     | 'FIELD_CIPHER_BAD_FORMAT'
@@ -35,13 +35,13 @@ export function encryptField(
   if (dek.length !== DEK_LENGTH_BYTES) {
     throw new FieldDecryptError(
       'FIELD_CIPHER_WRONG_DEK_LENGTH',
-      `DEK harus ${DEK_LENGTH_BYTES} byte, diterima ${dek.length} byte`,
+      `DEK must be ${DEK_LENGTH_BYTES} bytes, received ${dek.length} bytes`,
     );
   }
   const iv = randomBytes(FIELD_CIPHER_IV_BYTES);
   const cipher = createCipheriv('aes-256-gcm', Buffer.from(dek), iv);
-  // AAD opsional dipasang sebelum update, tidak ikut masuk envelope, binding
-  // implisit: pemanggil decrypt wajib membangun AAD yang identik.
+  // Optional AAD is set before update and is not part of the envelope; the
+  // binding is implicit: the decrypt caller must build an identical AAD.
   if (options?.aad) {
     cipher.setAAD(Buffer.from(options.aad));
   }
@@ -66,7 +66,7 @@ export function decryptField(
   options?: { onLegacy?: (p: string) => void; aad?: Uint8Array },
 ): { plaintext: string; legacy: boolean } {
   const segments = stored.split(':');
-  // Nilai sebelum migrasi disimpan polos, lewatkan ke callback bila disediakan.
+  // Values stored before the migration are plaintext; hand them to the callback when provided.
   if (segments[0] !== 'v1') {
     if (options?.onLegacy) {
       options.onLegacy(stored);
@@ -74,32 +74,32 @@ export function decryptField(
     }
     throw new FieldDecryptError(
       'FIELD_CIPHER_BAD_FORMAT',
-      'Envelope tidak dikenal dan tidak ada handler legacy',
+      'Unknown envelope and no legacy handler',
     );
   }
   if (segments.length !== 5) {
     throw new FieldDecryptError(
       'FIELD_CIPHER_BAD_FORMAT',
-      'Envelope v1 wajib tepat 5 segmen',
+      'v1 envelope must have exactly 5 segments',
     );
   }
   const [, storedKeyId, ivB64, tagB64, cipherB64] = segments;
   if (!KEY_ID_PATTERN.test(storedKeyId)) {
     throw new FieldDecryptError(
       'FIELD_CIPHER_BAD_FORMAT',
-      'keyId pada envelope tidak valid',
+      'keyId in the envelope is invalid',
     );
   }
   if (storedKeyId !== keyId) {
     throw new FieldDecryptError(
       'FIELD_CIPHER_KEY_ID_MISMATCH',
-      `keyId envelope ${storedKeyId} tidak cocok dengan ${keyId}`,
+      `envelope keyId ${storedKeyId} does not match ${keyId}`,
     );
   }
   if (dek.length !== DEK_LENGTH_BYTES) {
     throw new FieldDecryptError(
       'FIELD_CIPHER_WRONG_DEK_LENGTH',
-      `DEK harus ${DEK_LENGTH_BYTES} byte, diterima ${dek.length} byte`,
+      `DEK must be ${DEK_LENGTH_BYTES} bytes, received ${dek.length} bytes`,
     );
   }
   const iv = Buffer.from(ivB64, 'base64');
@@ -108,13 +108,13 @@ export function decryptField(
   if (iv.length !== FIELD_CIPHER_IV_BYTES) {
     throw new FieldDecryptError(
       'FIELD_CIPHER_BAD_FORMAT',
-      `IV harus ${FIELD_CIPHER_IV_BYTES} byte`,
+      `IV must be ${FIELD_CIPHER_IV_BYTES} bytes`,
     );
   }
   if (tag.length !== 16) {
     throw new FieldDecryptError(
       'FIELD_CIPHER_BAD_FORMAT',
-      'Auth tag harus 16 byte',
+      'Auth tag must be 16 bytes',
     );
   }
   const decipher = createDecipheriv('aes-256-gcm', Buffer.from(dek), iv);
@@ -129,19 +129,19 @@ export function decryptField(
     ]);
     return { plaintext: plaintext.toString('utf8'), legacy: false };
   } catch {
-    // Dengan AAD terpasang, kegagalan final() berarti verifikasi integritas
-    // GCM gagal. GCM tidak bisa memisahkan penyebabnya: AAD dan ciphertext
-    // sama-sama tercakup satu auth tag, jadi keduanya sama-sama dicurigai.
-    // Tanpa AAD, perilaku lama dipertahankan sebagai TAG_MISMATCH.
+    // With AAD set, a final() failure means the GCM integrity check failed.
+    // GCM cannot separate the cause: the AAD and the ciphertext are both
+    // covered by a single auth tag, so both are suspect.
+    // Without AAD, the previous behavior is kept as TAG_MISMATCH.
     if (options?.aad) {
       throw new FieldDecryptError(
         'FIELD_CIPHER_AAD_MISMATCH',
-        'Integritas GCM gagal: AAD atau ciphertext kemungkinan berubah',
+        'GCM integrity check failed: AAD or ciphertext was likely altered',
       );
     }
     throw new FieldDecryptError(
       'FIELD_CIPHER_TAG_MISMATCH',
-      'Verifikasi auth tag gagal',
+      'Auth tag verification failed',
     );
   }
 }

@@ -19,14 +19,14 @@ export interface OutboxEntry {
   memberId: string;
   data?: Record<string, unknown>;
   createdAt: number;
-  // Field opsional v113 (guard defensif, tanpa bump versi DB): entry lama
-  // di idb tidak punya kedua field ini dan tetap valid dibaca.
+  // Optional v113 fields (defensive guard, no DB version bump): old entries
+  // in idb lack both fields and still read as valid.
   status?: OutboxEntryStatus;
   lastError?: string;
 }
 
-// Satu batch = satu aksi user; batchKey dipakai untuk clearBatch setelah
-// seluruh batch tersinkron ke server.
+// One batch = one user action; batchKey is used for clearBatch once
+// the whole batch is synced to the server.
 export function beginBatch(): string {
   return crypto.randomUUID();
 }
@@ -52,7 +52,7 @@ export async function enqueueOp(
   return entry;
 }
 
-// Set status + lastError pada satu entry (v113: penanda hasil percobaan flush).
+// Set status + lastError on one entry (v113: marker for the flush attempt result).
 export async function setEntryStatus(
   id: string,
   status: OutboxEntryStatus,
@@ -82,9 +82,9 @@ export async function listOutbox(): Promise<OutboxEntry[]> {
   return entries.sort((a, b) => a.createdAt - b.createdAt);
 }
 
-// Hapus entry dari batch yang sudah terkonfirmasi sukses di server.
-// v113: juga dipakai purge retensi; entry tanpa field status dianggap pending
-// (aman dari purge) karena guard defensif membaca status ?? 'pending'.
+// Remove entries of a batch that the server has confirmed as successful.
+// v113: also used by the retention purge; an entry without a status field counts as pending
+// (safe from the purge) because the defensive guard reads status ?? 'pending'.
 export function entryStatus(entry: OutboxEntry): OutboxEntryStatus {
   return entry.status ?? 'pending';
 }
@@ -106,9 +106,9 @@ export async function clearBatch(batchKeys: string[]): Promise<void> {
   await transactionDone(tx);
 }
 
-// Hapus entry outbox per id (v113: dipakai flushOutbox sebagai deps.deleteEntries
-// untuk purge retensi entry failed expired dan pembersihan antrean produksi).
-// Id yang tidak ditemukan diabaikan (no-op aman).
+// Delete outbox entries by id (v113: used by flushOutbox as deps.deleteEntries
+// for the retention purge of expired failed entries and production queue cleanup).
+// Ids not found are ignored (safe no-op).
 export async function deleteEntriesByIds(ids: string[]): Promise<void> {
   if (ids.length === 0) {
     return;
@@ -122,10 +122,10 @@ export async function deleteEntriesByIds(ids: string[]): Promise<void> {
   await transactionDone(tx);
 }
 
-// Retensi v113: buang entry berstatus failed berumur lebih dari maxAgeMs
-// (dibanding nowMs agar test bisa menginjeksi waktu). Entry pending, failed
-// muda, dan entry tanpa status dianggap pending (guard defensif) tetap aman.
-// Mengembalikan jumlah entry yang dibuang.
+// v113 retention: drop entries with status failed older than maxAgeMs
+// (compared against nowMs so tests can inject time). Pending entries, young
+// failed entries, and entries without a status counting as pending (defensive guard) stay safe.
+// Returns the number of dropped entries.
 export async function purgeExpiredOutbox(
   maxAgeMs: number = 24 * 60 * 60 * 1000,
   nowMs: number = Date.now()

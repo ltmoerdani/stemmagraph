@@ -56,7 +56,7 @@ export interface ErasureRouter {
 /** Ledger access the routes rely on; implemented by the host app. */
 export interface ErasureRouterDeps {
   listEvents: (memberId: string) => Promise<ErasureEventRow[]>;
-  /** ctxExtra opsional membawa memberId dan userId dari route context untuk emisi notifikasi IO. */
+  /** Optional ctxExtra carrying memberId and userId from the route context for IO notification emission. */
   appendEvent: (row: ErasureEventRow, ctxExtra?: { memberId: string; userId: string }) => Promise<void>;
 }
 

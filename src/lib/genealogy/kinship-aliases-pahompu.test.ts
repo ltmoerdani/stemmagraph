@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { aliasKinds, resolveAlias, KINSHIP_ALIASES, KINSHIP_ALIASES_REGIONAL } from './kinship-aliases'
 import { expectNoteContains, regionalEntry, regionalNote } from './__tests__/alias-entry'
 
-describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, dua sumber)', () => {
-  it('1. positif: pahompu Toba kind grandchild, depth 2, region Toba', () => {
+describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, TWO SOURCES)', () => {
+  it('1. positive: pahompu Toba kind grandchild, depth 2, region Toba', () => {
     const r = resolveAlias('pahompu', 'Toba')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandchild')
@@ -11,17 +11,17 @@ describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, dua sumbe
     expect(r?.region).toBe('Toba')
   })
 
-  it('2. normalisasi huruf besar dan spasi tepi menghasilkan entri yang sama', () => {
+  it('2. normalization uppercase and edge whitespace produces an entry which same', () => {
     expect(resolveAlias('PAHOMPU', 'Toba')).toEqual(resolveAlias('pahompu', 'Toba'))
     expect(resolveAlias('  Pahompu ', 'Toba')).toEqual(resolveAlias('pahompu', 'Toba'))
   })
 
-  it('3. tanpa region pahompu tidak ada di peta global', () => {
+  it('3. without a region, pahompu has no entry in the global map', () => {
     expect(resolveAlias('pahompu')).toBeNull()
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('pahompu')
   })
 
-  it('4. negatif region lain: Karo, Simalungun, Jawa null, key tidak bocor', () => {
+  it('4. negative other region: Karo, Simalungun, Jawa null, key does not leak', () => {
     expect(resolveAlias('pahompu', 'Karo')).toBeNull()
     expect(resolveAlias('pahompu', 'Simalungun')).toBeNull()
     expect(resolveAlias('pahompu', 'Jawa')).toBeNull()
@@ -29,12 +29,12 @@ describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, dua sumbe
     expect(Object.keys(KINSHIP_ALIASES_REGIONAL.Simalungun)).not.toContain('pahompu')
   })
 
-  it('5. note memuat dua sumber: bahasabataktoba cucu dan Wikikamus oldid 1327552', () => {
+  it('5. note contains TWO SOURCES: bahasabataktoba cucu and Wikikamus oldid 1327552', () => {
     expectNoteContains('Toba', 'pahompu', ['bahasabataktoba', 'cucu'])
     expectNoteContains('Toba', 'pahompu', ['Wikikamus', '1327552'])
   })
 
-  it('6. note: DUA SUMBER, glosa cucu, penguat Pasaribu, nihil Tuuk dan KBBI dicatat jujur', () => {
+  it('6. note: TWO SOURCES, gloss cucu, reinforcement Pasaribu, none Tuuk and KBBI recorded honestly', () => {
     const note = regionalNote('Toba', 'pahompu')
     expect(note).toContain('DUA SUMBER')
     expect(note).toContain('cucu')
@@ -43,20 +43,20 @@ describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, dua sumbe
     expect(note).toContain('grandchild')
   })
 
-  it('7. note tidak memuat em dash maupun double hyphen', () => {
+  it('7. note does not contain em dash or double hyphen', () => {
     const note = regionalNote('Toba', 'pahompu')
     expect(note.includes('\u2014')).toBe(false)
     expect(note.includes('--')).toBe(false)
   })
 
-  it('8. negatif homonim dan bentuk mirip: pahompuh, hompu, ompu null di Toba dan global', () => {
+  it('8. negative homonym and form similar: pahompuh, hompu, ompu null in Toba and global', () => {
     for (const k of ['pahompuh', 'hompu', 'ompu']) {
       expect(resolveAlias(k, 'Toba'), `Toba.${k}`).toBeNull()
       expect(resolveAlias(k), `global.${k}`).toBeNull()
     }
   })
 
-  it('9. negatif arah: pahompu cucu, bukan anak langsung (butet child) dan bukan kakek nenek (ompung suhut grandparent)', () => {
+  it('9. negative direction: pahompu is cucu, not a direct child (butet child) and not kakek nenek (ompung suhut grandparent)', () => {
     expect(resolveAlias('butet', 'Toba')?.kind).toBe('child')
     expect(resolveAlias('ompung suhut', 'Toba')?.kind).toBe('grandparent')
     expect(resolveAlias('pahompu', 'Toba')?.kind).toBe('grandchild')
@@ -65,7 +65,7 @@ describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, dua sumbe
     expect(note).toContain('bukan kakek nenek')
   })
 
-  it('10. non-regresi Toba existing: kind 10 entri lama tidak berubah', () => {
+  it('10. non-regression Toba existing: kind 10 old entry unchanged', () => {
     expect(resolveAlias('amangboru', 'Toba')?.kind).toBe('pernikahan')
     expect(resolveAlias('butet', 'Toba')?.kind).toBe('child')
     expect(resolveAlias('haha', 'Toba')?.kind).toBe('sibling')
@@ -78,7 +78,7 @@ describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, dua sumbe
     expect(resolveAlias('ompung suhut', 'Toba')?.kind).toBe('grandparent')
   })
 
-  it('11. idempoten: key pahompu tepat satu, peta Toba unik, entri identik dengan isi peta', () => {
+  it('11. idempotent: key pahompu exactly one, map Toba unique, entry identical with isi map', () => {
     const keys = Object.keys(KINSHIP_ALIASES_REGIONAL.Toba)
     expect(keys.filter((k) => k === 'pahompu')).toHaveLength(1)
     expect(new Set(keys).size).toBe(keys.length)
@@ -86,15 +86,15 @@ describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, dua sumbe
     expect(regionalEntry('Toba', 'pahompu').kind).toBe('grandchild')
   })
 
-  it('12. aliasKinds tidak bocor: key global terurut tidak memuat pahompu', () => {
+  it('12. aliasKinds does not leak: global keys in sorted order does not contain pahompu', () => {
     const keys = aliasKinds()
     expect(keys).toEqual(Object.keys(KINSHIP_ALIASES).sort())
     expect(keys).not.toContain('pahompu')
   })
 
-  it('13. pengunci guard Toba: tepat 12 key terurut, pahompu di posisi alfabetis', () => {
+  it('13. lock guard Toba: exactly 12 keys in sorted order, pahompu in alphabetical position', () => {
     const keys = Object.keys(KINSHIP_ALIASES_REGIONAL.Toba)
-    expect(keys).toHaveLength(15) // v253-v bump: parumaen masuk // v221-i bump: dongan sa- masuk
+    expect(keys).toHaveLength(15) // v253-v bump: parumaen entered // v221-i bump: dongan sa- entered
     expect([...keys].sort()).toEqual([
       'amangboru',
       'boru',
@@ -114,7 +114,7 @@ describe('kinship-aliases pahompu Toba (v220-i, kind grandchild, cucu, dua sumbe
     ])
   })
 
-  it('14. non-regresi anggi dan abang Simalungun tetap sibling depth 1', () => {
+  it('14. non-regression anggi and abang Simalungun remains sibling depth 1', () => {
     expect(resolveAlias('anggi', 'Simalungun')?.kind).toBe('sibling')
     expect(resolveAlias('abang', 'Simalungun')?.kind).toBe('sibling')
     expect(resolveAlias('anggi', 'Simalungun')?.depth).toBe(1)

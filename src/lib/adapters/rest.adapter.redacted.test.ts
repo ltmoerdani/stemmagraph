@@ -1,10 +1,11 @@
 /**
- * v261-ii fase ii relationship privacy: guard redaksi di lapis adapter.
+ * v261-ii phase ii relationship privacy: redaction guard at the adapter layer.
  *
- * Kontrak v261-ii: min 12 kasus. Fokus: payload name-only (6 field) dari
- * read path v261-i dikenali guard isNameOnlyMember, payload penuh utuh,
- * field opsional undefined tidak crash, hidden tetap null, campuran aman.
- * Modul yang diuji murni, NOL mock network.
+ * v261-ii contract: at least 12 cases. Focus: the name-only payload (6 fields)
+ * from the v261-i read path is recognized by the isNameOnlyMember guard, a
+ * full payload stays intact, undefined optional fields do not crash, hidden
+ * stays null, and mixed input is safe. The module under test is pure, with
+ * ZERO network mocks.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -41,74 +42,74 @@ function nameOnly(overrides: Partial<Record<string, unknown>> = {}): RedactedMem
 }
 
 describe('isNameOnlyMember guard (v261-ii)', () => {
-  it('kasus 1: payload penuh TIDAK dikenali name-only', () => {
+  it('case 1: a full payload is NOT recognized as name-only', () => {
     expect(isNameOnlyMember(fullRecord())).toBe(false);
   });
 
-  it('kasus 2: payload name-only 6 field dikenali guard', () => {
+  it('case 2: a 6-field name-only payload is recognized by the guard', () => {
     const p = nameOnly();
     expect(isNameOnlyMember(p)).toBe(true);
   });
 
-  it('kasus 3: null ditolak guard tanpa crash', () => {
+  it('case 3: null is rejected by the guard without crashing', () => {
     expect(isNameOnlyMember(null as unknown as RedactedMemberPayload)).toBe(false);
   });
 
-  it('kasus 4: undefined ditolak guard tanpa crash', () => {
+  it('case 4: undefined is rejected by the guard without crashing', () => {
     expect(isNameOnlyMember(undefined as unknown as RedactedMemberPayload)).toBe(false);
   });
 
-  it('kasus 5: birthDate hadir meski null => bukan name-only (ada kunci)', () => {
+  it('case 5: birthDate present even as null => not name-only (key exists)', () => {
     const p = nameOnly({ birthDate: null });
     expect(isNameOnlyMember(p)).toBe(false);
   });
 
-  it('kasus 6: birthDate string kosong => bukan name-only (hadir)', () => {
+  it('case 6: empty-string birthDate => not name-only (present)', () => {
     const p = nameOnly({ birthDate: '' });
     expect(isNameOnlyMember(p)).toBe(false);
   });
 
-  it('kasus 7: kunci generation absen => bukan name-only', () => {
+  it('case 7: generation key absent => not name-only', () => {
     const p = nameOnly();
-    // Hapus kunci lewat pelebaran unknown: payload redaksi tidak punya index
-    // signature, dan uji ini justru menargetkan kunci yang tidak ada.
+    // Remove the key by widening to unknown: the redacted payload has no
+    // index signature, and this test specifically targets a missing key.
     delete (p as unknown as Record<string, unknown>).generation;
     expect(isNameOnlyMember(p)).toBe(false);
   });
 
-  it('kasus 8: kunci gender absen => bukan name-only', () => {
+  it('case 8: gender key absent => not name-only', () => {
     const p = nameOnly();
     delete (p as unknown as Record<string, unknown>).gender;
     expect(isNameOnlyMember(p)).toBe(false);
   });
 
-  it('kasus 9: field opsional record penuh undefined nihil crash', () => {
+  it('case 9: undefined optional fields on a full record never crash', () => {
     const r = fullRecord({ nickname: undefined, photoUrl: undefined, email: undefined });
     expect(isNameOnlyMember(r)).toBe(false);
     expect(r.nickname).toBeUndefined();
   });
 
-  it('kasus 10: name-only dengan generation null tetap dikenali', () => {
+  it('case 10: name-only with a null generation is still recognized', () => {
     const p = nameOnly({ generation: null });
     expect(isNameOnlyMember(p)).toBe(true);
   });
 
-  it('kasus 11: name-only gender non-string (angka) => guard tetap terbaca sbg name-only bila struktur kunci cocok', () => {
+  it('case 11: name-only with a non-string gender (number) => the guard still reads it as name-only when the key structure matches', () => {
     const p = nameOnly({ gender: 7 });
     expect(isNameOnlyMember(p)).toBe(true);
   });
 
-  it('kasus 12: isAlive non-boolean => bukan name-only', () => {
+  it('case 12: non-boolean isAlive => not name-only', () => {
     const p = nameOnly({ isAlive: 'yes' });
     expect(isNameOnlyMember(p)).toBe(false);
   });
 
-  it('kasus 13: id non-string => bukan name-only', () => {
+  it('case 13: non-string id => not name-only', () => {
     const p = nameOnly({ id: 42 });
     expect(isNameOnlyMember(p)).toBe(false);
   });
 
-  it('kasus 14: campuran list full + name-only dipilah guard konsisten', () => {
+  it('case 14: a mixed list of full + name-only entries is split consistently by the guard', () => {
     const list = [fullRecord(), nameOnly(), fullRecord({ id: 'm-full-2' })];
     const flags = list.map(isNameOnlyMember);
     expect(flags).toEqual([false, true, false]);

@@ -1,15 +1,15 @@
 /**
  * @vitest-environment jsdom
  *
- * Regresi editor 400: jalur propose UnifiedMemberModal menaruh marga di
- * afterJson, sementara MEMBER_PROPOSAL_FIELDS dulu tidak memuatnya sehingga
- * setiap usulan bermarga ditolak CHANGE_PAYLOAD_INVALID. Test ini mengunci
- * bentuk afterJson modal terhadap kontrak proposal asli (validateTargetSnapshot),
- * bukan terhadap string literal.
+ * Editor 400 regression: the UnifiedMemberModal propose path put marga in
+ * afterJson, while MEMBER_PROPOSAL_FIELDS previously did not include it so
+ * every marga proposal was rejected with CHANGE_PAYLOAD_INVALID. This test locks the
+ * modal afterJson shape against the real proposal contract (validateTargetSnapshot),
+ * not against a string literal.
  *
- * Store, dashboard, dan adapters di-mock mengikuti pola
- * unified-member-modal-marga.test.tsx; role tree = editor supaya modal masuk
- * jalur propose (owner gate).
+ * The store, dashboard, and adapters are mocked following the
+ * unified-member-modal-marga.test.tsx pattern; tree role = editor so the modal enters
+ * the propose path (owner gate).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -94,13 +94,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('propose editor: afterJson lolos kontrak member proposal', () => {
-  it('marga ikut terkirim dan snapshot diterima validateTargetSnapshot', async () => {
+describe('propose editor: afterJson passes the member proposal contract', () => {
+  it('marga is sent along and the snapshot passes validateTargetSnapshot', async () => {
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} editingMember={anggota()} />);
 
     fireEvent.change(screen.getByLabelText(idCommon.form.margaLabel), { target: { value: 'Simanjuntak' } });
     fireEvent.change(screen.getByLabelText(new RegExp(idCommon.changeReview.reasonNoteLabel)), {
-      target: { value: 'Marga salah eja' },
+      target: { value: 'Misspelled marga' },
     });
     fireEvent.submit(document.querySelector('form')!);
 
@@ -111,15 +111,15 @@ describe('propose editor: afterJson lolos kontrak member proposal', () => {
     };
     expect(input.afterJson['marga']).toBe('Simanjuntak');
     expect(validateTargetSnapshot('member', input.afterJson)).toEqual({ ok: true });
-    expect(input.reasonNote).toBe('Marga salah eja');
+    expect(input.reasonNote).toBe('Misspelled marga');
   });
 
-  it('marga kosong dikirim null dan tetap lolos kontrak', async () => {
-    render(<UnifiedMemberModal isOpen onClose={vi.fn()} editingMember={anggota({ marga: 'Lama' })} />);
+  it('an empty marga is sent as null and still passes the contract', async () => {
+    render(<UnifiedMemberModal isOpen onClose={vi.fn()} editingMember={anggota({ marga: 'Old' })} />);
 
     fireEvent.change(screen.getByLabelText(idCommon.form.margaLabel), { target: { value: '   ' } });
     fireEvent.change(screen.getByLabelText(new RegExp(idCommon.changeReview.reasonNoteLabel)), {
-      target: { value: 'Marga tidak diketahui' },
+      target: { value: 'Marga unknown' },
     });
     fireEvent.submit(document.querySelector('form')!);
 

@@ -1,52 +1,52 @@
-# KONTRAK STG-V312-DEATH-SEASONALITY (FASE I, PURE)
+# CONTRACT STG-V312-DEATH-SEASONALITY (PHASE I, PURE)
 
-Tanggal kukuh: 19 Okt 2026, 23:5x WIB (PM Ardi, wake-70)
-Project: Stemmagraph. Item vision: statistik pohon (pilar riset 4, arsip jangkar webtrees-statistics).
-Status: fase i modul pure tanpa I/O, tanpa wiring UI. Pola v311.
+KUKUH date: 19 Oct 2026, 23:5x WIB (PM Ardi, wake-70)
+Project: Stemmagraph. Vision item: tree statistics (research pillar 4, webtrees-statistics anchor archive).
+Status: phase i pure module without I/O, without UI wiring. v311 pattern.
 
-## JANGKAR (terverifikasi first-hand PM wake-70)
+## ANCHOR (verified first-hand by PM wake-70)
 
-Modul rujukan: magicsunday/webtrees-statistics src/Statistic.php (GPL-3.0, rujukan pola bukan salin kode):
-- getDeathsByMonth(): array, baris 422, distribusi kematian per bulan.
-- getDeathWinterPeakScore(): ?WinterPeakScore, baris 564, nullable, skor puncak kematian musim dingin.
+Reference module: magicsunday/webtrees-statistics src/Statistic.php (GPL-3.0, a pattern reference, NOT a code copy):
+- getDeathsByMonth(): array, line 422, the death distribution per month.
+- getDeathWinterPeakScore(): ?WinterPeakScore, line 564, nullable, the winter death peak score.
 
-## SCOPE (2 berkas baru saja)
+## SCOPE (2 new files only)
 
 1. src/lib/stats/death-seasonality.ts
 2. src/lib/stats/death-seasonality.test.ts
 
-DILARANG menyentuh berkas lain. DILARANG merge sendiri ke develop.
+FORBIDDEN to touch other files. FORBIDDEN to self-merge into develop.
 
-## SPESIFIKASI
+## SPECIFICATION
 
-Input: daftar entri { deathDate: string } pola parser strict v301 (PartialDate). Tanggal invalid: LEMPAR Error (kontrak wajib, bukan silent filter; preseden koreksi QA v308).
+Input: a list of entries { deathDate: string } following the v301 strict parser pattern (PartialDate). An invalid date: THROWS Error (a MANDATORY contract point, NOT a silent filter; v308 QA correction precedent).
 
 Output:
-- deathsByMonth: array 12 angka (indeks 0 = Januari), kematian per bulan kalender.
-- total: jumlah total kematian terhitung.
-- winterPeakScore: number | null. Bulan musim dingin belahan utara = Desember, Januari, Februari. score = share kematian 3 bulan itu dibagi baseline seragam 0.25 (share 0.25 = 1.0 netral). Kasus distribusi flat atau total nol: NULL (sesuai jangkar nullable), bukan angka.
-- Bulan tidak valid (0, 13, dsb): lempar Error.
+- deathsByMonth: an array of 12 numbers (index 0 = January), deaths per calendar month.
+- total: the total number of counted deaths.
+- winterPeakScore: number | null. Northern-hemisphere winter months = December, January, February. score = the share of deaths in those 3 months divided by the uniform baseline 0.25 (a share of 0.25 = a neutral 1.0). A flat distribution or a zero total: NULL (per the nullable anchor), NOT a number.
+- An invalid month (0, 13, etc.): throws Error.
 
-Determinisme: fungsi murni, tanpa now, tanpa random. BCE/tanggal non-Gregorian yang gagal parse: lempar Error pesan eksplisit (di luar scope fase i).
+Determinism: a pure function, without now, without random. A BCE/non-Gregorian date that fails to parse: throws Error with an explicit message (outside the phase i scope).
 
-## GATES QA (wajib lulus semua, lapor bukti output)
+## QA GATES (every one mandatory to pass, report the output evidence)
 
-1. npm ci (jangan ubah lockfile)
-2. npx vitest run src/lib/stats/death-seasonality.test.ts: minimal 12 kasus, wajib mencakup: distribusi 12 bulan benar, kasus flat = winterPeakScore null, total nol = null, guard bulan invalid lempar, guard tanggal invalid lempar (bukan silent skip), determinisme dua panggilan hasil identik, kasus puncak Des-Jan-Feb score di atas 1.0, kasus puncak bulan panas score di bawah 1.0.
-3. npm run build: 0 error.
-4. npx tsc --noEmit: 0 error.
-5. npm run lint: 0 error.
-6. npx vitest run (suite penuh): regresi. Baseline diketahui: 12 testfile fail pre-existing warisan wiring v303 (terverifikasi wake-70 di develop df62cef), WAJIB tidak bertambah. Fail baru = GAGAL.
-7. Grep em dash pada diff: 0.
-8. ATURAN PURE CORE: dilarang kode komersial billing/premium/paywall/subscription.
+1. npm ci (do not change the lockfile)
+2. npx vitest run src/lib/stats/death-seasonality.test.ts: at least 12 cases, MANDATORY to cover: a correct 12-month distribution, a flat case gives winterPeakScore null, a zero total gives null, the invalid-month guard throws, the invalid-date guard throws (NOT a silent skip), determinism across two calls giving an identical result, a peak in Dec-Jan-Feb giving a score above 1.0, a peak in the warm months giving a score below 1.0.
+3. npm run build: 0 errors.
+4. npx tsc --noEmit: 0 errors.
+5. npm run lint: 0 errors.
+6. npx vitest run (full suite): regression. Known baseline: 12 test files failing pre-existing from the v303 wiring inheritance (verified at wake-70 on develop df62cef), MANDATORY not to grow. A new failure = FAIL.
+7. Grep em dash in the diff: 0.
+8. PURE CORE RULE: commercial billing/premium/paywall/subscription code is forbidden.
 
-## GIT (WAJIB, urut)
+## GIT (MANDATORY, in order)
 
 1. cd /home/zeroclaw/projects/stemmagraph
-2. git checkout develop && git pull origin develop  (base wajib df62cef)
+2. git checkout develop && git pull origin develop  (the base must be df62cef)
 3. git checkout -b improve/stg-v312-death-seasonality
-4. Kerjakan sesuai spesifikasi, commit granular (minimal: feat modul, test testfile), push origin improve/stg-v312-death-seasonality
-5. Sebelum lapor: git fetch origin && git merge origin/develop bila maju, resolve konflik bila ada, push ulang
-6. Lapor: nama cabang, hash komit, hasil gates per nomor, file diubah.
+4. Work per the specification, granular commits (at minimum: feat module, test testfile), push origin improve/stg-v312-death-seasonality
+5. Before reporting: git fetch origin && git merge origin/develop when it has moved, resolve any conflict, push again
+6. Report: branch name, commit hashes, gate results per number, files changed.
 
-DILARANG merge ke develop/main/staging. Merge atas perintah PM.
+FORBIDDEN to merge into develop/main/staging. Merging is on a PM order.

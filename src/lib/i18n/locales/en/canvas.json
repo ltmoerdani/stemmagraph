@@ -59,6 +59,31 @@
     "previous": "Previous",
     "next": "Next"
   },
+  "familyTable": {
+    "exportDone": "Export complete: {{total}} members downloaded as CSV.",
+    "exportFailed": "Export failed: the CSV file could not be created in this browser.",
+    "deleteConfirm": "Delete {{total}} selected members? This action cannot be undone.",
+    "deleteResult": "{{deleted}} deleted, {{failed}} failed.",
+    "dismissStatus": "Dismiss status report"
+  },
+  "connect": {
+    "saveFailed": "Failed to save the relationship. Try again.",
+    "dismiss": "Dismiss"
+  },
+  "familyTreeControls": {
+    "layoutControls": "Layout Controls",
+    "tierLayout": "Tier Layout (generations neatly arranged)",
+    "freeLayout": "Free Layout (free arrangement)",
+    "tierModeHint": "Tier mode: drag horizontally only",
+    "gridPattern": "Grid Pattern",
+    "showGrid": "Show Grid",
+    "hideGrid": "Hide Grid",
+    "dotGrid": "Dot Grid",
+    "lineGrid": "Line Grid",
+    "crossGrid": "Cross Grid",
+    "autoLayout": "Auto Layout",
+    "fitView": "Fit View"
+  },
   "relationship": {
     "selectType": "Select relationship type:",
     "close": "Close modal",

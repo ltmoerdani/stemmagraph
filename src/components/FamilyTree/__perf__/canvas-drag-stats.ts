@@ -1,20 +1,20 @@
 /**
- * Util statistik perf harness canvas v395 (test-only, murni tanpa DOM).
+ * Canvas perf harness stats util v395 (test-only, pure without DOM).
  *
- * Diekstrak dari pola runner canvas-ab.pwtest.ts v177-ii supaya logika
- * p95, FPS rata-rata, dan format laporan bisa diuji vitest tanpa browser.
- * Dipakai bersama oleh runner Playwright tests/perf/canvas-drag.pwtest.ts
- * dan suite vitest di folder ini.
+ * Extracted from the canvas-ab.pwtest.ts v177-ii runner pattern so the
+ * p95, average FPS, and report format logic can be tested by vitest without a browser.
+ * Shared by the Playwright runner tests/perf/canvas-drag.pwtest.ts
+ * and the vitest suite in this folder.
  */
 
-/** Delta rAF ke-95 persentil, semantik sama dengan runner v177-ii. */
+/** The 95th percentile rAF delta, same semantics as the v177-ii runner. */
 export const computeP95Delta = (values: number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
   const idx = Math.max(0, Math.ceil(sorted.length * 0.95) - 1);
   return sorted[idx] ?? 0;
 };
 
-/** FPS rata-rata dari daftar delta rAF (ms); 0 bila kosong. */
+/** Average FPS from a list of rAF deltas (ms); 0 when empty. */
 export const computeFpsAvg = (deltas: number[]): number =>
   deltas.length > 0 ? 1000 / (deltas.reduce((a, b) => a + b, 0) / deltas.length) : 0;
 

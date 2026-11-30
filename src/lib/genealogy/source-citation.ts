@@ -2,17 +2,17 @@ import type { FamilyMember } from '../../types/family'
 import { isEventKind, type EventKind, type GenealogicalEvent } from './genealogical-event'
 
 /**
- * Entitas sumber dan sitasi (v419 fase 2, AC2).
+ * Source and citation entities (v419 phase 2, AC2).
  *
- * Bentuk data mengikuti pola SOUR/QUAY GEDCOM 7: satu GenealogicalSource
- * adalah record SOUR (buku, arsip, akta), satu GenealogicalCitation adalah
- * penunjuk SOUR pada data lain dengan QUAY sebagai tingkat keyakinan.
+ * The data shape follows the GEDCOM 7 SOUR/QUAY pattern: one GenealogicalSource
+ * is a SOUR record (book, archive, certificate), one GenealogicalCitation is a
+ * pointer to a SOUR on other data with QUAY as the confidence level.
  *
- * Koneksi ke anggota keluarga memakai field sourceIds yang sudah ada di
- * FamilyMember (src/types/family.ts), tanpa mengubah tipe tersebut.
+ * Connection to family members uses the sourceIds field already present on
+ * FamilyMember (src/types/family.ts), without changing that type.
  */
 
-/** Kategori sumber, dipetakan dari jenis data yang disimpan. */
+/** Source category, mapped from the kind of data stored. */
 export const SOURCE_CATEGORIES = [
   'birth',
   'death',
@@ -25,30 +25,30 @@ export const SOURCE_CATEGORIES = [
 export type SourceCategory = (typeof SOURCE_CATEGORIES)[number]
 
 /**
- * Tingkat keyakinan QUAY GEDCOM 7: 0 tidak dapat diandalkan, 1 diragukan,
- * 2 bukti tidak langsung/sekunder, 3 bukti langsung/primer.
+ * GEDCOM 7 QUAY confidence level: 0 unreliable, 1 questionable,
+ * 2 indirect/secondary evidence, 3 direct/primary evidence.
  */
 export const QUAY_LEVELS = [0, 1, 2, 3] as const
 
 export type QuayLevel = (typeof QUAY_LEVELS)[number]
 
-/** Record sumber genealogis, setara satu record SOUR GEDCOM 7. */
+/** Genealogical source record, equivalent to one GEDCOM 7 SOUR record. */
 export interface GenealogicalSource {
-  /** Identitas unik sumber, wajib. */
+  /** Unique source identity, required. */
   id: string
-  /** Judul sumber verbatim (mis. nama akta atau judul buku). */
+  /** Verbatim source title (e.g. certificate name or book title). */
   title: string
-  /** Kategori data utama yang disimpan sumber ini. */
+  /** Primary data category this source stores. */
   category: SourceCategory
-  /** Penunjuk lokasi dokumen asli: URL arsip, nomor arsip, atau rak perpustakaan. */
+  /** Pointer to the original document location: archive URL, archive number, or library shelf. */
   reference?: string
-  /** Penerbit atau penyimpan dokumen (GEDCOM 7 SOUR.AUTH). */
+  /** Publisher or holder of the document (GEDCOM 7 SOUR.AUTH). */
   author?: string
-  /** Catatan bebas tentang sumber. */
+  /** Free-form note about the source. */
   note?: string
 }
 
-/** Masukan builder makeSource; category ikut default 'other' bila kosong. */
+/** makeSource builder input; category defaults to 'other' when empty. */
 export interface MakeSourceInput {
   id: string
   title: string
@@ -74,28 +74,28 @@ export function isQuayLevel(value: unknown): value is QuayLevel {
 }
 
 /**
- * Builder GenealogicalSource dengan validasi fail-fast.
+ * GenealogicalSource builder with fail-fast validation.
  *
- * @throws Error bila id atau title kosong/whitespace, atau category di
- * luar SOURCE_CATEGORIES.
+ * @throws Error when id or title is empty/whitespace, or category is
+ * outside SOURCE_CATEGORIES.
  */
 export function makeSource(input: MakeSourceInput): GenealogicalSource {
   const id = input.id?.trim() ?? ''
   if (id === '') {
-    throw new Error('id sumber wajib diisi dan tidak boleh kosong.')
+    throw new Error('source id is required and must not be empty.')
   }
 
   const title = input.title?.trim() ?? ''
   if (title === '') {
-    throw new Error('title sumber wajib diisi (verbatim, tidak boleh kosong).')
+    throw new Error('source title is required (verbatim, must not be empty).')
   }
 
   const category = input.category ?? 'other'
   if (!isSourceCategory(category)) {
     throw new Error(
-      'category sumber tidak dikenal: "' +
+      'unknown source category: "' +
         String(input.category) +
-        '". Gunakan salah satu dari: ' +
+        '". Use one of: ' +
         SOURCE_CATEGORIES.join(', ') +
         '.',
     )
@@ -111,27 +111,27 @@ export function makeSource(input: MakeSourceInput): GenealogicalSource {
   }
 }
 
-/** Sitasi satu sumber pada satu event anggota, setara blok SOUR + QUAY. */
+/** Citation of one source on one member event, equivalent to a SOUR + QUAY block. */
 export interface GenealogicalCitation {
-  /** Identitas unik sitasi, wajib. */
+  /** Unique citation identity, required. */
   id: string
-  /** GenealogicalSource.id yang dirujuk (pola SOUR GEDCOM 7). */
+  /** Referenced GenealogicalSource.id (GEDCOM 7 SOUR pattern). */
   sourceId: string
-  /** FamilyMember.id pemilik data yang disitasi. */
+  /** FamilyMember.id that owns the cited data. */
   memberId: string
-  /** GenealogicalEvent.id event yang disitasi. */
+  /** GenealogicalEvent.id of the cited event. */
   eventId: string
-  /** Jenis event GEDCOM yang disitasi: BIRT, DEAT, atau MARR. */
+  /** Cited GEDCOM event type: BIRT, DEAT, or MARR. */
   eventKind: EventKind
-  /** Tingkat keyakinan QUAY GEDCOM 7 (0-3). */
+  /** GEDCOM 7 QUAY confidence level (0-3). */
   quay: QuayLevel
-  /** Penunjuk halaman/lembar dalam sumber (GEDCOM 7 SOUR.PAGE). */
+  /** Pointer to the page/sheet in the source (GEDCOM 7 SOUR.PAGE). */
   page?: string
-  /** Catatan bebas tentang sitasi ini. */
+  /** Free-form note about this citation. */
   note?: string
 }
 
-/** Masukan builder makeCitation; quay ikut default 3 bila kosong. */
+/** makeCitation builder input; quay defaults to 3 when empty. */
 export interface MakeCitationInput {
   id: string
   sourceId: string
@@ -144,44 +144,44 @@ export interface MakeCitationInput {
 }
 
 /**
- * Builder GenealogicalCitation dengan validasi fail-fast.
+ * GenealogicalCitation builder with fail-fast validation.
  *
- * @throws Error bila id, sourceId, memberId, atau eventId kosong,
- * eventKind di luar EVENT_KINDS, atau quay bukan bilangan bulat 0-3.
+ * @throws Error when id, sourceId, memberId, or eventId is empty,
+ * eventKind is outside EVENT_KINDS, or quay is not an integer 0-3.
  */
 export function makeCitation(input: MakeCitationInput): GenealogicalCitation {
   const id = input.id?.trim() ?? ''
   if (id === '') {
-    throw new Error('id sitasi wajib diisi dan tidak boleh kosong.')
+    throw new Error('citation id is required and must not be empty.')
   }
 
   const sourceId = input.sourceId?.trim() ?? ''
   if (sourceId === '') {
-    throw new Error('sourceId sitasi wajib diisi dan tidak boleh kosong.')
+    throw new Error('citation sourceId is required and must not be empty.')
   }
 
   const memberId = input.memberId?.trim() ?? ''
   if (memberId === '') {
-    throw new Error('memberId sitasi wajib diisi dan tidak boleh kosong.')
+    throw new Error('citation memberId is required and must not be empty.')
   }
 
   const eventId = input.eventId?.trim() ?? ''
   if (eventId === '') {
-    throw new Error('eventId sitasi wajib diisi dan tidak boleh kosong.')
+    throw new Error('citation eventId is required and must not be empty.')
   }
 
   const eventKind = input.eventKind?.trim() ?? ''
   if (!isEventKind(eventKind)) {
     throw new Error(
-      'eventKind sitasi tidak dikenal: "' +
+      'unknown citation eventKind: "' +
         String(input.eventKind) +
-        '". Gunakan salah satu dari: BIRT, DEAT, MARR.',
+        '". Use one of: BIRT, DEAT, MARR.',
     )
   }
 
   const quay = input.quay ?? 3
   if (!isQuayLevel(quay)) {
-    throw new Error('quay sitasi harus bilangan bulat 0 sampai 3 (QUAY GEDCOM 7).')
+    throw new Error('citation quay must be an integer from 0 to 3 (GEDCOM 7 QUAY).')
   }
 
   return {
@@ -196,19 +196,19 @@ export function makeCitation(input: MakeCitationInput): GenealogicalCitation {
   }
 }
 
-/** Opsi builder sitasi massal; quay dipakai untuk semua hasil. */
+/** Bulk citation builder options; quay is applied to every result. */
 export interface BuildCitationsOptions {
   quay?: QuayLevel
 }
 
 /**
- * Petakan event milik satu anggota menjadi daftar citation berpola
- * SOUR/QUAY GEDCOM 7.
+ * Map the events owned by one member into a list of citations following the
+ * GEDCOM 7 SOUR/QUAY pattern.
  *
- * Kombinasi yang dihasilkan: setiap event (BIRT/DEAT/MARR) dikali setiap
- * sourceId milik anggota yang ditemukan di katalog sources. sourceId yang
- * tidak ada di katalog dilewati agar tidak ada citation menggantung tanpa
- * record SOUR. Id hasil deterministik: cit-<member>-<kind>-<source>.
+ * Generated combinations: every event (BIRT/DEAT/MARR) times every sourceId
+ * owned by the member that is found in the sources catalog. A sourceId that is
+ * not in the catalog is skipped so no citation dangles without a SOUR record.
+ * Result ids are deterministic: cit-<member>-<kind>-<source>.
  */
 export function buildCitationsForMember(
   member: Pick<FamilyMember, 'id' | 'sourceIds'>,
@@ -246,8 +246,8 @@ export function buildCitationsForMember(
 }
 
 /**
- * Render citation menjadi baris pola SOUR/QUAY GEDCOM 7.
- * PAGE ikut dibuat bila citation.page terisi.
+ * Render a citation into SOUR/QUAY GEDCOM 7 pattern lines.
+ * PAGE is also emitted when citation.page is set.
  */
 export function sourQuayLines(citation: GenealogicalCitation): string[] {
   const lines = [

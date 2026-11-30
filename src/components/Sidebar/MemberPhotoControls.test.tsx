@@ -1,13 +1,13 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring v398 AC6: MemberPhotoControls (jsdom).
+ * Wiring test v398 AC6: MemberPhotoControls (jsdom).
  *
- * Mock adapter surface via mock getMemberPhotoApi dan mock modul
- * photoClient.preparePhotoForUpload (canvas nyata tidak ada di jsdom).
- * Cakupan: pilih file => preview + dua tombol; apply => upload terpanggil
- * + onUpdated(photoUrl); cancel membersihkan; remove => delete terpanggil;
- * error client dirender per kode; adapter null => nihil dirender.
+ * Adapter surface mocked via a mock getMemberPhotoApi and a mocked
+ * photoClient.preparePhotoForUpload module (no real canvas in jsdom).
+ * Coverage: pick a file => preview + two buttons; apply => upload called
+ * + onUpdated(photoUrl); cancel clears; remove => delete called;
+ * client errors render per code; null adapter => nothing rendered.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -53,13 +53,13 @@ async function bukaPreview(): Promise<void> {
 }
 
 describe('MemberPhotoControls', () => {
-  it('adapter nihil: kontrol tidak dirender', () => {
+  it('null adapter: the controls are not rendered', () => {
     getMemberPhotoApi.mockReturnValue(null);
     render(<MemberPhotoControls memberId="m-1" hasPhoto={false} onUpdated={() => undefined} />);
     expect(screen.queryByTestId('member-photo-pick')).toBeNull();
   });
 
-  it('label ganti saat sudah ada foto, unggah saat belum', () => {
+  it('the label is replace when a photo exists, upload when it does not', () => {
     mockAdapterAda();
     const { rerender } = render(
       <MemberPhotoControls memberId="m-1" hasPhoto={false} onUpdated={() => undefined} />,
@@ -69,7 +69,7 @@ describe('MemberPhotoControls', () => {
     expect(screen.getByTestId('member-photo-pick').textContent).toBe('memberPhoto.change');
   });
 
-  it('dua langkah: pilih file menampilkan preview lalu apply memanggil upload dan onUpdated', async () => {
+  it('two steps: picking a file shows the preview then apply calls upload and onUpdated', async () => {
     mockAdapterAda();
     const onUpdated = vi.fn();
     uploadMemberPhoto.mockResolvedValue({
@@ -87,14 +87,14 @@ describe('MemberPhotoControls', () => {
     await waitFor(() => expect(onUpdated).toHaveBeenCalledWith('/api/v1/members/m-1/photo?f=x.jpg'));
   });
 
-  it('cancel membersihkan preview tanpa memanggil upload', async () => {
+  it('cancel clears the preview without calling upload', async () => {
     await bukaPreview();
     fireEvent.click(screen.getByTestId('member-photo-cancel'));
     await waitFor(() => expect(screen.queryByTestId('member-photo-preview')).toBeNull());
     expect(uploadMemberPhoto).not.toHaveBeenCalled();
   });
 
-  it('remove memanggil delete dan onUpdated(null)', async () => {
+  it('remove calls delete and onUpdated(null)', async () => {
     mockAdapterAda();
     const onUpdated = vi.fn();
     render(<MemberPhotoControls memberId="m-1" hasPhoto={true} onUpdated={onUpdated} />);
@@ -104,7 +104,7 @@ describe('MemberPhotoControls', () => {
     await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(null));
   });
 
-  it('error client dirender per kode TOO_LARGE', async () => {
+  it('the client error renders per the TOO_LARGE code', async () => {
     mockAdapterAda();
     preparePhotoForUpload.mockRejectedValue(new Error('TOO_LARGE'));
     render(<MemberPhotoControls memberId="m-1" hasPhoto={false} onUpdated={() => undefined} />);
@@ -112,7 +112,7 @@ describe('MemberPhotoControls', () => {
     await waitFor(() => expect(screen.getByTestId('member-photo-error')).toBeDefined());
   });
 
-  it('error server 403 dirender pakai kode FORBIDDEN_TREE', async () => {
+  it('the 403 server error renders using the FORBIDDEN_TREE code', async () => {
     mockAdapterAda();
     const onUpdated = vi.fn();
     const err = new Error('forbidden') as Error & { code: string };

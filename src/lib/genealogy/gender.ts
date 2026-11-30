@@ -1,8 +1,8 @@
 /**
- * Gender model genealogi-grade: ganti biner dengan 4 nilai.
+ * Genealogy-grade gender model: replace the binary with 4 values.
  * M = male, F = female, X = other/nonbinary, U = unknown (default).
- * Enumset SEX GEDCOM 7 menerima M, F, X, U.
- * Modul pure: tanpa import dari server/.
+ * The GEDCOM 7 SEX enumset accepts M, F, X, U.
+ * Pure module: no import from server/.
  */
 
 export type Gender = 'M' | 'F' | 'X' | 'U'
@@ -10,9 +10,9 @@ export type Gender = 'M' | 'F' | 'X' | 'U'
 export const DEFAULT_GENDER: Gender = 'U'
 
 /**
- * Normalisasi teks bebas ke Gender.
- * male/m jadi M, female/f jadi F, other/x/nonbinary jadi X,
- * sisanya (termasuk null/undefined/teks asing) jadi U.
+ * Normalize free text to Gender.
+ * male/m become M, female/f become F, other/x/nonbinary become X,
+ * everything else (including null/undefined/foreign text) becomes U.
  */
 export function normalizeGender(input: string | null | undefined): Gender {
   if (input === null || input === undefined) return DEFAULT_GENDER
@@ -34,7 +34,7 @@ export function normalizeGender(input: string | null | undefined): Gender {
   }
 }
 
-/** Serialisasi ke value SEX GEDCOM 7 (enumset M/F/X/U). */
+/** Serialize to a GEDCOM 7 SEX value (enumset M/F/X/U). */
 export function toGedcomSex(g: Gender): string {
   switch (g) {
     case 'M':
@@ -48,12 +48,12 @@ export function toGedcomSex(g: Gender): string {
 }
 
 /**
- * resolveSexGed (v262): preferensi SEX verbatim dari sumber, fallback
- * eksplisit ke gender model. sexGed dipakai apa adanya bila nilainya
- * ada di enumset SEX GEDCOM 7 (M/F/X/U, case-sensitive); nilai lain
- * (phrase asing, kosong, null, undefined) gugur ke jalur lama
- * toGedcomSex(normalizeGender(gender)) sehingga data legacy tetap
- * berekspor seperti sebelum v262. Pure: tanpa efek samping.
+ * resolveSexGed (v262): prefer the verbatim SEX from the source, with an
+ * explicit fallback to the gender model. sexGed is used as-is when its value
+ * is in the GEDCOM 7 SEX enumset (M/F/X/U, case-sensitive); any other value
+ * (foreign phrase, empty, null, undefined) falls back to the old path
+ * toGedcomSex(normalizeGender(gender)) so legacy data still
+ * exports as before v262. Pure: no side effects.
  */
 export function resolveSexGed(
   sexGed: string | null | undefined,

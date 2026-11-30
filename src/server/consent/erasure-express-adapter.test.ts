@@ -15,14 +15,14 @@ import { rotateDek } from '../../lib/crypto/family-key-store';
 const T0 = '2026-09-17T00:00:00.000Z';
 const ERASURE_PATH = '/api/v1/members/:memberId/erasure';
 
-/** Req palsu: cukup params, user, dan body untuk mapping adapter. */
+/** Fake req: just params, user and body, enough to map through the adapter. */
 interface FakeRequest {
   params: Record<string, string>;
   user?: { id?: string };
   body?: unknown;
 }
 
-/** Res palsu: status dan json terakhir terekam untuk assert. */
+/** Fake res: the last status and json are recorded for assertions. */
 interface FakeResponse {
   statusCode: number;
   body: unknown;
@@ -51,7 +51,7 @@ function createRes() {
   return { res, done };
 }
 
-/** Host palsu: simpan handler terdaftar, sediakan invoke req/res. */
+/** Fake host: keeps registered handlers and provides invoke req/res. */
 function createMockHost() {
   const routes: Array<{ method: 'get' | 'post' | 'delete'; path: string; handler: RequestHandler }> = [];
   const host: ErasureExpressHost = {
@@ -71,7 +71,7 @@ function createMockHost() {
   function find(method: 'get' | 'post' | 'delete', path: string): RequestHandler {
     const route = routes.find((r) => r.method === method && r.path === path);
     if (!route) {
-      throw new Error(`route tidak terdaftar: ${method} ${path}`);
+      throw new Error(`route not registered: ${method} ${path}`);
     }
     return route.handler;
   }
@@ -90,7 +90,7 @@ function createMockHost() {
 type FindManyArgs = Parameters<ErasurePrismaClient['event']['findMany']>[0];
 type LedgerRow = { type: string; payloadJson: string; createdAt: Date };
 
-/** Prisma in-memory: filter type in saja (tanpa contains), urut createdAt. */
+/** In-memory prisma: filters by "type in" only (no contains), sorts by createdAt. */
 function createMockPrisma(seed: LedgerRow[] = [], treeId: string | null = null) {
   const rows: LedgerRow[] = [...seed];
   const findManyArgs: FindManyArgs[] = [];
@@ -150,21 +150,21 @@ function bodyOf(res: FakeResponse): RespBody {
 }
 
 describe('createErasureExpressAdapter', () => {
-  it('mendaftar tiga route erasure pada host Express', () => {
+  it('registers the three erasure routes on the Express host', () => {
     const box = buildAdapter();
     expect(box.routes).toHaveLength(3);
     expect(box.routes.map((r) => r.method).sort()).toEqual(['delete', 'get', 'post']);
     expect(box.routes.every((r) => r.path === ERASURE_PATH)).toBe(true);
   });
 
-  it('GET tanpa event ledger menjawab 404 not_found', async () => {
+  it('GET with an empty event ledger answers 404 not_found', async () => {
     const box = buildAdapter();
     const res = await box.invoke('get', ERASURE_PATH, reqOf());
     expect(res.statusCode).toBe(404);
     expect(bodyOf(res).code).toBe('not_found');
   });
 
-  it('GET dengan event requested menjawab 200 REQUESTED', async () => {
+  it('GET with a requested event answers 200 REQUESTED', async () => {
     const box = buildAdapter([seedRequest()]);
     const res = await box.invoke('get', ERASURE_PATH, reqOf());
     expect(res.statusCode).toBe(200);
@@ -172,7 +172,7 @@ describe('createErasureExpressAdapter', () => {
     expect(bodyOf(res).request?.memberId).toBe('m-1');
   });
 
-  it('GET meneruskan query per-type tanpa payloadJson contains', async () => {
+  it('GET forwards a per-type query without payloadJson contains', async () => {
     const box = buildAdapter([seedRequest()]);
     await box.invoke('get', ERASURE_PATH, reqOf('m-1'));
     expect(box.findManyArgs).toHaveLength(1);
@@ -188,7 +188,7 @@ describe('createErasureExpressAdapter', () => {
     });
   });
 
-  it('POST body tanpa action membuat event requested dan menjawab 201', async () => {
+  it('POST body without an action creates a requested event and answers 201', async () => {
     const box = buildAdapter();
     const res = await box.invoke('post', ERASURE_PATH, reqOf('m-1', { body: {} }));
     expect(res.statusCode).toBe(201);
@@ -196,7 +196,7 @@ describe('createErasureExpressAdapter', () => {
     expect(box.rows.map((r) => r.type)).toEqual(['erasure.requested']);
   });
 
-  it('POST action cancel atas REQUESTED menjawab 200 CANCELLED', async () => {
+  it('POST cancel action on REQUESTED answers 200 CANCELLED', async () => {
     const box = buildAdapter([seedRequest()]);
     const res = await box.invoke('post', ERASURE_PATH, reqOf('m-1', { body: { action: 'cancel' } }));
     expect(res.statusCode).toBe(200);
@@ -204,21 +204,21 @@ describe('createErasureExpressAdapter', () => {
     expect(box.rows.map((r) => r.type)).toEqual(['erasure.requested', 'erasure.cancelled']);
   });
 
-  it('POST cancel tanpa request tidak menambah event dan menjawab 404', async () => {
+  it('POST cancel without a request adds no event and answers 404', async () => {
     const box = buildAdapter();
     const res = await box.invoke('post', ERASURE_PATH, reqOf('m-1', { body: { action: 'cancel' } }));
     expect(res.statusCode).toBe(404);
     expect(box.rows).toHaveLength(0);
   });
 
-  it('POST request ganda atas REQUESTED menjawab 409 ERASURE_CONFLICT', async () => {
+  it('POST duplicate request on REQUESTED answers 409 ERASURE_CONFLICT', async () => {
     const box = buildAdapter([seedRequest()]);
     const res = await box.invoke('post', ERASURE_PATH, reqOf('m-1', { body: {} }));
     expect(res.statusCode).toBe(409);
     expect(bodyOf(res).code).toBe('ERASURE_CONFLICT');
   });
 
-  it('DELETE atas REQUESTED menjawab 200 CANCELLED dan menambah event', async () => {
+  it('DELETE on REQUESTED answers 200 CANCELLED and adds an event', async () => {
     const box = buildAdapter([seedRequest()]);
     const res = await box.invoke('delete', ERASURE_PATH, reqOf());
     expect(res.statusCode).toBe(200);
@@ -226,7 +226,7 @@ describe('createErasureExpressAdapter', () => {
     expect(box.rows).toHaveLength(2);
   });
 
-  it('DELETE tanpa request menjawab 404 dan tidak menambah event', async () => {
+  it('DELETE without a request answers 404 and adds no event', async () => {
     const box = buildAdapter();
     const res = await box.invoke('delete', ERASURE_PATH, reqOf());
     expect(res.statusCode).toBe(404);
@@ -234,14 +234,14 @@ describe('createErasureExpressAdapter', () => {
     expect(box.rows).toHaveLength(0);
   });
 
-  it('params memberId kosong dipetakan dan ledger nihil menjawab 404', async () => {
+  it('an empty memberId param is mapped and an empty ledger answers 404', async () => {
     const box = buildAdapter([seedRequest()]);
     const res = await box.invoke('get', ERASURE_PATH, reqOf('', { params: {} }));
     expect(res.statusCode).toBe(404);
     expect(box.findManyArgs[0].where).not.toHaveProperty('payloadJson');
   });
 
-  it('kegagalan prisma findMany pada GET dipetakan router jadi 400', async () => {
+  it('a prisma findMany failure on GET is mapped by the router to 400', async () => {
     const hostBox = createMockHost();
     const failing = {
       familyMember: { findUnique: async () => null },
@@ -260,7 +260,7 @@ describe('createErasureExpressAdapter', () => {
     expect(bodyOf(res).code).toBe('invalid_body');
   });
 
-  it('kegagalan prisma create pada POST dipetakan router jadi 400', async () => {
+  it('a prisma create failure on POST is mapped by the router to 400', async () => {
     const hostBox = createMockHost();
     const failing = {
       familyMember: { findUnique: async () => null },
@@ -269,7 +269,7 @@ describe('createErasureExpressAdapter', () => {
       event: {
         findMany: async () => [],
         create: async () => {
-          throw new Error('db write gagal');
+          throw new Error('db write failed');
         },
       },
     } as unknown as ErasurePrismaClient;
@@ -279,7 +279,7 @@ describe('createErasureExpressAdapter', () => {
     expect(bodyOf(res).code).toBe('invalid_body');
   });
 
-  it('respons error menyertakan pesan not_found dari router', async () => {
+  it('the error response includes the not_found message from the router', async () => {
     const box = buildAdapter();
     const res = await box.invoke('get', ERASURE_PATH, reqOf());
     expect(bodyOf(res).message).toBe('erasure request not found');
@@ -306,7 +306,7 @@ describe('createErasureExpressAdapter crypto wiring', () => {
     rmSync(keyDir, { recursive: true, force: true });
   });
 
-  it('POST saat kunci tersedia: payloadJson tersimpan envelope v1:, baca balik tetap mengembalikan event milik member', async () => {
+  it('POST with keys available: payloadJson is stored as a v1: envelope and still reads back the event owned by the member', async () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const box = buildAdapter([], 'tree-adapter');
     const res = await box.invoke('post', ERASURE_PATH, reqOf('m-1', { body: {} }));
@@ -320,7 +320,7 @@ describe('createErasureExpressAdapter crypto wiring', () => {
     expect(bodyOf(get).request?.memberId).toBe('m-1');
   });
 
-  it('jalur legacy: treeId null, tulis tetap plaintext dan baca balik lolos apa adanya', async () => {
+  it('legacy path: treeId null, still writes plaintext and reads back unchanged', async () => {
     const box = buildAdapter([], null);
     const res = await box.invoke('post', ERASURE_PATH, reqOf('m-1', { body: {} }));
     expect(res.statusCode).toBe(201);
@@ -332,33 +332,33 @@ describe('createErasureExpressAdapter crypto wiring', () => {
     expect(bodyOf(get).request?.memberId).toBe('m-1');
   });
 
-  it('emisi notifikasi owner tetap berjalan dengan memberId dari payload saat payload terenkripsi', async () => {
+  it('owner notification emission still runs with the payload memberId when the payload is encrypted', async () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const box = buildAdapter([], 'tree-adapter');
     await box.invoke('post', ERASURE_PATH, reqOf('m-1', { body: {} }));
     expect(box.prisma.notification.createMany).toHaveBeenCalled();
   });
 
-  it('setelah rotateDek: baris keyId generasi lama tetap terbaca lewat resolver DEK per keyId', async () => {
+  it('after rotateDek: rows written under the old key generation still read back through the per-keyId DEK resolver', async () => {
     process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
     const box = buildAdapter([], 'tree-rot');
 
-    // Tulis event saat kunci aktif masih generasi pertama (k1).
+    // Write the event while the active key is still the first generation (k1).
     const post = await box.invoke('post', ERASURE_PATH, reqOf('m-1', { body: {} }));
     expect(post.statusCode).toBe(201);
     expect(box.rows[0]?.payloadJson.startsWith('v1:k1:')).toBe(true);
 
-    // Rotasi kunci: k2 jadi aktif, baris ledger lama masih envelope k1.
+    // Rotate keys: k2 becomes active, the old ledger row is still a k1 envelope.
     rotateDek('tree-rot');
 
-    // Baca balik tanpa menulis ulang: resolver meneruskan DEK k1 dari
-    // envelope sehingga row generasi lama tetap terbaca, bukan 404.
+    // Read back without rewriting: the resolver takes DEK k1 from the
+    // envelope, so the old-generation row still reads back instead of 404.
     const get = await box.invoke('get', ERASURE_PATH, reqOf('m-1'));
     expect(get.statusCode).toBe(200);
     expect(bodyOf(get).request?.status).toBe('REQUESTED');
     expect(bodyOf(get).request?.memberId).toBe('m-1');
 
-    // GET hanya membaca: ledger tidak bertambah dan row lama tidak diubah.
+    // GET only reads: the ledger does not grow and the old row is untouched.
     expect(box.rows).toHaveLength(1);
     expect(box.rows[0]?.payloadJson.startsWith('v1:k1:')).toBe(true);
   });

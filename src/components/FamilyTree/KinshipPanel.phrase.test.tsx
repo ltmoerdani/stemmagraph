@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v142-STG-KINSHIP-PHRASE fase ii: wiring frasa naratif
- * kinshipPhrase ke KinshipPanel. Pola mengikuti KinshipPanel.test.tsx:
- * graph dibangun manual via ChildLink/partners, react-i18next di-mock
- * minimal pada i18n.language.
+ * GOAL v142-STG-KINSHIP-PHRASE phase ii: wiring the narrative phrase
+ * kinshipPhrase into KinshipPanel. The pattern follows KinshipPanel.test.tsx:
+ * the graph is built manually via ChildLink/partners, react-i18next is mocked
+ * minimally on i18n.language.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -22,15 +22,35 @@ const { mockState } = vi.hoisted(() => ({
   mockState: { language: 'id' },
 }));
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ i18n: { language: mockState.language } }),
-}));
+vi.mock('react-i18next', async () => {
+  const common = {
+    id: (await import('../../lib/i18n/locales/id/common.json')).default,
+    en: (await import('../../lib/i18n/locales/en/common.json')).default,
+  } as Record<string, Record<string, unknown>>;
+  const lookup = (lng: string, key: string): string => {
+    let node: unknown = common[lng.startsWith('en') ? 'en' : 'id'];
+    for (const part of key.split('.')) {
+      node = (node as Record<string, unknown> | undefined)?.[part];
+    }
+    return typeof node === 'string' ? node : key;
+  };
+  return {
+    useTranslation: () => ({
+      i18n: {
+        get language() {
+          return mockState.language;
+        },
+        getFixedT: (lng: string) => (key: string) => lookup(lng, key),
+      },
+    }),
+  };
+});
 
 function link(childId: string, parentId: string): ChildLink {
   return { childId, parentId, type: 'BIRTH' };
 }
 
-/** Rantai empat generasi: P1 tua P2, P2 tua P3, P3 tua P4. */
+/** Four-generation chain: P1 parents P2, P2 parents P3, P3 parents P4. */
 function fourGenGraph(): KinshipGraph {
   return buildKinshipGraph(
     ['P1', 'P2', 'P3', 'P4'],
@@ -43,7 +63,7 @@ function parentGraph(): KinshipGraph {
   return buildKinshipGraph(['Ayah', 'Anak'], [], [link('Anak', 'Ayah')]);
 }
 
-/** Kakek, dua anak (Ayah, Om), dan anak dari Ayah. */
+/** Grandfather, two children (Father, Uncle), and the Father's child. */
 function uncleGraph(): KinshipGraph {
   return buildKinshipGraph(
     ['Kakek', 'Ayah', 'Om', 'Anak'],
@@ -58,31 +78,31 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('KinshipPanel frasa kinshipPhrase', () => {
-  it('frasa id parent depth 1: ayah atau ibu', () => {
+describe('KinshipPanel kinshipPhrase phrase', () => {
+  it('id phrase for parent depth 1: father or mother', () => {
     render(<KinshipPanel graph={parentGraph()} fromId="Anak" />);
     expect(screen.getByText('(ayah atau ibu)')).toBeTruthy();
   });
 
-  it('frasa en ancestor depth 3: great-grandparent', () => {
+  it('en ancestor depth 3 phrase: great-grandparent', () => {
     mockState.language = 'en';
     render(<KinshipPanel graph={fourGenGraph()} fromId="P4" />);
     expect(screen.getByText('(great-grandparent)')).toBeTruthy();
   });
 
-  it('frasa id parent-sibling: paman atau bibi', () => {
+  it('id phrase for parent-sibling: uncle or aunt', () => {
     render(<KinshipPanel graph={uncleGraph()} fromId="Anak" />);
     expect(
       screen.getByText('(paman atau bibi (saudara ayah atau ibu))'),
     ).toBeTruthy();
   });
 
-  it('frasa id sibling-child: keponakan (anak saudara)', () => {
+  it('id phrase for sibling-child: nephew or niece (sibling child)', () => {
     render(<KinshipPanel graph={uncleGraph()} fromId="Om" />);
     expect(screen.getByText('(keponakan (anak saudara))')).toBeTruthy();
   });
 
-  it('fallback kind tak dikenal tidak throw dan panel tetap render', () => {
+  it('unknown kind fallback does not throw and the panel still renders', () => {
     const asing = { kind: '_unknown' } as unknown as RelationshipResult;
     expect(() => kinshipPhrase(asing, 'id')).not.toThrow();
     expect(kinshipPhrase(asing, 'id')).toBe('hubungan tidak dikenal');
@@ -90,7 +110,7 @@ describe('KinshipPanel frasa kinshipPhrase', () => {
     expect(screen.getByText('(ayah atau ibu)')).toBeTruthy();
   });
 
-  it('determinisme: render ulang menghasilkan frasa identik', () => {
+  it('determinism: re-render produces an identical phrase', () => {
     const { rerender } = render(
       <KinshipPanel graph={uncleGraph()} fromId="Anak" />,
     );
@@ -101,7 +121,7 @@ describe('KinshipPanel frasa kinshipPhrase', () => {
     expect(first).toContain('(paman atau bibi (saudara ayah atau ibu))');
   });
 
-  it('span frasa muncul di DOM untuk tiap baris relasi', () => {
+  it('the phrase span appears in the DOM for every relationship row', () => {
     render(
       <KinshipPanel
         graph={buildKinshipGraph(

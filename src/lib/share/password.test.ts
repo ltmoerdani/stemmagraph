@@ -1,11 +1,11 @@
-// Test token dan password share link (ADR 0010).
+// Share link token and password tests (ADR 0010).
 //
-// Dua invariant:
-// 1. Token: CSPRNG, base64url, panjang konsisten, tidak ada duplikat
-//    dalam sampel besar.
-// 2. Password: hash yang disimpan BUKAN plaintext, format bcrypt,
-//    verifikasi menerima password benar dan menolak yang salah, dan
-//    validator menolak input di luar batas sebelum hashing terjadi.
+// Two invariants:
+// 1. Token: CSPRNG, base64url, consistent length, no duplicates
+//    across a large sample.
+// 2. Password: the stored hash is NOT plaintext, is bcrypt formatted,
+//    verification accepts the correct password and rejects wrong ones, and
+//    the validator rejects out-of-bounds input before hashing happens.
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -21,29 +21,29 @@ import {
 } from './password'
 
 describe('generateShareToken', () => {
-  it('menghasilkan base64url murni tanpa padding', () => {
+  it('produces pure base64url without padding', () => {
     for (let i = 0; i < 50; i += 1) {
       expect(generateShareToken()).toMatch(/^[A-Za-z0-9_-]+$/)
     }
   })
 
-  it('panjang konsisten dengan 256 bit entropi', () => {
+  it('length is consistent with 256 bits of entropy', () => {
     expect(SHARE_TOKEN_ENTROPY_BITS).toBe(256)
     expect(SHARE_TOKEN_ENTROPY_BYTES).toBe(32)
-    // 32 byte base64url: 43 karakter, tanpa padding '='.
+    // 32 bytes base64url: 43 characters, no '=' padding.
     const token = generateShareToken()
     expect(token).toHaveLength(43)
   })
 
-  it('tidak menghasilkan duplikat dalam 2000 sampel', () => {
+  it('produces no duplicates across 2000 samples', () => {
     const seen = new Set<string>()
     for (let i = 0; i < 2000; i += 1) seen.add(generateShareToken())
     expect(seen.size).toBe(2000)
   })
 })
 
-describe('share password: hash bukan plaintext', () => {
-  it('hash yang disimpan berbeda dari plaintext dan berformat bcrypt', async () => {
+describe('share password: hash is not plaintext', () => {
+  it('the stored hash differs from the plaintext and is bcrypt formatted', async () => {
     const plain = 'rahasia-keluarga-123'
     const hash = await hashSharePassword(plain)
     expect(hash).not.toBe(plain)
@@ -52,13 +52,13 @@ describe('share password: hash bukan plaintext', () => {
     expect(hash).toHaveLength(60)
   })
 
-  it('dua hash dari plaintext sama tidak identik (salt acak)', async () => {
+  it('two hashes of the same plaintext are not identical (random salt)', async () => {
     const a = await hashSharePassword('password-sama')
     const b = await hashSharePassword('password-sama')
     expect(a).not.toBe(b)
   })
 
-  it('verifikasi menerima password benar, menolak yang salah', async () => {
+  it('verification accepts the correct password and rejects wrong ones', async () => {
     const hash = await hashSharePassword('kunci-pohon')
     expect(await verifySharePassword('kunci-pohon', hash)).toBe(true)
     expect(await verifySharePassword('kunci-pohon ', hash)).toBe(false)
@@ -66,12 +66,12 @@ describe('share password: hash bukan plaintext', () => {
     expect(await verifySharePassword('', hash)).toBe(false)
   })
 
-  it('hash rusak mengembalikan false, bukan meledak', async () => {
+  it('a corrupted hash returns false instead of exploding', async () => {
     expect(await verifySharePassword('apa-aja', 'bukan-bcrypt')).toBe(false)
     expect(await verifySharePassword('apa-aja', '')).toBe(false)
   })
 
-  it('rounds bcrypt sesuai konstanta yang didokumentasikan', async () => {
+  it('bcrypt rounds match the documented constant', async () => {
     expect(SHARE_PASSWORD_BCRYPT_ROUNDS).toBe(10)
     const hash = await hashSharePassword('cek-rounds')
     expect(hash.slice(4, 6)).toBe('10')
@@ -79,7 +79,7 @@ describe('share password: hash bukan plaintext', () => {
 })
 
 describe('isValidSharePassword', () => {
-  it('menolak sebelum hashing: bukan string, terlalu pendek, terlalu panjang', () => {
+  it('rejected before hashing: non-string, too short, too long', () => {
     expect(isValidSharePassword(undefined)).toBe(false)
     expect(isValidSharePassword(null)).toBe(false)
     expect(isValidSharePassword(12345678)).toBe(false)
@@ -88,9 +88,9 @@ describe('isValidSharePassword', () => {
     expect(isValidSharePassword('a'.repeat(73))).toBe(false)
   })
 
-  it('menerima string dalam batas, termasuk unicode', () => {
+  it('accepts strings within bounds, including unicode', () => {
     expect(isValidSharePassword('sandi-panjang-ok')).toBe(true)
-    expect(isValidSharePassword('kata sandi dengan spasi')).toBe(true)
+    expect(isValidSharePassword('pass word with spaces')).toBe(true)
     expect(isValidSharePassword('sandi-é-unicode')).toBe(true)
     expect(isValidSharePassword('a'.repeat(72))).toBe(true)
   })

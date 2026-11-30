@@ -1,6 +1,6 @@
 /**
- * Test GOAL v252-i: pencarian teks mencocokkan field marga.
- * Add-only di atas search-filter.test.ts, kasus deterministik, pure engine.
+ * GOAL v252-i test: text search matches the marga field.
+ * Add-only on top of search-filter.test.ts, deterministic cases, pure engine.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -51,25 +51,25 @@ const members: SearchMember[] = [
 ];
 
 describe('applySearchFilter marga (v252-i)', () => {
-  it('kasus m1: query marga persis menemukan anggota bermarga itu', () => {
+  it('case m1: an exact marga query finds members with that marga', () => {
     const result = applySearchFilter(members, 'Simanjuntak');
     expect(result.map((m) => m.id)).toEqual(['mg1']);
   });
 
-  it('kasus m2: query marga case-insensitive', () => {
+  it('case m2: marga query is case-insensitive', () => {
     const result = applySearchFilter(members, 'simanjuntak');
     expect(result.map((m) => m.id)).toEqual(['mg1']);
   });
 
-  it('kasus m3: anggota tanpa marga (undefined) tidak match query marga', () => {
+  it('case m3: a member without a marga (undefined) does not match a marga query', () => {
     const result = applySearchFilter(members, 'ginting');
     expect(result.map((m) => m.id)).toEqual(['mg2']);
     expect(result.map((m) => m.id)).not.toContain('mg3');
   });
 
-  it('kasus m4: marga null tidak match dan tidak error', () => {
+  it('case m4: a null marga does not match and does not error', () => {
     const result = applySearchFilter(members, 'lestari');
-    // cocok lewat nama karena Lestari ada di name mg4, bukan lewat marga null
+    // matches via name because Lestari is in mg4's name, not via null marga
     expect(result.map((m) => m.id)).toEqual(['mg4']);
     const byMargaOnly = applySearchFilter(
       members.map((m) => ({ ...m, name: 'X' })),
@@ -78,28 +78,28 @@ describe('applySearchFilter marga (v252-i)', () => {
     expect(byMargaOnly).toHaveLength(0);
   });
 
-  it('kasus m5: non-regresi query nama tetap jalan seperti sebelumnya', () => {
+  it('case m5: non-regression, a name query still works as before', () => {
     const result = applySearchFilter(members, 'andi');
     expect(result.map((m) => m.id)).toEqual(['mg3']);
   });
 
-  it('kasus m6: query yang bukan marga tidak meloloskan anggota marga itu', () => {
+  it('case m6: a query that is not a marga does not pass members of that marga', () => {
     const result = applySearchFilter(members, 'simoal');
     expect(result).toHaveLength(0);
     const partial = applySearchFilter(members, 'siman');
-    // substring case-insensitive pada marga tetap diizinkan sesuai kontrak matchesField
+    // a case-insensitive substring on marga is still allowed per the matchesField contract
     expect(partial.map((m) => m.id)).toEqual(['mg1']);
   });
 
-  it('kasus m7: searchWithAliases query bukan lema alias = kandidat tunggal, dedup benar', () => {
+  it('case m7: searchWithAliases with a non-alias-lemma query = single candidate, dedup correct', () => {
     const result = searchWithAliases(members, 'Simanjuntak');
     expect(result.map((m) => m.id)).toEqual(['mg1']);
-    // marga match tidak menduplikasi lewat jalur alias
+    // a marga match is not duplicated via the alias path
     const idSet = new Set(result.map((m) => m.id));
     expect(idSet.size).toBe(result.length);
   });
 
-  it('kasus m8: nilai marga dengan spasi ujung tetap match setelah trim', () => {
+  it('case m8: a marga value with edge spaces still matches after trim', () => {
     const padded = members.map((m) =>
       m.id === 'mg2' ? { ...m, marga: ' Ginting ' } : m,
     );

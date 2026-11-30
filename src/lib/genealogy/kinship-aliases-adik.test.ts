@@ -2,28 +2,28 @@ import { describe, expect, it } from 'vitest'
 
 import { KINSHIP_ALIASES, aliasKinds, resolveAlias } from './kinship-aliases'
 
-describe('alias adik (v185-i)', () => {
-  it('dik resolve ke sibling depth 1', () => {
+describe('alias younger sibling (v185-i)', () => {
+  it('dik resolve to sibling depth 1', () => {
     const e = resolveAlias('dik')
     expect(e).not.toBeNull()
     expect(e?.kind).toBe('sibling')
     expect(e?.depth).toBe(1)
   })
 
-  it('Dik ter-normalisasi case-insensitive', () => {
+  it('Dik normalized case-insensitive', () => {
     const e = resolveAlias('Dik')
     expect(e).not.toBeNull()
     expect(e?.kind).toBe('sibling')
     expect(e?.depth).toBe(1)
   })
 
-  it("' dik ' dengan spasi ter-trim", () => {
+  it("' dik ' with space ter-trim", () => {
     const e = resolveAlias(' dik ')
     expect(e).not.toBeNull()
     expect(e?.kind).toBe('sibling')
   })
 
-  it('nihil homonim: resolveAlias dik entri tunggal satu makna', () => {
+  it('none homonym: resolveAlias dik single entry one sense', () => {
     const e = resolveAlias('dik')
     expect(e).not.toBeNull()
     expect(e?.note).toContain('satu makna nihil homonim')
@@ -31,39 +31,39 @@ describe('alias adik (v185-i)', () => {
     expect(keysDik).toEqual(['dik'])
   })
 
-  it('negatif: ariq nihil, tidak terdaftar', () => {
+  it('negative: ariq none, unregistered', () => {
     expect(resolveAlias('ariq')).toBeNull()
   })
 
-  it('negatif: adhi nihil, tidak terdaftar', () => {
+  it('negative: adhi none, unregistered', () => {
     expect(resolveAlias('adhi')).toBeNull()
   })
 
-  it('negatif: dhek nihil, tidak terdaftar', () => {
+  it('negative: dhek none, unregistered', () => {
     expect(resolveAlias('dhek')).toBeNull()
   })
 
-  it('negatif: adina nihil, tidak terdaftar', () => {
+  it('negative: adina none, unregistered', () => {
     expect(resolveAlias('adina')).toBeNull()
   })
 
-  it('negatif: adik kata dasar bukan alias terdaftar', () => {
+  it('negative: younger sibling base word not an alias registered', () => {
     expect(resolveAlias('adik')).toBeNull()
   })
 
-  it('entri punya note evidence klaster adik', () => {
+  it('entry has note evidence cluster younger sibling', () => {
     const e = resolveAlias('dik')
     expect(e?.note).toContain('evidence notes/2026-09-28-evidence-stg-klaster-adik-pm')
   })
 
-  it('aliasKinds memuat dik', () => {
+  it('aliasKinds contains dik', () => {
     const kinds = aliasKinds()
     expect(kinds).toContain('dik')
     const sorted = [...kinds].sort()
     expect(kinds).toEqual(sorted)
   })
 
-  it('struktur entri dik persis 3 field kind depth note tanpa region', () => {
+  it('structure entry dik exactly 3 field kind depth note without a region', () => {
     const e = resolveAlias('dik')
     expect(e).not.toBeNull()
     expect(Object.keys(e as object).sort()).toEqual(['depth', 'kind', 'note'])

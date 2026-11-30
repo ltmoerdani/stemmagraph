@@ -50,7 +50,7 @@ export function computeCitationNoteStats(
   entries: CitationNoteStatsEntry[]
 ): CitationNoteStats | null {
   if (!Array.isArray(entries)) {
-    throw new Error('citation-note-stats: entries: payload bukan array');
+    throw new Error('citation-note-stats: entries: payload is not an array');
   }
 
   if (entries.length === 0) {
@@ -64,7 +64,7 @@ export function computeCitationNoteStats(
   for (let index = 0; index < entries.length; index += 1) {
     const raw: unknown = entries[index];
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-      throw new Error(`citation-note-stats[${index}]: bukan objek`);
+      throw new Error(`citation-note-stats[${index}]: not an object`);
     }
 
     const entry = raw as {
@@ -75,16 +75,16 @@ export function computeCitationNoteStats(
 
     if (typeof entry.sourcePointer !== 'string') {
       throw new Error(
-        `citation-note-stats[${index}].sourcePointer: bukan string`
+        `citation-note-stats[${index}].sourcePointer: not a string`
       );
     }
     if (entry.sourcePointer === '') {
-      throw new Error(`citation-note-stats[${index}].sourcePointer: kosong`);
+      throw new Error(`citation-note-stats[${index}].sourcePointer: empty`);
     }
 
     if (entry.note !== undefined) {
       if (typeof entry.note !== 'string') {
-        throw new Error(`citation-note-stats[${index}].note: bukan string`);
+        throw new Error(`citation-note-stats[${index}].note: not a string`);
       }
       if (entry.note !== '') {
         noteCount += 1;
@@ -93,7 +93,7 @@ export function computeCitationNoteStats(
 
     if (entry.snote !== undefined) {
       if (typeof entry.snote !== 'string') {
-        throw new Error(`citation-note-stats[${index}].snote: bukan string`);
+        throw new Error(`citation-note-stats[${index}].snote: not a string`);
       }
       if (entry.snote !== '') {
         snoteCount += 1;

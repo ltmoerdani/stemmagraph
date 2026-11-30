@@ -3,22 +3,22 @@ import { KINSHIP_ALIASES, KINSHIP_ALIASES_REGIONAL, aliasKinds, resolveAlias } f
 
 /**
  * Guard test key putra putri (v253xlii, test-only).
- * Sumber entri DUA SUMBER terverifikasi: KBBI III mirror kbbi.web.id/putra
- * dan kbbi.web.id/putri akses 14 Okt 2026 HTTP 200 (satu lema per lema,
- * nihil homograf bernomor, tanpa label daerah) plus Wiktionary ID blok
- * Bahasa Indonesia (putra revid 1361443, putri revid 1461278, konvergen
- * KBBI, rujukan R:KBBI Daring, flag rfv impor dicatat jujur).
- * Kind child pola anak ananda, TANPA region (baku nasional).
- * GUARD POLISEMI TIDAK DIPETAKAN: makna khusus laki-laki putra (juara
- * putra, lomba lari 100 m putra), makna khusus wanita putri (lompat
- * tinggi putri, kategori putri), idiom putri malu Mimosa pudica dan
- * putri boyongan, turunan berputra berputri. Varian ejaan putera
- * puteri TIDAK dibuat key (preseden man.tu), dicatat jujur di note.
- * Entri live ada di kinship-aliases.ts klaster child dekat anak ananda,
- * urutan alfabetis internal map: putra sebelum putri.
+ * Two sources SOURCES verified: KBBI III mirror kbbi.web.id/putra
+ * and kbbi.web.id/putri accessed 14 Oct 2026 HTTP 200 (one lemma per lemma,
+ * no numbered homograph, without label regional) plus Wiktionary ID block
+ * Indonesian (putra revid 1361443, putri revid 1461278, converges
+ * KBBI, reference R:KBBI Daring, rfv flag imported recorded honestly).
+ * Kind child pattern anak ananda, without a region (national standard).
+ * guard POLYSEMY not mapped: special sense man putra (juara
+ * putra, lomba lari 100 m putra), special sense woman putri (lompat
+ * high putri, category putri), idiom putri malu Mimosa pudica and
+ * putri boyongan, derivative berputra berputri. Variant spelling putera
+ * puteri not created as a key (precedent man.tu), recorded honestly in the note.
+ * Live entry exists in kinship-aliases.ts child cluster near anak, ananda,
+ * alphabetical order internal map: putra before putri.
  */
 describe('kinship-aliases putra putri (v253xlii)', () => {
-  it('1. entri putra live: kind child, tanpa qualifier, tanpa region, tanpa register', () => {
+  it('1. entry putra live: kind child, without a qualifier, without a region, without register', () => {
     const e = KINSHIP_ALIASES['putra']
     expect(e).toBeDefined()
     expect(e.kind).toBe('child')
@@ -28,7 +28,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(e.register).toBeUndefined()
   })
 
-  it('2. entri putri live: kind child, tanpa qualifier, tanpa region, tanpa register', () => {
+  it('2. entry putri live: kind child, without a qualifier, without a region, without register', () => {
     const e = KINSHIP_ALIASES['putri']
     expect(e).toBeDefined()
     expect(e.kind).toBe('child')
@@ -38,7 +38,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(e.register).toBeUndefined()
   })
 
-  it('3. resolveAlias putra putri ke child dua arah, normalisasi kapital dan spasi kena', () => {
+  it('3. resolveAlias putra putri to child bidirectional, normalization capitalization and space still matches', () => {
     expect(resolveAlias('putra')?.kind).toBe('child')
     expect(resolveAlias('putri')?.kind).toBe('child')
     expect(resolveAlias('putra')?.kind).not.toBe('parent')
@@ -47,7 +47,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(resolveAlias('  Putri  ')?.kind).toBe('child')
   })
 
-  it('4. note putra memuat makna relasi, sumber ganda, dan revid 1361443', () => {
+  it('4. note putra contains relation sense, source ganda, and revid 1361443', () => {
     const note = KINSHIP_ALIASES['putra'].note ?? ''
     expect(note).toContain('anak kandung laki-laki')
     expect(note).toContain('anak laki-laki')
@@ -57,7 +57,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(note).toContain('konvergen KBBI')
   })
 
-  it('5. note putri memuat makna relasi, sumber ganda, dan revid 1461278', () => {
+  it('5. note putri contains relation sense, source ganda, and revid 1461278', () => {
     const note = KINSHIP_ALIASES['putri'].note ?? ''
     expect(note).toContain('anak perempuan')
     expect(note).toContain('anak kandung wanita')
@@ -67,7 +67,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(note).toContain('konvergen KBBI')
   })
 
-  it('6. guard polisemi makna khusus putra: juara putra dan lomba lari 100 m putra BUKAN key', () => {
+  it('6. guard polysemy special sense putra: juara putra and lomba lari 100 m putra not a key', () => {
     const note = KINSHIP_ALIASES['putra'].note ?? ''
     expect(note).toContain('juara putra')
     expect(note).toContain('lomba lari 100 m putra')
@@ -76,7 +76,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(resolveAlias('lomba lari 100 m putra')).toBeNull()
   })
 
-  it('7. guard polisemi makna khusus putri: lompat tinggi putri dan kategori putri BUKAN key', () => {
+  it('7. guard polysemy special sense putri: lompat high putri and category putri not a key', () => {
     const note = KINSHIP_ALIASES['putri'].note ?? ''
     expect(note).toContain('lompat tinggi putri')
     expect(note).toContain('kategori putri')
@@ -85,7 +85,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(resolveAlias('kategori putri')).toBeNull()
   })
 
-  it('8. guard idiom putri malu putri boyongan dan turunan berputra berputri nihil key', () => {
+  it('8. guard idiom putri malu putri boyongan and derivative berputra berputri no key', () => {
     const note = KINSHIP_ALIASES['putri'].note ?? ''
     expect(note).toContain('putri malu')
     expect(note).toContain('putri boyongan')
@@ -98,7 +98,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(resolveAlias('berputri')).toBeNull()
   })
 
-  it('9. varian ejaan putera puteri TIDAK jadi key, dicatat jujur di note preseden man.tu', () => {
+  it('9. variant spelling putera puteri does not become a key, recorded honestly in the note precedent man.tu', () => {
     expect(KINSHIP_ALIASES['putera']).toBeUndefined()
     expect(KINSHIP_ALIASES['puteri']).toBeUndefined()
     expect(resolveAlias('putera')).toBeNull()
@@ -108,14 +108,14 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(KINSHIP_ALIASES['putra'].note).toContain('man.tu')
   })
 
-  it('10. frasa komposit anak putra anak putri BUKAN key tunggal di map alias', () => {
+  it('10. phrase compounds anak putra and anak putri are not a single key in the alias map', () => {
     expect(KINSHIP_ALIASES['anak putra']).toBeUndefined()
     expect(KINSHIP_ALIASES['anak putri']).toBeUndefined()
     expect(resolveAlias('anak putra')).toBeNull()
     expect(resolveAlias('anak putri')).toBeNull()
   })
 
-  it('11. regresi klaster child: anak dan ananda tetap entri lama utuh tanpa perubahan', () => {
+  it('11. regression child cluster: anak and ananda remain old entries intact without change', () => {
     expect(KINSHIP_ALIASES['anak']).toEqual({ kind: 'child' })
     expect(KINSHIP_ALIASES['ananda'].kind).toBe('child')
     expect(resolveAlias('anak')?.kind).toBe('child')
@@ -124,7 +124,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(childKeys.sort()).toEqual(['anak', 'anak angkat', 'anak asuh', 'anak susuan', 'ananda', 'putra', 'putri'])
   })
 
-  it('12. urutan alfabetis klaster child: putra lalu putri, di antara ananda dan cucu', () => {
+  it('12. alphabetical order child cluster: putra then putri, in between ananda and cucu', () => {
     const all = Object.keys(KINSHIP_ALIASES)
     expect(all.indexOf('putra')).toBeGreaterThanOrEqual(0)
     expect(all.indexOf('putra')).toBeLessThan(all.indexOf('putri'))
@@ -132,7 +132,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     expect(all.indexOf('putri')).toBeLessThan(all.indexOf('cucu'))
   })
 
-  it('13. guard bump total key (129 jadi 131 saat gel26, kini 136 pasca gel32) dan non-difusi regional: nihil putra putri di map regional', () => {
+  it('13. guard bump total key (129 becomes 131 when gel26, now 136 after gel32) and non-diffusion regional: no putra putri in the regional map', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
     for (const region of Object.keys(KINSHIP_ALIASES_REGIONAL)) {
@@ -141,7 +141,7 @@ describe('kinship-aliases putra putri (v253xlii)', () => {
     }
   })
 
-  it('14. note merujuk kontrak kukuh v253xlii', () => {
+  it('14. note refers contract standing v253xlii', () => {
     expect(KINSHIP_ALIASES['putra'].note).toContain('drafts/kontrak-stg-v253xlii-putra-putri-2026-10-14.md')
     expect(KINSHIP_ALIASES['putri'].note).toContain('drafts/kontrak-stg-v253xlii-putra-putri-2026-10-14.md')
   })

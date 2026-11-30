@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { computeCitationQuality } from './citation-quality'
 
 describe('computeCitationQuality', () => {
-  it('kasus 1: input kosong menghasilkan null, kosong vs terisi dibedakan', () => {
+  it('case 1: empty input yields null, empty and filled are distinguished', () => {
     expect(computeCitationQuality([])).toBeNull()
   })
 
-  it('kasus 2: distribusi enum 0-3 benar', () => {
+  it('case 2: enum distribution 0-3 correct', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@', quay: '3' },
       { sourcePointer: '@S1@', quay: '1' },
@@ -26,7 +26,7 @@ describe('computeCitationQuality', () => {
     expect(r!.invalidQuay).toEqual([])
   })
 
-  it('kasus 3: quay undefined masuk missingQuay bukan quayValues', () => {
+  it('case 3: undefined quay goes to missingQuay, not quayValues', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@' },
       { sourcePointer: '@S2@', quay: '2' },
@@ -36,7 +36,7 @@ describe('computeCitationQuality', () => {
     expect(r!.quayValues).toEqual([{ value: '2', count: 1 }])
   })
 
-  it('kasus 4: quay 0 masuk quayValues BUKAN missing, inti kosong vs 0 dibedakan', () => {
+  it('case 4: quay 0 goes to quayValues NOT missing, empty and 0 distinguished', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@', quay: '0' },
       { sourcePointer: '@S2@' },
@@ -45,7 +45,7 @@ describe('computeCitationQuality', () => {
     expect(r!.missingQuay).toBe(1)
   })
 
-  it('kasus 5: quay non-standar verbatim tanpa trim tanpa case folding', () => {
+  it('case 5: non-standard quay kept verbatim, no trim, no case folding', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@', quay: '5' },
       { sourcePointer: '@S1@', quay: 'primary' },
@@ -59,12 +59,12 @@ describe('computeCitationQuality', () => {
     expect(r!.quayValues).toEqual([])
   })
 
-  it('kasus 6: quay string kosong masuk invalidQuay tanpa throw', () => {
+  it('case 6: empty quay string goes to invalidQuay without throw', () => {
     const r = computeCitationQuality([{ sourcePointer: '@S1@', quay: '' }])
     expect(r!.invalidQuay).toEqual([{ value: '', count: 1 }])
   })
 
-  it('kasus 7: invalidQuay distinct plus count berulang', () => {
+  it('case 7: invalidQuay distinct plus repeated counts', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@', quay: '9' },
       { sourcePointer: '@S2@', quay: '9' },
@@ -77,7 +77,7 @@ describe('computeCitationQuality', () => {
     ])
   })
 
-  it('kasus 8: quayValues hanya count >= 1 urut value ASC', () => {
+  it('case 8: quayValues only count >= 1, sorted by value ASC', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@', quay: '2' },
       { sourcePointer: '@S2@', quay: '0' },
@@ -90,7 +90,7 @@ describe('computeCitationQuality', () => {
     ])
   })
 
-  it('kasus 9: invalidQuay urut localeCompare asc deterministik lintas urutan input', () => {
+  it('case 9: invalidQuay sorted localeCompare asc, deterministic across input order', () => {
     const a = computeCitationQuality([
       { sourcePointer: '@S1@', quay: 'zz' },
       { sourcePointer: '@S1@', quay: 'AA' },
@@ -105,7 +105,7 @@ describe('computeCitationQuality', () => {
     expect(a!.invalidQuay.map((x) => x.value)).toEqual(['AA', 'mm', 'zz'])
   })
 
-  it('kasus 10: notes withNote withoutNote', () => {
+  it('case 10: notes withNote withoutNote', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@', note: 'sumber arsip keluarga' },
       { sourcePointer: '@S2@', note: 'wawancara 1990' },
@@ -114,7 +114,7 @@ describe('computeCitationQuality', () => {
     expect(r!.notes).toEqual({ withNote: 2, withoutNote: 1 })
   })
 
-  it('kasus 11: note string kosong dihitung withoutNote', () => {
+  it('case 11: empty note string counted as withoutNote', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@', note: '' },
       { sourcePointer: '@S2@', note: 'isi' },
@@ -122,7 +122,7 @@ describe('computeCitationQuality', () => {
     expect(r!.notes).toEqual({ withNote: 1, withoutNote: 1 })
   })
 
-  it('kasus 12: invariant total = quayValues + missingQuay + invalidQuay', () => {
+  it('case 12: invariant total = quayValues + missingQuay + invalidQuay', () => {
     const r = computeCitationQuality([
       { sourcePointer: '@S1@', quay: '3' },
       { sourcePointer: '@S1@', quay: '3' },
@@ -137,7 +137,7 @@ describe('computeCitationQuality', () => {
     expect(r!.total).toBe(6)
   })
 
-  it('kasus 13: determinisme lintas urutan input, output identik', () => {
+  it('case 13: determinism across input order, identical output', () => {
     const a = computeCitationQuality([
       { sourcePointer: '@S1@', quay: '1', note: 'n1' },
       { sourcePointer: '@S2@', quay: '3' },
@@ -153,33 +153,33 @@ describe('computeCitationQuality', () => {
     expect(a).toEqual(b)
   })
 
-  it('kasus 14: sourcePointer string kosong throw ber-index', () => {
+  it('case 14: empty sourcePointer string throws with index', () => {
     expect(() => computeCitationQuality([{ sourcePointer: '' }])).toThrowError(
       /citation-quality\[0\]/
     )
   })
 
-  it('kasus 15: quay tipe angka throw ber-index', () => {
+  it('case 15: numeric quay type throws with index', () => {
     expect(() =>
-      // @ts-expect-error uji tipe salah sengaja
+      // @ts-expect-error wrong type on purpose
       computeCitationQuality([{ sourcePointer: '@S1@', quay: 3 }])
     ).toThrowError(/citation-quality\[0\]/)
   })
 
-  it('kasus 16: note tipe angka throw ber-index', () => {
+  it('case 16: numeric note type throws with index', () => {
     expect(() =>
-      // @ts-expect-error uji tipe salah sengaja
+      // @ts-expect-error wrong type on purpose
       computeCitationQuality([{ sourcePointer: '@S1@', note: 1 }])
     ).toThrowError(/citation-quality\[0\]/)
   })
 
-  it('kasus 17: entri bukan objek throw ber-index', () => {
+  it('case 17: non-object entry throws with index', () => {
     expect(() =>
-      // @ts-expect-error uji tipe salah sengaja
+      // @ts-expect-error wrong type on purpose
       computeCitationQuality([null])
     ).toThrowError(/citation-quality\[0\]/)
     expect(() =>
-      // @ts-expect-error uji tipe salah sengaja
+      // @ts-expect-error wrong type on purpose
       computeCitationQuality(['@S1@'])
     ).toThrowError(/citation-quality\[0\]/)
   })

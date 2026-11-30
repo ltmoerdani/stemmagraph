@@ -15,8 +15,8 @@ function chain(nodes: number): DescendantEdge[] {
   return edges
 }
 
-describe('computeDescendantDepth v357 fase i', () => {
-  it('kasus 1: edges kosong, distribution tunggal depth 0 count 0, capped false', () => {
+describe('computeDescendantDepth v357 phase i', () => {
+  it('case 1: empty edges, single distribution depth 0 count 0, capped false', () => {
     const result = computeDescendantDepth([])
     expect(result.maxDepth).toBe(0)
     expect(result.distribution).toEqual([{ depth: 0, count: 0 }])
@@ -24,7 +24,7 @@ describe('computeDescendantDepth v357 fase i', () => {
     expect(result.nodeCount).toBe(0)
   })
 
-  it('kasus 2: satu pasangan parent-child, parent depth 1 child depth 0', () => {
+  it('case 2: one parent-child pair, parent depth 1 child depth 0', () => {
     const result = computeDescendantDepth([e('b', 'a')])
     expect(result.maxDepth).toBe(1)
     expect(result.nodeCount).toBe(2)
@@ -35,7 +35,7 @@ describe('computeDescendantDepth v357 fase i', () => {
     ])
   })
 
-  it('kasus 3: rantai tiga generasi, puncak depth 2', () => {
+  it('case 3: three generation chain, top depth 2', () => {
     const result = computeDescendantDepth([e('b', 'a'), e('c', 'b')])
     expect(result.maxDepth).toBe(2)
     expect(result.nodeCount).toBe(3)
@@ -46,7 +46,7 @@ describe('computeDescendantDepth v357 fase i', () => {
     ])
   })
 
-  it('kasus 4: rantai empat generasi dengan maxDepth 3, puncak clamp capped true', () => {
+  it('case 4: four generation chain with maxDepth 3, top clamped capped true', () => {
     const result = computeDescendantDepth([e('b', 'a'), e('c', 'b'), e('d', 'c')], {
       maxDepth: 3,
     })
@@ -60,8 +60,8 @@ describe('computeDescendantDepth v357 fase i', () => {
     ])
   })
 
-  it('kasus 5: pedigree collapse dua jalur beda panjang ambil terpanjang', () => {
-    // d anak dari c (rantai panjang) sekaligus anak dari a (jalur pendek)
+  it('case 5: pedigree collapse, two paths of different length take the longest', () => {
+    // d is a child of c (the long chain) and also a child of a (the short path)
     const result = computeDescendantDepth([
       e('b', 'a'),
       e('c', 'b'),
@@ -77,7 +77,7 @@ describe('computeDescendantDepth v357 fase i', () => {
     ])
   })
 
-  it('kasus 6: diamond dua jalur sama panjang', () => {
+  it('case 6: diamond with two paths of equal length', () => {
     const result = computeDescendantDepth([
       e('b', 'a'),
       e('c', 'a'),
@@ -92,7 +92,7 @@ describe('computeDescendantDepth v357 fase i', () => {
     ])
   })
 
-  it('kasus 7: multi-child ambil maksimum', () => {
+  it('case 7: multi-child takes the maximum', () => {
     const result = computeDescendantDepth([e('b', 'a'), e('c', 'a'), e('d', 'b')])
     expect(result.maxDepth).toBe(2)
     expect(result.distribution).toEqual([
@@ -102,14 +102,14 @@ describe('computeDescendantDepth v357 fase i', () => {
     ])
   })
 
-  it('kasus 8: node hanya parent tanpa parent sendiri masuk histogram', () => {
+  it('case 8: node that is only a parent, without parents of its own, enters the histogram', () => {
     const result = computeDescendantDepth([e('b', 'a')])
     expect(result.nodeCount).toBe(2)
     const depthOne = result.distribution.find((entry) => entry.depth === 1)
     expect(depthOne?.count).toBe(1)
   })
 
-  it('kasus 9: edge duplikat didedupe sebelum analisis', () => {
+  it('case 9: duplicate edges deduped before analysis', () => {
     const result = computeDescendantDepth([e('b', 'a'), e('b', 'a'), e('b', 'a')])
     expect(result.nodeCount).toBe(2)
     expect(result.distribution).toEqual([
@@ -118,7 +118,7 @@ describe('computeDescendantDepth v357 fase i', () => {
     ])
   })
 
-  it('kasus 10: siklus dua node clamp capped true', () => {
+  it('case 10: two node cycle clamped capped true', () => {
     const result = computeDescendantDepth([e('b', 'a'), e('a', 'b')])
     expect(result.capped).toBe(true)
     expect(result.maxDepth).toBe(100)
@@ -127,14 +127,14 @@ describe('computeDescendantDepth v357 fase i', () => {
     expect(deepest?.count).toBe(2)
   })
 
-  it('kasus 11: siklus tiga node clamp capped true', () => {
+  it('case 11: three node cycle clamped capped true', () => {
     const result = computeDescendantDepth([e('b', 'a'), e('c', 'b'), e('a', 'c')])
     expect(result.capped).toBe(true)
     expect(result.maxDepth).toBe(100)
     expect(result.nodeCount).toBe(3)
   })
 
-  it('kasus 12: rantai sah 101 node tepat menyentuh cap, capped true', () => {
+  it('case 12: a valid 101 node chain just touches the cap, capped true', () => {
     const result = computeDescendantDepth(chain(101))
     expect(result.maxDepth).toBe(100)
     expect(result.capped).toBe(true)
@@ -143,7 +143,7 @@ describe('computeDescendantDepth v357 fase i', () => {
     expect(deepest?.count).toBe(1)
   })
 
-  it('kasus 13: rantai 150 node clamp di cap 100', () => {
+  it('case 13: 150 node chain clamped at cap 100', () => {
     const result = computeDescendantDepth(chain(150))
     expect(result.maxDepth).toBe(100)
     expect(result.capped).toBe(true)
@@ -153,7 +153,7 @@ describe('computeDescendantDepth v357 fase i', () => {
     expect(deepest?.count).toBe(50)
   })
 
-  it('kasus 14: maxDepth kustom 3 mengubah titik clamp', () => {
+  it('case 14: custom maxDepth 3 moves the clamp point', () => {
     const result = computeDescendantDepth(chain(5), { maxDepth: 3 })
     expect(result.maxDepth).toBe(3)
     expect(result.capped).toBe(true)
@@ -165,25 +165,25 @@ describe('computeDescendantDepth v357 fase i', () => {
     ])
   })
 
-  it('kasus 15: maxDepth 0 dilempar Error ber-index', () => {
+  it('case 15: maxDepth 0 throws an Error with index', () => {
     expect(() => computeDescendantDepth([], { maxDepth: 0 })).toThrowError(
-      'descendant-depth[options]: maxDepth wajib integer >= 1',
+      'descendant-depth[options]: maxDepth must be an integer >= 1',
     )
   })
 
-  it('kasus 16: childId string kosong dilempar Error ber-index', () => {
+  it('case 16: empty childId string throws an Error with index', () => {
     expect(() => computeDescendantDepth([e('', 'a')])).toThrowError(
-      'descendant-depth[0]: childId dan parentId wajib string tak kosong',
+      'descendant-depth[0]: childId and parentId must be non-empty strings',
     )
   })
 
-  it('kasus 17: entri bukan objek dilempar Error ber-index', () => {
+  it('case 17: non-object entry throws an Error with index', () => {
     expect(() => computeDescendantDepth([null as unknown as DescendantEdge])).toThrowError(
-      'descendant-depth[0]: edge bukan objek',
+      'descendant-depth[0]: edge is not an object',
     )
   })
 
-  it('kasus 18: determinisme, urutan input diacak tidak mengubah hasil', () => {
+  it('case 18: determinism, shuffled input order does not change the result', () => {
     const edges = [
       e('b', 'a'),
       e('c', 'a'),

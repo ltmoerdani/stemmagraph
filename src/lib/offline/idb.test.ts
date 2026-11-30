@@ -68,9 +68,9 @@ class MockTransaction {
   }
 
   constructor(private store: MockObjectStore) {
-    // Macrotask: microtask menyala sebelum handler oncomplete terpasang
-    // pada pola await request dulu baru transaction, macrotask memastikan
-    // handler sudah terpasang sebelum callback dijalankan.
+    // Macrotask: a microtask fires before the oncomplete handler is attached
+    // in the await-request-then-transaction pattern; a macrotask guarantees the
+    // handler is attached before the callback runs.
     setTimeout(() => {
       this.oncomplete?.();
     }, 0);
@@ -96,8 +96,8 @@ class MockIndexedDb {
     return new MockTransaction(this.store);
   }
 
-  // v110: onupgradeneeded membuat store tree-backup; mock ini tak memakai
-  // store kedua, cukup no-op agar upgrade path tidak melempar.
+  // v110: onupgradeneeded creates the tree-backup store; this mock does not use
+  // the second store, a no-op is enough so the upgrade path does not throw.
   createObjectStore(): void {
     // no-op in mock
   }
@@ -140,32 +140,32 @@ describe('offline idb wrapper', () => {
     vi.unstubAllGlobals();
   });
 
-  it('putTree lalu getTree roundtrip', async () => {
+  it('putTree then getTree roundtrip', async () => {
     await putTree('tree-1', { nodes: [1, 2, 3] });
     const result = await getTree('tree-1');
     expect(result).toEqual({ nodes: [1, 2, 3] });
   });
 
-  it('getTree nihil balik null', async () => {
-    const result = await getTree('tidak-ada');
+  it('getTree returns null for nothing', async () => {
+    const result = await getTree('does-not-exist');
     expect(result).toBeNull();
   });
 
-  it('deleteTree menghapus', async () => {
+  it('deleteTree deletes', async () => {
     await putTree('tree-2', { a: 1 });
     await deleteTree('tree-2');
     const result = await getTree('tree-2');
     expect(result).toBeNull();
   });
 
-  it('listTreeIds mengembalikan daftar', async () => {
+  it('listTreeIds returns the list', async () => {
     await putTree('b', { v: 2 });
     await putTree('a', { v: 1 });
     const ids = await listTreeIds();
     expect(ids).toEqual(['b', 'a']);
   });
 
-  it('clearAll mengosongkan', async () => {
+  it('clearAll empties everything', async () => {
     await putTree('x', 1);
     await putTree('y', 2);
     await clearAll();
@@ -173,7 +173,7 @@ describe('offline idb wrapper', () => {
     expect(await getTree('x')).toBeNull();
   });
 
-  it('IndexedDbUnavailableError bila indexedDB undefined', async () => {
+  it('IndexedDbUnavailableError when indexedDB is undefined', async () => {
     vi.stubGlobal('indexedDB', undefined);
     await expect(putTree('z', 1)).rejects.toThrow(IndexedDbUnavailableError);
   });

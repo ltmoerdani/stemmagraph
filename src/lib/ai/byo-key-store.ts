@@ -1,80 +1,80 @@
 /**
- * Penyimpanan API key BYO (Bring Your Own Key) terenkripsi (STG v420
- * Pilar 5, micro-2, AC2).
+ * Encrypted BYO (Bring Your Own Key) API key storage (STG v420
+ * Pillar 5, micro-2, AC2).
  *
- * KONTRAK BYO: API key milik pengguna, alur self-host. TIDAK ADA
- * telemetri dan TIDAK ADA pengiriman data keluar dari perangkat: modul
- * ini hanya menyentuh IndexedDB lokal, tidak ada fetch/XHR/WebSocket
- * sama sekali.
+ * BYO CONTRACT: the API key belongs to the user, self-host flow. There
+ * is NO telemetry and NO data ever sent off the device: this module
+ * only touches local IndexedDB, with no fetch/XHR/WebSocket at all.
  *
- * Arsitektur: IndexedDB database TERPISAH bernama `stemmagraph-byo-key`
- * (bukan database app) dengan dua object store:
+ * Architecture: a SEPARATE IndexedDB database named `stemmagraph-byo-key`
+ * (not the app database) with two object stores:
  *
- * - `wrap-keys`: CryptoKey AES-GCM 256 non-extractable sebagai wrapping
- *   key. Non-extractable berarti key mentah tidak bisa diekspor ulang
- *   dari storage, hanya dipakai lewat operasi WebCrypto.
- * - `secrets`: record { slot, ivB64, ctB64, updatedAt }, ciphertext
- *   AES-GCM dari API key mentah dengan IV 12 byte acak per enkripsi.
+ * - `wrap-keys`: a non-extractable AES-GCM 256 CryptoKey serving as the
+ *   wrapping key. Non-extractable means the raw key cannot be exported
+ *   again from storage; it is only used through WebCrypto operations.
+ * - `secrets`: a record { slot, ivB64, ctB64, updatedAt }, AES-GCM
+ *   ciphertext of the raw API key with a random 12-byte IV per encryption.
  *
- * Semua kegagalan dilempar sebagai ByoKeyError berpesan apiKeyError()
- * dari byo-key-mask.ts, tanpa potongan key, sesuai kontrak masking AC1.
+ * Every failure is thrown as a ByoKeyError carrying apiKeyError()
+ * messages from byo-key-mask.ts, without any key fragment, matching
+ * the AC1 masking contract.
  */
 
 import { apiKeyError } from './byo-key-mask';
 
-/** Nama database IndexedDB terpisah khusus API key BYO. */
+/** Separate IndexedDB database dedicated to BYO API keys. */
 const DB_NAME = 'stemmagraph-byo-key';
 
-/** Versi skema database. */
+/** Database schema version. */
 const DB_VERSION = 1;
 
-/** Object store untuk CryptoKey wrapping AES-GCM 256 non-extractable. */
+/** Object store for the non-extractable AES-GCM 256 wrapping CryptoKey. */
 const STORE_WRAP_KEYS = 'wrap-keys';
 
-/** Object store untuk record terenkripsi {slot, ivB64, ctB64, updatedAt}. */
+/** Object store for encrypted records {slot, ivB64, ctB64, updatedAt}. */
 const STORE_SECRETS = 'secrets';
 
-/** KeyPath field slot pada object store secrets. */
+/** slot field keyPath on the secrets object store. */
 const SECRET_KEY_PATH = 'slot';
 
-/** Nama record tunggal wrapping key di store wrap-keys. */
+/** Name of the single wrapping key record in the wrap-keys store. */
 const WRAP_KEY_ID = 'wrap-key-v1';
 
-/** Panjang IV AES-GCM, 12 byte. */
+/** AES-GCM IV length, 12 bytes. */
 const IV_BYTES = 12;
 
-/** Kode error: gagal dekripsi (ciphertext rusak atau wrapping key beda). */
+/** Error code: decryption failed (corrupt ciphertext or a different wrapping key). */
 export const CODE_DECRYPT_FAILED = 'BYO_KEY_DECRYPT_FAILED';
 
-/** Kode error: IndexedDB atau WebCrypto tidak tersedia di environment. */
+/** Error code: IndexedDB or WebCrypto is unavailable in the environment. */
 export const CODE_UNAVAILABLE = 'BYO_KEY_UNAVAILABLE';
 
 /**
- * Record terenkripsi satu slot API key di store secrets. Tidak ada
- * field yang memuat key mentah, hanya IV dan ciphertext base64.
+ * Encrypted record for a single API key slot in the secrets store. No
+ * field holds the raw key, only the IV and the base64 ciphertext.
  */
 export interface SecretRecord {
-  /** Nama slot pemilik record, mis. 'openai'. */
+  /** Slot name owning the record, e.g. 'openai'. */
   slot: string;
-  /** IV 12 byte hasil enkripsi, base64. */
+  /** 12-byte IV produced by encryption, base64. */
   ivB64: string;
-  /** Ciphertext AES-GCM dari API key mentah, base64. */
+  /** AES-GCM ciphertext of the raw API key, base64. */
   ctB64: string;
-  /** Epoch ms saat record terakhir ditulis. */
+  /** Epoch ms when the record was last written. */
   updatedAt: number;
 }
 
 /**
- * Error khusus BYO key. Pesan selalu dibangun lewat apiKeyError() dari
- * byo-key-mask.ts sehingga dijamin bebas potongan API key.
+ * BYO key specific error. The message is always built through apiKeyError()
+ * from byo-key-mask.ts so it is guaranteed free of API key fragments.
  */
 export class ByoKeyError extends Error {
-  /** Kode penyebab: BYO_KEY_DECRYPT_FAILED atau BYO_KEY_UNAVAILABLE. */
+  /** Cause code: BYO_KEY_DECRYPT_FAILED or BYO_KEY_UNAVAILABLE. */
   readonly code: string;
 
   /**
-   * @param code kode penyebab terstandar.
-   * @param reason alasan pendek tanpa data sensitif, diteruskan ke apiKeyError.
+   * @param code standardized cause code.
+   * @param reason short reason without sensitive data, forwarded to apiKeyError.
    */
   constructor(code: string, reason: string) {
     super(apiKeyError(reason));
@@ -84,29 +84,29 @@ export class ByoKeyError extends Error {
 }
 
 /**
- * Guard environment: IndexedDB wajib ada. Di node test tanpa stub,
- * typeof indexedDB bernilai undefined sehingga langsung ditolak.
+ * Environment guard: IndexedDB must exist. In the node test environment
+ * without a stub, typeof indexedDB is undefined so it is rejected immediately.
  */
 function ensureIndexedDbAvailable(): void {
   if (typeof indexedDB === 'undefined') {
-    throw new ByoKeyError(CODE_UNAVAILABLE, 'storage lokal tidak tersedia');
+    throw new ByoKeyError(CODE_UNAVAILABLE, 'local storage not available');
   }
 }
 
 /**
- * Guard environment: WebCrypto subtle wajib ada karena enkripsi
- * sepenuhnya bergantung pada globalThis.crypto.subtle.
+ * Environment guard: WebCrypto subtle must exist because encryption
+ * relies entirely on globalThis.crypto.subtle.
  */
 function ensureWebCryptoAvailable(): void {
   if (!globalThis.crypto?.subtle) {
-    throw new ByoKeyError(CODE_UNAVAILABLE, 'WebCrypto tidak tersedia');
+    throw new ByoKeyError(CODE_UNAVAILABLE, 'WebCrypto not available');
   }
 }
 
 /**
- * Bungkus IDBRequest menjadi promise: resolve pada onsuccess, reject
- * pada onerror. Semua request IDB di modul ini melewati helper ini
- * agar tidak ada callback telanjang yang tersebar.
+ * Wrap an IDBRequest into a promise: resolve on onsuccess, reject on
+ * onerror. Every IDB request in this module goes through this helper
+ * so no bare callbacks are scattered around.
  */
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -116,9 +116,9 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 /**
- * Tunggu transaksi IDB selesai: resolve pada oncomplete, reject pada
- * onerror maupun onabort. Semua penulisan baru dianggap sukses setelah
- * oncomplete, bukan sekadar setelah request terakhir di antre.
+ * Wait for an IDB transaction to finish: resolve on oncomplete, reject on
+ * both onerror and onabort. Every new write counts as successful only after
+ * oncomplete, not merely after the last request is queued.
  */
 function transactionDone(transaction: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -127,14 +127,14 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
     transaction.onabort = () =>
       reject(
         transaction.error ??
-          new ByoKeyError(CODE_UNAVAILABLE, 'transaksi dibatalkan'),
+          new ByoKeyError(CODE_UNAVAILABLE, 'transaction aborted'),
       );
   });
 }
 
 /**
- * Buka database IndexedDB dan pastikan skema dua object store sudah
- * dibuat lewat onupgradeneeded (sekali saat versi baru).
+ * Open the IndexedDB database and make sure the two-object-store schema
+ * is created through onupgradeneeded (once on a new version).
  */
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -151,15 +151,15 @@ function openDatabase(): Promise<IDBDatabase> {
     openRequest.onsuccess = () => resolve(openRequest.result);
     openRequest.onerror = () => reject(openRequest.error);
     openRequest.onblocked = () =>
-      reject(new ByoKeyError(CODE_UNAVAILABLE, 'database terblokir tab lain'));
+      reject(new ByoKeyError(CODE_UNAVAILABLE, 'database blocked by another tab'));
   });
 }
 
 /**
- * Ambil CryptoKey wrapping AES-GCM 256 non-extractable dari store
- * wrap-keys. Bila belum ada (jalur pertama kali), generate satu key
- * dengan extractable false lalu simpan. Cek ulang di dalam transaksi
- * tulis meredam race dua tab yang membuka database bersamaan.
+ * Get the non-extractable AES-GCM 256 wrapping CryptoKey from the
+ * wrap-keys store. If none exists yet (first-run path), generate one
+ * with extractable false and then store it. A re-check inside the write
+ * transaction dampens the race of two tabs opening the database together.
  */
 async function getOrCreateWrapKey(db: IDBDatabase): Promise<CryptoKey> {
   const readTx = db.transaction(STORE_WRAP_KEYS, 'readonly');
@@ -187,8 +187,9 @@ async function getOrCreateWrapKey(db: IDBDatabase): Promise<CryptoKey> {
 }
 
 /**
- * Konversi byte (ArrayBuffer atau Uint8Array) ke base64. Implementasi
- * manual tanpa Buffer agar identik di browser maupun node test.
+ * Convert bytes (ArrayBuffer or Uint8Array) to base64. Manual
+ * implementation without Buffer so it is identical in the browser and
+ * in node tests.
  */
 export function toB64(bytes: ArrayBuffer | Uint8Array): string {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -200,8 +201,8 @@ export function toB64(bytes: ArrayBuffer | Uint8Array): string {
 }
 
 /**
- * Konversi base64 kembali ke Uint8Array. Implementasi manual tanpa
- * Buffer, pasangan roundtrip dari toB64.
+ * Convert base64 back to Uint8Array. Manual implementation without
+ * Buffer, the round-trip pair of toB64.
  */
 export function fromB64(value: string): Uint8Array {
   const binary = atob(value);
@@ -213,14 +214,14 @@ export function fromB64(value: string): Uint8Array {
 }
 
 /**
- * Enkripsi API key mentah memakai wrapping key AES-GCM. IV baru 12
- * byte acak dihasilkan setiap pemanggilan via getRandomValues, jadi
- * dua enkripsi key sama menghasilkan ciphertext berbeda.
+ * Encrypt a raw API key using the AES-GCM wrapping key. A fresh random
+ * 12-byte IV is generated on every call via getRandomValues, so two
+ * encryptions of the same key produce different ciphertexts.
  *
- * @param slot nama slot pemilik key.
- * @param rawKey API key mentah, hanya dipakai sebagai input enkripsi.
- * @param wrapKey CryptoKey AES-GCM non-extractable.
- * @returns record SecretRecord siap ditulis ke store secrets.
+ * @param slot name of the slot owning the key.
+ * @param rawKey raw API key, used only as encryption input.
+ * @param wrapKey non-extractable AES-GCM CryptoKey.
+ * @returns A SecretRecord ready to be written to the secrets store.
  */
 export async function encryptWithKey(
   slot: string,
@@ -243,14 +244,14 @@ export async function encryptWithKey(
 }
 
 /**
- * Dekripsi record SecretRecord kembali menjadi API key mentah.
- * Kegagalan auth GCM (ciphertext rusak, record dimanipulasi, atau
- * wrapping key tidak cocok) dilempar sebagai ByoKeyError berkode
- * BYO_KEY_DECRYPT_FAILED tanpa detail biner maupun potongan key.
+ * Decrypt a SecretRecord back into the raw API key.
+ * A GCM auth failure (corrupt ciphertext, tampered record, or a
+ * mismatched wrapping key) is thrown as a ByoKeyError coded
+ * BYO_KEY_DECRYPT_FAILED without binary detail or key fragments.
  *
- * @param record record terenkripsi dari store secrets.
- * @param wrapKey CryptoKey AES-GCM yang mem wrap record tersebut.
- * @returns API key mentah.
+ * @param record encrypted record from the secrets store.
+ * @param wrapKey the AES-GCM CryptoKey that wrapped the record.
+ * @returns The raw API key.
  */
 export async function decryptWithKey(
   record: SecretRecord,
@@ -259,9 +260,9 @@ export async function decryptWithKey(
   try {
     const iv = fromB64(record.ivB64);
     const ct = fromB64(record.ctB64);
-    // BufferSource WebCrypto mensyaratkan ArrayBuffer-backed view; hasil
-    // fromB64 bisa bertipe Uint8Array<ArrayBufferLike> sehingga disalin ke
-    // ArrayBuffer eksplisit (ukuran kecil, sekali per operasi).
+    // WebCrypto BufferSource requires an ArrayBuffer-backed view; the
+    // fromB64 result may be typed Uint8Array<ArrayBufferLike> so it is copied
+    // into an explicit ArrayBuffer (small size, once per operation).
     const plain = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: new Uint8Array(iv) },
       wrapKey,
@@ -269,14 +270,14 @@ export async function decryptWithKey(
     );
     return new TextDecoder().decode(plain);
   } catch {
-    throw new ByoKeyError(CODE_DECRYPT_FAILED, 'dekripsi gagal');
+    throw new ByoKeyError(CODE_DECRYPT_FAILED, 'decryption failed');
   }
 }
 
 /**
- * Simpan API key mentah ke slot, menimpa isi lama bila ada. Alur:
- * guard environment, buka db, ambil atau buat wrapping key, enkripsi
- * dengan IV acak baru, tulis record, tunggu transaksi oncomplete.
+ * Save a raw API key into a slot, overwriting any previous content. Flow:
+ * environment guard, open db, get or create the wrapping key, encrypt
+ * with a fresh random IV, write the record, wait for transaction oncomplete.
  */
 export async function saveApiKey(slot: string, rawKey: string): Promise<void> {
   ensureIndexedDbAvailable();
@@ -294,8 +295,8 @@ export async function saveApiKey(slot: string, rawKey: string): Promise<void> {
 }
 
 /**
- * Muat dan dekripsi API key dari slot. Mengembalikan null bila record
- * tidak ada. Kegagalan dekripsi melempar ByoKeyError berkode
+ * Load and decrypt the API key from a slot. Returns null when the record
+ * does not exist. A decryption failure throws a ByoKeyError coded
  * BYO_KEY_DECRYPT_FAILED.
  */
 export async function loadApiKey(slot: string): Promise<string | null> {
@@ -318,8 +319,8 @@ export async function loadApiKey(slot: string): Promise<string | null> {
 }
 
 /**
- * Hapus record pada slot. Tidak error bila record memang tidak ada;
- * sukses berarti slot kosong setelah transaksi oncomplete.
+ * Delete the record in a slot. Not an error when the record does not
+ * exist; success means the slot is empty after transaction oncomplete.
  */
 export async function removeApiKey(slot: string): Promise<void> {
   ensureIndexedDbAvailable();

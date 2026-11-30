@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * Test UI SelfConsentPanel (v409 AC4/AC5): daftar anggota diri tampil,
- * alur manage + aksi sukses memanggil postSelfConsent lalu refresh daftar,
- * error server tampil inline verbatim, scope kosong ditolak lokal, revoke
- * dan regrant lewat konfirmasi eksplisit dengan jalur Batal, panel tidak
- * tampil bila fetch gagal atau daftar kosong atau adapter nihil (mock).
- * Mock pola MergeApprovalsPanel.test.tsx.
+ * SelfConsentPanel UI test (v409 AC4/AC5): the self member list renders,
+ * the manage flow + a successful action calls postSelfConsent then refreshes the list,
+ * server errors render inline verbatim, an empty scope is rejected locally, revoke
+ * and regrant go through explicit confirmation with a Cancel path, the panel does not
+ * render when the fetch fails or the list is empty or the adapter is null (mock).
+ * Mock pattern from MergeApprovalsPanel.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -19,8 +19,8 @@ const mocks = vi.hoisted(() => ({
   getSelfConsent: vi.fn(async () => ({ records: [], granted: false })),
   getSelfConsentEvents: vi.fn(async () => ({ records: [] as Array<Record<string, unknown>> })),
   postSelfConsent: vi.fn(async () => ({ record: { action: 'grant' }, granted: true, privacyStatus: 'shared' })),
-  // Tipe DTO nyata: tanpa itu `requestedAt: null` menyimpulkan null saja
-  // sehingga fixture timestamp string di test ditolak.
+  // Real DTO type: without it `requestedAt: null` would infer just null
+  // so the string timestamp fixtures in the test would be rejected.
   getErasure: vi.fn(
     async (_memberId: string): Promise<ErasureStatusView> => ({ status: 'none', requestedAt: null, completedAt: null }),
   ),
@@ -79,7 +79,7 @@ vi.mock('../../../lib/adapters', () => ({
 const ENTRY = {
   memberId: 'm-self',
   treeId: 'tree-1',
-  treeName: 'Pohon Keluarga',
+  treeName: 'Family Tree',
   granted: false,
   lastAction: null as string | null,
   lastAt: null as string | null,
@@ -97,16 +97,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('SelfConsentPanel (v409)', () => {
-  it('daftar tampil: nama pohon, status, tombol kelola', async () => {
+  it('list renders: tree name, status, manage button', async () => {
     render(<SelfConsentPanel onClose={() => undefined} />);
     await waitFor(() => expect(screen.getByTestId('self-consent-title')).toBeTruthy());
-    expect(screen.getByTestId('self-consent-tree-name').textContent).toBe('Pohon Keluarga');
+    expect(screen.getByTestId('self-consent-tree-name').textContent).toBe('Family Tree');
     expect(screen.getByTestId(`self-consent-entry-${ENTRY.memberId}`)).toBeTruthy();
     expect(screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)).toBeTruthy();
     expect(mocks.listSelfConsent).toHaveBeenCalledTimes(1);
   });
 
-  it('manage lalu grant sukses: postSelfConsent dipanggil dengan scope dan daftar refresh', async () => {
+  it('manage then successful grant: postSelfConsent is called with the scope and the list refreshes', async () => {
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
     fireEvent.change(screen.getByTestId('self-consent-scope'), { target: { value: 'ekspor foto' } });
@@ -116,7 +116,7 @@ describe('SelfConsentPanel (v409)', () => {
     await waitFor(() => expect(mocks.listSelfConsent).toHaveBeenCalledTimes(2));
   });
 
-  it('scope kosong: ditolak lokal tanpa memanggil adapter', async () => {
+  it('empty scope: rejected locally without calling the adapter', async () => {
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
     fireEvent.click(screen.getByTestId(`self-consent-grant-${ENTRY.memberId}`));
@@ -124,7 +124,7 @@ describe('SelfConsentPanel (v409)', () => {
     expect(mocks.postSelfConsent).not.toHaveBeenCalled();
   });
 
-  it('error server tampil inline verbatim', async () => {
+  it('server error renders inline verbatim', async () => {
     mocks.postSelfConsent.mockRejectedValueOnce(new Error('CONSENT_INVALID_TRANSITION'));
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
@@ -133,7 +133,7 @@ describe('SelfConsentPanel (v409)', () => {
     await waitFor(() => expect(screen.getByTestId('self-consent-error').textContent).toBe('CONSENT_INVALID_TRANSITION'));
   });
 
-  it('revoke lewat konfirmasi eksplisit: Batal membatalkan, konfirmasi memanggil adapter', async () => {
+  it('revoke through explicit confirmation: Cancel aborts, confirming calls the adapter', async () => {
     mocks.listSelfConsent.mockResolvedValue({ members: [{ ...ENTRY, granted: true }] });
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
@@ -148,7 +148,7 @@ describe('SelfConsentPanel (v409)', () => {
     await waitFor(() => expect(mocks.postSelfConsent).toHaveBeenCalledWith('m-self', 'revoke', expect.any(String), undefined));
   });
 
-  it('regrant lewat konfirmasi eksplisit memanggil adapter', async () => {
+  it('regrant through explicit confirmation calls the adapter', async () => {
     mocks.listSelfConsent.mockResolvedValue({ members: [{ ...ENTRY, granted: false }] });
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
@@ -158,29 +158,29 @@ describe('SelfConsentPanel (v409)', () => {
     await waitFor(() => expect(mocks.postSelfConsent).toHaveBeenCalledWith('m-self', 'regrant', expect.any(String), undefined));
   });
 
-  it('fetch gagal: panel tidak tampil', async () => {
+  it('fetch fails: the panel does not render', async () => {
     mocks.listSelfConsent.mockRejectedValueOnce(new Error('boom'));
     render(<SelfConsentPanel onClose={() => undefined} />);
     await waitFor(() => expect(mocks.listSelfConsent).toHaveBeenCalled());
     expect(screen.queryByTestId('self-consent-title')).toBeNull();
   });
 
-  it('daftar kosong: panel tidak tampil', async () => {
+  it('empty list: the panel does not render', async () => {
     mocks.listSelfConsent.mockResolvedValue({ members: [] });
     render(<SelfConsentPanel onClose={() => undefined} />);
     await waitFor(() => expect(mocks.listSelfConsent).toHaveBeenCalled());
     expect(screen.queryByTestId('self-consent-title')).toBeNull();
   });
 
-  it('adapter nihil (mock/supabase): panel tidak tampil tanpa crash', () => {
+  it('null adapter (mock/supabase): the panel does not render and does not crash', () => {
     state.apiNull = true;
     render(<SelfConsentPanel onClose={() => undefined} />);
     expect(screen.queryByTestId('self-consent-title')).toBeNull();
   });
 });
 
-describe('SelfConsentPanel timeline riwayat (v411 AC3)', () => {
-  it('kelola dibuka: getSelfConsentEvents dipanggil, baris riwayat tampil kronologis', async () => {
+describe('SelfConsentPanel history timeline (v411 AC3)', () => {
+  it('manage opens: getSelfConsentEvents is called, history rows render chronologically', async () => {
     mocks.getSelfConsentEvents.mockResolvedValue({
       records: [
         { id: 'rec-a', memberId: 'm-self', action: 'grant', scope: 'share', note: null, at: '2026-10-01T00:00:00.000Z' },
@@ -197,7 +197,7 @@ describe('SelfConsentPanel timeline riwayat (v411 AC3)', () => {
     expect(screen.getByTestId('self-consent-history-row-rec-b').textContent).toContain('tarik');
   });
 
-  it('riwayat kosong: teks noHistory tampil, tanpa crash', async () => {
+  it('empty history: the noHistory text renders, without crashing', async () => {
     mocks.getSelfConsentEvents.mockResolvedValue({ records: [] });
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
@@ -205,7 +205,7 @@ describe('SelfConsentPanel timeline riwayat (v411 AC3)', () => {
     await waitFor(() => expect(screen.getByTestId(`self-consent-history-${ENTRY.memberId}`).textContent).toContain('Belum ada catatan'));
   });
 
-  it('getSelfConsentEvents gagal: fallback array kosong, panel tetap hidup', async () => {
+  it('getSelfConsentEvents fails: empty array fallback, the panel stays alive', async () => {
     mocks.getSelfConsentEvents.mockRejectedValueOnce(new Error('boom'));
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
@@ -215,8 +215,8 @@ describe('SelfConsentPanel timeline riwayat (v411 AC3)', () => {
   });
 });
 
-describe('SelfConsentPanel penghapusan data (v420 AC2/AC5)', () => {
-  it('kelola dibuka: getErasure dipanggil, status none menampilkan tombol ajukan', async () => {
+describe('SelfConsentPanel data erasure (v420 AC2/AC5)', () => {
+  it('manage opens: getErasure is called, status none renders the request button', async () => {
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
     await waitFor(() => expect(mocks.getErasure).toHaveBeenCalledWith('m-self'));
@@ -224,7 +224,7 @@ describe('SelfConsentPanel penghapusan data (v420 AC2/AC5)', () => {
     expect(screen.queryByTestId(`self-erasure-pending-${ENTRY.memberId}`)).toBeNull();
   });
 
-  it('ajukan: dialog konfirmasi eksplisit tampil, Batal menutup tanpa memanggil adapter, konfirmasi memanggil requestErasure', async () => {
+  it('request: explicit confirmation dialog renders, Cancel closes without calling the adapter, confirming calls requestErasure', async () => {
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-erasure-request-${ENTRY.memberId}`)));
@@ -241,7 +241,7 @@ describe('SelfConsentPanel penghapusan data (v420 AC2/AC5)', () => {
     await waitFor(() => expect(screen.getByTestId(`self-erasure-pending-${ENTRY.memberId}`)).toBeTruthy());
   });
 
-  it('pending: tombol batalkan tampil dan memanggil cancelErasure, status kembali none', async () => {
+  it('pending: the cancel button renders and calls cancelErasure, status returns to none', async () => {
     mocks.getErasure.mockResolvedValueOnce({ status: 'pending', requestedAt: '2026-10-01T00:00:00.000Z', completedAt: null });
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
@@ -251,7 +251,7 @@ describe('SelfConsentPanel penghapusan data (v420 AC2/AC5)', () => {
     await waitFor(() => expect(screen.getByTestId(`self-erasure-request-${ENTRY.memberId}`)).toBeTruthy());
   });
 
-  it('requestErasure gagal: pesan error inline tampil tanpa menutup dialog', async () => {
+  it('requestErasure fails: the inline error message renders without closing the dialog', async () => {
     mocks.requestErasure.mockRejectedValueOnce(new Error('ERASURE_CONFLICT'));
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
@@ -261,7 +261,7 @@ describe('SelfConsentPanel penghapusan data (v420 AC2/AC5)', () => {
     expect(screen.getByTestId(`self-erasure-confirm-${ENTRY.memberId}`)).toBeTruthy();
   });
 
-  it('Esc menutup dialog konfirmasi tanpa memanggil adapter', async () => {
+  it('Esc closes the confirmation dialog without calling the adapter', async () => {
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-erasure-request-${ENTRY.memberId}`)));
@@ -271,7 +271,7 @@ describe('SelfConsentPanel penghapusan data (v420 AC2/AC5)', () => {
     expect(mocks.requestErasure).not.toHaveBeenCalled();
   });
 
-  it('getErasure gagal: pesan loadFailed tampil, section tetap hidup', async () => {
+  it('getErasure fails: the loadFailed message renders, the section stays alive', async () => {
     mocks.getErasure.mockRejectedValueOnce(new Error('boom'));
     render(<SelfConsentPanel onClose={() => undefined} />);
     fireEvent.click(await waitFor(() => screen.getByTestId(`self-consent-manage-${ENTRY.memberId}`)));
@@ -280,7 +280,7 @@ describe('SelfConsentPanel penghapusan data (v420 AC2/AC5)', () => {
     expect(screen.getByTestId(`self-erasure-request-${ENTRY.memberId}`)).toBeTruthy();
   });
 
-  it('adapter nihil: section erasure tidak tampil tanpa crash', () => {
+  it('null adapter: the erasure section does not render and does not crash', () => {
     state.apiNull = true;
     render(<SelfConsentPanel onClose={() => undefined} />);
     expect(screen.queryByTestId('self-consent-title')).toBeNull();

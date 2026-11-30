@@ -1,16 +1,16 @@
 /**
- * Test v406+v407 untuk runner backup: Database (better-sqlite3) dan
- * node:fs di-mock penuh. Jalur: sukses, gagal mkdir, gagal db.backup,
- * DATABASE_URL kosong, retensi keep memanggil unlink, gagal unlink
- * individual dilog tanpa gagalkan backup, env BACKUP_KEEP, override keep,
- * di bawah keep nihil unlink, resolveBackupDir.
+ * v406+v407 tests for the backup runner: Database (better-sqlite3) and
+ * node:fs are fully mocked. Paths: success, mkdir failure, db.backup
+ * failure, empty DATABASE_URL, retention keep calling unlink, individual
+ * unlink failure logged without failing the backup, BACKUP_KEEP env, keep
+ * override, below keep means no unlink, resolveBackupDir.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const backupFn = vi.fn();
   const closeFn = vi.fn();
-  // normal function, bukan arrow: harus bisa dipanggil dengan new
+  // a normal function, not an arrow: it must be callable with new
   const DatabaseCtor = vi.fn(function () {
     return { backup: backupFn, close: closeFn };
   });
@@ -36,7 +36,7 @@ async function loadRunner(): Promise<typeof import('./backupRunner')> {
   return await import('./backupRunner');
 }
 
-/** Susun nama supaya urut waktu lama ke baru: index 0 tertua. */
+/** Build names so they sort oldest to newest: index 0 is the oldest. */
 function names(n: number): string[] {
   return Array.from(
     { length: n },
@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 describe('runBackup', () => {
-  it('sukses: mkdir recursive, db.backup ke path ber-stempel, return ok true + path', async () => {
+  it('success: recursive mkdir, db.backup to a stamped path, returns ok true + path', async () => {
     process.env['DATABASE_URL'] = 'file:./data/prod.db';
     process.env['BACKUP_DIR'] = 'tmp-backups-uji';
     mocks.backupFn.mockResolvedValue(undefined);
@@ -83,7 +83,7 @@ describe('runBackup', () => {
     expect(mocks.closeFn).toHaveBeenCalled();
   });
 
-  it('gagal mkdir: dilog jujur, ok false, tidak throw', async () => {
+  it('mkdir failure: logged honestly, ok false, no throw', async () => {
     process.env['DATABASE_URL'] = 'file:./data/prod.db';
     mocks.mkdirSync.mockImplementation(() => {
       throw new Error('EACCES: permission denied');
@@ -96,7 +96,7 @@ describe('runBackup', () => {
     expect(mocks.DatabaseCtor).not.toHaveBeenCalled();
   });
 
-  it('gagal db.backup: ok false tanpa throw, error tersaji', async () => {
+  it('db.backup failure: ok false without a throw, the error is surfaced', async () => {
     process.env['DATABASE_URL'] = './data/prod.db';
     mocks.backupFn.mockRejectedValue(new Error('SQLITE_BUSY: database is locked'));
     const { runBackup } = await loadRunner();
@@ -107,14 +107,14 @@ describe('runBackup', () => {
     expect(mocks.closeFn).toHaveBeenCalled();
   });
 
-  it('DATABASE_URL kosong: ok false dengan pesan jelas', async () => {
+  it('empty DATABASE_URL: ok false with a clear message', async () => {
     const { runBackup } = await loadRunner();
     const res = await runBackup();
     expect(res.ok).toBe(false);
     expect(res.error).toContain('DATABASE_URL');
   });
 
-  it('retensi: keep 14 dari 15 file, tertua di-unlink, pruned terlapor', async () => {
+  it('retention: keep 14 of 15 files, the oldest is unlinked, pruned is reported', async () => {
     process.env['DATABASE_URL'] = 'file:./data/prod.db';
     mocks.backupFn.mockResolvedValue(undefined);
     mocks.readdirSync.mockImplementation(() => names(15));
@@ -126,7 +126,7 @@ describe('runBackup', () => {
     expect(mocks.unlinkSync).toHaveBeenCalledWith(expect.stringContaining(names(15)[0]));
   });
 
-  it('retensi env BACKUP_KEEP: dipakai bila keep ops tidak diberikan', async () => {
+  it('retention BACKUP_KEEP env: used when the keep ops are not provided', async () => {
     process.env['DATABASE_URL'] = 'file:./data/prod.db';
     process.env['BACKUP_KEEP'] = '1';
     mocks.backupFn.mockResolvedValue(undefined);
@@ -138,7 +138,7 @@ describe('runBackup', () => {
     expect(mocks.unlinkSync).toHaveBeenCalledTimes(2);
   });
 
-  it('retensi gagal unlink individual: dilog jujur, backup tetap ok true', async () => {
+  it('retention with an individual unlink failure: logged honestly, the backup stays ok true', async () => {
     process.env['DATABASE_URL'] = 'file:./data/prod.db';
     mocks.backupFn.mockResolvedValue(undefined);
     mocks.readdirSync.mockImplementation(() => names(16));
@@ -152,7 +152,7 @@ describe('runBackup', () => {
     expect(mocks.errLog).toHaveBeenCalled();
   });
 
-  it('keep ops meng-override env BACKUP_KEEP', async () => {
+  it('keep ops override the BACKUP_KEEP env', async () => {
     process.env['DATABASE_URL'] = 'file:./data/prod.db';
     process.env['BACKUP_KEEP'] = '3';
     mocks.backupFn.mockResolvedValue(undefined);
@@ -163,7 +163,7 @@ describe('runBackup', () => {
     expect(res.pruned).toEqual([names(5)[0], names(5)[1], names(5)[2]]);
   });
 
-  it('retensi: jumlah file tidak melebihi keep, nihil unlink', async () => {
+  it('retention: the file count does not exceed keep, no unlink', async () => {
     process.env['DATABASE_URL'] = 'file:./data/prod.db';
     mocks.backupFn.mockResolvedValue(undefined);
     mocks.readdirSync.mockImplementation(() => names(14));
@@ -174,7 +174,7 @@ describe('runBackup', () => {
     expect(mocks.unlinkSync).not.toHaveBeenCalled();
   });
 
-  it('resolveBackupDir: default dan env', async () => {
+  it('resolveBackupDir: default and env', async () => {
     const { resolveBackupDir } = await loadRunner();
     expect(resolveBackupDir()).toBe('data/backups');
     process.env['BACKUP_DIR'] = 'tmp-dir-lain';

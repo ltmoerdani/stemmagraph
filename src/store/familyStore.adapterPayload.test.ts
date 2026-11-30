@@ -1,14 +1,14 @@
 /**
- * Regresi payload adapter: marga & haulOverrideDate harus benar-benar sampai
- * ke adapter.
+ * Adapter payload regression: marga & haulOverrideDate must actually reach the
+ * adapter.
  *
- * UnifiedMemberModal mengumpulkan marga dan haulOverrideDate, tetapi
- * addMember/updateMember/addMemberWithRelationship menyusun payload dari
- * daftar field eksplisit yang tidak memuat keduanya, sehingga nilainya hilang
- * sebelum createMember/updateMember. Test ini mengunci kontrak: field yang
- * dikirim modal terlihat di payload adapter, guard "tanpa pohon aktif" tetap
- * melempar error nyata, hitung ulang generation tetap, dan hydrateMembers
- * memetakan balik kedua kolom dari record adapter.
+ * UnifiedMemberModal collects marga and haulOverrideDate, but
+ * addMember/updateMember/addMemberWithRelationship built the payload from an
+ * explicit field list that did not include either, so their values were lost
+ * before createMember/updateMember. This test pins the contract: fields sent
+ * by the modal are visible in the adapter payload, the "no active tree" guard
+ * still throws a real error, generation recomputation still happens, and
+ * hydrateMembers maps both columns back from the adapter record.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -78,8 +78,8 @@ beforeEach(() => {
   });
 });
 
-describe('addMember: field modal diteruskan ke adapter', () => {
-  it('meneruskan marga dan haulOverrideDate ke adapter.createMember', async () => {
+describe('addMember: modal fields are forwarded to the adapter', () => {
+  it('forwards marga and haulOverrideDate to adapter.createMember', async () => {
     await useFamilyStore.getState().addMember(member({ marga: 'Simanjuntak', haulOverrideDate: '2026-11-15' }));
 
     const call = mocks.createMember.mock.calls[0] as unknown as [string, Record<string, unknown>];
@@ -88,7 +88,7 @@ describe('addMember: field modal diteruskan ke adapter', () => {
     expect(call[1]['haulOverrideDate']).toBe('2026-11-15');
   });
 
-  it('anggota hidup tanpa haul: marga tetap ikut, haulOverrideDate undefined', async () => {
+  it('living member without haul: marga is still included, haulOverrideDate is undefined', async () => {
     await useFamilyStore.getState().addMember(member({ marga: 'Sitompul', isAlive: true, deathDate: undefined }));
 
     const payload = payloadOf(mocks.createMember);
@@ -96,7 +96,7 @@ describe('addMember: field modal diteruskan ke adapter', () => {
     expect(payload['haulOverrideDate']).toBeUndefined();
   });
 
-  it('tanpa pohon aktif tetap melempar dan tidak memanggil adapter', async () => {
+  it('without an active tree it still throws and does not call the adapter', async () => {
     useFamilyStore.setState({ currentFamilyTreeId: null });
 
     await expect(useFamilyStore.getState().addMember(member({ marga: 'Sitompul' }))).rejects.toThrow(
@@ -106,8 +106,8 @@ describe('addMember: field modal diteruskan ke adapter', () => {
   });
 });
 
-describe('addMemberWithRelationship: field modal diteruskan ke adapter', () => {
-  it('meneruskan marga dan haulOverrideDate serta tetap menghitung ulang generation', async () => {
+describe('addMemberWithRelationship: modal fields are forwarded to the adapter', () => {
+  it('forwards marga and haulOverrideDate and still recomputes generation', async () => {
     useFamilyStore.setState({ members: [member({ id: 'target-1', generation: 2 })] });
 
     await useFamilyStore.getState().addMemberWithRelationship(
@@ -119,14 +119,14 @@ describe('addMemberWithRelationship: field modal diteruskan ke adapter', () => {
     const payload = payloadOf(mocks.createMember);
     expect(payload['marga']).toBe('Simanjuntak');
     expect(payload['haulOverrideDate']).toBe('2026-11-15');
-    // 'father' = satu generasi di atas target (2 - 1).
+    // 'father' = one generation above the target (2 - 1).
     expect(payload['generation']).toBe(1);
     expect(mocks.createRelationship).toHaveBeenCalledWith('tree-1', 'm-1', 'target-1', 'parent');
   });
 });
 
-describe('updateMember: field modal diteruskan ke adapter', () => {
-  it('meneruskan marga dan haulOverrideDate ke adapter.updateMember', async () => {
+describe('updateMember: modal fields are forwarded to the adapter', () => {
+  it('forwards marga and haulOverrideDate to adapter.updateMember', async () => {
     await useFamilyStore
       .getState()
       .updateMember('m-1', { name: 'Opung Sitompul', marga: 'Sitompul', haulOverrideDate: '2027-11-14' });
@@ -137,14 +137,14 @@ describe('updateMember: field modal diteruskan ke adapter', () => {
     expect(call[1]['haulOverrideDate']).toBe('2027-11-14');
   });
 
-  it('key haulOverrideDate bernilai undefined dikirim null supaya override terhapus', async () => {
+  it('a haulOverrideDate key set to undefined is sent as null so the override is removed', async () => {
     await useFamilyStore.getState().updateMember('m-1', { name: 'Opung Sitompul', haulOverrideDate: undefined });
 
     const payload = payloadOf(mocks.updateMember);
     expect(payload['haulOverrideDate']).toBeNull();
   });
 
-  it('tanpa key haulOverrideDate kolom tidak disentuh (undefined)', async () => {
+  it('without a haulOverrideDate key the column is untouched (undefined)', async () => {
     await useFamilyStore.getState().updateMember('m-1', { name: 'Opung Sitompul' });
 
     const payload = payloadOf(mocks.updateMember);
@@ -152,22 +152,22 @@ describe('updateMember: field modal diteruskan ke adapter', () => {
   });
 });
 
-describe('hydrateMembers: marga & haulOverrideDate terbaca balik', () => {
-  it('memetakan marga dan haulOverrideDate dari record adapter', () => {
+describe('hydrateMembers: marga & haulOverrideDate read back', () => {
+  it('maps marga and haulOverrideDate from the adapter record', () => {
     const out = hydrateMembers([record({ marga: 'Simanjuntak', haulOverrideDate: '2026-11-15' })], []);
 
     expect(out[0].marga).toBe('Simanjuntak');
     expect(out[0].haulOverrideDate).toBe('2026-11-15');
   });
 
-  it('record tanpa kedua kolom tetap aman (undefined)', () => {
+  it('a record without either column stays safe (undefined)', () => {
     const out = hydrateMembers([record()], []);
 
     expect(out[0].marga).toBeUndefined();
     expect(out[0].haulOverrideDate).toBeUndefined();
   });
 
-  it('payload name-only menyembunyikan marga dan haul override', () => {
+  it('a name-only payload hides marga and the haul override', () => {
     const nameOnly = {
       id: 'm-2',
       treeId: 'tree-1',
@@ -185,13 +185,13 @@ describe('hydrateMembers: marga & haulOverrideDate terbaca balik', () => {
   });
 });
 
-// ─── BUG 1: relasi dari tarikan garis di canvas ────────────────────────
-// onConnect dulu hanya menulis edge ke state React Flow lokal; relasi tidak
-// pernah sampai ke adapter. Aksi addRelationship adalah satu-satunya jalan
-// resmi menulis relasi hasil tarikan.
+// ─── BUG 1: relationships from canvas line dragging ────────────────────
+// onConnect used to write an edge to local React Flow state only; the
+// relationship never reached the adapter. The addRelationship action is the
+// only official way to write a relationship created by dragging.
 
-describe('addRelationship: garis canvas ditulis ke adapter (BUG 1)', () => {
-  it('tanpa pohon aktif melempar error dan tidak memanggil adapter', async () => {
+describe('addRelationship: canvas lines are written to the adapter (BUG 1)', () => {
+  it('without an active tree it throws and does not call the adapter', async () => {
     useFamilyStore.setState({ currentFamilyTreeId: null });
 
     await expect(
@@ -202,14 +202,14 @@ describe('addRelationship: garis canvas ditulis ke adapter (BUG 1)', () => {
     expect(mocks.listMembers).not.toHaveBeenCalled();
   });
 
-  it('memanggil createRelationship dengan treeId dan arah relasi yang benar', async () => {
+  it('calls createRelationship with the treeId and the correct relationship direction', async () => {
     await useFamilyStore.getState().addRelationship('m-1', 'm-2', 'parent');
 
     expect(mocks.createRelationship).toHaveBeenCalledTimes(1);
     expect(mocks.createRelationship).toHaveBeenCalledWith('tree-1', 'm-1', 'm-2', 'parent');
   });
 
-  it('me-refetch members supaya edge canonical terbentuk dari data server', async () => {
+  it('re-fetches members so canonical edges are built from server data', async () => {
     mocks.createRelationship.mockResolvedValue({
       id: 'rel-1',
       treeId: 'tree-1',
@@ -217,7 +217,7 @@ describe('addRelationship: garis canvas ditulis ke adapter (BUG 1)', () => {
       relatedId: 'm-2',
       type: 'parent',
     });
-    mocks.listMembers.mockResolvedValue([record({ id: 'm-1' }), record({ id: 'm-2', name: 'Anak' })]);
+    mocks.listMembers.mockResolvedValue([record({ id: 'm-1' }), record({ id: 'm-2', name: 'Child' })]);
     mocks.listRelationships.mockResolvedValue([
       { id: 'rel-1', treeId: 'tree-1', memberId: 'm-1', relatedId: 'm-2', type: 'parent' },
     ]);
@@ -232,7 +232,7 @@ describe('addRelationship: garis canvas ditulis ke adapter (BUG 1)', () => {
     expect(child?.parentIds).toEqual(['m-1']);
   });
 
-  it('meneruskan tipe spouse apa adanya (tanpa pembalikan arah)', async () => {
+  it('forwards the spouse type as-is (no direction reversal)', async () => {
     mocks.createRelationship.mockResolvedValue({
       id: 'rel-2',
       treeId: 'tree-1',
@@ -240,7 +240,7 @@ describe('addRelationship: garis canvas ditulis ke adapter (BUG 1)', () => {
       relatedId: 'm-2',
       type: 'spouse',
     });
-    mocks.listMembers.mockResolvedValue([record({ id: 'm-1' }), record({ id: 'm-2', name: 'Pasangan' })]);
+    mocks.listMembers.mockResolvedValue([record({ id: 'm-1' }), record({ id: 'm-2', name: 'Spouse' })]);
     mocks.listRelationships.mockResolvedValue([
       { id: 'rel-2', treeId: 'tree-1', memberId: 'm-1', relatedId: 'm-2', type: 'spouse' },
     ]);
@@ -252,12 +252,12 @@ describe('addRelationship: garis canvas ditulis ke adapter (BUG 1)', () => {
     expect(member?.spouseIds).toEqual(['m-2']);
   });
 
-  it('kegagalan adapter diteruskan ke pemanggil (tidak ditelan)', async () => {
-    mocks.createRelationship.mockRejectedValue(new Error('Gagal menyimpan hubungan'));
+  it('adapter failure is forwarded to the caller (not swallowed)', async () => {
+    mocks.createRelationship.mockRejectedValue(new Error('Failed to save relationship'));
 
     await expect(
       useFamilyStore.getState().addRelationship('m-1', 'm-2', 'sibling'),
-    ).rejects.toThrow('Gagal menyimpan hubungan');
+    ).rejects.toThrow('Failed to save relationship');
     expect(mocks.listMembers).not.toHaveBeenCalled();
   });
 });

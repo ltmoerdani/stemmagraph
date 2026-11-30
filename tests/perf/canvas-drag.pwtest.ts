@@ -1,21 +1,21 @@
 /**
- * Perf harness drag canvas pasca memo edge v395 (test-only, runner Playwright).
+ * Canvas drag perf harness after edge memo v395 (test-only, Playwright runner).
  *
- * Mengukur FPS rata-rata dan p95 rAF delta saat drag node tunggal selama
- * 10 detik pada dataset generatif 241 dan 5000 node, 3 run per kombinasi.
- * Metodologi sama dengan runner v177-ii tests/perf/canvas-ab.pwtest.ts:
- * sampling rAF via collectFrameStats, host page tests/perf/host/canvas-drag.html
- * dilayani vite dev port 5201, laporan ditulis docs/perf/canvas-drag-report.md
+ * Measures average FPS and p95 rAF delta while dragging a single node for
+ * 10 seconds on the generative 241 and 5000 node datasets, 3 runs per combination.
+ * Methodology matches the v177-ii runner tests/perf/canvas-ab.pwtest.ts:
+ * rAF sampling via collectFrameStats, host page tests/perf/host/canvas-drag.html
+ * served by vite dev port 5201, the report written to docs/perf/canvas-drag-report.md
  * via afterAll.
  *
- * Memo edge S-04 fase i kini aktif di build (MarriageEdge, ParentChildEdge,
- * SiblingEdge dibungkus React.memo). Tidak ada flag on-off untuk memo edge;
- * pengukuran mewakili kondisi build kini. Skenario pan/zoom diukur dalam
- * run yang sama sebagai pembanding internal (AC2) sehingga drag vs pan/zoom
- * comparable dalam satu laporan.
+ * Edge memo S-04 phase i is now active in the build (MarriageEdge, ParentChildEdge,
+ * SiblingEdge wrapped in React.memo). There is no on-off flag for edge memo;
+ * the measurement represents the current build. The pan/zoom scenario is measured
+ * in the same run as an internal comparison (AC2) so drag vs pan/zoom is
+ * comparable within one report.
  *
- * GATE: test ini TIDAK dijalankan otomatis vitest (pola include vitest hanya
- * test di bawah src); testMatch playwright *.pwtest.ts anti tabrakan.
+ * GATE: this test is NOT run automatically by vitest (the vitest include pattern only
+ * covers tests under src); the Playwright testMatch *.pwtest.ts avoids collisions.
  */
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -61,7 +61,7 @@ const openHost = async (page: Page, nodes: number): Promise<void> => {
   });
 };
 
-/** Titik awal drag: node pertama bila ketemu, cadangan pusat pane. */
+/** Drag start point: the first node when found, otherwise the pane center. */
 const grabPoint = async (page: Page): Promise<{ x: number; y: number } | null> => {
   const node = page.locator('.react-flow__node').first();
   const nodeBox = await node.boundingBox().catch(() => null);
@@ -76,7 +76,7 @@ const grabPoint = async (page: Page): Promise<{ x: number; y: number } | null> =
   return null;
 };
 
-/** Drag satu node terus-menerus sampai deadline, gerak bolak-balik kecil. */
+/** Drag one node continuously until the deadline, with small back and forth movement. */
 const dragNodeContinuous = async (page: Page, durationMs: number): Promise<void> => {
   const start = await grabPoint(page);
   if (!start) return;
@@ -92,7 +92,7 @@ const dragNodeContinuous = async (page: Page, durationMs: number): Promise<void>
   await page.mouse.up();
 };
 
-/** Pan viewport di pane lalu zoom wheel, bolak-balik kontinu sampai deadline. */
+/** Pan the viewport in the pane then wheel zoom, back and forth continuously until the deadline. */
 const panZoomContinuous = async (page: Page, durationMs: number): Promise<void> => {
   const pane = page.locator('.react-flow__pane').first();
   const box = await pane.boundingBox().catch(() => null);
@@ -103,7 +103,7 @@ const panZoomContinuous = async (page: Page, durationMs: number): Promise<void> 
   let phase = 0;
   while (Date.now() < deadline) {
     if (phase % 2 === 0) {
-      // pan bolak-balik di pane (viewport, bukan node)
+      // pan back and forth in the pane (viewport, not the node)
       await page.mouse.move(cx, cy);
       await page.mouse.down();
       for (let i = 0; i < 10 && Date.now() < deadline; i += 1) {
@@ -114,7 +114,7 @@ const panZoomContinuous = async (page: Page, durationMs: number): Promise<void> 
       }
       await page.mouse.up();
     } else {
-      // zoom in lalu zoom out via wheel
+      // zoom in then zoom out via wheel
       for (let i = 0; i < 10 && Date.now() < deadline; i += 1) {
         await page.mouse.wheel(0, 120);
       }
@@ -128,21 +128,21 @@ const panZoomContinuous = async (page: Page, durationMs: number): Promise<void> 
 
 const allStats: DragRunStats[] = [];
 
-/** Rata-rata FPS untuk satu kombinasi skenario dan dataset; null bila kosong. */
+/** Average FPS for one scenario and dataset combination; null when empty. */
 const avg = (scenario: DragRunStats['scenario'], nodes: number): number | null => {
   const rows = allStats.filter((s) => s.scenario === scenario && s.nodes === nodes);
   return rows.length > 0 ? rows.reduce((a, b) => a + b.fpsAvg, 0) / rows.length : null;
 };
 
 for (const nodes of DATASETS) {
-  test.describe(`canvas drag v395 ${nodes} node`, () => {
-    test(`fps drag dan panzoom ${RUNS} run`, async ({ page }) => {
-      // 6 run x 10 dtk interaksi + load host dataset 5000 node: butuh lebih dari default 120 dtk
+  test.describe(`canvas drag v395 ${nodes} nodes`, () => {
+    test(`drag and panzoom fps, ${RUNS} runs`, async ({ page }) => {
+      // 6 runs x 10 s interaction + loading the 5000 node dataset host: needs more than the default 120 s
       test.setTimeout(600_000);
       await openHost(page, nodes);
       for (let run = 0; run < RUNS; run += 1) {
         const evalPromise = collectFrameStats(page, SAMPLE_MS);
-        // drag node tunggal 10 detik, sampling rAF aktif sepanjang interaksi
+        // drag a single node for 10 seconds, rAF sampling active throughout the interaction
         await dragNodeContinuous(page, SAMPLE_MS);
         const { deltas } = await evalPromise;
         allStats.push({
@@ -155,7 +155,7 @@ for (const nodes of DATASETS) {
       }
       for (let run = 0; run < RUNS; run += 1) {
         const evalPromise = collectFrameStats(page, SAMPLE_MS);
-        // pan/zoom pembanding internal dalam run yang sama (AC2), build kini
+        // pan/zoom internal comparison in the same run (AC2), current build
         await panZoomContinuous(page, SAMPLE_MS);
         const { deltas } = await evalPromise;
         allStats.push({
@@ -184,15 +184,15 @@ test.afterAll(async () => {
   }
 
   const lines: string[] = [
-    '# Laporan Canvas Drag pasca Memo Edge v395 (S-04 fase ii)',
+    '# Canvas Drag Report after Edge Memo v395 (S-04 phase ii)',
     '',
-    `Tanggal: ${new Date().toISOString()}`,
-    `Sampel: ${SAMPLE_MS / 1000} detik per run, ${RUNS} run per kombinasi, interaksi drag node tunggal 10 detik.`,
-    'Kondisi: build kini dengan memo edge S-04 fase i aktif (tanpa flag on-off, non-goal).',
+    `Date: ${new Date().toISOString()}`,
+    `Samples: ${SAMPLE_MS / 1000} seconds per run, ${RUNS} runs per combination, single node drag interaction for 10 seconds.`,
+    'Condition: current build with edge memo S-04 phase i active (no on-off flag, non-goal).',
     '',
-    '## Hasil per dataset dan skenario',
+    '## Results per dataset and scenario',
     '',
-    '| Skenario | Node | FPS rata-rata | p95 rAF delta (ms) |',
+    '| Scenario | Node | Average FPS | p95 rAF delta (ms) |',
     '|---|---|---|---|',
   ];
   for (const s of allStats) {
@@ -200,24 +200,24 @@ test.afterAll(async () => {
   }
 
   lines.push('');
-  lines.push('## Referensi silang angka v177-ii');
+  lines.push('## Cross-reference to the v177-ii numbers');
   lines.push('');
   lines.push(
-    'PERINGATAN: angka berikut adalah CROSS-RUN REFERENCE, bukan A/B ketat. Memo edge tidak punya flag on-off dan memang tidak dibuatkan (non-goal); kondisi run beda sesi sehingga perbedaan bisa berasal dari noise lingkungan.',
+    'WARNING: the numbers below are a CROSS-RUN REFERENCE, not a strict A/B. Edge memo has no on-off flag and none was created (non-goal); the run conditions come from different sessions so the difference may come from environment noise.',
   );
   lines.push('');
   if (refAvailable) {
-    lines.push('| Mode | Node | FPS rata-rata | p95 rAF delta (ms) |');
+    lines.push('| Mode | Node | Average FPS | p95 rAF delta (ms) |');
     lines.push('|---|---|---|---|');
     for (const l of refLines) lines.push(l.trim());
   } else {
-    lines.push('Laporan v177-ii docs/perf/canvas-ab-report.md tidak terbaca saat run ini; referensi tidak tersedia.');
+    lines.push('The v177-ii report docs/perf/canvas-ab-report.md could not be read during this run; no reference available.');
   }
 
   lines.push('');
-  lines.push('## Perbandingan langsung drag vs pan/zoom (pembanding internal run sama)');
+  lines.push('## Direct drag vs pan/zoom comparison (same-run internal comparison)');
   lines.push('');
-  lines.push('| Node | FPS drag | FPS pan/zoom | Selisih (drag minus pan/zoom) |');
+  lines.push('| Node | Drag FPS | Pan/zoom FPS | Difference (drag minus pan/zoom) |');
   lines.push('|---|---|---|---|');
   for (const nodes of DATASETS) {
     const d = avg('drag', nodes);
@@ -227,7 +227,7 @@ test.afterAll(async () => {
   }
 
   lines.push('');
-  lines.push('## Kesimpulan');
+  lines.push('## Conclusion');
   lines.push('');
   const parseRef = (nodes: number): number[] =>
     refLines
@@ -239,22 +239,22 @@ test.afterAll(async () => {
     const refs = parseRef(nodes);
     if (d === null) continue;
     if (refs.length === 0) {
-      lines.push(`- ${nodes} node: drag rata-rata ${d.toFixed(2)} fps; referensi v177-ii tidak tersedia, kesimpulan cross-run tidak bisa ditarik.`);
+      lines.push(`- ${nodes} nodes: average drag ${d.toFixed(2)} fps; the v177-ii reference is unavailable, so no cross-run conclusion can be drawn.`);
       continue;
     }
     const refMin = Math.min(...refs);
     const refMax = Math.max(...refs);
     if (d >= refMin && d <= refMax) {
       lines.push(
-        `- ${nodes} node: drag rata-rata ${d.toFixed(2)} fps berada DI DALAM rentang referensi v177-ii (${refMin.toFixed(2)} sampai ${refMax.toFixed(2)}). Delta di bawah noise; tidak ada bukti perubahan kinerja drag pada kondisi build kini.`,
+        `- ${nodes} nodes: average drag ${d.toFixed(2)} fps sits INSIDE the v177-ii reference range (${refMin.toFixed(2)} to ${refMax.toFixed(2)}). The delta is below noise; there is no evidence of a drag performance change in the current build.`,
       );
     } else if (d > refMax) {
       lines.push(
-        `- ${nodes} node: drag ${d.toFixed(2)} fps DI ATAS rentang referensi (${refMin.toFixed(2)} sampai ${refMax.toFixed(2)}); kemungkinan besar variasi sesi, bukan klaim peningkatan.`,
+        `- ${nodes} nodes: drag ${d.toFixed(2)} fps is ABOVE the reference range (${refMin.toFixed(2)} to ${refMax.toFixed(2)}); most likely session variation, not an improvement claim.`,
       );
     } else {
       lines.push(
-        `- ${nodes} node: drag ${d.toFixed(2)} fps DI BAWAH rentang referensi (${refMin.toFixed(2)} sampai ${refMax.toFixed(2)}); perlu run ulang untuk konfirmasi sebelum disimpulkan regresi.`,
+        `- ${nodes} nodes: drag ${d.toFixed(2)} fps is BELOW the reference range (${refMin.toFixed(2)} to ${refMax.toFixed(2)}); rerun to confirm before concluding a regression.`,
       );
     }
   }

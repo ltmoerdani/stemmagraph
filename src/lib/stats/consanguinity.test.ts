@@ -1,6 +1,6 @@
 /**
- * Test v326 fase i: konsanguinitas pasangan per union.
- * Mirror kontrak 7aecaf9, minimal 14 kasus, pola v324 v325.
+ * Test v326 phase i: consanguinity of couples per union.
+ * Mirrors contract 7aecaf9, at least 14 cases, v324 v325 pattern.
  */
 import { describe, expect, it } from 'vitest'
 import { analyzeConsanguinity } from './consanguinity'
@@ -23,7 +23,7 @@ function graph(
 }
 
 describe('analyzeConsanguinity', () => {
-  it('kasus 1: graph kosong menghasilkan nol tanpa throw', () => {
+  it('case 1: empty graph yields zero without throw', () => {
     const r = analyzeConsanguinity(graph())
     expect(r.unionsEvaluated).toBe(0)
     expect(r.unionsSkipped).toBe(0)
@@ -32,19 +32,19 @@ describe('analyzeConsanguinity', () => {
     expect(r.degreeCounts).toEqual([])
   })
 
-  it('kasus 2: union satu spouse digugur ke skipped', () => {
+  it('case 2: a union with one spouse is dropped into skipped', () => {
     const r = analyzeConsanguinity(graph([union('F1', ['A'])]))
     expect(r.unionsEvaluated).toBe(0)
     expect(r.unionsSkipped).toBe(1)
   })
 
-  it('kasus 3: union tiga spouse digugur ke skipped', () => {
+  it('case 3: a union with three spouses is dropped into skipped', () => {
     const r = analyzeConsanguinity(graph([union('F1', ['A', 'B', 'C'])]))
     expect(r.unionsEvaluated).toBe(0)
     expect(r.unionsSkipped).toBe(1)
   })
 
-  it('kasus 4: pasangan tanpa leluhur bersama, dengan nol', () => {
+  it('case 4: couple without shared ancestors, zero', () => {
     const g = graph(
       [union('F1', ['A', 'B'])],
       [edge('X', 'F9', ['A', 'B'])],
@@ -56,7 +56,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.degreeCounts).toEqual([])
   })
 
-  it('kasus 5: saudara kandung k=2', () => {
+  it('case 5: full siblings k=2', () => {
     const g = graph(
       [union('F1', ['A', 'B'])],
       [edge('A', 'F0', ['F', 'M']), edge('B', 'F0', ['F', 'M'])],
@@ -66,7 +66,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.degreeCounts).toEqual([{ k: 2, count: 1 }])
   })
 
-  it('kasus 6: sepupu pertama k=4', () => {
+  it('case 6: first cousins k=4', () => {
     const g = graph(
       [union('F1', ['A', 'B'])],
       [
@@ -81,7 +81,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.degreeCounts).toEqual([{ k: 4, count: 1 }])
   })
 
-  it('kasus 7: ortu dan anak k=1', () => {
+  it('case 7: parent and child k=1', () => {
     const g = graph(
       [union('F1', ['P', 'C'])],
       [edge('C', 'F0', ['P'])],
@@ -90,7 +90,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.degreeCounts).toEqual([{ k: 1, count: 1 }])
   })
 
-  it('kasus 8: paman keponakan k=3 (U dan S saudara, N anak S)', () => {
+  it('case 8: uncle and nephew k=3 (U and S are siblings, N is a child of S)', () => {
     const g = graph(
       [union('F1', ['U', 'N'])],
       [
@@ -103,7 +103,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.degreeCounts).toEqual([{ k: 3, count: 1 }])
   })
 
-  it('kasus 9: dua jalur common ancestor ambil k minimum', () => {
+  it('case 9: two common ancestor paths take the minimum k', () => {
     const g = graph(
       [union('F1', ['A', 'B'])],
       [
@@ -118,7 +118,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.degreeCounts).toEqual([{ k: 2, count: 1 }])
   })
 
-  it('kasus 10: remarriage dua union pasangan sama dihitung terpisah', () => {
+  it('case 10: remarriage of two unions with the same couple counted separately', () => {
     const g = graph(
       [union('F1', ['A', 'B']), union('F2', ['B', 'A'])],
       [edge('A', 'F0', ['F', 'M']), edge('B', 'F0', ['F', 'M'])],
@@ -130,13 +130,13 @@ describe('analyzeConsanguinity', () => {
     expect(r.proportionPct).toBe(100)
   })
 
-  it('kasus 11: proportionPct pembulatan 1 desimal (1 dari 3 = 33.3)', () => {
+  it('case 11: proportionPct rounded to 1 decimal (1 of 3 = 33.3)', () => {
     const g = graph([
       union('F1', ['A', 'B']),
       union('F2', ['C', 'D']),
       union('F3', ['E', 'G']),
     ])
-    // Hanya A,B saudara kandung; C,D dan E,G tanpa leluhur.
+    // Only A,B are full siblings; C,D and E,G have no ancestors.
     g.parentEdges.push(edge('A', 'F0', ['F', 'M']), edge('B', 'F0', ['F', 'M']))
     const r = analyzeConsanguinity(g)
     expect(r.unionsEvaluated).toBe(3)
@@ -144,7 +144,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.proportionPct).toBe(33.3)
   })
 
-  it('kasus 12: degreeCounts urut k menaik (k=2 saudara, k=4 sepupu)', () => {
+  it('case 12: degreeCounts sorted by k ascending (k=2 siblings, k=4 cousins)', () => {
     const g = graph([
       union('F1', ['A', 'B']),
       union('F2', ['C', 'D']),
@@ -164,7 +164,7 @@ describe('analyzeConsanguinity', () => {
     ])
   })
 
-  it('kasus 13: unionsSkipped benar pada campuran union valid dan tidak', () => {
+  it('case 13: unionsSkipped correct on a mix of valid and invalid unions', () => {
     const g = graph([
       union('F1', ['A']),
       union('F2', ['B', 'C', 'D']),
@@ -176,7 +176,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.unionsSkipped).toBe(3)
   })
 
-  it('kasus 14: graph tanpa edge ortu, union valid tapi k tidak ada', () => {
+  it('case 14: graph without parent edges, valid union but k absent', () => {
     const r = analyzeConsanguinity(graph([union('F1', ['A', 'B'])]))
     expect(r.unionsEvaluated).toBe(1)
     expect(r.unionsWithCommonAncestor).toBe(0)
@@ -184,7 +184,7 @@ describe('analyzeConsanguinity', () => {
     expect(r.proportionPct).toBe(0)
   })
 
-  it('kasus 15: union dengan personIds kosong tetap dievaluasi', () => {
+  it('case 15: union with empty personIds still evaluated', () => {
     const r = analyzeConsanguinity(
       graph(
         [union('F1', ['A', 'B'])],

@@ -1,15 +1,15 @@
-// Unit test FAMC import capture (STG v159-iii-a): famcStat pada
-// ImportedIndividual. Satu entri per FAMC berpointer, fam = xref record FAM
-// target tanpa @, urai STAT lewat parseFamcStat, INDI tanpa FAMC famcStat
-// kosong, round-trip byte-identical lewat lapisan vendor.
+// FAMC import capture unit test (STG v159-iii-a): famcStat on
+// ImportedIndividual. One entry per pointer-bearing FAMC, fam = the target FAM
+// record xref without @, STAT parsing via parseFamcStat, an INDI without FAMC has
+// famcStat empty, byte-identical round trip through the vendor layer.
 
 import { describe, expect, it } from 'vitest'
 import { GEDCStruct, g7ConfGEDC } from './vendor/gedcstruct.js'
 import { importIndividuals } from './importIndividuals'
 
 /**
- * Bantu: GEDCOM dengan INDI @I1@ berisi baris bebas. Setiap xref di fams
- * menghasilkan record FAM target ber-CHIL @I1@ agar pointer FAMC resolve.
+ * Helper: GEDCOM with INDI @I1@ holding free-form lines. Each xref in fams
+ * produces a target FAM record with CHIL @I1@ so the FAMC pointer resolves.
  */
 function indi(lines: string[], fams: string[] = ['F1']): string {
   return [
@@ -25,7 +25,7 @@ function indi(lines: string[], fams: string[] = ['F1']): string {
 }
 
 describe('importIndividuals - FAMC STAT enum valid', () => {
-  it('STAT CHALLENGED terbaca pada famcStat', () => {
+  it('STAT CHALLENGED is read into famcStat', () => {
     const out = importIndividuals(indi([
       '1 FAMC @F1@',
       '2 STAT CHALLENGED',
@@ -37,7 +37,7 @@ describe('importIndividuals - FAMC STAT enum valid', () => {
     expect(out[0]!.famcStat?.[0]?.stat.warnings).toEqual([])
   })
 
-  it('STAT DISPROVEN terbaca pada famcStat', () => {
+  it('STAT DISPROVEN is read into famcStat', () => {
     const out = importIndividuals(indi([
       '1 FAMC @F2@',
       '2 STAT DISPROVEN',
@@ -47,7 +47,7 @@ describe('importIndividuals - FAMC STAT enum valid', () => {
     expect(out[0]!.famcStat?.[0]?.stat.warnings).toEqual([])
   })
 
-  it('STAT PROVEN terbaca pada famcStat', () => {
+  it('STAT PROVEN is read into famcStat', () => {
     const out = importIndividuals(indi([
       '1 FAMC @F3@',
       '2 STAT PROVEN',
@@ -58,8 +58,8 @@ describe('importIndividuals - FAMC STAT enum valid', () => {
   })
 })
 
-describe('importIndividuals - STAT tidak valid', () => {
-  it('STAT tak dikenal: value nihil, payload tercatat verbatim di warning', () => {
+describe('importIndividuals - invalid STAT', () => {
+  it('unknown STAT: value empty, payload recorded verbatim in the warning', () => {
     const out = importIndividuals(indi([
       '1 FAMC @F1@',
       '2 STAT MAYBE',
@@ -71,7 +71,7 @@ describe('importIndividuals - STAT tidak valid', () => {
     expect(out[0]!.famcStat?.[0]?.stat.warnings[0]?.raw).toBe('MAYBE')
   })
 
-  it('STAT dengan teks bebas: raw warning menyalin payload apa adanya', () => {
+  it('STAT with free text: the raw warning copies the payload as-is', () => {
     const out = importIndividuals(indi([
       '1 FAMC @F1@',
       '2 STAT katanya sih iya',
@@ -81,8 +81,8 @@ describe('importIndividuals - STAT tidak valid', () => {
   })
 })
 
-describe('importIndividuals - banyak FAMC dan kasus nihil', () => {
-  it('dua FAMC pada satu INDI menghasilkan dua entri urut dokumen', () => {
+describe('importIndividuals - many FAMC and nil cases', () => {
+  it('two FAMC on one INDI yield two entries in document order', () => {
     const out = importIndividuals(indi([
       '1 FAMC @F1@',
       '2 STAT PROVEN',
@@ -96,7 +96,7 @@ describe('importIndividuals - banyak FAMC dan kasus nihil', () => {
     expect(out[0]!.famcStat?.[1]?.stat.value).toBe('CHALLENGED')
   })
 
-  it('FAMC tanpa STAT: entri tetap ada, value nihil tanpa warning', () => {
+  it('FAMC without STAT: the entry still exists, value nil without a warning', () => {
     const out = importIndividuals(indi(['1 FAMC @F1@']))
     expect(out[0]!.famcStat).toHaveLength(1)
     expect(out[0]!.famcStat?.[0]?.fam).toBe('F1')
@@ -104,12 +104,12 @@ describe('importIndividuals - banyak FAMC dan kasus nihil', () => {
     expect(out[0]!.famcStat?.[0]?.stat.warnings).toEqual([])
   })
 
-  it('INDI tanpa FAMC: properti famcStat absent (bentuk lama terjaga)', () => {
+  it('INDI without FAMC: the famcStat property is absent (old shape preserved)', () => {
     const out = importIndividuals(indi(['1 NAME Budi /Santoso/'], []))
     expect(out[0]!.famcStat).toBeUndefined()
   })
 
-  it('pointer FAMC tercatat benar tanpa tanda @', () => {
+  it('the FAMC pointer is recorded correctly without the @ signs', () => {
     const out = importIndividuals(indi([
       '1 FAMC @F12345@',
       '2 STAT DISPROVEN',
@@ -118,8 +118,8 @@ describe('importIndividuals - banyak FAMC dan kasus nihil', () => {
   })
 })
 
-describe('importIndividuals - round-trip dan komposisi existing', () => {
-  it('round-trip byte-identical: FAMC dengan STAT utuh lewat lapisan vendor', () => {
+describe('importIndividuals - round-trip and composition with existing data', () => {
+  it('byte-identical round trip: FAMC with STAT intact through the vendor layer', () => {
     const src = indi([
       '1 NAME Anak /Kandung/',
       '1 SEX M',
@@ -130,7 +130,7 @@ describe('importIndividuals - round-trip dan komposisi existing', () => {
     expect(records.toString()).toBe(src)
   })
 
-  it('komposisi output existing tetap sama pada INDI tanpa FAMC', () => {
+  it('existing output composition stays the same for INDI without FAMC', () => {
     const out = importIndividuals(indi([
       '1 NAME Budi /Santoso/',
       '1 SEX M',

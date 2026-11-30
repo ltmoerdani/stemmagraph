@@ -1,13 +1,13 @@
 /**
- * Runner benchmark canvas v442 AC2 (test-only, Playwright).
+ * Canvas benchmark runner v442 AC2 (test-only, Playwright).
  *
- * Mengukur initial load, drag FPS, dan zoom FPS pada dataset realistis
- * 2.000 dan 5.000 node (fixture buildPerfFamily) melalui host bench
- * tests/perf/host/canvas-bench.html di vite dev port 5201. Mode
- * visibility default mengikuti threshold app (2000/5000 keduanya on).
- * Laporan ditulis docs/perf/v442-canvas-bench.md via afterAll.
+ * Measures initial load, drag FPS, and zoom FPS on the realistic 2000 and
+ * 5000 node datasets (buildPerfFamily fixture) through the bench host
+ * tests/perf/host/canvas-bench.html on vite dev port 5201. The default
+ * visibility mode follows the app threshold (2000/5000 both on).
+ * The report is written to docs/perf/v442-canvas-bench.md via afterAll.
  *
- * GATE: tidak dipick vitest (pola include src/**).* ; testMatch *.pwtest.ts.
+ * GATE: not picked up by vitest (include pattern src/**).* ; testMatch *.pwtest.ts.
  */
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -40,8 +40,8 @@ const heapRows: Array<{ nodes: number; medianMb: number; samples: number[] }> = 
 let beginFrameAvailable = false;
 
 for (const nodes of DATASETS) {
-  test.describe(`canvas bench v442 ${nodes} node`, () => {
-    test(`initial load, hover-drag, drag fps, zoom fps, heap, ${RUNS} run`, async ({ page }) => {
+  test.describe(`canvas bench v442 ${nodes} nodes`, () => {
+    test(`initial load, hover-drag, drag fps, zoom fps, heap, ${RUNS} runs`, async ({ page }) => {
       test.setTimeout(600_000);
       const beginFrameOk = await probeBeginFrame(page);
       if (beginFrameOk) beginFrameAvailable = true;
@@ -49,8 +49,8 @@ for (const nodes of DATASETS) {
       loadMs.push({ nodes, ms: load });
       expect(load).toBeGreaterThan(0);
 
-      // AC3 hover: node hub ber-edge banyak (24 edge) di-hover stabil, drag
-      // node lain berjalan paralel; mengukur biaya re-render adjacency.
+      // AC3 hover: a hub node with many edges (24 edges) is hovered steadily while
+      // another node is dragged in parallel; measures the adjacency re-render cost.
       const hubSelector = '[data-id="perf-hub"]';
       const hubPoint = await grabPoint(page, hubSelector);
       const altPoint = await grabPoint(page, '.react-flow__node >> nth=3');
@@ -110,7 +110,7 @@ for (const nodes of DATASETS) {
         expect(deltas.length).toBeGreaterThan(0);
       }
 
-      // AC3 memory: 3 sampel usedJSHeapSize pasca GC manual, median dilapor.
+      // AC3 memory: 3 usedJSHeapSize samples after a manual GC, the median is reported.
       const heapSamples = await sampleHeapAfterGc(page, 3);
       if (heapSamples.length > 0) {
         heapRows.push({
@@ -127,27 +127,27 @@ for (const nodes of DATASETS) {
 test.afterAll(async () => {
   if (allStats.length === 0 && loadMs.length === 0) return;
   const lines: string[] = [
-    `# Benchmark Canvas v442 AC3 (append ${new Date().toISOString()})`,
+    `# Canvas Benchmark v442 AC3 (append ${new Date().toISOString()})`,
     '',
-    'Dataset: fixture realistis buildPerfFamily (couples + parent-child, deterministik).',
-    `Sampel: ${SAMPLE_MS / 1000} detik per run, ${RUNS} run per skenario, chromium headless.`,
-    `beginFrame CDP HeadlessExperimental: ${beginFrameAvailable ? 'tersedia' : 'tidak tersedia, sampling via rAF'}.`,
+    'Dataset: realistic buildPerfFamily fixture (couples + parent-child, deterministic).',
+    `Samples: ${SAMPLE_MS / 1000} seconds per run, ${RUNS} runs per scenario, chromium headless.`,
+    `beginFrame CDP HeadlessExperimental: ${beginFrameAvailable ? 'available' : 'not available, sampling via rAF'}.`,
     '',
-    '## Initial load (build data + mount + layout + render pertama)',
+    '## Initial Load (data build + mount + layout + first render)',
     '',
     '| Node | Load ms |',
     '|---|---|',
   ];
   for (const l of loadMs) lines.push(`| ${l.nodes} | ${l.ms.toFixed(1)} |`);
-  lines.push('', '## Skenario rAF (drag, zoom, hover-drag)', '', '| Skenario | Node | FPS | p95 delta (ms) | Frame drop (>32ms) | Drop % | Sampel |', '|---|---|---|---|---|---|---|');
+  lines.push('', '## rAF Scenarios (drag, zoom, hover-drag)', '', '| Scenario | Node | FPS | p95 delta (ms) | Frame drop (>32ms) | Drop % | Samples |', '|---|---|---|---|---|---|---|');
   for (const s of allStats) {
     lines.push(
       `| ${s.scenario} | ${s.nodes} | ${s.fpsAvg.toFixed(2)} | ${s.p95DeltaMs.toFixed(2)} | ${s.frameDrops} | ${s.frameDropPct.toFixed(1)} | ${s.samples} |`,
     );
   }
-  lines.push('', '## Memory usedJSHeapSize pasca GC manual (median 3 sampel)', '', '| Node | Median MB | Sampel byte |', '|---|---|---|');
+  lines.push('', '## usedJSHeapSize After Manual GC (median of 3 samples)', '', '| Node | Median MB | Byte samples |', '|---|---|---|');
   if (heapRows.length === 0) {
-    lines.push('| - | - | metric tidak tersedia |');
+    lines.push('| - | - | metric not available |');
   }
   for (const h of heapRows) {
     lines.push(`| ${h.nodes} | ${h.medianMb.toFixed(1)} | ${h.samples.join(', ')} |`);
@@ -157,7 +157,7 @@ test.afterAll(async () => {
     const rows = allStats.filter((s) => s.scenario === scenario && s.nodes === nodes);
     return rows.length > 0 ? rows.reduce((a, b) => a + b.fpsAvg, 0) / rows.length : null;
   };
-  lines.push('## Ringkasan FPS rata-rata', '');
+  lines.push('## Average FPS Summary', '');
   for (const nodes of DATASETS) {
     const d = avg('drag', nodes);
     const hd = avg('hover-drag', nodes);

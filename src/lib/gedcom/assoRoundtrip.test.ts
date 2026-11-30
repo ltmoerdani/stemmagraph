@@ -1,10 +1,10 @@
-// Test ASSO asosiasi antar individu fase 1 (v405):
-// (1) enum ROLE 15 nilai via resolveAssoRole (case-sensitive, unknown);
-// (2) capture import ASSO level record (WITN/FRIEND/MULTIPLE, OTHER +
-// PHRASE, @VOID@ + PHRASE utuh, ASSO tanpa ROLE di-skip jujur);
-// (3) export emit ASSO verbatim + backward compat byte-identik;
-// (4) round-trip export -> import utuh;
-// (5) wiring importPlan dan applyImportPlan meneruskan associations.
+// ASSO association-between-individuals phase 1 test (v405):
+// (1) the 15-value ROLE enum via resolveAssoRole (case-sensitive, unknown);
+// (2) import capture of record-level ASSO (WITN/FRIEND/MULTIPLE, OTHER +
+// PHRASE, @VOID@ + PHRASE intact, ASSO without ROLE skipped honestly);
+// (3) export emits ASSO verbatim + byte-identical backward compat;
+// (4) export -> import round-trip intact;
+// (5) importPlan and applyImportPlan wiring forwards associations.
 
 import { describe, expect, it } from 'vitest'
 import { ASSO_ROLE_VALUES, resolveAssoRole } from './assoRole'
@@ -41,7 +41,7 @@ function gedcomOf(lines: string[]): string {
 }
 
 describe('assoRole enum', () => {
-  it('mempunyai tepat 15 nilai enumset-ROLE', () => {
+  it('has exactly 15 enumset-ROLE values', () => {
     expect(ASSO_ROLE_VALUES).toHaveLength(15)
     expect([...ASSO_ROLE_VALUES].sort()).toEqual(
       [
@@ -52,7 +52,7 @@ describe('assoRole enum', () => {
     )
   })
 
-  it('resolusi case-sensitive tanpa normalisasi', () => {
+  it('case-sensitive resolution without normalization', () => {
     expect(resolveAssoRole('WITN').known).toBe(true)
     expect(resolveAssoRole('WITN').value).toBe('WITN')
     expect(resolveAssoRole('witn').known).toBe(false)
@@ -60,7 +60,7 @@ describe('assoRole enum', () => {
     expect(resolveAssoRole('witn').raw).toBe('witn')
   })
 
-  it('nilai unknown berakhir di phrase/raw tanpa dipetakan', () => {
+  it('unknown values end up in phrase/raw, unmapped', () => {
     const r = resolveAssoRole('MENTOR')
     expect(r.known).toBe(false)
     expect(r.value).toBeNull()
@@ -70,7 +70,7 @@ describe('assoRole enum', () => {
 })
 
 describe('asso export emit + backward compat', () => {
-  it('member tanpa associations tidak menghasilkan baris ASSO', () => {
+  it('member without associations produces no ASSO line', () => {
     const gedcom = exportGedcom70({
       members: [makeMember()],
       relationships: [],
@@ -79,7 +79,7 @@ describe('asso export emit + backward compat', () => {
     expect(gedcom).not.toContain('ASSO')
   })
 
-  it('emit 1 ASSO @xref@ + 2 ROLE verbatim + 3 PHRASE dan 1 ASSO @VOID@', () => {
+  it('emits 1 ASSO @xref@ + 2 ROLE verbatim + 3 PHRASE and 1 ASSO @VOID@', () => {
     const gedcom = exportGedcom70({
       members: [
         makeMember({
@@ -102,7 +102,7 @@ describe('asso export emit + backward compat', () => {
     expect(lines).toContain('3 PHRASE Mr Stockdale')
   })
 
-  it('ASSO di-skip untuk member redacted (PHRASE bisa membawa nama)', () => {
+  it('ASSO is skipped for a redacted member (PHRASE could carry a name)', () => {
     const gedcom = exportGedcom70({
       members: [
         makeMember({
@@ -121,7 +121,7 @@ describe('asso export emit + backward compat', () => {
     expect(gedcom).not.toContain('ASSO')
   })
 
-  it('ASSO tanpa role string kosong di-skip jujur saat export', () => {
+  it('ASSO with an empty role string is honestly skipped on export', () => {
     const gedcom = exportGedcom70({
       members: [
         makeMember({
@@ -139,7 +139,7 @@ describe('asso export emit + backward compat', () => {
 })
 
 describe('asso round-trip export -> import', () => {
-  it('WITN FRIEND MULTIPLE OTHER+PHRASE VOID+PHRASE utuh keluar masuk', () => {
+  it('WITN FRIEND MULTIPLE OTHER+PHRASE VOID+PHRASE survive the trip intact', () => {
     const asso: ParsedAssociation[] = [
       { xref: 'I2', role: 'WITN', roleResolved: resolveAssoRole('WITN') },
       { xref: 'I3', role: 'FRIEND', roleResolved: resolveAssoRole('FRIEND') },
@@ -166,12 +166,12 @@ describe('asso round-trip export -> import', () => {
     expect(first?.associations?.[1]).toMatchObject({ xref: 'I3', role: 'FRIEND' })
     expect(first?.associations?.[2]).toMatchObject({ xref: 'I4', role: 'MULTIPLE', phrase: 'twin brother' })
     expect(first?.associations?.[3]).toMatchObject({ xref: null, role: 'OTHER', phrase: 'Mr Stockdale' })
-    // Member lain tanpa ASSO: field absen, bukan array kosong.
+    // Another member without ASSO: the field is absent, not an empty array.
     const second = parsed.find((p) => p.xref === 'I2')
     expect(second?.associations).toBeUndefined()
   })
 
-  it('ASSO tanpa ROLE di import di-skip dengan log jujur, tanpa throw', () => {
+  it('ASSO without ROLE is skipped on import with an honest log, no throw', () => {
     const gedcom = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME A',
@@ -189,7 +189,7 @@ describe('asso round-trip export -> import', () => {
 })
 
 describe('asso wiring importPlan + applyImportPlan', () => {
-  it('buildImportPlan meneruskan associations ke PlannedMember', () => {
+  it('buildImportPlan forwards associations to PlannedMember', () => {
     const assoc: ParsedAssociation[] = [
       { xref: 'I2', role: 'GODP', roleResolved: resolveAssoRole('GODP') },
     ]
@@ -215,7 +215,7 @@ describe('asso wiring importPlan + applyImportPlan', () => {
     expect(plan.members[0].associations).toEqual(assoc)
   })
 
-  it('member nihil ASSO: associations undefined di plan (tanpa array kosong)', () => {
+  it('member with no ASSO: associations undefined in the plan (no empty array)', () => {
     const plan = buildImportPlan(
       [
         {
@@ -236,7 +236,7 @@ describe('asso wiring importPlan + applyImportPlan', () => {
     expect(plan.members[0].associations).toBeUndefined()
   })
 
-  it('applyImportPlan meneruskan associations ke createMember input', async () => {
+  it('applyImportPlan forwards associations to the createMember input', async () => {
     const assoc: ParsedAssociation[] = [
       { xref: 'I2', role: 'WITN', roleResolved: resolveAssoRole('WITN') },
     ]

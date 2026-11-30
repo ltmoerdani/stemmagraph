@@ -1,20 +1,20 @@
-// Modul pure pemetaan enum relasi non-inti GEDCOM 7 (v159 fase ii):
-// STAT pada FAMC, PEDI pada INDIVIDUAL, dan VALUE pada ADOP.
-// Level string saja: tanpa import react/zustand/prisma, tanpa I/O,
-// tanpa side effect, deterministik. Enum GEDCOM 7 case-sensitive dan
-// tidak dinormalisasi (sumber: spec GEDCOM 7.0.18 bagian 3.4,
+// Pure mapping module for non-core GEDCOM 7 relation enums (v159 phase ii):
+// STAT on FAMC, PEDI on INDIVIDUAL, and VALUE on ADOP.
+// String level only: no react/zustand/prisma imports, no I/O,
+// no side effects, deterministic. The GEDCOM 7 enum is case-sensitive and
+// not normalized (source: GEDCOM 7.0.18 spec section 3.4,
 // diverifikasi 25 Sep 2026).
 
-/** Nilai enum STAT pada substruct FAMC. */
+/** STAT enum values on the FAMC sub-structure. */
 export type FamcStat = 'PROVEN' | 'CHALLENGED' | 'DISPROVEN';
 
-/** Nilai enum PEDI pada path INDIVIDUAL.FAMC.PEDI. */
+/** PEDI enum values on the INDIVIDUAL.FAMC.PEDI path. */
 export type Pedi = 'ADOPTED' | 'BIRTH' | 'FOSTER' | 'SEALING' | 'OTHER';
 
-/** Nilai enum VALUE pada ADOP (adopsi oleh suami, istri, atau keduanya). */
+/** VALUE enum values on ADOP (adoption by the husband, wife, or both). */
 export type AdopValue = 'HUSB' | 'WIFE' | 'BOTH';
 
-/** Hasil resolusi enum: nilai terparse, frasa mentah bila tak dikenal. */
+/** Enum resolution result: the parsed value, raw phrase when unknown. */
 export type EnumResolution<T extends string> = {
   value: T | null;
   phrase: string | null;
@@ -22,10 +22,10 @@ export type EnumResolution<T extends string> = {
   known: boolean;
 };
 
-/** Nilai valid STAT FAMC menurut spec GEDCOM 7.0.18 bagian 3.4. */
+/** Valid FAMC STAT values per GEDCOM 7.0.18 spec section 3.4. */
 export const FAMC_STAT_VALUES = ['PROVEN', 'CHALLENGED', 'DISPROVEN'] as const;
 
-/** Nilai valid PEDI menurut spec GEDCOM 7.0.18 bagian 3.4. */
+/** Valid PEDI values per GEDCOM 7.0.18 spec section 3.4. */
 export const PEDI_VALUES = [
   'ADOPTED',
   'BIRTH',
@@ -34,15 +34,15 @@ export const PEDI_VALUES = [
   'OTHER',
 ] as const;
 
-/** Nilai valid VALUE pada ADOP menurut spec GEDCOM 7.0.18 bagian 3.4. */
+/** Valid VALUE values on ADOP per GEDCOM 7.0.18 spec section 3.4. */
 export const ADOP_VALUES = ['HUSB', 'WIFE', 'BOTH'] as const;
 
 /**
- * Resolusi umum: cocokkan raw persis (case-sensitive, tanpa trim)
- * terhadap daftar nilai. Nilai dikenal: value terisi, phrase null.
- * Selain itu: value null dan phrase berisi raw utuh apa adanya.
- * Phrase berawalan underscore tidak diproses khusus di level ini;
- * bentuk aslinya tetap tersimpan di raw.
+ * Generic resolution: match raw exactly (case-sensitive, no trim)
+ * against the value list. Known value: filled value, phrase null.
+ * Otherwise: value null and phrase holds the raw text as-is.
+ * A phrase prefixed with an underscore is not processed specially at this level;
+ * its original shape stays stored in raw.
  */
 function resolveEnumValue<T extends string>(
   values: readonly T[],
@@ -55,17 +55,17 @@ function resolveEnumValue<T extends string>(
   return { value: null, phrase: raw, raw, known: false };
 }
 
-/** Resolusi nilai STAT pada FAMC. */
+/** Resolves the STAT value on FAMC. */
 export function resolveFamcStat(raw: string): EnumResolution<FamcStat> {
   return resolveEnumValue(FAMC_STAT_VALUES, raw);
 }
 
-/** Resolusi nilai PEDI pada FAMC. */
+/** Resolves the PEDI value on FAMC. */
 export function resolvePedi(raw: string): EnumResolution<Pedi> {
   return resolveEnumValue(PEDI_VALUES, raw);
 }
 
-/** Resolusi nilai VALUE pada ADOP. */
+/** Resolves the VALUE value on ADOP. */
 export function resolveAdop(raw: string): EnumResolution<AdopValue> {
   return resolveEnumValue(ADOP_VALUES, raw);
 }

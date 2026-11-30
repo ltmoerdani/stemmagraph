@@ -1,6 +1,6 @@
-// Test unit modul pure assoForm (v468): validasi form asosiasi ASSO
-// meniru kontrak spek GEDCOM 7.0.18 (ROLE {1:1}, VOID+PHRASE untuk
-// orang di luar pohon, label tanpa xref).
+// Unit test for the pure assoForm module (v468): association form
+// validation mirroring the GEDCOM 7.0.18 spec contract (ROLE {1:1},
+// VOID+PHRASE for a person outside the tree, labels without xref).
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -23,33 +23,33 @@ function baseInput(overrides: Partial<AssoFormInput> = {}): AssoFormInput {
   }
 }
 
-describe('validateAssoForm (AC2 ROLE wajib)', () => {
-  it('menolak simpan tanpa ROLE dengan pesan jelas', () => {
+describe('validateAssoForm (AC2 ROLE required)', () => {
+  it('rejects saving without ROLE with a clear message', () => {
     const res = validateAssoForm(baseInput({ role: '' }))
     expect(res.ok).toBe(false)
     expect(res.errors.some((e) => e.includes('Role is required'))).toBe(true)
   })
 
-  it('lulus bila ROLE enum terisi dan person existing dipilih', () => {
+  it('passes when an enum ROLE is filled and an existing person is selected', () => {
     const res = validateAssoForm(baseInput())
     expect(res.ok).toBe(true)
     expect(res.errors).toEqual([])
   })
 
-  it('role OTHER tanpa PHRASE peran ditolak', () => {
+  it('role OTHER without a role PHRASE is rejected', () => {
     const res = validateAssoForm(baseInput({ role: 'OTHER', rolePhrase: '  ' }))
     expect(res.ok).toBe(false)
     expect(res.errors.some((e) => e.includes('OTHER requires a phrase'))).toBe(true)
   })
 
-  it('role OTHER dengan PHRASE peran lulus', () => {
+  it('role OTHER with a role PHRASE passes', () => {
     const res = validateAssoForm(
       baseInput({ role: 'OTHER', rolePhrase: 'Teacher' }),
     )
     expect(res.ok).toBe(true)
   })
 
-  it('mode orang di luar pohon tanpa nama ditolak', () => {
+  it('outside-tree person mode without a name is rejected', () => {
     const res = validateAssoForm(
       baseInput({ outsideTree: true, person: null, outsideName: '' }),
     )
@@ -57,7 +57,7 @@ describe('validateAssoForm (AC2 ROLE wajib)', () => {
     expect(res.errors.some((e) => e.includes('outside the tree'))).toBe(true)
   })
 
-  it('mode existing tanpa person terpilih ditolak (AC1)', () => {
+  it('existing mode without a selected person is rejected (AC1)', () => {
     const res = validateAssoForm(baseInput({ person: null }))
     expect(res.ok).toBe(false)
     expect(res.errors.some((e) => e.includes('Select a person'))).toBe(true)
@@ -65,14 +65,14 @@ describe('validateAssoForm (AC2 ROLE wajib)', () => {
 })
 
 describe('buildAssociation (AC1 AC3)', () => {
-  it('person existing menghasilkan xref id person, bukan person baru', () => {
+  it('an existing person yields the person id as xref, not a new person', () => {
     const asso = buildAssociation(baseInput())
     expect(asso.xref).toBe('m2')
     expect(asso.role).toBe('WITN')
     expect(asso.roleResolved.known).toBe(true)
   })
 
-  it('mode orang di luar pohon meniru contoh resmi spek (AC3)', () => {
+  it('outside-tree person mode mirrors the official spec example (AC3)', () => {
     const asso = buildAssociation(
       baseInput({
         outsideTree: true,
@@ -88,7 +88,7 @@ describe('buildAssociation (AC1 AC3)', () => {
     expect(asso.roleResolved.value).toBe('OTHER')
   })
 
-  it('role OTHER existing menyimpan phrase peran', () => {
+  it('existing role OTHER stores the role phrase', () => {
     const asso = buildAssociation(
       baseInput({ role: 'OTHER', rolePhrase: 'Godparent' }),
     )
@@ -98,15 +98,15 @@ describe('buildAssociation (AC1 AC3)', () => {
   })
 })
 
-describe('assoLabel (AC4 xref tak terlihat)', () => {
-  it('label person existing memakai nama, bukan @I1@', () => {
+describe('assoLabel (AC4 xref never visible)', () => {
+  it('existing person label uses the name, not @I1@', () => {
     const asso = buildAssociation(baseInput())
     const label = assoLabel(asso, (id) => (id === 'm2' ? 'Siti Aminah' : undefined))
     expect(label).toBe('Siti Aminah')
     expect(label).not.toContain('@')
   })
 
-  it('label @VOID@ memakai PHRASE nama tersimpan', () => {
+  it('@VOID@ label uses the stored name PHRASE', () => {
     const asso = buildAssociation(
       baseInput({
         outsideTree: true,
@@ -121,7 +121,7 @@ describe('assoLabel (AC4 xref tak terlihat)', () => {
     expect(label).not.toContain('@VOID@')
   })
 
-  it('xref tak dikenal tetap tidak menampilkan xref mentah', () => {
+  it('an unknown xref still never shows the raw xref', () => {
     const asso = buildAssociation(baseInput())
     const label = assoLabel(asso, () => undefined)
     expect(label).toBe('Unknown person')
@@ -130,7 +130,7 @@ describe('assoLabel (AC4 xref tak terlihat)', () => {
 })
 
 describe('ASSO_ROLE_OPTIONS', () => {
-  it('mewarisi 15 nilai enum spek untuk dropdown UI', () => {
+  it('inherits the 15 spec enum values for the UI dropdown', () => {
     expect(ASSO_ROLE_OPTIONS).toEqual(ASSO_ROLE_VALUES)
     expect(ASSO_ROLE_OPTIONS).toHaveLength(15)
   })

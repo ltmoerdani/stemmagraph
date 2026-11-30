@@ -29,19 +29,19 @@ import {
 declare const process: { env: Record<string, string | undefined> };
 
 /**
- * Gender di DB adalah payload GEDCOM hasil migrasi v116 (M/F/X/U), lebih
- * luas dari union FamilyMemberRecord.gender ('male'|'female'|'other').
- * Adapter referensi ini meneruskan nilai tersimpan apa adanya (pass-through)
- * supaya nilai X/U tidak disamarkan menjadi 'other'; nilai verbatim yang
- * sama juga tersedia lewat sexGed. Kolom NULL dipetakan ke 'U' (unknown),
- * satu-satunya nilai GEDCOM yang tidak mengarang jenis kelamin.
- * Kontrak DB tidak diubah di sini.
+ * Gender in the DB is the GEDCOM payload produced by the v116 migration
+ * (M/F/X/U), wider than the FamilyMemberRecord.gender union
+ * ('male'|'female'|'other'). This reference adapter passes the stored value
+ * through as-is so X/U values are not disguised as 'other'; the same verbatim
+ * value is also available via sexGed. A NULL column maps to 'U' (unknown),
+ * the only GEDCOM value that does not invent a sex.
+ * The DB contract is not changed here.
  */
 function genderFromDb(raw: string | null | undefined): FamilyMemberRecord['gender'] {
   return (raw ?? 'U') as FamilyMemberRecord['gender'];
 }
 
-/** Prisma menyimpan birthDate sebagai DateTime; record memakai YYYY-MM-DD. */
+/** Prisma stores birthDate as a DateTime; the record uses YYYY-MM-DD. */
 function birthDateFromDb(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
@@ -67,8 +67,8 @@ export class PrismaAdapter implements DataAdapter {
     if (!user) {
       throw new AuthError('Invalid email or password', 'INVALID_CREDENTIALS');
     }
-    // Password disimpan sebagai hash bcrypt oleh aplikasi; perbandingan
-    // plaintext lama selalu gagal (dan membocorkan kebiasaan buruk).
+    // The password is stored as a bcrypt hash by the app; comparing against
+    // plaintext always fails (and leaks a bad habit).
     const passwordOk = await bcrypt.compare(password, user.password);
     if (!passwordOk) {
       throw new AuthError('Invalid email or password', 'INVALID_CREDENTIALS');
@@ -95,8 +95,8 @@ export class PrismaAdapter implements DataAdapter {
     const user = await this.prisma.user.create({
       data: {
         email: input.email,
-        // Hash bcrypt, sama dengan jalur produksi; tanpa ini login
-        // (bcrypt.compare) tidak akan pernah cocok untuk akun baru.
+        // bcrypt hash, same as the production path; without this, login
+        // (bcrypt.compare) would never match for a new account.
         password: await bcrypt.hash(input.password, 10),
         name: input.name,
         familyName: input.familyName,

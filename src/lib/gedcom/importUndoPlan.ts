@@ -1,54 +1,54 @@
-// Stemmagraph v376: rencana pengembalian pasca import (import undo plan).
+// Stemmagraph v376: post-import reversal plan (import undo plan).
 //
-// Dasar: applyImportPlan (S1F6-B) dua fase menghasilkan ImportApplyReport
-// jujur per entri; createdMembers membawa id internal nyata hasil io.
-// Import yang salah berkas perlu dikembalikan ke kondisi sebelum import
-// TANPA menyentuh data lama. Undo aman hanya membalik apa yang DIBUAT
-// import terakhir: member yang id internalnya muncul di createdMembers
-// dan tidak pernah ada di pohon sebelum import (existingIds), plus
-// relasi yang tercatat sebagai berhasil dibuat.
+// Basis: the two-phase applyImportPlan (S1F6-B) produces an ImportApplyReport
+// that is honest per entry; createdMembers carries the real internal ids from io.
+// An import of the wrong file must be reverted to the pre-import state
+// WITHOUT touching old data. A safe undo only reverses what was CREATED
+// by the last import: members whose internal ids appear in createdMembers
+// and never existed in the tree before the import (existingIds), plus
+// relations recorded as successfully created.
 //
-// Aturan inti:
-//   1. memberIdsToDelete: id createdMembers yang bukan anggota
-//      existingIds, distinct, urutan kemunculan pertama dipertahankan.
-//      Id yang sudah ada di existingIds adalah konflik existing-tree:
-//      undo DILARANG menyentuhnya, dicatat ke conflicts.
-//   2. relationCountToReverse: createdRelations apa adanya (angka
-//      agregat; wiring layer yang membalik relasi nyata satu per satu).
-//      Nilai bukan angka berhingga dianggap 0 tanpa lempar.
+// Core rules:
+//   1. memberIdsToDelete: createdMembers ids that are not members of
+//      existingIds, distinct, with first-appearance order preserved.
+//      An id already in existingIds is an existing-tree conflict:
+//      undo MUST NOT touch it, it is recorded in conflicts.
+//   2. relationCountToReverse: createdRelations as-is (aggregate
+//      number; the wiring layer reverses the real relations one by one).
+//      A non-finite value counts as 0 without throwing.
 //   3. duplicateXrefs, failedMembers, skippedRelations, failedRelations,
-//      memberWarnings tidak mengubah plan: bukan karya import yang
-//      berhasil dibalik, hanya jejak kegagalan/peringatan.
-//   4. Modul pure: tanpa DB, tanpa Date sistem, tanpa IO, tanpa import
-//      server/, tidak pernah melempar. Bentuk buruk level payload
-//      menghasilkan plan kosong invalid-input tanpa throw; entri jelek
-//      di-skip per entri (semangat jujur per entri applyImportPlan).
+//      memberWarnings does not change the plan: not import work that was
+//      successfully reversed, only a trace of failures/warnings.
+//   4. Pure module: no DB, no system Date, no IO, no
+//      server/ imports, never throws. A malformed payload-level shape
+//      yields an empty invalid-input plan without throwing; bad entries
+//      are skipped per entry (the honest-per-entry spirit of applyImportPlan).
 //
-// Non-goal: tanpa eksekusi penghapusan nyata (wiring layer menyuntikkan
-// io, pola applyImportPlan); tanpa undo multi langkah (satu import
-// terakhir saja); tanpa sentuh semantik v373/v375.
+// Non-goal: no real deletion execution (the wiring layer injects
+// io, the applyImportPlan pattern); no multi-step undo (only the last
+// import); no touching of the v373/v375 semantics.
 
 import type { ImportApplyReport } from './applyImportPlan'
 
-/** Rencana pengembalian satu import terakhir, siap dieksekusi wiring layer. */
+/** Reversal plan for one last import, ready to be executed by the wiring layer. */
 export interface UndoPlan {
-  /** Id internal hasil import terakhir, distinct, urut kemunculan. */
+  /** Internal ids from the last import, distinct, in order of appearance. */
   memberIdsToDelete: string[]
-  /** Jumlah relasi yang dibuat import; dibalik wiring layer. */
+  /** Number of relations created by the import; reversed by the wiring layer. */
   relationCountToReverse: number
-  /** True hanya bila tidak ada id createdMembers di existingIds. */
+  /** True only when no createdMembers id is in existingIds. */
   safe: boolean
-  /** Id tabrakan dengan pohon existing; undo tidak boleh menyentuh. */
+  /** Ids colliding with the existing tree; undo must not touch them. */
   conflicts: { id: string; detail: string }[]
 }
 
-/** Payload builder: report nyata applyImportPlan + id pohon pra-import. */
+/** Payload builder: the real applyImportPlan report + pre-import tree ids. */
 export interface UndoPlanPayload {
   report: ImportApplyReport
   existingIds: string[]
 }
 
-/** Plan kosong invalid-input; array segar agar bebas mutasi pemanggil. */
+/** Empty invalid-input plan; fresh arrays so the caller cannot mutate shared state. */
 function emptyPlan(): UndoPlan {
   return {
     memberIdsToDelete: [],
@@ -58,19 +58,19 @@ function emptyPlan(): UndoPlan {
   }
 }
 
-/** True bila v adalah objek biasa (bukan null/array). */
+/** True when v is a plain object (not null/array). */
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
 /**
- * Membangun rencana undo dari report import terakhir. Tidak pernah
- * melempar: bentuk buruk keluar plan kosong invalid-input, entri jelek
- * di-skip per entri.
+ * Builds the undo plan from the last import report. Never throws: a
+ * malformed shape yields an empty invalid-input plan, bad entries
+ * are skipped per entry.
  */
 export function buildUndoPlan(payload: unknown): UndoPlan {
-  // Validasi bentuk payload level: report objek, existingIds array,
-  // createdMembers array. Salah satu hilang atau tipe salah = plan kosong.
+  // Payload shape validation: report object, existingIds array,
+  // createdMembers array. If either is missing or mistyped -> empty plan.
   if (!isPlainObject(payload)) return emptyPlan()
   const report = payload.report
   const existingIds = payload.existingIds
@@ -78,15 +78,15 @@ export function buildUndoPlan(payload: unknown): UndoPlan {
   if (!Array.isArray(existingIds)) return emptyPlan()
   if (!Array.isArray(report.createdMembers)) return emptyPlan()
 
-  // createdRelations agregat: angka berhingga dipakai apa adanya; selain
-  // itu dianggap 0 tanpa lempar (bentuk buruk parsial satu field tidak
-  // membatalkan plan yang lain).
+  // createdRelations aggregate: a finite number is used as-is; otherwise
+  // it counts as 0 without throwing (a partially bad shape in one field does not
+  // invalidate the rest of the plan).
   const relationCount =
     typeof report.createdRelations === 'number' && Number.isFinite(report.createdRelations)
       ? report.createdRelations
       : 0
 
-  // Peta id existing untuk cek keanggotaan O(1); entri non-string di-skip.
+  // Existing id map for O(1) membership checks; non-string entries are skipped.
   const existing = new Set<string>()
   for (const id of existingIds) {
     if (typeof id === 'string') existing.add(id)
@@ -96,8 +96,8 @@ export function buildUndoPlan(payload: unknown): UndoPlan {
   const conflicts: UndoPlan['conflicts'] = []
   const seen = new Set<string>()
 
-  // Satu pass: id valid distinct; anggota existing masuk conflicts,
-  // id baru masuk delete list, keduanya urut kemunculan pertama.
+  // Single pass: valid distinct ids; existing members go into conflicts,
+  // new ids enter the delete list, both in first-appearance order.
   for (const entry of report.createdMembers) {
     if (!isPlainObject(entry)) continue
     const id = entry.id
@@ -105,7 +105,7 @@ export function buildUndoPlan(payload: unknown): UndoPlan {
     if (seen.has(id)) continue
     seen.add(id)
     if (existing.has(id)) {
-      conflicts.push({ id, detail: 'conflict existing-tree: id sudah ada sebelum import' })
+      conflicts.push({ id, detail: 'conflict existing-tree: id already existed before the import' })
     } else {
       memberIdsToDelete.push(id)
     }

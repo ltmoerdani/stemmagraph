@@ -5,8 +5,8 @@ import { EdgeProps } from '@xyflow/react';
  * MarriageEdge component renders a horizontal connection line between spouses
  * with a heart indicator in the middle to represent marriage relationship
  *
- * S-04 pilar canvas kinerja: dibungkus React.memo agar perubahan satu node
- * (drag/zoom/selection) tidak memicu re-render seluruh edge pasangan.
+ * S-04 canvas performance pillar: wrapped in React.memo so a single node change
+ * (drag/zoom/selection) does not trigger a re-render of every spouse edge.
  *
  * @param props - EdgeProps containing connection coordinates and styling
  * @returns JSX element representing the marriage connection

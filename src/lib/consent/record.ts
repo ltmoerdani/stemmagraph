@@ -1,6 +1,6 @@
 /**
- * Modul pure consent record (S-06a).
- * Append-only ledger persetujuan member, tanpa import eksternal.
+ * Pure consent record module (S-06a).
+ * Append-only member consent ledger, with no external imports.
  */
 
 export type ConsentAction = 'grant' | 'revoke' | 'regrant';
@@ -20,11 +20,11 @@ export interface ConsentState {
 }
 
 /**
- * Error domain untuk transisi ledger ilegal (S-06e). Dilempar applyRecord
- * saat record menyalahi aturan transisi atau urutan timestamp. Endpoint
- * memetakannya ke 409 CONSENT_INVALID_TRANSITION; pemisahan dari Error
- * biasa membuat validasi input dan kegagalan infrastruktur bisa dipetakan
- * ke kode respons berbeda tanpa menebak isi pesan.
+ * Domain error for illegal ledger transitions (S-06e). Thrown by applyRecord
+ * when a record violates the transition rules or the timestamp ordering. The
+ * endpoint maps it to 409 CONSENT_INVALID_TRANSITION; separating it from a plain
+ * Error lets input validation and infrastructure failures map
+ * to distinct response codes without guessing from the message text.
  */
 export class ConsentLedgerError extends Error {
   constructor(message: string) {
@@ -41,9 +41,9 @@ function generateId(): string {
 }
 
 /**
- * Buat record consent baru.
- * Validasi di sini: note maksimal 280 karakter, action harus dikenal,
- * `at` harus bisa diparse sebagai ISO 8601.
+ * Create a new consent record.
+ * Validation here: note is at most 280 characters, the action must be known,
+ * and `at` must be parseable as ISO 8601.
  */
 export function createRecord(
   memberId: string,
@@ -54,20 +54,20 @@ export function createRecord(
   id?: string,
 ): ConsentRecord {
   if (!memberId || memberId.trim().length === 0) {
-    throw new Error('memberId wajib diisi');
+    throw new Error('memberId is required');
   }
   if (!scope || scope.trim().length === 0) {
-    throw new Error('scope wajib diisi');
+    throw new Error('scope is required');
   }
   if (!VALID_ACTIONS.includes(action)) {
-    throw new Error(`action tidak dikenal: ${String(action)}`);
+    throw new Error(`unknown action: ${String(action)}`);
   }
   if (Number.isNaN(Date.parse(at))) {
-    throw new Error(`at bukan timestamp ISO 8601 yang valid: ${String(at)}`);
+    throw new Error(`at is not a valid ISO 8601 timestamp: ${String(at)}`);
   }
   if (note !== undefined && note.length > NOTE_MAX_LENGTH) {
     throw new Error(
-      `note melebihi batas: ${note.length} karakter, maksimal ${NOTE_MAX_LENGTH}`,
+      `note exceeds the limit: ${note.length} characters, maximum ${NOTE_MAX_LENGTH}`,
     );
   }
 
@@ -85,16 +85,16 @@ export function createRecord(
 }
 
 /**
- * Terapkan record ke state (append-only, immutable).
- * Validasi:
- * - revoke ditolak bila belum ada grant aktif tercatat
- * - regrant hanya boleh bila sebelumnya revoked
- * - timestamp record harus lebih besar dari record terakhir member yang sama (monotonic)
+ * Apply a record to the state (append-only, immutable).
+ * Validation:
+ * - revoke is rejected when no active grant has been recorded yet
+ * - regrant is only allowed when the previous state was revoked
+ * - the record timestamp must be greater than the last record of the same member (monotonic)
  */
 export function applyRecord(state: ConsentState, record: ConsentRecord): ConsentState {
   if (record.action === 'revoke' && !state.granted) {
     throw new ConsentLedgerError(
-      `revoke ditolak: belum ada grant tercatat untuk member ${record.memberId}`,
+      `revoke rejected: no grant recorded yet for member ${record.memberId}`,
     );
   }
 
@@ -102,7 +102,7 @@ export function applyRecord(state: ConsentState, record: ConsentRecord): Consent
     const hasHistory = state.records.some((r) => r.memberId === record.memberId);
     if (state.granted || !hasHistory) {
       throw new ConsentLedgerError(
-        `regrant ditolak: member ${record.memberId} tidak sedang dalam status revoked`,
+        `regrant rejected: member ${record.memberId} is not in the revoked state`,
       );
     }
   }
@@ -116,7 +116,7 @@ export function applyRecord(state: ConsentState, record: ConsentRecord): Consent
     const nextMs = Date.parse(record.at);
     if (Number.isNaN(lastMs) || Number.isNaN(nextMs) || nextMs <= lastMs) {
       throw new ConsentLedgerError(
-        `timestamp tidak monotonic: record baru (${record.at}) harus lebih baru dari record terakhir member ${record.memberId} (${lastForSameMember.at})`,
+        `timestamp is not monotonic: new record (${record.at}) must be newer than the last record for member ${record.memberId} (${lastForSameMember.at})`,
       );
     }
   }

@@ -1,6 +1,7 @@
 /**
- * Statistik missing event gaps (polanya wt_statistic.php baris 1114, jangkar getMissingEventGaps).
- * Pure function, tanpa I/O, tanpa Date, tanpa random, deterministik.
+ * Missing event gaps statistics (pattern wt_statistic.php line 1114, anchor
+ * getMissingEventGaps). A pure function, no I/O, no Date, no random,
+ * deterministic.
  */
 
 export interface PersonRecord {
@@ -26,13 +27,14 @@ function isMissingText(value: string | null): boolean {
 }
 
 /**
- * Hitung celah data peristiwa (kelahiran/kematian, tanggal/lokasi).
- * Rows selalu 4 baris urut tetap: BIRT-event, BIRT-place, DEAT-event, DEAT-place.
- * DEAT-place selalu value 0 karena schema tidak punya deathPlace (keputusan kontrak).
+ * Count event data gaps (birth/death, date/place). Rows are always 4 rows in
+ * a fixed order: BIRT-event, BIRT-place, DEAT-event, DEAT-place. DEAT-place
+ * always has value 0 because the schema has no deathPlace (contract
+ * decision).
  */
 export function computeMissingEventGaps(records: PersonRecord[]): MissingEventGapsResult {
   if (!Array.isArray(records)) {
-    throw new Error(`${ERROR_PREFIX}: records harus array`);
+    throw new Error(`${ERROR_PREFIX}: records must be an array`);
   }
 
   let birtEventMissing = 0;
@@ -42,22 +44,22 @@ export function computeMissingEventGaps(records: PersonRecord[]): MissingEventGa
   for (let i = 0; i < records.length; i++) {
     const record: unknown = records[i];
     if (typeof record !== 'object' || record === null) {
-      throw new Error(`${ERROR_PREFIX}: record index ${i} bukan objek`);
+      throw new Error(`${ERROR_PREFIX}: record index ${i} is not an object`);
     }
     const entry = record as Record<string, unknown>;
 
     if (typeof entry.id !== 'string' || entry.id === '') {
-      throw new Error(`${ERROR_PREFIX}: record index ${i} id harus string non-kosong`);
+      throw new Error(`${ERROR_PREFIX}: record index ${i} id must be a non-empty string`);
     }
 
     if (entry.birthDate !== null && typeof entry.birthDate !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: record index ${i} birthDate harus string atau null`);
+      throw new Error(`${ERROR_PREFIX}: record index ${i} birthDate must be a string or null`);
     }
     if (entry.birthPlace !== null && typeof entry.birthPlace !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: record index ${i} birthPlace harus string atau null`);
+      throw new Error(`${ERROR_PREFIX}: record index ${i} birthPlace must be a string or null`);
     }
     if (entry.deathDate !== null && typeof entry.deathDate !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: record index ${i} deathDate harus string atau null`);
+      throw new Error(`${ERROR_PREFIX}: record index ${i} deathDate must be a string or null`);
     }
 
     if (isMissingText(entry.birthDate)) {

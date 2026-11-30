@@ -1,4 +1,4 @@
-// Portability Photo ZIP export for Stemmagraph (v403 Fase 2).
+// Portability Photo ZIP export for Stemmagraph (v403 Phase 2).
 //
 // Pure, deterministic, zero dependencies beyond fflate: no I/O, no
 // clock reads, no store access. The export time is an explicit
@@ -23,7 +23,7 @@ import {
   evaluateMemberPrivacy,
 } from '../privacy/exportPrivacyGate';
 
-/** Schema version locked for the fase 2 contract. */
+/** Schema version locked for the phase 2 contract. */
 export const PHOTO_ZIP_EXPORT_SCHEMA_VERSION = 'stemmagraph-photo-export/1';
 
 /** Privacy mode; mirrors the GEDCOM/JSON export modes. Default 'clean'. */

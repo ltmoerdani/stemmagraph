@@ -1,29 +1,30 @@
 /**
- * Test v406 untuk planner backup pure: nama file deterministik dari
- * Date UTC tetap dan perencanaan retensi keep terbaru, hapus tertua dulu.
+ * v406 tests for the pure backup planner: deterministic file names from a
+ * fixed UTC Date, and keep-newest retention planning that deletes oldest
+ * first.
  */
 import { describe, expect, it } from 'vitest';
 import { backupFileNameFor, planRetention } from './backupPlanner';
 
 describe('backupFileNameFor', () => {
-  it('menghasilkan nama deterministik dari Date UTC tetap', () => {
+  it('produces a deterministic name from a fixed UTC Date', () => {
     const d = new Date('2026-05-04T07:08:09Z');
     expect(backupFileNameFor(d)).toBe('stemmagraph-backup-20260504T070809Z.db');
   });
 
-  it('memadatkan komponen satu digit menjadi dua digit', () => {
+  it('pads single-digit components to two digits', () => {
     const d = new Date('2026-01-02T03:04:05Z');
     expect(backupFileNameFor(d)).toBe('stemmagraph-backup-20260102T030405Z.db');
   });
 
-  it('konsisten untuk input yang sama', () => {
+  it('consistent for the same input', () => {
     const d = new Date('2025-12-31T23:59:59Z');
     expect(backupFileNameFor(d)).toBe(backupFileNameFor(new Date(d.getTime())));
   });
 });
 
 describe('planRetention', () => {
-  it('keep 14 dari 20 file: hapus 6 tertua, urut nama naik', () => {
+  it('keep 14 of 20 files: delete the 6 oldest, ordered by ascending name', () => {
     const files = Array.from({ length: 20 }, (_, i) => {
       const n = String(i + 1).padStart(2, '0');
       return `stemmagraph-backup-20260101T0000${n}Z.db`;
@@ -35,21 +36,21 @@ describe('planRetention', () => {
     expect(sisa).toEqual(files.slice(6));
   });
 
-  it('files lebih sedikit dari keep: tidak ada yang dihapus', () => {
+  it('fewer files than keep: nothing is deleted', () => {
     const files = ['b-3.db', 'a-1.db', 'c-2.db'];
     expect(planRetention(files, 14)).toEqual([]);
   });
 
-  it('array kosong: hasil kosong', () => {
+  it('empty array: empty result', () => {
     expect(planRetention([], 14)).toEqual([]);
   });
 
-  it('jumlah file tepat sama dengan keep: tidak ada yang dihapus', () => {
+  it('file count exactly equal to keep: nothing is deleted', () => {
     const files = ['a.db', 'b.db', 'c.db', 'd.db'];
     expect(planRetention(files, 4)).toEqual([]);
   });
 
-  it('urutan input acak tetap diurutkan: tertua dulu di depan', () => {
+  it('random input order is still sorted: oldest first', () => {
     const files = ['c.db', 'a.db', 'd.db', 'b.db'];
     expect(planRetention(files, 2)).toEqual(['a.db', 'b.db']);
   });

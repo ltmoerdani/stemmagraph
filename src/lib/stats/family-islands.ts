@@ -1,34 +1,35 @@
 /**
- * Family islands (v358 fase i): modul PURE statistik pulau keluarga,
- * pilar 2 VISION-stemmagraph. Jangkar open-source magicsunday/webtrees-statistics
- * (riset wake-120, diakses 22 Okt 2026): connected components atas graph
- * statistik. Tidak ada modul FamilyIslands eksplisit di repo jangkar:
- * derivasi PM dari metode graph-statistics yang sama, preseden derivasi
- * v356 PartnershipChains dan v357 GenerationDepth.
+ * Family islands (v358 phase i): pure module for family island statistics,
+ * pillar 2 of VISION-stemmagraph. Open-source anchor
+ * magicsunday/webtrees-statistics (wake-120 research, accessed 22 Oct 2026):
+ * connected components over the statistics graph. There is no explicit
+ * FamilyIslands module in the anchor repo: a PM derivation from the same
+ * graph-statistics method, the same derivation precedent as v356
+ * PartnershipChains and v357 GenerationDepth.
  *
- * Tanpa import eksternal, tanpa I/O, tanpa Date.now, tanpa random: murni
- * transformasi array edge parentage menjadi statistik pulau. Urutan input
- * tidak mengubah hasil: traversal BFS selalu mulai dari id byte-order
- * terkecil yang belum dikunjungi dan tetangga setiap node diurutkan id naik.
+ * No external imports, no I/O, no Date.now, no random: a pure transformation
+ * of a parentage edge array into island statistics. Input order does not
+ * change the result: BFS traversal always starts from the smallest unvisited
+ * id in byte order and each node's neighbours are sorted by ascending id.
  *
- * Semantik:
- *   Pulau = connected component pada graph TAK BERARAH dari edges
- *   parentage (childId-parentId). Dua node terhubung bila terhubung
- *   langsung atau transitif lewat edges parentage apa pun arah: kakek,
- *   parent, anak, dan cucu tetap satu pulau meski arah edge konsisten
- *   anak-ke-ortu.
+ * Semantics:
+ *   An island = a connected component in the UNDIRECTED graph of parentage
+ *   edges (childId-parentId). Two nodes are connected when they are linked
+ *   directly or transitively through parentage edges in either direction:
+ *   grandparent, parent, child, and grandchild stay in one island even though
+ *   the edge direction is consistently child-to-parent.
  *
- *   Edge duplikat dan edge berlawanan arah didedupe sebelum analisis
- *   (pola v282 dan v357): child-parent dan parent-child untuk pasangan id
- *   sama dihitung satu edge tak berarah.
+ *   Duplicate edges and opposite-direction edges are deduped before the
+ *   analysis (pattern v282 and v357): child-parent and parent-child for the
+ *   same id pair count as one undirected edge.
  *
- *   Node hanya muncul dari edges, sehingga setiap node memiliki minimal
- *   satu edge dan ukuran pulau minimal 2.
+ *   Nodes only appear from edges, so every node has at least one edge and the
+ *   minimum island size is 2.
  *
- *   Parser strict ber-prefiks family-islands ber-index (pola v349-v357):
- *   edges bukan array, entri bukan objek, childId atau parentId bukan
- *   string atau string kosong: LEMPAR Error ber-index. Tidak ada options
- *   pada goal ini.
+ *   Strict indexed parser with prefix family-islands (pattern v349-v357):
+ *   edges not an array, entry not an object, childId or parentId not a string
+ *   or an empty string: THROWS an indexed Error. There are no options in this
+ *   goal.
  */
 
 export interface ParentageEdge {
@@ -37,17 +38,17 @@ export interface ParentageEdge {
 }
 
 export interface FamilyIslandsResult {
-  /** Jumlah pulau (connected component); graph nihil node = 0. */
+  /** Number of islands (connected components); a graph with no nodes = 0. */
   islandCount: number
-  /** Ukuran pulau terbesar; 0 bila nihil. */
+  /** Size of the largest island; 0 when there is none. */
   largestIslandSize: number
-  /** Histogram ukuran pulau, urut size ascending, tanpa entri bercount 0. */
+  /** Island size histogram, in ascending size order, with no zero-count entries. */
   distribution: Array<{ size: number; count: number }>
-  /** Semua node unik dari edges. */
+  /** All unique nodes from the edges. */
   nodeCount: number
 }
 
-/** Pemisah kunci edge normalisasi tak berarah (tak ada di id). */
+/** Normalized undirected edge key separator (absent from the ids). */
 const EDGE_KEY_SEPARATOR = '\u0000'
 
 interface Adjacency {
@@ -55,13 +56,13 @@ interface Adjacency {
 }
 
 /**
- * Validasi strict edges dan bangun adjacency tak berarah hasil dedupe.
- * Kunci edge dinormalisasi leksikografis sehingga duplikat dan
- * berlawanan arah jatuh pada kunci yang sama.
+ * Strictly validate the edges and build the undirected adjacency after
+ * dedupe. Edge keys are normalized lexicographically so duplicates and
+ * opposite directions collapse onto the same key.
  */
 function parseAndBuildAdjacency(edges: ParentageEdge[]): Adjacency {
   if (!Array.isArray(edges)) {
-    throw new Error('family-islands[0]: input harus array edge')
+    throw new Error('family-islands[0]: input must be an array of edges')
   }
 
   const neighbors = new Map<string, string[]>()
@@ -70,16 +71,16 @@ function parseAndBuildAdjacency(edges: ParentageEdge[]): Adjacency {
   for (let i = 0; i < edges.length; i += 1) {
     const entry = edges[i] as unknown
     if (entry === null || typeof entry !== 'object') {
-      throw new Error(`family-islands[${i}]: entri harus objek edge`)
+      throw new Error(`family-islands[${i}]: entry must be an edge object`)
     }
 
     const childId: unknown = (entry as { childId?: unknown }).childId
     const parentId: unknown = (entry as { parentId?: unknown }).parentId
     if (typeof childId !== 'string' || childId === '') {
-      throw new Error(`family-islands[${i}]: childId harus string tak kosong`)
+      throw new Error(`family-islands[${i}]: childId must be a non-empty string`)
     }
     if (typeof parentId !== 'string' || parentId === '') {
-      throw new Error(`family-islands[${i}]: parentId harus string tak kosong`)
+      throw new Error(`family-islands[${i}]: parentId must be a non-empty string`)
     }
 
     const key =
@@ -114,8 +115,8 @@ function parseAndBuildAdjacency(edges: ParentageEdge[]): Adjacency {
 }
 
 /**
- * Hitung statistik pulau keluarga dari edges parentage. Deterministik
- * terhadap urutan input edges.
+ * Compute family island statistics from the parentage edges. Deterministic
+ * with respect to the input edge order.
  */
 export function computeFamilyIslands(edges: ParentageEdge[]): FamilyIslandsResult {
   const { neighbors } = parseAndBuildAdjacency(edges)
@@ -129,8 +130,8 @@ export function computeFamilyIslands(edges: ParentageEdge[]): FamilyIslandsResul
       continue
     }
 
-    // BFS iteratif: mulai dari id terkecil yang belum dikunjungi,
-    // tetangga sudah terurut id ascending sejak build adjacency.
+    // Iterative BFS: start from the smallest unvisited id,
+    // neighbours are already sorted by ascending id since the adjacency was built.
     let size = 0
     const queue: string[] = [start]
     visited.add(start)

@@ -1,9 +1,9 @@
 /**
- * Helper bersama runner perf v442 (test-only).
+ * Shared helper for the v442 perf runner (test-only).
  *
- * Pola diambil dari canvas-drag.pwtest.ts v395: sampling rAF, drag node
- * kontinu, pan/zoom kontinu. Tambah v442: pembacaan initial load dari
- * host bench dan pembukaan host dengan mode visibility opsional.
+ * The pattern is taken from canvas-drag.pwtest.ts v395: rAF sampling, continuous
+ * node drag, continuous pan/zoom. v442 additions: reading the initial load from
+ * the bench host and opening the host with an optional visibility mode.
  */
 import type { Page } from '@playwright/test';
 
@@ -13,7 +13,7 @@ export interface FrameDeltas {
   deltas: number[];
 }
 
-/** Sampling delta rAF selama durationMs; timestamp dari callback rAF. */
+/** rAF delta sampling for durationMs; timestamps come from the rAF callback. */
 export const collectFrameStats = async (page: Page, durationMs: number): Promise<FrameDeltas> =>
   page.evaluate(
     (dur) =>
@@ -35,7 +35,7 @@ export const collectFrameStats = async (page: Page, durationMs: number): Promise
     durationMs,
   );
 
-/** Buka host bench dan tunggu sinyal __perfReady; kembalikan load ms. */
+/** Open the bench host and wait for the __perfReady signal; return the load ms. */
 export const openBenchHost = async (
   page: Page,
   nodes: number,
@@ -54,9 +54,9 @@ export const openBenchHost = async (
 };
 
 /**
- * Sampel usedJSHeapSize pasca GC manual via CDP HeapProfiler (AC3).
- * Mengembalikan daftar byte sebanyak `samples`; 0 berarti metric
- * tidak tersedia (non-chromium). Session CDP di-detach setelah selesai.
+ * usedJSHeapSize samples after a manual GC via the CDP HeapProfiler (AC3).
+ * Returns a byte list of length `samples`; 0 means the metric is
+ * unavailable (non-chromium). The CDP session is detached when done.
  */
 export const sampleHeapAfterGc = async (page: Page, samples = 3): Promise<number[]> => {
   const values: number[] = [];
@@ -85,9 +85,9 @@ export const sampleHeapAfterGc = async (page: Page, samples = 3): Promise<number
 };
 
 /**
- * Probe beginFrame CDP (HeadlessExperimental) sekali di awal (AC3).
- * Mengembalikan true bila domain tersedia; false berarti mode headless
- * yang dipakai tidak mendukung beginFrame dan pengukuran tetap via rAF.
+ * Probe the CDP beginFrame (HeadlessExperimental) once at the start (AC3).
+ * Returns true when the domain is available; false means the headless mode
+ * in use does not support beginFrame and measurement stays on rAF.
  */
 export const probeBeginFrame = async (page: Page): Promise<boolean> => {
   let cdp: { send: (m: string) => Promise<unknown>; detach: () => Promise<void> };
@@ -107,7 +107,7 @@ export const probeBeginFrame = async (page: Page): Promise<boolean> => {
   return ok;
 };
 
-/** Titik awal drag: node target bila ketemu, cadangan node pertama, pane terakhir. */
+/** Drag start point: the target node when found, otherwise the first node, finally the pane. */
 export const grabPoint = async (
   page: Page,
   selector?: string,
@@ -125,7 +125,7 @@ export const grabPoint = async (
   return null;
 };
 
-/** Drag satu node kontinu sampai deadline, gerak bolak-balik kecil. */
+/** Drag one node continuously until the deadline, with small back and forth movement. */
 export const dragNodeContinuous = async (
   page: Page,
   start: { x: number; y: number },
@@ -143,7 +143,7 @@ export const dragNodeContinuous = async (
   await page.mouse.up();
 };
 
-/** Zoom wheel kontinu in-out sampai deadline (React Flow: wheel = zoom). */
+/** Continuous wheel zoom in and out until the deadline (React Flow: wheel = zoom). */
 export const zoomContinuous = async (page: Page, durationMs: number): Promise<void> => {
   const pane = page.locator('.react-flow__pane').first();
   const box = await pane.boundingBox().catch(() => null);

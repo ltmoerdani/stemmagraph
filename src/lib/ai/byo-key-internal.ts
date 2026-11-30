@@ -1,22 +1,22 @@
 /**
- * Ekspor internal untuk test (micro-2 AC3/AC5).
+ * Internal export for tests (micro-2 AC3/AC5).
  *
- * Pemisahan modul ini menjaga byo-key-manager.ts tetap bersih dari
- * utilitas murni sambil memungkinkan test mengimpor fungsi validasi
- * dan masking tanpa memicu koneksi IndexedDB (lingkungan node).
+ * Splitting this module keeps byo-key-manager.ts free of
+ * pure utilities while letting tests import the validation
+ * and masking functions without triggering an IndexedDB connection (node environment).
  */
 
 import { maskApiKey } from './byo-key-mask'
 
 export { maskApiKey }
 
-/** Panjang minimum agar suffix 4 karakter boleh ditampilkan. */
+/** Minimum length so a 4-character suffix may be displayed. */
 const MIN_KEY_LENGTH = 8
 
 /**
- * Sama seperti kontrak isValidKeyFormat di byo-key-manager.ts:
- * string minimal 8 karakter tanpa whitespace. Didefinisikan ulang di
- * sini sebagai sumber test murni tanpa menyentuh jalur IDB.
+ * Same as the isValidKeyFormat contract in byo-key-manager.ts:
+ * a string of at least 8 characters with no whitespace. Redefined here
+ * as a pure test source without touching the IDB path.
  */
 export function isValidKeyFormat(rawKey: unknown): rawKey is string {
   if (typeof rawKey !== 'string') {
@@ -29,8 +29,8 @@ export function isValidKeyFormat(rawKey: unknown): rawKey is string {
 }
 
 /**
- * Masking dengan suffix terkontrol untuk kasus log: delegasi penuh ke
- * maskApiKey supaya kontrak AC1 ada di satu tempat.
+ * Masking with a controlled suffix for log cases: a full delegation to
+ * maskApiKey so the AC1 contract lives in one place.
  */
 export function maskKeySuffix(key: unknown): string {
   return maskApiKey(key)

@@ -7,12 +7,12 @@ import {
 const entry = (birthDate: string) => ({ birthDate })
 
 describe('computeBirthsByDecade', () => {
-  it('input kosong menghasilkan series kosong tanpa throw', () => {
+  it('empty input yields an empty series without throw', () => {
     expect(computeBirthsByDecade([]).series).toEqual([])
     expect(computeCumulativeBirthsByDecade([]).series).toEqual([])
   })
 
-  it('satu dekade: semua entri terkonsolidasi ke satu baris', () => {
+  it('single decade: all entries consolidated into one row', () => {
     const res = computeBirthsByDecade([
       entry('1952-03-10'),
       entry('1955-07-04'),
@@ -21,7 +21,7 @@ describe('computeBirthsByDecade', () => {
     expect(res.series).toEqual([{ decade: 1950, count: 3 }])
   })
 
-  it('dua dekade diurutkan ASC meski input acak', () => {
+  it('two decades sorted ASC despite shuffled input', () => {
     const res = computeBirthsByDecade([
       entry('1963-05-05'),
       entry('1951-01-01'),
@@ -33,7 +33,7 @@ describe('computeBirthsByDecade', () => {
     ])
   })
 
-  it('multi entri dalam satu dekade terakumulasi', () => {
+  it('multiple entries within one decade accumulate', () => {
     const res = computeBirthsByDecade([
       entry('1980-02-02'),
       entry('1981-03-03'),
@@ -47,7 +47,7 @@ describe('computeBirthsByDecade', () => {
     ])
   })
 
-  it('pemangkasan leading: depan rentang adalah dekade terdata pertama, inner zero tetap', () => {
+  it('leading trim: the range starts at the first recorded decade, inner zeros kept', () => {
     const res = computeBirthsByDecade([
       entry('1904-06-15'),
       entry('1950-08-09'),
@@ -62,7 +62,7 @@ describe('computeBirthsByDecade', () => {
     ])
   })
 
-  it('pemangkasan trailing: tidak ada dekade kosong di belakang rentang terdata', () => {
+  it('trailing trim: no empty decades behind the recorded range', () => {
     const res = computeBirthsByDecade([
       entry('1904-06-15'),
       entry('1950-08-09'),
@@ -72,7 +72,7 @@ describe('computeBirthsByDecade', () => {
     expect(last.count).toBeGreaterThan(0)
   })
 
-  it('dekade inner ber-count 0 dipertahankan agar gap historis terlihat', () => {
+  it('inner decades with count 0 preserved so the historical gap stays visible', () => {
     const res = computeBirthsByDecade([
       entry('1901-01-01'),
       entry('1902-02-02'),
@@ -87,7 +87,7 @@ describe('computeBirthsByDecade', () => {
     ])
   })
 
-  it('boundary 1899 dan 1900 terpisah ke dekade berbeda', () => {
+  it('boundary 1899 and 1900 fall into different decades', () => {
     const res = computeBirthsByDecade([
       entry('1899-12-31'),
       entry('1900-01-01'),
@@ -98,7 +98,7 @@ describe('computeBirthsByDecade', () => {
     ])
   })
 
-  it('boundary 1999 dan 2000 terpisah ke dekade berbeda', () => {
+  it('boundary 1999 and 2000 fall into different decades', () => {
     const res = computeBirthsByDecade([
       entry('1999-07-07'),
       entry('2000-01-02'),
@@ -110,7 +110,7 @@ describe('computeBirthsByDecade', () => {
     ])
   })
 
-  it('deterministik terhadap urutan input pada kedua fungsi', () => {
+  it('deterministic with respect to input order in both functions', () => {
     const base = [
       entry('1920-01-01'),
       entry('1925-05-05'),
@@ -125,7 +125,7 @@ describe('computeBirthsByDecade', () => {
     )
   })
 
-  it('pemangkasan idempoten: input dalam rentang hasil menghasilkan series sama', () => {
+  it('trim is idempotent: input already inside the result range yields the same series', () => {
     const base = [
       entry('1901-01-01'),
       entry('1930-06-06'),
@@ -142,7 +142,7 @@ describe('computeBirthsByDecade', () => {
 })
 
 describe('computeCumulativeBirthsByDecade', () => {
-  it('running sum benar pada deret dengan dekade inner nol', () => {
+  it('running sum correct on a series with inner zero decades', () => {
     const res = computeCumulativeBirthsByDecade([
       entry('1901-01-01'),
       entry('1905-05-05'),
@@ -155,7 +155,7 @@ describe('computeCumulativeBirthsByDecade', () => {
     ])
   })
 
-  it('kumulatif naik monoton dan berakhir di total kelahiran', () => {
+  it('the cumulative sum rises monotonically and ends at the total births', () => {
     const entries = [
       entry('1910-01-01'),
       entry('1912-02-02'),
@@ -182,7 +182,7 @@ describe('computeCumulativeBirthsByDecade', () => {
 describe('parsing strict', () => {
   const bothFns = [computeBirthsByDecade, computeCumulativeBirthsByDecade]
 
-  it('input bukan array melempar Error ber-prefiks pada kedua fungsi', () => {
+  it('non-array input throws a prefixed Error in both functions', () => {
     for (const fn of bothFns) {
       for (const bad of [undefined, null, 42, 'x', {}, true]) {
         expect(() => fn(bad)).toThrowError(/^births-by-decade:/)
@@ -190,7 +190,7 @@ describe('parsing strict', () => {
     }
   })
 
-  it('entri bukan objek melempar Error ber-prefiks', () => {
+  it('non-object entry throws a prefixed Error', () => {
     for (const fn of bothFns) {
       for (const bad of [null, 7, 'str', true, []]) {
         expect(() => fn([bad as unknown])).toThrowError(/^births-by-decade:/)
@@ -198,7 +198,7 @@ describe('parsing strict', () => {
     }
   })
 
-  it('birthDate bukan string melempar Error ber-prefiks', () => {
+  it('a non-string birthDate throws a prefixed Error', () => {
     for (const fn of bothFns) {
       for (const bad of [undefined, null, 123, {}, ['2000-01-01']]) {
         expect(() => fn([{ birthDate: bad } as unknown])).toThrowError(
@@ -208,7 +208,7 @@ describe('parsing strict', () => {
     }
   })
 
-  it('format tanggal salah melempar Error ber-prefiks', () => {
+  it('a malformed date format throws a prefixed Error', () => {
     const badFormats = [
       '2000/01/01',
       '2000-1-1',
@@ -226,7 +226,7 @@ describe('parsing strict', () => {
     }
   })
 
-  it('tanggal kalender invalid melempar Error: 29 Feb non kabisat dan bulan hari di luar jangkauan', () => {
+  it('invalid calendar dates throw an Error: 29 Feb non leap and month or day out of range', () => {
     const invalidDates = [
       '1900-02-29',
       '2001-02-29',
@@ -245,7 +245,7 @@ describe('parsing strict', () => {
     }
   })
 
-  it('29 Februari kabisat valid: 2000 dan 2004 diterima, pelajaran aturan abad', () => {
+  it('29 February leap year valid: 2000 and 2004 accepted, the century rule lesson', () => {
     const res = computeBirthsByDecade([
       entry('2000-02-29'),
       entry('2004-02-29'),

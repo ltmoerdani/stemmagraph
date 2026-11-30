@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { findDuplicatePairs } from './dedup-detect';
 
 describe('findDuplicatePairs', () => {
-  it('kasus 1: list kosong mengembalikan array kosong', () => {
+  it('case 1: an empty list returns an empty array', () => {
     expect(findDuplicatePairs([])).toEqual([]);
   });
 
-  it('kasus 2: nama depan sama case-insensitive dan trim bernilai 45', () => {
+  it('case 2: same first name case-insensitive and trimmed scores 45', () => {
     const persons = [
       { id: 'p1', firstName: ' Budi ' },
       { id: 'p2', firstName: 'budi' },
@@ -18,7 +18,7 @@ describe('findDuplicatePairs', () => {
     expect(findDuplicatePairs(persons)).toEqual([]);
   });
 
-  it('kasus 3: nama depan beda tidak menghasilkan pasangan', () => {
+  it('case 3: different first names produce no pair', () => {
     const persons = [
       { id: 'a', firstName: 'Budi' },
       { id: 'b', firstName: 'Santi' },
@@ -26,7 +26,7 @@ describe('findDuplicatePairs', () => {
     expect(findDuplicatePairs(persons, { threshold: 1 })).toEqual([]);
   });
 
-  it('kasus 4: nama belakang sama bernilai 35, di bawah threshold default ditolak', () => {
+  it('case 4: same last name scores 35, rejected below the default threshold', () => {
     const persons = [
       { id: 'a', lastName: ' Santoso ' },
       { id: 'b', lastName: 'santoso' },
@@ -37,7 +37,7 @@ describe('findDuplicatePairs', () => {
     ]);
   });
 
-  it('kasus 5: tahun lahir sama bernilai 20 dari format tanggal berbeda', () => {
+  it('case 5: same birth year scores 20 from different date formats', () => {
     const persons = [
       { id: 'a', firstName: 'A', birthDate: '1990-05-01' },
       { id: 'b', firstName: 'B', birthDate: '01/05/1990' },
@@ -47,7 +47,7 @@ describe('findDuplicatePairs', () => {
     ]);
   });
 
-  it('kasus 6: tanpa tanggal tidak ada bonus tahun (nihil bonus)', () => {
+  it('case 6: without a date there is no year bonus (zero bonus)', () => {
     const persons = [
       { id: 'a', firstName: 'X', lastName: 'Y' },
       { id: 'b', firstName: 'X', lastName: 'Y' },
@@ -57,7 +57,7 @@ describe('findDuplicatePairs', () => {
     ]);
   });
 
-  it('kasus 7: boundary threshold, skor 65 di bawah 79 ditolak dan skor 80 tepat di 80 diterima', () => {
+  it('case 7: threshold boundary, score 65 rejected below 79 and score 80 accepted exactly at 80', () => {
     const skorRendah = [
       { id: 'a', firstName: 'A', birthDate: '1990-01-01' },
       { id: 'b', firstName: 'A', birthDate: '1990-01-01' },
@@ -73,7 +73,7 @@ describe('findDuplicatePairs', () => {
     expect(findDuplicatePairs(skorPas, { threshold: 81 })).toEqual([]);
   });
 
-  it('kasus 8: skor penuh 100 dengan tiga reasons berurutan', () => {
+  it('case 8: full score 100 with three reasons in order', () => {
     const persons = [
       { id: 'a', firstName: 'Budi', lastName: 'Santoso', birthDate: '1990-05-01' },
       { id: 'b', firstName: 'budi', lastName: 'santoso', birthDate: '01/05/1990' },
@@ -88,7 +88,7 @@ describe('findDuplicatePairs', () => {
     ]);
   });
 
-  it('kasus 9: pasangan reversed id tunggal dinormalisasi idA lebih kecil dari idB', () => {
+  it('case 9: a reversed pair with single id is normalized so idA is smaller than idB', () => {
     const persons = [
       { id: 'z9', firstName: 'Budi' },
       { id: 'a1', firstName: 'Budi' },
@@ -98,7 +98,7 @@ describe('findDuplicatePairs', () => {
     ]);
   });
 
-  it('kasus 10: person tanpa nama di-skip', () => {
+  it('case 10: persons without a name are skipped', () => {
     const persons = [
       { id: 'n1' },
       { id: 'n2', firstName: '   ' },
@@ -111,7 +111,7 @@ describe('findDuplicatePairs', () => {
     ]);
   });
 
-  it('kasus 11: pasangan id sama tidak menghasilkan pasangan', () => {
+  it('case 11: a pair with the same id produces no pair', () => {
     const persons = [
       { id: 'same', firstName: 'Budi' },
       { id: 'same', firstName: 'Budi' },
@@ -122,7 +122,7 @@ describe('findDuplicatePairs', () => {
     ]);
   });
 
-  it('kasus 12: banyak pasangan lintas, terurut idA lalu idB', () => {
+  it('case 12: many cross pairs, sorted by idA then idB', () => {
     const persons = [
       { id: 'c', firstName: 'Budi', lastName: 'S', birthDate: '1980-01-01' },
       { id: 'a', firstName: 'Budi', lastName: 'S', birthDate: '1980-01-01' },
@@ -138,7 +138,7 @@ describe('findDuplicatePairs', () => {
     expect(pairs.every((p) => p.score === 100)).toBe(true);
   });
 
-  it('kasus 13: determinisme terhadap urutan input diacak', () => {
+  it('case 13: determinism against shuffled input order', () => {
     const base = [
       { id: 'k5', firstName: 'Dewi', lastName: 'Lestari', birthDate: '1975-03-03' },
       { id: 'k1', firstName: 'Dewi', lastName: 'Lestari', birthDate: '1975-03-03' },
@@ -160,7 +160,7 @@ describe('findDuplicatePairs', () => {
     ]);
   });
 
-  it('kasus 14: threshold kustom, rendah menangkap skor kecil dan tinggi menyaring semua', () => {
+  it('case 14: custom threshold, low catches small scores and high filters everything out', () => {
     const persons = [
       { id: 'm2', firstName: 'Ani', birthDate: '2000-01-01' },
       { id: 'm1', firstName: 'Ani', birthDate: '2000-01-01' },

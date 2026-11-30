@@ -69,7 +69,7 @@ function fullInput() {
 }
 
 describe('computeDatasetOverview', () => {
-  it('kasus 1: tanpa argumen menghasilkan objek valid coverage kosong', () => {
+  it('case 1: no argument yields a valid object with empty coverage', () => {
     const r = computeDatasetOverview()
     expect(r.coverage).toEqual({ included: [], count: 0 })
     expect(r.totalRecords).toBeNull()
@@ -82,17 +82,17 @@ describe('computeDatasetOverview', () => {
     expect(r.percentWithNote).toBeNull()
   })
 
-  it('kasus 2: input null eksplisit sama dengan tanpa argumen', () => {
+  it('case 2: explicit null input equals no argument', () => {
     expect(computeDatasetOverview(null)).toEqual(computeDatasetOverview())
   })
 
-  it('kasus 3: objek kosong di-skip semua, coverage count 0, tidak throw', () => {
+  it('case 3: empty object skips everything, coverage count 0, no throw', () => {
     const r = computeDatasetOverview({})
     expect(r.coverage).toEqual({ included: [], count: 0 })
     expect(r.totalRecords).toBeNull()
   })
 
-  it('kasus 4: modul tunggal recordInventory, headline totalRecords pass-through', () => {
+  it('case 4: single module recordInventory, headline totalRecords pass-through', () => {
     const inv = computeRecordInventory(INVENTORY_ENTRIES)
     const r = computeDatasetOverview({ recordInventory: inv })
     expect(r.totalRecords).toBe(inv.total)
@@ -100,14 +100,14 @@ describe('computeDatasetOverview', () => {
     expect(r.avgFamilySize).toBeNull()
   })
 
-  it('kasus 5: modul tunggal familySize, headline avgFamilySize dari average', () => {
+  it('case 5: single module familySize, headline avgFamilySize from average', () => {
     const fs = computeFamilySizeStats(FAMILIES)
     const r = computeDatasetOverview({ familySize: fs })
     expect(r.avgFamilySize).toBe(fs!.average)
     expect(r.coverage).toEqual({ included: ['familySize'], count: 1 })
   })
 
-  it('kasus 6: modul tunggal living, headline totalLiving dari living', () => {
+  it('case 6: single module living, headline totalLiving from living', () => {
     const lv = computeLivingStats(MEMBERS, new Date('2026-06-15T00:00:00Z'))
     const r = computeDatasetOverview({ living: lv })
     expect(r.totalLiving).toBe(lv.living)
@@ -115,7 +115,7 @@ describe('computeDatasetOverview', () => {
     expect(r.coverage).toEqual({ included: ['living'], count: 1 })
   })
 
-  it('kasus 7: modul tunggal sourceRecords, totalSources plus orphanCount', () => {
+  it('case 7: single module sourceRecords, totalSources plus orphanCount', () => {
     const sr = computeSourceRecordStats({ sources: SOURCES, citations: CITATIONS })
     const r = computeDatasetOverview({ sourceRecords: sr })
     expect(r.totalSources).toBe(3)
@@ -123,7 +123,7 @@ describe('computeDatasetOverview', () => {
     expect(r.coverage).toEqual({ included: ['sourceRecords'], count: 1 })
   })
 
-  it('kasus 8: modul tunggal citationQuality, pctQuay3 dibulatkan 2 desimal', () => {
+  it('case 8: single module citationQuality, pctQuay3 rounded to 2 decimals', () => {
     const cq = computeCitationQuality(QUALITY_ENTRIES)
     const r = computeDatasetOverview({ citationQuality: cq })
     expect(r.pctQuay3).toBe(50)
@@ -131,14 +131,14 @@ describe('computeDatasetOverview', () => {
     expect(r.coverage).toEqual({ included: ['citationQuality'], count: 1 })
   })
 
-  it('kasus 9: modul tunggal citationNotes, percentWithNote pass-through', () => {
+  it('case 9: single module citationNotes, percentWithNote pass-through', () => {
     const cn = computeCitationNoteStats(NOTE_ENTRIES)
     const r = computeDatasetOverview({ citationNotes: cn })
     expect(r.percentWithNote).toBe(cn!.percentWithNote)
     expect(r.coverage).toEqual({ included: ['citationNotes'], count: 1 })
   })
 
-  it('kasus 10: kombinasi recordInventory + familySize, coverage 2 urut kanonik', () => {
+  it('case 10: recordInventory + familySize, coverage 2 in canonical order', () => {
     const data = fullInput()
     const r = computeDatasetOverview({
       familySize: data.familySize,
@@ -149,7 +149,7 @@ describe('computeDatasetOverview', () => {
     expect(r.avgFamilySize).toBe(data.familySize!.average)
   })
 
-  it('kasus 11: kombinasi sourceRecords + citationQuality, coverage 2', () => {
+  it('case 11: sourceRecords + citationQuality combination, coverage 2', () => {
     const data = fullInput()
     const r = computeDatasetOverview({
       citationQuality: data.citationQuality,
@@ -160,7 +160,7 @@ describe('computeDatasetOverview', () => {
     expect(r.pctQuay3).toBe(50)
   })
 
-  it('kasus 12: kombinasi living + citationNotes, coverage 2', () => {
+  it('case 12: living + citationNotes combination, coverage 2', () => {
     const data = fullInput()
     const r = computeDatasetOverview({
       citationNotes: data.citationNotes,
@@ -170,7 +170,7 @@ describe('computeDatasetOverview', () => {
     expect(r.totalLiving).toBe(2)
   })
 
-  it('kasus 13: keenam modul lengkap, coverage included 6 urut kanonik', () => {
+  it('case 13: all six modules present, coverage included 6 in canonical order', () => {
     const r = computeDatasetOverview(fullInput())
     expect(r.coverage.included).toEqual([
       'recordInventory',
@@ -190,7 +190,7 @@ describe('computeDatasetOverview', () => {
     expect(r.percentWithNote).toBe(75)
   })
 
-  it('kasus 14: semua field null eksplisit menghasilkan objek valid coverage kosong', () => {
+  it('case 14: all fields explicitly null yields a valid object with empty coverage', () => {
     const r = computeDatasetOverview({
       recordInventory: null,
       familySize: null,
@@ -204,33 +204,33 @@ describe('computeDatasetOverview', () => {
     expect(r.percentWithNote).toBeNull()
   })
 
-  it('kasus 15: nilai nol di recordInventory tetap masuk coverage', () => {
+  it('case 15: a zero value in recordInventory still enters coverage', () => {
     const r = computeDatasetOverview({ recordInventory: computeRecordInventory([]) })
     expect(r.totalRecords).toBe(0)
     expect(r.coverage.count).toBe(1)
   })
 
-  it('kasus 16: nilai nol di familySize (null dari modul asal) di-skip', () => {
+  it('case 16: a zero value in familySize (null from the source module) is skipped', () => {
     const r = computeDatasetOverview({ familySize: computeFamilySizeStats([]) })
     expect(r.avgFamilySize).toBeNull()
     expect(r.coverage).toEqual({ included: [], count: 0 })
   })
 
-  it('kasus 17: nilai nol di living (members kosong) tetap masuk coverage', () => {
+  it('case 17: a zero value in living (empty members) still enters coverage', () => {
     const lv = computeLivingStats([], new Date('2026-06-15T00:00:00Z'))
     const r = computeDatasetOverview({ living: lv })
     expect(r.totalLiving).toBe(0)
     expect(r.coverage.count).toBe(1)
   })
 
-  it('kasus 18: nilai nol di sourceRecords (semua kosong = null) di-skip', () => {
+  it('case 18: a zero value in sourceRecords (all empty = null) is skipped', () => {
     const sr = computeSourceRecordStats({ sources: [], citations: [] })
     const r = computeDatasetOverview({ sourceRecords: sr })
     expect(r.totalSources).toBeNull()
     expect(r.coverage).toEqual({ included: [], count: 0 })
   })
 
-  it('kasus 19: citationQuality dengan quay nihil, pctQuay3 fallback 0 tanpa NaN', () => {
+  it('case 19: citationQuality with no quay values, pctQuay3 falls back to 0 without NaN', () => {
     const cq = computeCitationQuality([
       { sourcePointer: '@S1@' },
       { sourcePointer: '@S2@', quay: 'x' },
@@ -240,13 +240,13 @@ describe('computeDatasetOverview', () => {
     expect(r.coverage.count).toBe(1)
   })
 
-  it('kasus 20: citationNotes kosong (null dari modul asal) di-skip', () => {
+  it('case 20: empty citationNotes (null from the source module) is skipped', () => {
     const r = computeDatasetOverview({ citationNotes: computeCitationNoteStats([]) })
     expect(r.percentWithNote).toBeNull()
     expect(r.coverage).toEqual({ included: [], count: 0 })
   })
 
-  it('kasus 21: determinisme urutan properti input, output identik', () => {
+  it('case 21: determinism over input property order, identical output', () => {
     const data = fullInput()
     const a = computeDatasetOverview({
       recordInventory: data.recordInventory,
@@ -275,7 +275,7 @@ describe('computeDatasetOverview', () => {
     ])
   })
 
-  it('kasus 22: bentuk coverage benar, included adalah string dan count panjangnya', () => {
+  it('case 22: coverage shape correct, included is a string and count is its length', () => {
     const data = fullInput()
     const r = computeDatasetOverview({
       recordInventory: data.recordInventory,
@@ -285,7 +285,7 @@ describe('computeDatasetOverview', () => {
     r.coverage.included.forEach((name) => expect(typeof name).toBe('string'))
   })
 
-  it('kasus 23: input top-level bukan objek dilempar Error ber-index', () => {
+  it('case 23: non-object top-level input throws an Error with index', () => {
     expect(() => computeDatasetOverview('bukan objek' as unknown as undefined)).toThrow(
       /dataset-overview/,
     )
@@ -294,7 +294,7 @@ describe('computeDatasetOverview', () => {
     )
   })
 
-  it('kasus 24: field tersedia tapi bentuknya salah dilempar Error ber-index', () => {
+  it('case 24: a field present but malformed throws an Error with index', () => {
     expect(() =>
       computeDatasetOverview({ recordInventory: { total: 'bukan angka' } as never }),
     ).toThrow(/dataset-overview\.recordInventory/)
@@ -306,7 +306,7 @@ describe('computeDatasetOverview', () => {
     ).toThrow(/dataset-overview\.citationNotes/)
   })
 
-  it('kasus 25: pctQuay3 pecahan dibulatkan tepat 2 desimal', () => {
+  it('case 25: fractional pctQuay3 rounded to exactly 2 decimals', () => {
     const cq = computeCitationQuality([
       { sourcePointer: '@S1@', quay: '3' },
       { sourcePointer: '@S2@', quay: '3' },

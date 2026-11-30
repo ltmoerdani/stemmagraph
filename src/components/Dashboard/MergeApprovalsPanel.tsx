@@ -1,15 +1,15 @@
 /**
- * MergeApprovalsPanel (v392 AC6): panel antrian persetujuan merge
- * berisiko di Dashboard. Entry badge menampilkan jumlah PENDING dari
- * GET merge-approvals (query status=PENDING); klik membuka daftar
- * approval dengan alasan berbahaya per kode dan dua aksi eksplisit
- * (approve/reject). Approve mengeksekusi merge server-side dan panel
- * menyegarkan antrian.
+ * MergeApprovalsPanel (v392 AC6): risky merge approval queue panel
+ * in the Dashboard. The entry badge shows the PENDING count from
+ * GET merge-approvals (query status=PENDING); clicking opens the
+ * approval list with the dangerous reason per code and two explicit actions
+ * (approve/reject). Approve executes the merge server-side and the panel
+ * refreshes the queue.
  *
- * Pola panel mengikuti ChangeReviewPanel: guard role ada di server
- * (edit_member), viewer tidak pernah melihat badge karena endpoint
- * 403 dan badge disembunyikan saat fetch gagal. Adapter tanpa server
- * (getMergeApi null): badge tidak dirender.
+ * The panel pattern follows ChangeReviewPanel: the role guard is on the server
+ * (edit_member), the viewer never sees the badge because the endpoint returns
+ * 403 and the badge is hidden when the fetch fails. Adapter without a server
+ * (getMergeApi null): the badge is not rendered.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { X, ShieldAlert } from 'lucide-react';
@@ -24,9 +24,9 @@ export const MergeApprovalsPanel: React.FC<{ treeId: string; treeName: string; o
   onClose,
 }) => {
   const { t, i18n } = useTranslation();
-  // Adapter diambil sekali (useState initializer) supaya identitas stabil
-  // antar render; getMergeApi() per render bisa mengembalikan instance
-  // berbeda dan memicu fetch ulang pada effect.
+  // The adapter is taken once (useState initializer) so identity is stable
+  // across renders; getMergeApi() per render could return a different
+  // instance and trigger a re-fetch in the effect.
   const [mergeApi] = useState(() => getMergeApi());
   const [approvals, setApprovals] = useState<MergeApprovalRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);

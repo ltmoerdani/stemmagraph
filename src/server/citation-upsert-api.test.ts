@@ -2,10 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import express from 'express';
 import jwt from 'jsonwebtoken';
 
-// v470: kontrak tiga route PUT citation upsert (GAP#1 sourcing). Harness
-// pola gedcom-apply-api.test.ts: server/index.ts di-import utuh, prisma
-// di-mock stateful in-memory sehingga sifat idempoten find-or-create,
-// join idempoten, dan reuse lintas citation teruji nyata terhadap store.
+// v470: contract of the three PUT citation upsert routes (GAP#1 sourcing).
+// Harness mirrors gedcom-apply-api.test.ts: server/index.ts is imported whole
+// and prisma is mocked as a stateful in-memory store, so idempotent
+// find-or-create, idempotent join and reuse across citations are really
+// exercised against the store.
 
 interface Row {
   id: string;
@@ -170,7 +171,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetStores();
   mockGuardOwner();
-  // Seed: member, source, citation milik tree-1 dan tree-2 (pov B).
+  // Seed: member, source and citation owned by tree-1 and tree-2 (pov B).
   stateful.members.set('mem-1', { id: 'mem-1', treeId: 'tree-1' });
   stateful.members.set('mem-2', { id: 'mem-2', treeId: 'tree-1' });
   stateful.members.set('mem-x', { id: 'mem-x', treeId: 'tree-2' });
@@ -214,7 +215,7 @@ beforeAll(async () => {
       });
       if (probe.status === 401 || probe.ok) break;
     } catch {
-      /* belum siap */
+      /* not ready */
     }
     if (Date.now() > deadline) throw new Error('server failed to start');
     await new Promise((r) => setTimeout(r, 200));
@@ -226,49 +227,49 @@ afterAll(async () => {
 });
 
 describe('PUT citation upsert routes (v470)', () => {
-  it('(1) unauthenticated tanpa header dijawab 401', async () => {
+  it('(1) unauthenticated without a header is answered 401', async () => {
     const r = await call('PUT', '/api/v1/trees/tree-1/sources/upsert', { pointer: '@S1@' }, false);
     expect(r.status).toBe(401);
   });
 
-  it('(2) sources/upsert tanpa pointer menjawab 400 invalid_body', async () => {
+  it('(2) sources/upsert without a pointer answers 400 invalid_body', async () => {
     const r = await call('PUT', '/api/v1/trees/tree-1/sources/upsert', {});
     expect(r.status).toBe(400);
     expect(r.body['code']).toBe('invalid_body');
   });
 
-  it('(3) source upsert pertama membuat baris baru dan mengembalikan id', async () => {
+  it('(3) the first source upsert creates a new row and returns an id', async () => {
     const r = await call('PUT', '/api/v1/trees/tree-1/sources/upsert', { pointer: '@S7@' });
     expect(r.status).toBe(200);
     expect(typeof r.body['id']).toBe('string');
-    expect(stateful.sources.size).toBe(3); // seed src-a + src-b + 1 baru
+    expect(stateful.sources.size).toBe(3); // seed src-a + src-b + 1 new
   });
 
-  it('(4) source re-upsert pointer sama mengembalikan id sama tanpa duplikat', async () => {
+  it('(4) re-upserting the same source pointer returns the same id with no duplicate', async () => {
     const first = await call('PUT', '/api/v1/trees/tree-1/sources/upsert', { pointer: '@S7@' });
     const again = await call('PUT', '/api/v1/trees/tree-1/sources/upsert', { pointer: '@S7@' });
     expect(again.status).toBe(200);
     expect(again.body['id']).toBe(first.body['id']);
-    expect(stateful.sources.size).toBe(3); // tetap: seed dua + satu
+    expect(stateful.sources.size).toBe(3); // unchanged: two seeded + one
   });
 
-  it('(5) dua pointer beda menghasilkan dua source berbeda', async () => {
+  it('(5) two different pointers produce two distinct sources', async () => {
     const a = await call('PUT', '/api/v1/trees/tree-1/sources/upsert', { pointer: '@S7@' });
     const b = await call('PUT', '/api/v1/trees/tree-1/sources/upsert', { pointer: '@S8@' });
     expect(a.body['id']).not.toBe(b.body['id']);
-    expect(stateful.sources.size).toBe(4); // seed dua + dua baru
+    expect(stateful.sources.size).toBe(4); // two seeded + two new
   });
 
-  it('(6) citation re-upsert spec sama mengembalikan id sama tanpa duplikat', async () => {
+  it('(6) re-upserting the same citation spec returns the same id with no duplicate', async () => {
     const spec = { sourceId: 'src-a', page: '12', quay: '2', note: 'akta lahir', memberId: 'mem-1', eventType: 'BIRTH' };
     const first = await call('PUT', '/api/v1/trees/tree-1/citations/upsert', spec);
     expect(first.status).toBe(200);
     const again = await call('PUT', '/api/v1/trees/tree-1/citations/upsert', spec);
     expect(again.body['id']).toBe(first.body['id']);
-    expect(stateful.citations.size).toBe(3); // seed dua + satu
+    expect(stateful.citations.size).toBe(3); // two seeded + one
   });
 
-  it('(7) eventType empat nilai tersimpan persis BIRTH DEATH MARRIAGE DIVORCE', async () => {
+  it('(7) the four eventType values are stored exactly as BIRTH DEATH MARRIAGE DIVORCE', async () => {
     for (const eventType of ['BIRTH', 'DEATH', 'MARRIAGE', 'DIVORCE']) {
       const r = await call('PUT', '/api/v1/trees/tree-1/life-events/upsert', { memberId: 'mem-1', eventType });
       expect(r.status).toBe(200);
@@ -278,14 +279,14 @@ describe('PUT citation upsert routes (v470)', () => {
     expect(stateful.lifeEvents.size).toBe(4);
   });
 
-  it('(8) eventType di luar mapping ditolak 400 invalid_body', async () => {
+  it('(8) an eventType outside the mapping is rejected 400 invalid_body', async () => {
     const r = await call('PUT', '/api/v1/trees/tree-1/life-events/upsert', { memberId: 'mem-1', eventType: 'CHRISTENING' });
     expect(r.status).toBe(400);
     expect(r.body['code']).toBe('invalid_body');
     expect(stateful.lifeEvents.size).toBe(0);
   });
 
-  it('(9) BOLA memberId tree lain ditolak 404, kontrol tree sendiri 200', async () => {
+  it('(9) BOLA on a memberId from another tree is rejected 404, the same-tree control is 200', async () => {
     const bola = await call('PUT', '/api/v1/trees/tree-1/life-events/upsert', {
       memberId: 'mem-x',
       eventType: 'BIRTH',
@@ -299,7 +300,7 @@ describe('PUT citation upsert routes (v470)', () => {
     expect(kontrol.status).toBe(200);
   });
 
-  it('(10) citation dengan source milik tree lain ditolak 404', async () => {
+  it('(10) a citation with a source owned by another tree is rejected 404', async () => {
     const r = await call('PUT', '/api/v1/trees/tree-1/citations/upsert', {
       sourceId: 'src-b',
       memberId: 'mem-1',
@@ -307,10 +308,10 @@ describe('PUT citation upsert routes (v470)', () => {
     });
     expect(r.status).toBe(404);
     expect(r.body['code']).toBe('NOT_FOUND');
-    expect(stateful.citations.size).toBe(2); // nihil citation baru
+    expect(stateful.citations.size).toBe(2); // no new citation
   });
 
-  it('(11) lifeEvent reuse lintas citation: id sama, citationId ikut citation terakhir', async () => {
+  it('(11) lifeEvent reuse across citations: same id, citationId follows the last citation', async () => {
     const withA = await call('PUT', '/api/v1/trees/tree-1/life-events/upsert', {
       memberId: 'mem-2',
       eventType: 'MARRIAGE',
@@ -329,12 +330,12 @@ describe('PUT citation upsert routes (v470)', () => {
     expect(stateful.lifeEvents.size).toBe(1);
     const stored = stateful.lifeEvents.get(withA.body['id'] as string);
     expect(stored?.['citationId']).toBe('cit-b');
-    // Dua citation pada event sama: join order 0 lalu 1.
+    // Two citations on the same event: join order 0 then 1.
     const orders = [...stateful.joins.values()].map((j) => j['order']).sort();
     expect(orders).toEqual([0, 1]);
   });
 
-  it('(12) join idempoten: replay citation sama tidak menambah baris join', async () => {
+  it('(12) idempotent join: replaying the same citation adds no join row', async () => {
     const body = { memberId: 'mem-1', eventType: 'DEATH', citationId: 'cit-a' };
     await call('PUT', '/api/v1/trees/tree-1/life-events/upsert', body);
     await call('PUT', '/api/v1/trees/tree-1/life-events/upsert', body);
@@ -344,15 +345,15 @@ describe('PUT citation upsert routes (v470)', () => {
     expect(stateful.joins.values().next().value?.['order']).toBe(0);
   });
 
-  it('(13) dua panggilan beruntun aman: hasil konsisten satu citation per pasangan', async () => {
+  it('(13) two consecutive calls are safe: a consistent result with one citation per pair', async () => {
     const spec = { sourceId: 'src-a', memberId: 'mem-1', eventType: 'BIRTH' };
     const a = await call('PUT', '/api/v1/trees/tree-1/citations/upsert', spec);
     const b = await call('PUT', '/api/v1/trees/tree-1/citations/upsert', spec);
     expect(a.status).toBe(200);
     expect(b.status).toBe(200);
-    // find-or-create beruntun: panggilan kedua menemukan baris buatan
-    // panggilan pertama, sehingga id sama dan store tidak bertambah.
+    // consecutive find-or-create: the second call finds the row created by
+    // the first call, so the id matches and the store does not grow.
     expect(b.body['id']).toBe(a.body['id']);
-    expect(stateful.citations.size).toBe(3); // seed dua + satu
+    expect(stateful.citations.size).toBe(3); // two seeded + one
   });
 });

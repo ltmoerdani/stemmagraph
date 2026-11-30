@@ -1,37 +1,37 @@
-// Parser tanggal GEDCOM komposit untuk event genealogi (S1 fase 3 persiapan,
-// item parser-only). Input: string DATE GEDCOM seperti yang tertulis di tag
-// BIRT/DEAT/MARR, mis. "12 JAN 1900", "ABT 1900", "BET 1900 AND 1910".
+// Composite GEDCOM date parser for genealogy events (S1 phase 3 preparation,
+// item parser-only). Input: the DATE string as written in the GEDCOM
+// BIRT/DEAT/MARR tag, e.g. "12 JAN 1900", "ABT 1900", "BET 1900 AND 1910".
 //
-// Kontrak perilaku:
-//   - Tidak pernah melempar error. Input yang gagal diurai kembali sebagai
-//     dateKind ABOUT tanpa komponen tanggal, dengan originalDateString utuh.
-//     Gagal urai tidak boleh mengarang presisi (mis. membuang "BET" lalu
-//     mengembalikan EXACT).
-//   - Murni fungsi: tanpa efek samping, tanpa state, tanpa import apa pun.
+// Behaviour contract:
+//   - Never throws an error. Input that fails to parse comes back as
+//     dateKind ABOUT with no date components, with originalDateString intact.
+//     A failed parse must not invent precision (e.g. dropping "BET" then
+//     returning EXACT).
+//   - Pure function: no side effects, no state, no imports at all.
 //
-// Sintaks yang dikenali (case-insensitive, whitespace dilipat):
+// Recognized syntax (case-insensitive, whitespace folded):
 //   EXACT : "<DAY> <MON> <YEAR>" | "<MON> <YEAR>" | "<YEAR>"
 //   ABOUT : "ABT <DATE>" | "ABOUT <DATE>"
 //   BEFORE: "BEF <DATE>" | "BEFORE <DATE>"
 //   AFTER : "AFT <DATE>" | "AFTER <DATE>"
-//   RANGE : "BET <DATE> AND <DATE>" (kedua sisi harus sah)
+//   RANGE : "BET <DATE> AND <DATE>" (both sides must be valid)
 //
-// Tanggal ISO 8601 calendar (S1F3-A) diterima pada posisi <DATE> polos dan
-// setelah kata kunci ABT/ABOUT/BEF/BEFORE/AFT/AFTER:
-//   "YYYY-MM-DD" | "YYYY-MM" | "YYYY" (tahun saja lewat aturan YEAR lama).
-// Bentuk dengan bagian waktu ("1945-03-15T10:00:00"), bulan 13, hari
-// mustahil, atau tahun 0 gagal urai dan jatuh ke ABOUT tanpa komponen;
-// originalDateString tetap utuh, tanpa mengarang presisi. RANGE (BET..AND)
-// masih menerima tanggal GEDCOM saja pada fase ini.
+// ISO 8601 calendar dates (S1F3-A) are accepted at the plain <DATE> position and
+// after the ABT/ABOUT/BEF/BEFORE/AFT/AFTER keywords:
+//   "YYYY-MM-DD" | "YYYY-MM" | "YYYY" (year only via the old YEAR rule).
+// Forms with a time part ("1945-03-15T10:00:00"), month 13, an impossible
+// day, or year 0 fail to parse and fall back to ABOUT without components;
+// originalDateString stays intact, with no invented precision. RANGE (BET..AND)
+// still accepts GEDCOM dates only in this phase.
 //
-// Escape kalender GEDCOM seperti "@#DGREGORIAN@" dibuang saat normalisasi.
-// Validitas hari dicek terhadap panjang bulan Gregorian; tanggal mustahil
-// ("31 FEB 1900") diperlakukan sebagai gagal urai, bukan tanggal sah.
+// GEDCOM calendar escapes such as "@#DGREGORIAN@" are dropped during normalization.
+// Day validity is checked against the Gregorian month length; an impossible
+// date ("31 FEB 1900") counts as a failed parse, not a valid date.
 
-/** Jenis hasil urai tanggal event. */
+/** Kind of the event date parse result. */
 export type EventDateKind = 'EXACT' | 'ABOUT' | 'BEFORE' | 'AFTER' | 'RANGE'
 
-/** Komponen tanggal yang sah: year wajib, month/day opsional. */
+/** Valid date components: year required, month/day optional. */
 export interface EventDateComponents {
   year: number
   month?: number
@@ -40,7 +40,7 @@ export interface EventDateComponents {
 
 interface ParsedEventDateBase {
   dateKind: EventDateKind
-  /** String input asli, utuh tanpa perubahan apa pun. */
+  /** Original input string, intact with no changes at all. */
   originalDateString: string
 }
 
@@ -85,7 +85,7 @@ export type ParsedEventDate =
   | ParsedEventDateAfter
   | ParsedEventDateRange
 
-/** Bulan singkat GEDCOM 7.0.18 (huruf besar). */
+/** GEDCOM 7.0.18 short month names (uppercase). */
 const MONTHS: Readonly<Record<string, number>> = {
   JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6,
   JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12,
@@ -94,12 +94,12 @@ const MONTHS: Readonly<Record<string, number>> = {
 const DAY_RE = /^\d{1,2}$/
 const YEAR_RE = /^\d{1,4}$/
 
-/** ISO 8601 calendar lengkap: "YYYY-MM-DD" (bulan dan hari dua digit). */
+/** Full ISO 8601 calendar: "YYYY-MM-DD" (two-digit month and day). */
 const ISO_YMD_RE = /^(\d{1,4})-(\d{2})-(\d{2})$/
-/** ISO 8601 tahun-bulan: "YYYY-MM" (tanpa hari, jangan mengarang presisi). */
+/** ISO 8601 year-month: "YYYY-MM" (no day, never invent precision). */
 const ISO_YM_RE = /^(\d{1,4})-(\d{2})$/
 
-/** Tahun kabisat Gregorian (aturan proleptik; komentar lihat bawah). */
+/** Gregorian leap year (proleptic rule; see the comment below). */
 function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
 }
@@ -111,8 +111,8 @@ function daysInMonth(year: number, month: number): number {
 }
 
 /**
- * Normalisasi ringan: trim, lipat whitespace, buang escape kalender
- * GEDCOM "@#DXxx@", kapitalkan (kata kunci dan bulan tak case-sensitif).
+ * Light normalization: trim, collapse whitespace, strip calendar escapes
+ * GEDCOM "@#DXxx@", uppercased (keywords and months are not case-sensitive).
  */
 function normalize(raw: string): string {
   return raw
@@ -122,7 +122,7 @@ function normalize(raw: string): string {
     .toUpperCase()
 }
 
-/** Urai satu tanggal tanpa kata kunci: "[DAY] [MON] YEAR". */
+/** Parses one date without keywords: "[DAY] [MON] YEAR". */
 function parseExactTokens(normalized: string): EventDateComponents | null {
   const tokens = normalized.split(' ').filter((t) => t.length > 0)
   if (tokens.length < 1 || tokens.length > 3) return null
@@ -154,14 +154,14 @@ function parseExactTokens(normalized: string): EventDateComponents | null {
 }
 
 /**
- * Urai tanggal ISO 8601 calendar: "YYYY-MM-DD" atau "YYYY-MM".
- * Tahun memakai rentang aturan GEDCOM yang sudah ada (1 sampai 4 digit,
- * tahun >= 1, konstanta tidak diubah). Bulan wajib 01 sampai 12 dan hari
- * wajib 01 sampai panjang bulan Gregorian, sehingga bentuk mustahil
- * ("1945-13-01", "2023-02-29") gagal urai. Bentuk dengan bagian waktu
- * ("1945-03-15T10:00:00") tidak cocok pola apa pun di sini dan gagal:
- * jangan membuang bagian lalu mengarang presisi dari sisa yang tertinggal.
- * Tahun saja ("1945") sudah tertangani aturan YEAR GEDCOM di atas.
+ * Parses an ISO 8601 calendar date: "YYYY-MM-DD" or "YYYY-MM".
+ * The year uses the existing GEDCOM rule range (1 to 4 digits, year >= 1,
+ * constants unchanged). The month must be 01 to 12 and the day must be 01 to
+ * the Gregorian month length, so impossible forms ("1945-13-01",
+ * "2023-02-29") fail to parse. Forms with a time part
+ * ("1945-03-15T10:00:00") match no pattern here and fail: never drop a part
+ * and then invent precision from what is left. A year only ("1945") is
+ * already handled by the GEDCOM YEAR rule above.
  */
 function parseIsoDate(normalized: string): EventDateComponents | null {
   const ymd = normalized.match(ISO_YMD_RE)
@@ -184,18 +184,18 @@ function parseIsoDate(normalized: string): EventDateComponents | null {
 }
 
 /**
- * Urai satu tanggal tanpa kata kunci pada posisi tanggal polos: coba
- * format GEDCOM dulu agar seluruh perilaku lama tetap identik, baru
- * fallback ke ISO 8601. Input yang gagal keduanya kembali null.
+ * Parses one date without keywords at the plain date position: tries
+ * the GEDCOM format first so all old behaviour stays identical, then
+ * falls back to ISO 8601. Input failing both returns null.
  */
 function parsePlainDate(normalized: string): EventDateComponents | null {
   return parseExactTokens(normalized) ?? parseIsoDate(normalized)
 }
 
 /**
- * Parse string tanggal GEDCOM menjadi objek ParsedEventDate.
- * Gagal urai TIDAK melempar: kembalikan ABOUT tanpa komponen, dengan
- * originalDateString persis sama seperti input.
+ * Parses a GEDCOM date string into a ParsedEventDate object.
+ * A failed parse does NOT throw: returns ABOUT without components, with
+ * originalDateString exactly as the input.
  */
 export function parseEventDate(input: string): ParsedEventDate {
   const original = typeof input === 'string' ? input : String(input)
@@ -206,7 +206,7 @@ export function parseEventDate(input: string): ParsedEventDate {
     return { dateKind: 'ABOUT', ...base }
   }
 
-  // RANGE: BET <DATE> AND <DATE>, kedua sisi wajib sah.
+  // RANGE: BET <DATE> AND <DATE>, both sides must be valid.
   const rangeMatch = normalized.match(/^BET\s+(.+?)\s+AND\s+(.+)$/)
   if (rangeMatch) {
     const from = parseExactTokens(rangeMatch[1].trim())
@@ -214,12 +214,12 @@ export function parseEventDate(input: string): ParsedEventDate {
     if (from && to) {
       return { dateKind: 'RANGE', from, to, ...base }
     }
-    // "BET" tanpa AND atau salah satu sisi rusak: jangan mengarang presisi.
+    // "BET" without AND, or one broken side: never invent precision.
     return { dateKind: 'ABOUT', ...base }
   }
 
-  // Kata kunci presisi longgar: ambil sisanya sebagai tanggal polos
-  // (GEDCOM atau ISO 8601).
+  // Loose-precision keywords: take the rest as a plain date
+  // (GEDCOM or ISO 8601).
   const keywordMatch = normalized.match(/^(ABT|ABOUT|BEF|BEFORE|AFT|AFTER)\s+(.+)$/)
   if (keywordMatch) {
     const inner = parsePlainDate(keywordMatch[2].trim())
@@ -232,8 +232,8 @@ export function parseEventDate(input: string): ParsedEventDate {
     return { dateKind: kindMap[keywordMatch[1] as keyof typeof kindMap], ...inner, ...base }
   }
 
-  // Tanpa kata kunci: harus tanggal polos sah (GEDCOM atau ISO 8601),
-  // kalau tidak jatuh ke ABOUT.
+  // No keyword: must be a valid plain date (GEDCOM or ISO 8601),
+  // otherwise fall back to ABOUT.
   const exact = parsePlainDate(normalized)
   if (exact) {
     return { dateKind: 'EXACT', ...exact, ...base }

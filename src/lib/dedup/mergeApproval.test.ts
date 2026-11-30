@@ -1,10 +1,10 @@
 /**
- * Test modul pure assessMergeRisk v392 (Approval Workflow Merge Berisiko).
+ * Unit tests for the pure assessMergeRisk module, v392 (Risky-Merge Approval Workflow).
  *
- * Kontrak threshold: rewire >= 4, delete >= 1, facts >= 6, atau primary
- * dan duplikat keduanya terhubung graf generasi. Urutan reasons wajib
- * deterministik mengikuti urutan konstanta: rewire, delete, facts,
- * generasi.
+ * Threshold contract: rewire >= 4, delete >= 1, facts >= 6, or both the
+ * primary and the duplicate are connected to the generation graph. The reasons
+ * order must be deterministic, following the constant order: rewire, delete,
+ * facts, generation.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -23,13 +23,13 @@ const AMAN = {
 };
 
 describe('assessMergeRisk threshold (v392)', () => {
-  it('konstanta threshold terekspor sesuai kontrak', () => {
+  it('threshold constants are exported per the contract', () => {
     expect(MERGE_APPROVAL_REWIRE_THRESHOLD).toBe(4);
     expect(MERGE_APPROVAL_DELETE_THRESHOLD).toBe(1);
     expect(MERGE_APPROVAL_FACTS_THRESHOLD).toBe(6);
   });
 
-  it('rewire 3 = ALLOW tanpa alasan', () => {
+  it('rewire 3 = ALLOW with no reasons', () => {
     const out = assessMergeRisk({ ...AMAN, rewireCount: 3 });
     expect(out.needsApproval).toBe(false);
     expect(out.risk).toBe('LOW');
@@ -67,7 +67,7 @@ describe('assessMergeRisk threshold (v392)', () => {
     expect(out.reasons).toEqual([{ code: 'FACTS_MOVED', actual: 6, threshold: 6 }]);
   });
 
-  it('generasi false = ALLOW, true = NEEDS_APPROVAL GENERATION_BOTH_CONNECTED', () => {
+  it('generation false = ALLOW, true = NEEDS_APPROVAL GENERATION_BOTH_CONNECTED', () => {
     const aman = assessMergeRisk({ ...AMAN });
     expect(aman.needsApproval).toBe(false);
     const berisiko = assessMergeRisk({ ...AMAN, bothGenerationsConnected: true });
@@ -77,7 +77,7 @@ describe('assessMergeRisk threshold (v392)', () => {
     ]);
   });
 
-  it('kombinasi multi-reason urutan deterministik: rewire, delete, facts, generasi', () => {
+  it('multi-reason combination keeps a deterministic order: rewire, delete, facts, generation', () => {
     const out = assessMergeRisk({
       rewireCount: 5,
       deleteCount: 2,
@@ -98,7 +98,7 @@ describe('assessMergeRisk threshold (v392)', () => {
     });
   });
 
-  it('stats mengikuti input persis pada keputusan ALLOW', () => {
+  it('stats follow the input exactly on an ALLOW decision', () => {
     const out = assessMergeRisk({
       rewireCount: 2,
       deleteCount: 0,
@@ -121,17 +121,17 @@ describe('isGenerationConnected', () => {
     { id: 'r2', memberId: 'c', relatedId: 'd', type: 'spouse' },
   ];
 
-  it('true bila anggota jadi sisi relasi parent-child', () => {
+  it('true when a member is on either side of a parent-child relationship', () => {
     expect(isGenerationConnected('a', rels)).toBe(true);
     expect(isGenerationConnected('b', rels)).toBe(true);
   });
 
-  it('false untuk relasi non parent-child (spouse)', () => {
+  it('false for a non parent-child relationship (spouse)', () => {
     expect(isGenerationConnected('c', rels)).toBe(false);
     expect(isGenerationConnected('d', rels)).toBe(false);
   });
 
-  it('false untuk anggota tanpa relasi apa pun', () => {
+  it('false for a member with no relationships at all', () => {
     expect(isGenerationConnected('z', rels)).toBe(false);
   });
 });

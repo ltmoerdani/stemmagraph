@@ -8,7 +8,7 @@ function p(pairId: string, a: string, b: string): PartnershipPair {
 }
 
 describe('computePartnershipReach', () => {
-  it('kasus 1: happy path rantai tunggal empat orang', () => {
+  it('case 1: happy path, a single chain of four people', () => {
     const result = computePartnershipReach([
       p('m1', 'a', 'b'),
       p('m2', 'b', 'c'),
@@ -22,13 +22,13 @@ describe('computePartnershipReach', () => {
     expect(result.largestGroup?.hubDegree).toBe(2)
   })
 
-  it('kasus 2: komponen dua orang ditolak ambang 3', () => {
+  it('case 2: a component of two people rejected by the threshold of 3', () => {
     const result = computePartnershipReach([p('m1', 'a', 'b')])
     expect(result.largestGroup).toBeNull()
     expect(result.componentCount).toBe(0)
   })
 
-  it('kasus 3: dua komponen lolos, terbesar menang', () => {
+  it('case 3: two components pass, the largest wins', () => {
     const result = computePartnershipReach([
       p('m1', 'a', 'b'),
       p('m2', 'b', 'c'),
@@ -38,7 +38,7 @@ describe('computePartnershipReach', () => {
     expect(result.largestGroup?.members).toEqual(['a', 'b', 'c'])
   })
 
-  it('kasus 4: tie komponen sama besar pilih xref terkecil', () => {
+  it('case 4: equal size component tie picks the smallest xref', () => {
     const result = computePartnershipReach([
       p('m1', 'z', 'y'),
       p('m2', 'y', 'x'),
@@ -49,7 +49,7 @@ describe('computePartnershipReach', () => {
     expect(result.largestGroup?.members).toEqual(['a', 'b', 'c'])
   })
 
-  it('kasus 5: edges hitung benar pada graf bintang', () => {
+  it('case 5: edge count correct on a star graph', () => {
     const result = computePartnershipReach([
       p('m1', 'hub', 's1'),
       p('m2', 'hub', 's2'),
@@ -60,7 +60,7 @@ describe('computePartnershipReach', () => {
     expect(result.largestGroup?.edges).toBe(4)
   })
 
-  it('kasus 6: hub pilih degree tertinggi', () => {
+  it('case 6: hub picks the highest degree', () => {
     const result = computePartnershipReach([
       p('m1', 'hub', 's1'),
       p('m2', 'hub', 's2'),
@@ -70,7 +70,7 @@ describe('computePartnershipReach', () => {
     expect(result.largestGroup?.hubDegree).toBe(2)
   })
 
-  it('kasus 7: hub tie degree pilih id terkecil', () => {
+  it('case 7: hub degree tie picks the smallest id', () => {
     const result = computePartnershipReach([
       p('m1', 'b', 'a'),
       p('m2', 'b', 'c'),
@@ -81,7 +81,7 @@ describe('computePartnershipReach', () => {
     expect(result.largestGroup?.hubId).toBe('a')
   })
 
-  it('kasus 8: longestChain rantai lurus penuh', () => {
+  it('case 8: longestChain on a fully straight chain', () => {
     const result = computePartnershipReach([
       p('m1', 'a', 'b'),
       p('m2', 'b', 'c'),
@@ -90,7 +90,7 @@ describe('computePartnershipReach', () => {
     expect(result.largestGroup?.longestChain).toEqual(['a', 'b', 'c', 'd'])
   })
 
-  it('kasus 9: cabang Y, chain pilih diameter', () => {
+  it('case 9: Y branch, the chain picks the diameter', () => {
     const result = computePartnershipReach([
       p('m1', 'a', 'b'),
       p('m2', 'b', 'c'),
@@ -104,7 +104,7 @@ describe('computePartnershipReach', () => {
     expect(chain?.[3]).toBe('d')
   })
 
-  it('kasus 10: normalisasi orientasi, mirror input sama hasil chain', () => {
+  it('case 10: orientation normalisation, mirrored input yields the same chain result', () => {
     const base = [
       p('m1', 'a', 'b'),
       p('m2', 'b', 'c'),
@@ -120,7 +120,7 @@ describe('computePartnershipReach', () => {
     expect(one.largestGroup?.longestChain).toEqual(two.largestGroup?.longestChain)
   })
 
-  it('kasus 11: determinisme urutan input acak', () => {
+  it('case 11: determinism with shuffled input order', () => {
     const ordered = [
       p('m1', 'a', 'b'),
       p('m2', 'b', 'c'),
@@ -133,25 +133,25 @@ describe('computePartnershipReach', () => {
     expect(two).toEqual(one)
   })
 
-  it('kasus 12: parser throw pair bukan objek dengan prefiks index', () => {
+  it('case 12: parser throws when a pair is not an object, with a prefixed index', () => {
     expect(() =>
       computePartnershipReach([p('m1', 'a', 'b'), null as unknown as PartnershipPair]),
     ).toThrowError(/^partnership-reach\[1\]/)
   })
 
-  it('kasus 13: parser throw a sama dengan b', () => {
+  it('case 13: parser throws when a equals b', () => {
     expect(() => computePartnershipReach([p('m1', 'a', 'a')])).toThrowError(
       /^partnership-reach\[0\]/,
     )
   })
 
-  it('kasus 14: parser throw duplikat pairId', () => {
+  it('case 14: parser throws on a duplicate pairId', () => {
     expect(() =>
       computePartnershipReach([p('m1', 'a', 'b'), p('m1', 'c', 'd')]),
     ).toThrowError(/^partnership-reach\[1\]/)
   })
 
-  it('kasus 15: parser throw field bukan string', () => {
+  it('case 15: parser throws when a field is not a string', () => {
     expect(() =>
       computePartnershipReach([
         { pairId: 1, a: 'a', b: 'b' } as unknown as PartnershipPair,
@@ -159,7 +159,7 @@ describe('computePartnershipReach', () => {
     ).toThrowError(/^partnership-reach\[0\]/)
   })
 
-  it('kasus 16: dedupe edge ganda hitung satu', () => {
+  it('case 16: duplicate edge dedupe counted once', () => {
     const result = computePartnershipReach([
       p('m1', 'a', 'b'),
       p('m2', 'b', 'a'),
@@ -169,13 +169,13 @@ describe('computePartnershipReach', () => {
     expect(result.largestGroup?.edges).toBe(2)
   })
 
-  it('kasus 17: input kosong tanpa throw', () => {
+  it('case 17: empty input without throw', () => {
     const result = computePartnershipReach([])
     expect(result.largestGroup).toBeNull()
     expect(result.componentCount).toBe(0)
   })
 
-  it('kasus 18: componentCount hitung semua komponen lolos ambang', () => {
+  it('case 18: componentCount counts every component passing the threshold', () => {
     const result = computePartnershipReach([
       p('m1', 'a', 'b'),
       p('m2', 'b', 'c'),

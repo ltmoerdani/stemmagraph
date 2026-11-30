@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test UI alias v179-i: perilaku render MemberDetailSidebarKinship saat
- * frasa kekerabatan dikenali aliasDisplay. Kasus region-only, register-only,
- * dan prioritas note disiapkan lewat stub aliasDisplay (mock parsial dengan
- * importOriginal) karena tabel alias asli selalu mengisi note untuk entri
- * regional. Pola mock dan render persis MemberDetailSidebarKinship.wiring.test.tsx.
+ * Alias UI test v179-i: render behavior of MemberDetailSidebarKinship when a
+ * kinship phrase is recognized as an aliasDisplay. Region-only, register-only,
+ * and note priority cases are set up through an aliasDisplay stub (partial mock with
+ * importOriginal) because the real alias table always fills the note for regional
+ * entries. The mock and render pattern are exactly MemberDetailSidebarKinship.wiring.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -94,7 +94,7 @@ function renderSidebar(id: string): void {
 }
 
 describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
-  it('kasus 1: frasa dikenali alias dengan note, label baku tampil plus span catatan berisi note', () => {
+  it('case 1: the phrase is recognized as an alias with a note, the standard label renders plus a note span containing the note', () => {
     mocks.graph = buildKinshipGraph(
       ['anak', 'ortu', 'nenek', 'buyut'],
       [],
@@ -112,7 +112,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(spans[0].textContent).toContain('dua arah');
   });
 
-  it('kasus 2: alias tanpa note tapi punya region, span berisi region', () => {
+  it('case 2: an alias without a note but with a region, the span contains the region', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu'], [], PARENT_LINK);
     mocks.aliasStub = () => ({
       label: 'orang tua',
@@ -128,7 +128,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(spans[0].textContent).toBe('Sunda');
   });
 
-  it('kasus 3: alias hanya register, span berisi register', () => {
+  it('case 3: an alias with only a register, the span contains the register', () => {
     mocks.graph = buildKinshipGraph(['anak', 'saudara', 'ortu'], [], [
       { childId: 'anak', parentId: 'ortu', type: 'BIRTH' },
       { childId: 'saudara', parentId: 'ortu', type: 'BIRTH' },
@@ -143,7 +143,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(spans[0].textContent).toBe('hormat');
   });
 
-  it('kasus 4: prioritas note di atas region bila keduanya ada', () => {
+  it('case 4: note takes priority over region when both exist', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu', 'nenek'], [], [
       { childId: 'anak', parentId: 'ortu', type: 'BIRTH' },
       { childId: 'ortu', parentId: 'nenek', type: 'BIRTH' },
@@ -159,7 +159,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(spans[0].textContent).not.toContain('Jawa');
   });
 
-  it('kasus 5: frasa tidak dikenali, aliasDisplay null, tanpa span tambahan teks polos', () => {
+  it('case 5: an unrecognized phrase, aliasDisplay null, no extra span, plain text', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu'], [], PARENT_LINK);
     renderSidebar('anak');
     const ul = screen.getByLabelText('member-kinship');
@@ -169,7 +169,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(ul.querySelector('span[data-testid="member-kinship-alias-note"]')).toBeNull();
   });
 
-  it('kasus 6: frasa dikenali tanpa ketiga metadata, label saja tanpa span', () => {
+  it('case 6: the phrase is recognized without any of the three metadata, label only with no span', () => {
     mocks.graph = buildKinshipGraph(['orang', 'anak', 'cucu'], [], [
       { childId: 'anak', parentId: 'orang', type: 'BIRTH' },
       { childId: 'cucu', parentId: 'anak', type: 'BIRTH' },
@@ -187,7 +187,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(screen.queryAllByTestId('member-kinship-alias-note')).toHaveLength(0);
   });
 
-  it('kasus 7: dukungan locale id dan en pada label', () => {
+  it('case 7: id and en locale support on the label', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu'], [], PARENT_LINK);
     mocks.aliasStub = (phrase, locale) =>
       phrase === 'ayah atau ibu' || phrase === 'father or mother'
@@ -210,7 +210,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(ulEn.textContent).not.toContain('orang tua');
   });
 
-  it('kasus 8: relasi kind unrelated disembunyikan dari daftar', () => {
+  it('case 8: relations of kind unrelated are hidden from the list', () => {
     mocks.graph = buildKinshipGraph(['anak', 'ortu', 'jauh'], [], PARENT_LINK);
     renderSidebar('anak');
     const ul = screen.getByLabelText('member-kinship');
@@ -220,7 +220,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(ul.textContent).not.toContain('jauh');
   });
 
-  it('kasus 9: mertua kini key map, alias path menang dengan span catatan dual-source', () => {
+  it('case 9: mertua is now a key map, the alias path wins with a dual-source note span', () => {
     mocks.graph = buildKinshipGraph(
       ['anak', 'pasangan'],
       [makePartnerRelation('anak', 'pasangan')],
@@ -242,7 +242,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     ).toHaveLength(0);
   });
 
-  it('kasus 10: besan kini key map, span alias note dual-source, jalur inlaw nihil', () => {
+  it('case 10: besan is now a key map, dual-source alias note span, no in-law path', () => {
     mocks.graph = buildKinshipGraph(
       ['anak', 'pasangan'],
       [makePartnerRelation('anak', 'pasangan')],
@@ -258,7 +258,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     ).toHaveLength(0);
   });
 
-  it('kasus 11: locale en label in-law dari inlawLabel en, prioritas alias tetap utama', () => {
+  it('case 11: locale en in-law label from inlawLabel en, alias priority still primary', () => {
     mocks.graph = buildKinshipGraph(
       ['anak', 'pasangan'],
       [makePartnerRelation('anak', 'pasangan')],
@@ -272,7 +272,7 @@ describe('MemberDetailSidebarKinship alias ui (v179-i)', () => {
     expect(ul.textContent).toContain('istri atau suami dari anak kita');
     expect(ul.textContent).toContain('oldid 1350531');
     cleanup();
-    // Prioritas alias: frasa yang dikenali alias tak pernah masuk jalur inlaw.
+    // Alias priority: a phrase recognized as an alias never enters the in-law path.
     mocks.phraseStub = null;
     mocks.aliasStub = (phrase) =>
       phrase === 'suami atau istri' || phrase === 'husband or wife'

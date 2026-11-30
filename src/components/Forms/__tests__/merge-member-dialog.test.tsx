@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring dialog merge v390 (AC5/AC7): tombol mati sebelum
- * confirmName cocok, eksekusi memanggil API merge lalu create, batal
- * nihil. Mock pola unified-member-modal-dedup.test.tsx.
+ * Merge dialog wiring test v390 (AC5/AC7): the button is dead before
+ * confirmName matches, execution calls the merge API then create, cancel
+ * does nothing. Mock pattern from unified-member-modal-dedup.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -63,7 +63,7 @@ describe('MergeMemberDialog (v390)', () => {
     vi.clearAllMocks();
   });
 
-  it('tampil dengan ringkasan side-by-side dan tombol mati sebelum confirmName cocok', () => {
+  it('renders with the side-by-side summary and the button dead before confirmName matches', () => {
     render(
       <MergeMemberDialog
         isOpen
@@ -79,7 +79,7 @@ describe('MergeMemberDialog (v390)', () => {
     expect(execute.disabled).toBe(true);
   });
 
-  it('confirmName salah: tombol tetap mati', () => {
+  it('wrong confirmName: the button stays dead', () => {
     render(
       <MergeMemberDialog
         isOpen
@@ -93,7 +93,7 @@ describe('MergeMemberDialog (v390)', () => {
     expect(execute.disabled).toBe(true);
   });
 
-  it('confirmName cocok: eksekusi memanggil create lalu API merge, sukses tampil dan tree di-refresh', async () => {
+  it('confirmName matches: execution calls create then the merge API, success renders and the tree is refreshed', async () => {
     const onMerged = vi.fn();
     render(
       <MergeMemberDialog
@@ -116,7 +116,7 @@ describe('MergeMemberDialog (v390)', () => {
     expect(screen.getByTestId('merge-success')).toBeTruthy();
   });
 
-  it('batal: onClose dipanggil, API tidak disentuh', () => {
+  it('cancel: onClose is called, the API is untouched', () => {
     const onClose = vi.fn();
     render(
       <MergeMemberDialog
@@ -131,7 +131,7 @@ describe('MergeMemberDialog (v390)', () => {
     expect(mocks.mergeMember).not.toHaveBeenCalled();
   });
 
-  it('API gagal: pesan error tampil, tanpa sukses', async () => {
+  it('API fails: the error message renders, no success', async () => {
     mocks.mergeMember.mockRejectedValueOnce(new Error('ALREADY_MERGED'));
     render(
       <MergeMemberDialog
@@ -147,10 +147,10 @@ describe('MergeMemberDialog (v390)', () => {
     expect(screen.getByTestId('merge-error').textContent).toContain('ALREADY_MERGED');
   });
 
-  // v392 AC6: server menjawab 202 NEEDS_APPROVAL; adapter memetakan ke
-  // hasil union merged:false + reasons. Dialog wajib menampilkan status
-  // antrian + daftar alasan, tanpa sukses, tanpa error, tanpa onMerged.
-  it('v392 202 NEEDS_APPROVAL: status antrian + alasan tampil, tanpa sukses dan tanpa onMerged', async () => {
+  // v392 AC6: the server answers 202 NEEDS_APPROVAL; the adapter maps it to
+  // the union result merged:false + reasons. The dialog must show the
+  // queue status + reason list, without success, without error, without onMerged.
+  it('v392 202 NEEDS_APPROVAL: queue status + reasons render, without success and without onMerged', async () => {
     const onMerged = vi.fn();
     const onClose = vi.fn();
     mocks.mergeMember.mockResolvedValueOnce({
@@ -181,7 +181,7 @@ describe('MergeMemberDialog (v390)', () => {
     expect(screen.queryByTestId('merge-error')).toBeNull();
     expect(onMerged).not.toHaveBeenCalled();
     expect(mocks.fetchMembers).not.toHaveBeenCalled();
-    // Tutup dari status antrian memanggil onClose dan reset state dialog.
+    // Closing from the queue status calls onClose and resets the dialog state.
     fireEvent.click(screen.getByTestId('merge-queued-close'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

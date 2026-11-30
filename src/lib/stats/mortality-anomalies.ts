@@ -1,28 +1,28 @@
 /**
- * Mortality anomalies (v314 fase i): modul PURE untuk deteksi tahun
- * dengan jumlah kematian menyimpang dari baseline sekitarnya via
- * z-score, pilar statistik pohon VISION-stemmagraph. Jangkar:
- * magicsunday/webtrees-statistics getMortalityAnomalies (baris 579,
- * zScoreThreshold 2.0, topN 10, delegasi lifeSpanRepository).
- * Rujukan pola, bukan salinan kode. Tanpa import server/, tanpa
- * prisma, tanpa fetch: murni transformasi array entri menjadi angka.
+ * Mortality anomalies (v314 phase i): pure module for detecting years whose
+ * death count deviates from the surrounding baseline via z-score, tree
+ * statistics pillar of VISION-stemmagraph. Anchor:
+ * magicsunday/webtrees-statistics getMortalityAnomalies (line 579,
+ * zScoreThreshold 2.0, topN 10, delegating to lifeSpanRepository). Pattern
+ * reference, not a code copy. No server/ imports, no prisma, no fetch: a pure
+ * transformation of an entry array into numbers.
  *
- * Kontrak: computeMortalityAnomalies(persons, options?) menerima
- * daftar entri { deathDate: string | null } dan menghasilkan daftar
- * tahun anomali { year, deaths, mean, stdev, zScore } dengan mean,
- * stdev, dan zScore dibulatkan 2 desimal. Baseline memakai rentang
- * tahun minimum sampai maksimum kematian yang zero-filled (tahun
- * tanpa kematian tetap masuk), simpangan baku POPULASI (pembagi N).
- * stdev nol atau rentang kosong menghasilkan array kosong, bukan NaN.
+ * Contract: computeMortalityAnomalies(persons, options?) accepts a list of { deathDate:
+ * string | null } entries and produces a list of anomaly years { year,
+ * deaths, mean, stdev, zScore } with mean, stdev, and zScore rounded to 2
+ * decimals. The baseline uses the zero-filled range from the minimum to the
+ * maximum death year (a year without deaths still counts), with the
+ * POPULATION standard deviation (divisor N). A zero stdev or an empty range
+ * yields an empty array, not NaN.
  *
- * Parsing strict pola v312: format bukan YYYY-MM-DD valid, bulan
- * atau tanggal di luar kalender (termasuk kabisat), tahun 0000, atau
- * tipe selain string dan null DILEMPAR Error, bukan difilter
- * diam-diam (preseden koreksi QA v308). Person dengan deathDate null
- * diabaikan. Tanggal BCE atau non-Gregorian yang gagal parse juga
- * melempar Error dengan pesan eksplisit.
+ * Strict parsing pattern v312: a format that is not a valid YYYY-MM-DD, a
+ * month or day outside the calendar (including leap years), the year 0000, or
+ * a type other than string and null all THROW an Error instead of being
+ * silently filtered (QA correction precedent v308). A person with a null
+ * deathDate is ignored. A BCE or non-Gregorian date that fails to parse also
+ * throws an Error with an explicit message.
  *
- * Deterministik: nihil randomness, nihil jam sistem di jalur data.
+ * Deterministic: no randomness, no system clock on the data path.
  */
 
 export interface MortalityPerson {

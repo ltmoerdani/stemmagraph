@@ -12,12 +12,12 @@ import {
 } from 'lucide-react';
 import type { FamilyMember } from '../../../types/family';
 
-// Type alias (bukan interface): React Flow v12 mensyaratkan data node memenuhi
-// Record<string, unknown>, yang hanya dipenuhi type alias via implicit index signature.
+// Type alias (not an interface): React Flow v12 requires node data to satisfy
+// Record<string, unknown>, which only a type alias satisfies via implicit index signature.
 export type FamilyMemberNodeData = {
   member: FamilyMember;
   onEdit: (member: FamilyMember) => void;
-  /** Optional: terpasang hanya bila host memberi prop onMemberDelete. */
+  /** Optional: attached only when the host provides the onMemberDelete prop. */
   onDelete?: (memberId: string) => void;
   onAddChild: (parentId: string) => void;
   onAddSpouse: (memberId: string) => void;
@@ -25,9 +25,9 @@ export type FamilyMemberNodeData = {
   tier?: number;
   generationY?: number;
   familyGroup?: string;
-  /** S-09 AC2: jumlah keturunan tersembunyi di bawah cabang node ini. */
+  /** S-09 AC2: number of hidden descendants below this node's branch. */
   hiddenDescendantCount?: number;
-  /** S-09 AC2: buka cabang tersembunyi di bawah node ini. */
+  /** S-09 AC2: open the hidden branch below this node. */
   onExpandBranch?: (memberId: string) => void;
 }
 
@@ -114,9 +114,9 @@ export const FamilyMemberNode = memo(({ data, selected }: NodeProps<FamilyMember
   return (
     <div className="relative">
       {/* Connection handles - positioned for bracket connections.
-          id eksplisit (BUG 1): onConnect butuh identitas handle untuk
-          menebak makna garis (bottom = sumber ortu, top = target ortu,
-          left/right = pasangan). Tanpa id, sourceHandle selalu null. */}
+          explicit id (BUG 1): onConnect needs handle identity to
+          guess the meaning of the line (bottom = source parent, top = target parent,
+          left/right = spouse). Without an id, sourceHandle is always null. */}
       <Handle
         id="top"
         type="target"
@@ -250,7 +250,7 @@ export const FamilyMemberNode = memo(({ data, selected }: NodeProps<FamilyMember
         </div>
       </button>
 
-      {/* S-09 AC2: indikator keturunan tersembunyi + kontrol expand per cabang */}
+      {/* S-09 AC2: hidden descendant indicator + per-branch expand control */}
       {typeof data.hiddenDescendantCount === 'number' &&
         data.hiddenDescendantCount > 0 &&
         data.onExpandBranch && (

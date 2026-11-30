@@ -1,9 +1,9 @@
 /**
- * Resolusi privacy status awal untuk anggota yang baru diimpor dari GEDCOM.
+ * Initial privacy status resolution for members newly imported from GEDCOM.
  *
- * Modul PURE: tanpa import eksternal, tanpa efek samping, mudah dites.
- * Dipakai pipeline import untuk menurunkan status privasi sebelum data
- * masuk ke export gate yang sudah ada.
+ * PURE module: no external imports, no side effects, easy to test.
+ * Used by the import pipeline to derive the privacy status before data
+ * reaches the existing export gate.
  */
 
 export interface LivingPrivacyInput {
@@ -12,25 +12,25 @@ export interface LivingPrivacyInput {
 }
 
 /**
- * Aturan resolusi:
+ * Resolution rules:
  *
- * 1. privacyStatus eksplisit ('shared' atau 'private') SELALU menang utuh,
- *    apa pun nilai livingSuggested. Nilai dari plan import dihormati.
- * 2. Bila privacyStatus kosong dan livingSuggested === true, hasilnya
- *    'private'. Ini safe default anggap-hidup.
+ * 1. An explicit privacyStatus ('shared' or 'private') ALWAYS wins intact,
+ *    whatever livingSuggested says. Values from the import plan are respected.
+ * 2. When privacyStatus is empty and livingSuggested === true, the result is
+ *    'private'. This is the safe assume-living default.
  *
- *    Preseden: webtrees melakukan hal serupa. Individu tanpa catatan kematian
- *    (tag DEAT) diperlakukan sebagai orang hidup secara konservatif, lalu
- *    datanya disembunyikan dari pengunjung yang tidak berwenang.
+ *    Precedent: webtrees does something similar. An individual without a death
+ *    record (DEAT tag) is conservatively treated as living, and its data is
+ *    then hidden from unauthorized visitors.
  *
- *    Arah produk: VISION gap 3, consent lintas generasi. Anggota hidup yang
- *    diimpor tanpa sinyal kematian tidak boleh bocor publik sebelum pemilik
- *    data memberikan persetujuan. Default 'private' memastikan data tetap
- *    aman, dan bisa dilonggarkan ke 'shared' lewat alur consent nanti.
+ *    Product direction: VISION gap 3, cross-generation consent. Living members
+ *    imported without a death signal must not leak to the public before the owner
+ *    gives consent. The 'private' default keeps the data safe
+ *    and can be relaxed to 'shared' through the consent flow later.
  *
- * 3. Selain itu (deceased atau tanpa sinyal apa pun) hasilnya undefined.
- *    Pemanggil membiarkan kolom NULL di database. Export gate yang sudah ada
- *    sudah meredact anggota hidup berstatus NULL, jadi NULL di sini aman.
+ * 3. Otherwise (deceased or no signal at all) the result is undefined.
+ *    The caller leaves the column NULL in the database. The existing export
+ *    gate already redacts NULL-status living members, so NULL here is safe.
  */
 export function resolveInitialPrivacyStatus(
   input: LivingPrivacyInput,

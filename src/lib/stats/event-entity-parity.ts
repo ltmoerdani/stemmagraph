@@ -1,30 +1,31 @@
 /**
- * Paritas dual-read event entity (v380, ADR 0011 fase dual-read):
- * modul PURE yang membandingkan agregasi kolom String legacy dengan
- * agregasi LifeEvent untuk empat modul abad: births-by-century,
- * deaths-by-century, weddings-by-century, dan divorces-by-century.
+ * Dual-read parity for the event entity (v380, ADR 0011 dual-read phase):
+ * pure module that compares the aggregate of the legacy String columns
+ * against the LifeEvent aggregate for four century modules:
+ * births-by-century, deaths-by-century, weddings-by-century, and
+ * divorces-by-century.
  *
- * Latar: sumber kebenaran lama adalah kolom String di FamilyMember
- * (birthDate, deathDate) dan tanggal di agregat keluarga; sumber
- * kebenaran baru adalah tabel LifeEvent dengan PartialDate. Selama
- * fase dual-read keduanya hidup berdampingan; gerbang cutover (AC6
- * v380) menuntut angka kedua sumber identik.
+ * Background: the old source of truth was the String columns on FamilyMember
+ * (birthDate, deathDate) and the dates in the family aggregate; the new
+ * source of truth is the LifeEvent table with PartialDate. During the
+ * dual-read phase both live side by side; the cutover gate (AC6 v380)
+ * requires both sources to produce identical numbers.
  *
- * Kontrak:
- *   - Legacy side: records persis bentuk input modul stats existing
- *     ({ personId, birthDate }, { personId, deathDate },
- *     { familyId, marriageDate }, { familyId, divorceDate }).
- *   - Entity side: baris LifeEvent ringkas EntityEventInput
- *     (subjectId, partnerSubjectId, dan komponen PartialDate). Tanggal
- *     ISO hanya terbentuk bila dateKind EXACT lengkap tahun-bulan-hari;
- *     presisi parsial dibiarkan jadi null (undated), mengikuti aturan
- *     kejujuran ADR 0011: persisi tersimpan tidak pernah lebih tegas
- *     daripada sumbernya.
- *   - Perbandingan memakai compute*ByCentury existing apa adanya;
- *     modul ini TIDAK mengubah signature modul stats mana pun.
+ * Contract:
+ *   - Legacy side: records in exactly the input shape of the existing stats
+ *   modules ({ personId, birthDate }, { personId, deathDate }, { familyId,
+ *   marriageDate }, { familyId, divorceDate }).
+ *   - Entity side: concise LifeEvent rows EntityEventInput (subjectId,
+ *   partnerSubjectId, and the PartialDate components). An ISO date is only
+ *   formed when dateKind is EXACT with a complete year-month-day; partial
+ *   precision is left as null (undated), following the ADR 0011 honesty rule:
+ *   stored precision is never firmer than the source.
+ *   - The comparison uses the existing compute*ByCentury as is; this module
+ *   does NOT change the signature of any stats module.
  *
- * Output per modul: hasil legacy, hasil entity, daftar selisih, dan
- * match. Deterministik: nihil randomness, nihil jam sistem, nihil I/O.
+ * Output per module: the legacy result, the entity result, the list of
+ * differences, and match. Deterministic: no randomness, no system clock, no
+ * I/O.
  */
 
 import {
@@ -44,28 +45,28 @@ import {
   type DivorceRecord,
 } from './divorces-by-century'
 
-/** Baris LifeEvent ringkas yang dibutuhkan perencana paritas. */
+/** Concise LifeEvent row required by the parity planner. */
 export interface EntityEventInput {
-  /** personId untuk BIRTH/DEATH; familyId untuk MARRIAGE/DIVORCE. */
+  /** personId for BIRTH/DEATH; familyId for MARRIAGE/DIVORCE. */
   subjectId: string
-  /** Pasangan untuk MARRIAGE/DIVORCE; null atau tidak diisi untuk lainnya. */
+  /** Partner for MARRIAGE/DIVORCE; null or not set for the others. */
   partnerSubjectId?: string | null
-  /** dateKind dari PartialDate; null berarti event tanpa tanggal. */
+  /** dateKind from PartialDate; null means an event without a date. */
   dateKind: string | null
   yearStart: number | null
   monthStart: number | null
   dayStart: number | null
 }
 
-/** Hasil perbandingan satu modul abad. */
+/** Comparison result for one century module. */
 export interface CenturyParityResult {
   match: boolean
   diffs: string[]
 }
 
 /**
- * ISO YYYY-MM-DD dari komponen PartialDate, hanya bila dateKind EXACT
- * dan ketiga komponen lengkap. Selain itu null (masuk undated).
+ * ISO YYYY-MM-DD from the PartialDate components, only when dateKind is EXACT
+ * and all three components are complete. Otherwise null (counted as undated).
  */
 export function isoDateFromPartial(
   dateKind: string | null,
@@ -90,7 +91,7 @@ function familyKeyOf(event: EntityEventInput): string {
     : event.subjectId
 }
 
-/** Dedup subject duplikat tidak dilakukan: setiap baris dihitung, konsisten kontrak modul stats. */
+/** Duplicate subjects are not deduped: every row counts, consistent with the stats module contract. */
 function birthsEntityRecords(events: readonly EntityEventInput[]): BirthRecord[] {
   return events
     .filter((e) => e.subjectId !== '')
@@ -124,7 +125,7 @@ function diffCenturies(label: string, legacyRows: CenturyRow[], entityRows: Cent
     const l = legacyRows[i]
     const e = entityRows[i]
     if (!l || !e || l.century !== e.century || l.count !== e.count) {
-      diffs.push(`${label} abad index ${i}: legacy ${JSON.stringify(l ?? null)} vs entity ${JSON.stringify(e ?? null)}`)
+      diffs.push(`${label} century index ${i}: legacy ${JSON.stringify(l ?? null)} vs entity ${JSON.stringify(e ?? null)}`)
     }
   }
   return diffs
@@ -134,7 +135,7 @@ function finish(label: string, diffs: string[]): CenturyParityResult {
   return { match: diffs.length === 0, diffs: diffs.map((d) => `${label}: ${d}`) }
 }
 
-/** Paritas kelahiran per abad: kolom String legacy vs LifeEvent BIRTH. */
+/** Birth parity per century: legacy String columns vs LifeEvent BIRTH. */
 export function compareBirthsCenturyParity(
   legacyRecords: readonly BirthRecord[],
   entityEvents: readonly EntityEventInput[],
@@ -147,7 +148,7 @@ export function compareBirthsCenturyParity(
   return finish('births-by-century', diffs)
 }
 
-/** Paritas kematian per abad: kolom String legacy vs LifeEvent DEATH. */
+/** Death parity per century: legacy String columns vs LifeEvent DEATH. */
 export function compareDeathsCenturyParity(
   legacyRecords: readonly DeathRecord[],
   entityEvents: readonly EntityEventInput[],
@@ -160,7 +161,7 @@ export function compareDeathsCenturyParity(
   return finish('deaths-by-century', diffs)
 }
 
-/** Paritas pernikahan per abad: agregat keluarga legacy vs LifeEvent MARRIAGE. */
+/** Marriage parity per century: legacy family aggregate vs LifeEvent MARRIAGE. */
 export function compareWeddingsCenturyParity(
   legacyRecords: readonly WeddingRecord[],
   entityEvents: readonly EntityEventInput[],
@@ -173,7 +174,7 @@ export function compareWeddingsCenturyParity(
   return finish('weddings-by-century', diffs)
 }
 
-/** Paritas perceraian per abad: agregat keluarga legacy vs LifeEvent DIVORCE. */
+/** Divorce parity per century: legacy family aggregate vs LifeEvent DIVORCE. */
 export function compareDivorcesCenturyParity(
   legacyRecords: readonly DivorceRecord[],
   entityEvents: readonly EntityEventInput[],

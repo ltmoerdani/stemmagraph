@@ -721,7 +721,7 @@ const ExportControlsImpl: React.FC = () => {
   );
 };
 
-// v446 P-05: panel ekspor dibungkus memo agar tidak ikut re-render tiap
-// frame drag pada komponen pemilik state.
+// v446 P-05: the export panel is wrapped in memo so it does not re-render on every
+// drag frame of the state-owning component.
 export const ExportControls = memo(ExportControlsImpl);
 ExportControls.displayName = 'ExportControls';

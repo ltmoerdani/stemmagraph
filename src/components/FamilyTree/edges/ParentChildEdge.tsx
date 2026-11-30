@@ -5,8 +5,8 @@ import { EdgeProps } from '@xyflow/react';
  * ParentChildEdge component renders a bracket-style connection between parent and child nodes
  * Uses tier-based layout with clean bracket paths for better visual hierarchy
  *
- * S-04 pilar canvas kinerja: dibungkus React.memo agar drag satu node tidak
- * memicu re-render seluruh bracket parent-child di canvas.
+ * S-04 canvas performance pillar: wrapped in React.memo so dragging one node does not
+ * trigger a re-render of every parent-child bracket in the canvas.
  *
  * @param props - EdgeProps containing connection coordinates and styling
  * @returns JSX element representing the parent-child connection

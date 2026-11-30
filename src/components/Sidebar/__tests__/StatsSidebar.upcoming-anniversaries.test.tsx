@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * v277 fase ii: wiring Upcoming Anniversaries ke StatsSidebar.
- * Pola StatsSidebar.upcoming-birthdays.test.tsx (v276): store family
- * di-mock vi.hoisted, getStatsApi di-mock vi.mock adapters index,
- * i18n instance test membundel kedua locale JSON aplikasi, jam sistem
- * dipatok (fake timers SEBELUM render) supaya label deterministik.
- * Data berasal dari endpoint server v275 via adapter, bukan store klien.
+ * v277 phase ii: wiring Upcoming Anniversaries into StatsSidebar.
+ * StatsSidebar.upcoming-birthdays.test.tsx pattern (v276): family store
+ * mocked via vi.hoisted, getStatsApi mocked via vi.mock adapters index,
+ * test i18n instance bundles both application locale JSONs, system clock
+ * pinned (fake timers BEFORE render) so labels are deterministic.
+ * The data comes from the v275 server endpoint via the adapter, not the client store.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, act } from '@testing-library/react';
@@ -24,8 +24,8 @@ const { mockMembers, mockStats, mockTreeId, mockEntries, mockApi } = vi.hoisted(
   mockStats: { value: null as FamilyStats | null },
   mockTreeId: { value: 'tree-1' as string | null },
   mockEntries: { value: [] as UpcomingAnniversaryDto[] },
-  // Permukaan API asli (StatsApi): stub yang tidak relevan tetap harus
-  // bertipe balikan nyata, bukan `never` yang tak mungkin dipenuhi.
+  // Real API surface (StatsApi): irrelevant stubs still need a real
+  // return type, not `never` which can never be satisfied.
   mockApi: {
     value: null as StatsApi | null,
   },
@@ -101,40 +101,40 @@ function renderSidebar(): void {
   render(<StatsSidebar />, { wrapper: Wrapper });
 }
 
-/** Siram mikrotask promise adapter di dalam act supaya useEffect selesai deterministik. */
+/** Flush the adapter promise microtasks inside act so useEffect completes deterministically. */
 async function flush(): Promise<void> {
   await act(async () => {
     await Promise.resolve();
   });
 }
 
-/** Span daun terdalam yang memuat nama pasangan (partnerNames digabung ' · '). */
-function nameSpan(nama: string): HTMLElement {
+/** The deepest leaf span containing the partner name (partnerNames joined with ' · '). */
+function nameSpan(name: string): HTMLElement {
   const el = screen.getByText((_, element) => {
     if (!element || element.children.length > 0) return false;
-    return (element.textContent ?? '').includes(nama);
+    return (element.textContent ?? '').includes(name);
   });
-  if (!(el instanceof HTMLElement)) throw new Error(`nama ${nama} tidak ditemukan`);
+  if (!(el instanceof HTMLElement)) throw new Error(`name ${name} not found`);
   return el;
 }
 
-/** Teks gabungan baris entri (div flex terdekat di atas nama pasangan). */
-function rowValue(nama: string): string {
-  const row = nameSpan(nama).closest('div');
-  if (!row) throw new Error(`baris ${nama} tidak ditemukan`);
+/** Combined text of an entry row (nearest flex div above the partner name). */
+function rowValue(name: string): string {
+  const row = nameSpan(name).closest('div');
+  if (!row) throw new Error(`row ${name} not found`);
   return row.textContent ?? '';
 }
 
 beforeEach(async () => {
   vi.useFakeTimers({ now: new Date('2026-06-15T10:00:00Z'), toFake: ['Date'] });
   await testI18n.changeLanguage('id');
-  // Satu anggota ber-ulang tahun hari ini supaya section Upcoming Birthdays
-  // (v276) hidup dan asersi posisi relatif section v277 valid.
+  // One member has a birthday today so the Upcoming Birthdays section
+  // (v276) is alive and the relative position assertion of the v277 section is valid.
   mockMembers.list = [member({ id: 'bd1', name: 'Ultah Hari Ini', birthDate: '2000-06-15' })];
   mockApi.value = {
     listUpcomingAnniversaries: vi.fn(() => Promise.resolve(mockEntries.value)),
     getGenerationsCount: vi.fn(() => Promise.resolve({ generationCount: 2 })),
-    // Stub diam: keenam method API dipanggil saat mount komponen.
+    // Silent stub: all six API methods are called when the component mounts.
     getOldestLiving: vi.fn(() => Promise.resolve([])),
     getFamilySizeStats: vi.fn(() =>
       Promise.resolve({
@@ -146,7 +146,7 @@ beforeEach(async () => {
         excludedCount: 0,
       }),
     ),
-    // Stub diam: section peta/distribution tidak relevan di test ini.
+    // Silent stub: the map/distribution section is irrelevant in this test.
     getPlaceDistribution: vi.fn(() => Promise.resolve({ points: [], totalPlaced: 0, excludedNoCoords: 0 })),
     getFamilyDistribution: vi.fn(() => Promise.resolve({ countries: [], totalWithPlace: 0, excludedNoPlace: 0 })),
   };
@@ -157,12 +157,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/* Fixture jendela 30 hari terhadap now 2026-06-15 (payload server v275):
- * a0  daysUntil 0 (hari ini, peringatan 26 tahun)
- * a1  daysUntil 1 (besok, peringatan 5 tahun)
- * a21 daysUntil 21 (jadi 35)
- * a30 daysUntil 30 (masuk jendela, jadi 12)
- * a31 daysUntil 31 (GUGUR) */
+/* Fixture of the 30-day window against now 2026-06-15 (server payload v275):
+ * a0  daysUntil 0 (today, 26th anniversary)
+ * a1  daysUntil 1 (tomorrow, 5th anniversary)
+ * a21 daysUntil 21 (becomes 35)
+ * a30 daysUntil 30 (enters the window, becomes 12)
+ * a31 daysUntil 31 (EXCLUDED) */
 const FIXTURE: UpcomingAnniversaryDto[] = [
   row({ pairId: 'a21', partnerNames: ['Candra Dua Puluh Satu', 'Dewi 21'], daysUntil: 21, yearsMarried: 35, nextAnniversary: '2026-07-06' }),
   row({ pairId: 'a0', partnerNames: ['Budi Nol', 'Ani Nol'], daysUntil: 0, yearsMarried: 26 }),
@@ -171,7 +171,7 @@ const FIXTURE: UpcomingAnniversaryDto[] = [
 ];
 
 describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
-  it('merender section setelah Upcoming Birthdays dan sebelum Age Distribution', async () => {
+  it('renders the section after Upcoming Birthdays and before Age Distribution', async () => {
     mockEntries.value = FIXTURE;
     renderSidebar();
     const judul = await screen.findByText('Peringatan Pernikahan Terdekat');
@@ -185,7 +185,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(sebelumDist).toBeTruthy();
   });
 
-  it('urutan naik daysUntil sesuai payload: a0, a1, a21, a30', async () => {
+  it('ascending daysUntil order per the payload: a0, a1, a21, a30', async () => {
     mockEntries.value = FIXTURE;
     renderSidebar();
     await screen.findByText('Peringatan Pernikahan Terdekat');
@@ -202,7 +202,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(angka).toEqual([0, 1, 21, 30]);
   });
 
-  it('boundary hari ini: label Hari ini dan peringatan 26 tahun', async () => {
+  it('today boundary: the Today label and a 26th anniversary', async () => {
     mockEntries.value = [row({ pairId: 'a0', partnerNames: ['Budi Nol', 'Ani Nol'] })];
     renderSidebar();
     await screen.findByText('Peringatan Pernikahan Terdekat');
@@ -211,24 +211,24 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(baris).toContain('Peringatan 26 tahun');
   });
 
-  it('boundary 30 hari masuk jendela dan label 30 hari lagi', async () => {
+  it('30-day boundary enters the window with the in 30 days label', async () => {
     mockEntries.value = [row({ pairId: 'a30', partnerNames: ['Sinta Tiga Puluh', 'Rudi 30'], daysUntil: 30, yearsMarried: 12, nextAnniversary: '2026-07-15' })];
     renderSidebar();
     await screen.findByText('Peringatan Pernikahan Terdekat');
     expect(rowValue('Sinta Tiga Puluh')).toContain('30 hari lagi');
   });
 
-  it('jendela 30 hari adalah tanggung jawab server: payload kosong berarti section tak dirender', async () => {
-    // Server v275 sudah memfilter daysUntil 1..30; klien jujur merender
-    // apa pun payload. Entry di luar jendela tidak pernah sampai klien,
-    // sehingga ekivalen boundary-nya adalah payload kosong dari server.
+  it("the 30-day window is the server's responsibility: an empty payload means the section does not render", async () => {
+    // The server v275 already filters daysUntil 1..30; the client honestly renders
+    // whatever the payload holds. Entries outside the window never reach the client,
+    // so their boundary equivalent is an empty payload from the server.
     mockEntries.value = [];
     renderSidebar();
     await flush();
     expect(screen.queryByText('Peringatan Pernikahan Terdekat')).toBeNull();
   });
 
-  it('29 Feb diperingati 1 Mar pada tahun non-kabisat via payload server', async () => {
+  it('Feb 29 is observed on Mar 1 in a non-leap year via the server payload', async () => {
     mockEntries.value = [row({ pairId: 'k29', partnerNames: ['Kabisat Dua Sembilan', 'Mira 29'], marriageDate: '2000-02-29', nextAnniversary: '2027-03-01', daysUntil: 4, yearsMarried: 27 })];
     vi.setSystemTime(new Date('2027-02-25T10:00:00Z'));
     renderSidebar();
@@ -239,7 +239,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(baris).not.toContain('2027-03-01');
   });
 
-  it('label besok dan format tanggal lokal id, bukan YYYY-MM-DD mentah', async () => {
+  it('tomorrow label and local id date format, not a raw YYYY-MM-DD', async () => {
     mockEntries.value = [row({ pairId: 'a1', partnerNames: ['Andi Satu', 'Rina Satu'], daysUntil: 1, yearsMarried: 5, nextAnniversary: '2026-06-16' })];
     renderSidebar();
     await screen.findByText('Peringatan Pernikahan Terdekat');
@@ -261,7 +261,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(rowValue('Budi Nol')).toContain('26th anniversary');
   });
 
-  it('ordinal en 1st 2nd 3rd 4th dan id seragam Peringatan N tahun', async () => {
+  it('en ordinals 1st 2nd 3rd 4th and a uniform id N-year anniversary label', async () => {
     mockEntries.value = [
       row({ pairId: 'o1', partnerNames: ['Satu Pertama', 'Ibu Satu'], yearsMarried: 1, daysUntil: 10, nextAnniversary: '2026-06-25' }),
       row({ pairId: 'o2', partnerNames: ['Dua Kedua', 'Ibu Dua'], yearsMarried: 2, daysUntil: 11, nextAnniversary: '2026-06-26' }),
@@ -282,7 +282,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(rowValue('Satu Pertama')).toContain('Peringatan 1 tahun');
   });
 
-  it('adapter null: section tidak dirender tanpa crash dan api tak dipanggil', async () => {
+  it('null adapter: the section does not render, does not crash, and the api is not called', async () => {
     const spy = vi.fn(() => Promise.resolve([]));
     mockApi.value = null;
     mockEntries.value = [row({ pairId: 'x' })];
@@ -293,7 +293,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(mockApi.value).toBeNull();
   });
 
-  it('fetch gagal: section tidak dirender tanpa crash', async () => {
+  it('fetch fails: the section does not render and does not crash', async () => {
     mockApi.value = {
       listUpcomingAnniversaries: vi.fn(() => Promise.reject(new Error('network down'))),
       getGenerationsCount: vi.fn(() => Promise.resolve({ generationCount: 2 })),
@@ -316,7 +316,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(screen.queryByText('Peringatan Pernikahan Terdekat')).toBeNull();
   });
 
-  it('treeId kosong: api tak dipanggil dan section tidak dirender', async () => {
+  it('empty treeId: the api is not called and the section does not render', async () => {
     const spy = vi.fn(() => Promise.resolve(mockEntries.value));
     mockApi.value = {
       listUpcomingAnniversaries: spy,
@@ -344,7 +344,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     mockTreeId.value = 'tree-1';
   });
 
-  it('pasangan tidak dobel: tiap pairId dirender satu kali', async () => {
+  it('pairs are not duplicated: each pairId renders once', async () => {
     mockEntries.value = [
       row({ pairId: 'p1', partnerNames: ['Pasangan Satu', 'Ibu Satu'] }),
       row({ pairId: 'p2', partnerNames: ['Pasangan Dua', 'Ibu Dua'], daysUntil: 2, yearsMarried: 7, nextAnniversary: '2026-06-17' }),
@@ -355,7 +355,7 @@ describe('StatsSidebar Upcoming Anniversaries wiring v277-ii', () => {
     expect(nameSpan('Pasangan Dua').textContent).toContain('Pasangan Dua · ');
   });
 
-  it('anti-regresi: section Kelompok Umur PBB dan Upcoming Birthdays tetap dirender', async () => {
+  it('anti-regression: the Age Groups PBB and Upcoming Birthdays sections still render', async () => {
     mockEntries.value = FIXTURE;
     renderSidebar();
     await screen.findByText('Peringatan Pernikahan Terdekat');

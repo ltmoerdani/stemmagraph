@@ -15,19 +15,19 @@ import {
 } from '../../lib/privacy/family-privacy-settings';
 
 /**
- * v445 fase 2: form pengaturan relasi-privasi per keluarga, hanya untuk
- * role pemilik/admin keluarga (owner/editor). Terpasang di dashboard
- * keluarga per tree. Guard submit ganda dengan flag saving; validasi
- * client memakai modul pure yang sama dengan server sehingga pesan
- * error i18n konsisten dua sisi.
+ * v445 phase 2: relationship-privacy settings form per family, only for
+ * the family owner/admin role (owner/editor). Mounted in the family
+ * dashboard per tree. Double submit guarded with a saving flag; client
+ * validation uses the same pure module as the server so the i18n
+ * error messages are consistent on both sides.
  *
- * Panel memakai surface opsional getPrivacySettingsApi(): adapter REST
- * mengirim header Authorization lewat request(), dan adapter tanpa
- * backend server (mock, supabase) mengembalikan null sehingga form
- * diganti catatan "tidak tersedia" yang jujur, bukan fetch 401.
+ * The panel uses the optional surface getPrivacySettingsApi(): the REST adapter
+ * sends the Authorization header through request(), and the adapter without a
+ * server backend (mock, supabase) returns null so the form
+ * is replaced by an honest "not available" note, not a 401 fetch.
  */
 
-/** Ambil daftar error per field 422 dari error adapter apa pun. */
+/** Extract the list of per-field 422 errors from any adapter error. */
 function serverErrorsOf(error: unknown): string[] {
   const err = error as { serverErrors?: unknown } | null;
   if (!err || !Array.isArray(err.serverErrors)) return [];
@@ -40,12 +40,12 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
 }) => {
   const { t } = useTranslation();
   const canManage = treeRole === 'owner' || treeRole === 'editor';
-  // Surface opsional diresolusi sekali per mount: null berarti adapter
-  // aktif (mock/supabase) tidak punya backend pengaturan ini.
+  // The optional surface is resolved once per mount: null means the active
+  // adapter (mock/supabase) has no backend for these settings.
   const api = useMemo<PrivacySettingsApi | null>(() => getPrivacySettingsApi(), []);
 
   const [settings, setSettings] = useState<FamilyPrivacySettingsValue | null>(null);
-  // Adapter tanpa surface tidak perlu state loading sama sekali.
+  // An adapter without a surface needs no loading state at all.
   const [isLoading, setIsLoading] = useState<boolean>(api !== null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [steps, setSteps] = useState<string>('2');
@@ -99,7 +99,7 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
   }
 
   const handleSave = async (): Promise<void> => {
-    // Guard submit ganda: saat saving, abaikan klik berikutnya.
+    // Double submit guard: while saving, ignore further clicks.
     if (saving || !api) return;
     const nSteps = Number(steps);
     const nPosthumous = Number(posthumous);
@@ -132,8 +132,8 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
     }
   };
 
-  // Adapter tanpa surface pengaturan (mock/supabase) mendapat catatan
-  // jujur; kegagalan API sungguhan tetap memakai state loadFailed+retry.
+  // An adapter without the settings surface (mock/supabase) gets an honest
+  // note; a real API failure still uses the loadFailed+retry state.
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-6 mt-8" data-testid="relationship-privacy-panel">
       <div className="flex items-center gap-2 mb-1">

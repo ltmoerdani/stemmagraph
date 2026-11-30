@@ -6,7 +6,7 @@ import {
 import { aliasDisplay } from './kinship-alias-note'
 
 describe('INLAW_STANDARD_LABELS (v180-i)', () => {
-  it('memuat 7 label baku: pasangan, ipar, orang tua tiri, menantu, bisan, mertua, besan', () => {
+  it('holds 7 standard labels: pasangan, ipar, orang tua tiri, menantu, bisan, mertua, besan', () => {
     expect(INLAW_STANDARD_LABELS).toEqual([
       'pasangan',
       'ipar',
@@ -20,7 +20,7 @@ describe('INLAW_STANDARD_LABELS (v180-i)', () => {
 })
 
 describe('inlawDisplayForPhrase (v180-i)', () => {
-  it('kasus 1: semua label baku dikenali, label sama dengan frasa, region dan register nihil', () => {
+  it('case 1: every standard label is recognized, label equals the phrase, region and register null', () => {
     for (const label of INLAW_STANDARD_LABELS) {
       const hasil = inlawDisplayForPhrase(label)
       expect(hasil).not.toBeNull()
@@ -31,59 +31,59 @@ describe('inlawDisplayForPhrase (v180-i)', () => {
     }
   })
 
-  it('kasus 2: trim dan case-insensitive untuk label id', () => {
+  it('case 2: trim and case-insensitive for id labels', () => {
     expect(inlawDisplayForPhrase('  MERTUA  ')?.label).toBe('mertua')
     expect(inlawDisplayForPhrase('\tMenantu\n')?.label).toBe('menantu')
     expect(inlawDisplayForPhrase('Besan')?.label).toBe('besan')
     expect(inlawDisplayForPhrase('Ipar')?.label).toBe('ipar')
   })
 
-  it('kasus 3: frasa bukan label baku mengembalikan null', () => {
+  it('case 3: a phrase that is not a standard label returns null', () => {
     expect(inlawDisplayForPhrase('bukan label')).toBeNull()
     expect(inlawDisplayForPhrase('mertua saya')).toBeNull()
     expect(inlawDisplayForPhrase('')).toBeNull()
     expect(inlawDisplayForPhrase('   ')).toBeNull()
   })
 
-  it('kasus 4: frasa alias regional tetap jalur aliasDisplay, bukan jalur inlaw', () => {
-    // Alias regional mengenali aki; jalur inlaw harus nihil untuk frasa itu.
+  it('case 4: a regional alias phrase stays on the aliasDisplay path, not the inlaw path', () => {
+    // The regional alias recognizes aki; the inlaw path must be null for that phrase.
     expect(inlawDisplayForPhrase('aki')).toBeNull()
     const dariAlias = aliasDisplay('aki')
     expect(dariAlias).not.toBeNull()
     expect(dariAlias?.label).toBe('kakek nenek')
-    // Konsumen UI: aliasDisplay dipanggil dulu, inlaw hanya bila alias nihil.
+    // UI consumer: aliasDisplay is called first, inlaw only when the alias is null.
     const jalurUi = aliasDisplay('aki') ?? inlawDisplayForPhrase('aki')
     expect(jalurUi?.label).toBe('kakek nenek')
   })
 
-  it('kasus 5: note umum menyebut istilah fase pernikahan', () => {
-    expect(inlawDisplayForPhrase('pasangan')?.note).toBe('istilah fase pernikahan')
-    expect(inlawDisplayForPhrase('ipar')?.note).toBe('istilah fase pernikahan')
+  it('case 5: the general note mentions the marriage-phase term', () => {
+    expect(inlawDisplayForPhrase('pasangan')?.note).toBe('marriage term')
+    expect(inlawDisplayForPhrase('ipar')?.note).toBe('marriage term')
     expect(inlawDisplayForPhrase('orang tua tiri')?.note).toBe(
-      'istilah fase pernikahan',
+      'marriage term',
     )
   })
 
-  it('kasus 6: note besan menyebut relasi dua set orang tua', () => {
+  it('case 6: the besan note mentions the two-sets-of-parents relation', () => {
     const hasil = inlawDisplayForPhrase('besan')
-    expect(hasil?.note).toContain('istilah fase pernikahan')
-    expect(hasil?.note).toContain('dua set orang tua')
-    expect(hasil?.note).toContain('anak mereka kawin')
+    expect(hasil?.note).toContain('marriage term')
+    expect(hasil?.note).toContain('two sets of parents')
+    expect(hasil?.note).toContain('their children')
   })
 
-  it('kasus 7: note bisan menyebut relasi dua set orang tua', () => {
+  it('case 7: the bisan note mentions the two-sets-of-parents relation', () => {
     const hasil = inlawDisplayForPhrase('bisan')
-    expect(hasil?.note).toContain('istilah fase pernikahan')
-    expect(hasil?.note).toContain('dua set orang tua')
-    expect(hasil?.note).toContain('anak mereka kawin')
+    expect(hasil?.note).toContain('marriage term')
+    expect(hasil?.note).toContain('two sets of parents')
+    expect(hasil?.note).toContain('their children')
   })
 
-  it('kasus 8: note mertua dan menantu bukan note dua sisi', () => {
-    expect(inlawDisplayForPhrase('mertua')?.note).toBe('istilah fase pernikahan')
-    expect(inlawDisplayForPhrase('menantu')?.note).toBe('istilah fase pernikahan')
+  it('case 8: the mertua and menantu notes are not two-sided notes', () => {
+    expect(inlawDisplayForPhrase('mertua')?.note).toBe('marriage term')
+    expect(inlawDisplayForPhrase('menantu')?.note).toBe('marriage term')
   })
 
-  it('kasus 9: locale en fallback label en dari inlawLabel', () => {
+  it('case 9: locale en falls back to the en label from inlawLabel', () => {
     expect(inlawDisplayForPhrase('mertua', 'en')?.label).toBe("spouse's parent")
     expect(inlawDisplayForPhrase('menantu', 'en')?.label).toBe("child's spouse")
     expect(inlawDisplayForPhrase('ipar', 'en')?.label).toBe("spouse's sibling")
@@ -97,27 +97,27 @@ describe('inlawDisplayForPhrase (v180-i)', () => {
     expect(inlawDisplayForPhrase('orang tua tiri', 'en')?.label).toBe('stepparent')
   })
 
-  it('kasus 10: locale en note memakai istilah bahasa Inggris', () => {
+  it('case 10: locale en note uses English terms', () => {
     expect(inlawDisplayForPhrase('mertua', 'en')?.note).toBe('marriage term')
     expect(inlawDisplayForPhrase('besan', 'en')?.note).toBe(
       'marriage term: relation between two sets of parents through their children',
     )
   })
 
-  it('kasus 11: locale tak dikenal fallback ke id', () => {
+  it('case 11: an unknown locale falls back to id', () => {
     expect(inlawDisplayForPhrase('mertua', 'fr' as 'id' | 'en')?.label).toBe('mertua')
     expect(inlawDisplayForPhrase('mertua', 'fr' as 'id' | 'en')?.note).toBe(
-      'istilah fase pernikahan',
+      'marriage term',
     )
   })
 
-  it('kasus 12: homonim gabungan tidak diterima, hanya label baku satu kata atau frasa tetap', () => {
+  it('case 12: compound homonyms are not accepted, only single-word or fixed-phrase standard labels', () => {
     expect(inlawDisplayForPhrase('mertua ipar')).toBeNull()
     expect(inlawDisplayForPhrase('besan bisan')).toBeNull()
     expect(inlawDisplayForPhrase('IPAR')).not.toBeNull()
   })
 
-  it('kasus 13: struktur hasil AliasDisplay-compatible', () => {
+  it('case 13: the result structure is AliasDisplay-compatible', () => {
     const hasil = inlawDisplayForPhrase('menantu')
     expect(Object.keys(hasil ?? {}).sort()).toEqual([
       'label',

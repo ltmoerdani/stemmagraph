@@ -28,16 +28,16 @@ export interface RelatedPerson {
   depth: number
 }
 
-/** Batas aman BFS agar loop tak berujung bila graph ternoda siklus. */
+/** BFS safety bound so a cycle-tainted graph cannot loop forever. */
 const MAX_WALK_DEPTH = 64
 
 /**
- * Relasi kanonik antara dua person dalam graph kekerabatan murni.
+ * Canonical relation between two persons within a pure kinship graph.
  *
- * Pure function: membaca graph, tanpa efek samping. Urutan pemeriksaan
- * menentukan kind saat satu person memenuhi lebih dari satu kategori
- * (mis. istri ayah yang sekaligus nenek: partner menang karena depth
- * paling dangkal dan paling spesifik menurut konvensi silsilah).
+ * Pure function: reads the graph, no side effects. The check order
+ * determines the kind when one person satisfies more than one category
+ * (e.g. the father's wife who is also a grandmother: partner wins because it is
+ * the shallowest depth and the most specific by genealogical convention).
  */
 export function canonicalRelationship(
   graph: KinshipGraph,
@@ -90,13 +90,13 @@ export function canonicalRelationship(
     return { kind: 'cousin', depth: 2 }
   }
 
-  // Kakek buyut ke atas: BFS lewat parents, depth aktual dihitung.
+  // Great-grandparent and above: BFS through parents, actual depth computed.
   const ancestorDepth = walkDepth(graph.parentsOf, fromId, toId)
   if (ancestorDepth !== undefined) {
     return { kind: 'ancestor', depth: ancestorDepth }
   }
 
-  // Cicit ke bawah: BFS lewat children, depth aktual dihitung.
+  // Great-grandchild and below: BFS through children, actual depth computed.
   const descendantDepth = walkDepth(graph.childrenOf, fromId, toId)
   if (descendantDepth !== undefined) {
     return { kind: 'descendant', depth: descendantDepth }
@@ -106,9 +106,9 @@ export function canonicalRelationship(
 }
 
 /**
- * Jarak generasi dari origin ke target mengikuti edge selector (parents
- * atau children), undefined bila tak terjangkau. Level 1 dan 2 sudah
- * ditangani pemanggil, jadi hasil yang relevan mulai dari 3.
+ * Generation distance from origin to target along the edge selector (parents
+ * or children), undefined when unreachable. Levels 1 and 2 are already
+ * handled by the caller, so the relevant results start at 3.
  */
 function walkDepth(
   edgesOf: (id: string) => string[],
@@ -139,12 +139,12 @@ function walkDepth(
 }
 
 /**
- * Daftar seluruh person lain beserta relasinya terhadap fromId.
+ * List of all other persons with their relation to fromId.
  *
- * Kandidat dikumpulkan dari key partner map dan BFS empat arah relasi
- * sehingga semua person dalam komponen terhubung tercakup; person yang
- * benar-benar terpisah tetap terhitung bila muncul sebagai key partner.
- * Urutan hasil deterministik: depth menaik, lalu personId alfabetis.
+ * Candidates are collected from the partner map keys and a four-way relation
+ * BFS so every person in the connected component is covered; a genuinely
+ * separate person is still counted when it appears as a partner map key.
+ * Result order is deterministic: depth ascending, then personId alphabetical.
  */
 export function listRelationships(
   graph: KinshipGraph,

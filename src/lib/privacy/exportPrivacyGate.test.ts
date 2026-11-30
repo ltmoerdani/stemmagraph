@@ -1,15 +1,15 @@
-// Unit test gerbang privasi ekspor (S-15 AC-4b).
+// Unit tests for the export privacy gate (S-15 AC-4b).
 //
-// Tiga kelompok invariant:
-// 1. Default aman: privacyStatus tak dikenal (atau kosong) pada anggota
-//    hidup jatuh ke keputusan 'redact', bukan 'full'.
-// 2. Konservatif dalam menentukan hidup: data tidak lengkap (flag hidup
-//    tapi ada tanggal wafat, atau not alive tanpa tanggal) dihitung
-//    hidup sehingga teredam, bukan bocor.
-// 3. Gerbang tidak menyentuh topologi: laporan angka konsisten, dan pada
-//    mapper GEDCOM mode clean jumlah FAM/CHIL identik dengan mode full
-//    (redaksi hanya mengganti payload INDI, tidak melebarkan atau
-//    menyusutkan struktur keluarga).
+// Three groups of invariants:
+// 1. Safe default: an unknown (or empty) privacyStatus on a living member
+//    falls to the 'redact' decision, not 'full'.
+// 2. Conservative in deciding living: incomplete data (alive flag but a death
+//    date present, or not alive with no death date) counts as living so it is
+//    damped, not leaked.
+// 3. The gate does not touch topology: the numbers report consistently, and on
+//    the GEDCOM mapper clean mode has the same FAM/CHIL counts as full mode
+//    (redaction only replaces the INDI payload and does not widen or shrink the
+//    family structure).
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -24,14 +24,14 @@ import type {
   MemberRelationship,
 } from '../adapters/types'
 
-describe('evaluateMemberPrivacy: default aman', () => {
-  it('anggota hidup tanpa privacyStatus (belum tercatat) di-redact', () => {
+describe('evaluateMemberPrivacy: safe default', () => {
+  it('a living member without privacyStatus (not recorded) is redacted', () => {
     const living: ExportPrivacyMember = { isAlive: true }
     expect(evaluateMemberPrivacy(living)).toBe('redact')
   })
 
-  it('privacyStatus tak dikenal diperlakukan seperti private, tidak bisa melebarkan ekspor', () => {
-    // Simulasi data rusak dari lapisan penyimpanan: nilai di luar union.
+  it('an unknown privacyStatus is treated like private and cannot widen the export', () => {
+    // Simulates corrupt data from the storage layer: a value outside the union.
     const malformed = {
       isAlive: true,
       privacyStatus: 'public-yakin',
@@ -39,12 +39,12 @@ describe('evaluateMemberPrivacy: default aman', () => {
     expect(evaluateMemberPrivacy(malformed)).toBe('redact')
   })
 
-  it('hidup dengan flag shared diekspor penuh, flag private di-redact', () => {
+  it('living with the shared flag is exported in full, the private flag is redacted', () => {
     expect(evaluateMemberPrivacy({ isAlive: true, privacyStatus: 'shared' })).toBe('full')
     expect(evaluateMemberPrivacy({ isAlive: true, privacyStatus: 'private' })).toBe('redact')
   })
 
-  it('anggota meninggal selalu diekspor penuh berapa pun flag-nya', () => {
+  it('a deceased member is always exported in full regardless of the flag', () => {
     expect(
       evaluateMemberPrivacy({ isAlive: false, deathDate: '5 MAR 2020', privacyStatus: 'private' }),
     ).toBe('full')
@@ -54,22 +54,22 @@ describe('evaluateMemberPrivacy: default aman', () => {
   })
 })
 
-describe('isLiving: konservatif saat data tidak lengkap', () => {
-  it('flag hidup tetap dihitung hidup meski ada tanggal wafat tersisa', () => {
+describe('isLiving: conservative with incomplete data', () => {
+  it('the alive flag still counts as living even with a leftover death date', () => {
     expect(isLiving({ isAlive: true, deathDate: '5 MAR 2020' })).toBe(true)
   })
 
-  it('not alive tanpa tanggal wafat dihitung hidup (arah aman: redact)', () => {
+  it('not alive without a death date counts as living (safe direction: redact)', () => {
     expect(isLiving({ isAlive: false, deathDate: undefined })).toBe(true)
   })
 
-  it('not alive dengan tanggal wafat dihitung meninggal', () => {
+  it('not alive with a death date counts as deceased', () => {
     expect(isLiving({ isAlive: false, deathDate: '5 MAR 2020' })).toBe(false)
   })
 })
 
-describe('buildExportPrivacyReport: penjumlahan konsisten', () => {
-  it('total selalu sama dengan jumlah ketiga kategori', () => {
+describe('buildExportPrivacyReport: consistent totals', () => {
+  it('the total always equals the sum of the three categories', () => {
     const members: ExportPrivacyMember[] = [
       { isAlive: false, deathDate: '1 JAN 2001' },
       { isAlive: true, privacyStatus: 'shared' },
@@ -86,7 +86,7 @@ describe('buildExportPrivacyReport: penjumlahan konsisten', () => {
   })
 })
 
-describe('gerbang privasi tidak mengubah topologi FAM', () => {
+describe('the privacy gate does not change FAM topology', () => {
   function sampleTree(): {
     members: FamilyMemberRecord[]
     relationships: MemberRelationship[]
@@ -111,7 +111,7 @@ describe('gerbang privasi tidak mengubah topologi FAM', () => {
     return { members, relationships }
   }
 
-  it('mode clean mempertahankan jumlah FAM, CHIL, FAMS, dan FAMC yang sama dengan mode full', () => {
+  it('clean mode keeps the same FAM, CHIL, FAMS, and FAMC counts as full mode', () => {
     const { members, relationships } = sampleTree()
     const exportedAt = new Date('2026-08-22T00:00:00Z')
     const full = exportGedcom70({ members, relationships, exportedAt, privacyMode: 'full' })

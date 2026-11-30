@@ -1,17 +1,17 @@
 /**
- * Test dedikasi route citation coverage v281 fase ii
+ * Dedicated test for the citation coverage route v281 phase ii
  * (GET /api/v1/trees/:treeId/stats/citation-coverage).
  *
- * Pola persis src/lib/stats/living-stats-api.test.ts: prisma di-mock penuh
- * lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa DATABASE_URL
- * dan tanpa generated prisma client. Server express asli dilisten di port
- * ephemeral (API_PORT) lalu diakses via fetch native, tanpa dependency baru.
+ * Exact pattern of src/lib/stats/living-stats-api.test.ts: prisma mocked fully
+ * through vi.hoisted so server/index.ts can be imported without DATABASE_URL
+ * and without the generated prisma client. The real express server listens on
+ * an ephemeral port (API_PORT) and is reached via native fetch, with no new dependency.
  *
- * AC kontrak v281: 401 challenge Bearer, 403 non-anggota tanpa
- * WWW-Authenticate, 404 tree nihil, 200 coverage terisi, pohon kosong null,
- * citationId @VOID@ tidak ter-cover, citation event pasangan tidak
- * meng-cover pasangan, 304 dengan header ETag dan Cache-Control diulang
- * (addendum RFC 9111), header cache di 200, nihil kebocoran field individu.
+ * v281 contract AC: 401 Bearer challenge, 403 non-member without
+ * WWW-Authenticate, 404 empty tree, 200 filled coverage, empty tree null,
+ * citationId @VOID@ not covered, a citation on a couple event does not
+ * cover the partner, 304 with matching ETag and Cache-Control headers
+ * (RFC 9111 addendum), cache headers on 200, zero leakage of individual fields.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -71,7 +71,7 @@ beforeAll(async () => {
   const port = 39800 + (process.pid % 600);
   BASE = `http://127.0.0.1:${port}`;
   process.env['API_PORT'] = String(port);
-  // Tangkap instance http.Server hasil app.listen agar bisa ditutup di afterAll.
+  // Capture the http.Server instance returned by app.listen so it can be closed in afterAll.
   const proto = (express as unknown as { application: { listen: (...a: unknown[]) => import('node:http').Server } }).application;
   const origListen = proto.listen;
   proto.listen = function (this: unknown, ...args: unknown[]) {
@@ -79,14 +79,14 @@ beforeAll(async () => {
     return serverHandle;
   } as typeof proto.listen;
   await import('../../../server/index');
-  // Tunggu server siap menerima koneksi (maks 5 detik).
+  // Wait until the server can accept connections (max 5 seconds).
   const deadline = Date.now() + 5000;
   for (;;) {
     try {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('test server not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -100,7 +100,7 @@ afterAll(async () => {
 });
 
 describe('v281 citation coverage endpoint', () => {
-  it('401 tanpa kredensial dengan header WWW-Authenticate: Bearer', async () => {
+  it('401 without credentials with a WWW-Authenticate: Bearer header', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     const { status, wwwAuthenticate } = await get(PATH);
@@ -108,13 +108,13 @@ describe('v281 citation coverage endpoint', () => {
     expect(wwwAuthenticate).toBe('Bearer');
   });
 
-  it('401 dengan token invalid tetap membawa challenge Bearer', async () => {
+  it('401 with an invalid token still carries the Bearer challenge', async () => {
     const { status, wwwAuthenticate } = await get(PATH, { authorization: 'Bearer bukan-jwt' });
     expect(status).toBe(401);
     expect(wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 bukan anggota tanpa header WWW-Authenticate', async () => {
+  it('403 non-member without a WWW-Authenticate header', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -124,7 +124,7 @@ describe('v281 citation coverage endpoint', () => {
     expect(wwwAuthenticate).toBeNull();
   });
 
-  it('404 ketika tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -132,7 +132,7 @@ describe('v281 citation coverage endpoint', () => {
     expect(body['code']).toBe('NOT_FOUND');
   });
 
-  it('200 coverage terisi: dua dari empat individu ter-cover, 50', async () => {
+  it('200 filled coverage: two of four individuals covered, 50', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }, { id: 'm4' }]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([
@@ -146,7 +146,7 @@ describe('v281 citation coverage endpoint', () => {
     expect(body['coverage']).toBe(50);
   });
 
-  it('pohon kosong menghasilkan coverage null', async () => {
+  it('empty tree yields null coverage', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
@@ -155,7 +155,7 @@ describe('v281 citation coverage endpoint', () => {
     expect(body['coverage']).toBeNull();
   });
 
-  it('citationId @VOID@ dihitung tidak ter-cover', async () => {
+  it('citationId @VOID@ counted as not covered', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([{ id: 'm1' }, { id: 'm2' }]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([
@@ -166,16 +166,16 @@ describe('v281 citation coverage endpoint', () => {
     expect(body['coverage']).toBe(50);
   });
 
-  it('citation pada event pasangan hanya meng-cover pemilik event, bukan pasangan', async () => {
+  it('a citation on a couple event covers only the event owner, not the partner', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([{ id: 'm1' }, { id: 'm2' }]);
-    // Route select { memberId, citationId } saja: partnerMemberId tidak ikut.
+    // Route selects { memberId, citationId } only: partnerMemberId is not included.
     prismaMock.lifeEvent.findMany.mockResolvedValue([{ memberId: 'm1', citationId: 'c1' }]);
     const { body } = await get(PATH, { authorization: authHeader('user-1') });
     expect(body['coverage']).toBe(50);
   });
 
-  it('200 membawa Cache-Control private, no-cache dan ETag weak', async () => {
+  it('200 carries Cache-Control private, no-cache and a weak ETag', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([{ id: 'm1' }]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([{ memberId: 'm1', citationId: 'c1' }]);
@@ -185,7 +185,7 @@ describe('v281 citation coverage endpoint', () => {
     expect(etag).toMatch(/^W\/"[0-9a-f]{64}"$/);
   });
 
-  it('304 saat If-None-Match cocok nilai hex tanpa prefix, header ETag dan Cache-Control diulang', async () => {
+  it('304 when If-None-Match matches the unprefixed hex value, ETag and Cache-Control headers repeated', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([{ id: 'm1' }]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([{ memberId: 'm1', citationId: 'c1' }]);
@@ -198,7 +198,7 @@ describe('v281 citation coverage endpoint', () => {
     expect(second.cacheControl).toBe('private, no-cache');
   });
 
-  it('304 saat klien mengirim format weak penuh, header ETag dan Cache-Control diulang', async () => {
+  it('304 when the client sends the full weak format, ETag and Cache-Control headers repeated', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([{ id: 'm1' }]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([{ memberId: 'm1', citationId: 'c1' }]);
@@ -210,7 +210,7 @@ describe('v281 citation coverage endpoint', () => {
     expect(second.cacheControl).toBe('private, no-cache');
   });
 
-  it('response body TIDAK membocorkan field individu apa pun', async () => {
+  it('response body does NOT leak any individual field', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([{ id: 'm1' }, { id: 'm2' }]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([{ memberId: 'm1', citationId: 'c1' }]);
@@ -221,7 +221,7 @@ describe('v281 citation coverage endpoint', () => {
     expect(Object.keys(body)).not.toContain('name');
   });
 
-  it('500 ketika query prisma gagal, body CITATION_COVERAGE_ERROR', async () => {
+  it('500 when the prisma query fails, body CITATION_COVERAGE_ERROR', async () => {
     mockGuardAman();
     prismaMock.familyMember.findMany.mockResolvedValue([{ id: 'm1' }]);
     prismaMock.lifeEvent.findMany.mockRejectedValue(new Error('db down'));

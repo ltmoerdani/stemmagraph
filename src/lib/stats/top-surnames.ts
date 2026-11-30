@@ -1,31 +1,32 @@
 /**
- * Frekuensi marga teratas (v363 fase i): modul PURE untuk deret demografi
- * Stemmagraph, pilar VISION-stemmagraph. Jangkar: magicsunday/
- * webtrees-statistics TopSurnamesRepository, keluarga modul sama dengan
- * given-name-trends v311 yang sudah merged. Tanpa import server/, tanpa
- * prisma, tanpa fetch, tanpa I/O: murni transformasi array member.
+ * Top clan-name (marga) frequencies (v363 phase i): pure module for the
+ * Stemmagraph demographic series, VISION-stemmagraph pillar. Throughout this
+ * module marga means clan name. Anchor: magicsunday/webtrees-statistics
+ * TopSurnamesRepository, the same module family as the already merged
+ * given-name-trends v311. No server/ imports, no prisma, no fetch, no I/O: a
+ * pure transformation of the member array.
  *
- * Kontrak: computeTopSurnames(members, opts?) menghitung frekuensi marga
- * dinormalisasi plus window dekade agregat. Satu entri PER ORANG
- * { birthDate, surname }. Normalisasi surname: trim, fold case lowercase,
- * aksen dihapus (normalize NFD, strip range Mn), tanda baca dihapus.
- * Guard: placeholder @P.N. (diawali @) dan hasil kosong dibuang tanpa
- * error, orang itu gugur dari frekuensi.
+ * Contract: computeTopSurnames(members, opts?) counts normalized marga (clan
+ * name) frequency plus an aggregate decade window. One entry PER PERSON { birthDate,
+ * surname }. Surname normalization: trim, lowercase, accents stripped (NFD
+ * normalize, strip the Mn range), punctuation removed. Guard: the @P.N.
+ * placeholder (starting with @) and an empty result are dropped without
+ * error, so that person leaves the frequency count.
  *
- * Parsing birthDate strict YYYY-MM-DD pola v311: format salah atau
- * tanggal tidak valid kalender (termasuk 29 Feb non-kabisat) DILEMPAR
- * Error ber-prefiks 'top-surnames'. birthDate WAJIB valid.
+ * Strict birthDate parsing YYYY-MM-DD pattern v311: a wrong format or a
+ * calendar-invalid date (including 29 Feb in a non-leap year) THROWS an Error
+ * prefixed with 'top-surnames'. birthDate is MANDATORY.
  *
- * Output: surnames urut count DESC, tie alfabetis ASC, dipotong topN
- * (default 10, clamp 1 sampai 50). totalSurnames = jumlah marga unik
- * valid SEBELUM pemotongan. window = dekade frekuensi marga agregat
- * tertinggi (floor(tahun/10)*10, label '1970s'), tie dekade lebih awal
- * menang, null saat tidak ada entri valid.
+ * Output: surnames ordered count DESC, tie alphabetical ASC, truncated to
+ * topN (default 10, clamp 1 to 50). totalSurnames = number of unique valid
+ * marga BEFORE truncation. window = the decade with the highest aggregate
+ * marga frequency (floor(year/10)*10, label '1970s'), a tie goes to the
+ * earlier decade, null when there is no valid entry.
  *
- * Deterministik penuh: nihil randomness, nihil jam sistem di jalur data,
- * urutan input tidak memengaruhi hasil (agregasi Map per kunci lalu
- * sortir eksplisit, termasuk kandidat window yang diurut dekade ASC
- * sebelum pemilihan max sehingga tie selalu jatuh ke dekade terawal).
+ * Fully deterministic: no randomness, no system clock on the data path, input
+ * order does not affect the result (Map aggregation per key then explicit
+ * sorting, including window candidates sorted by decade ASC before the max
+ * selection so a tie always falls to the earliest decade).
  */
 
 export interface SurnameMember {
@@ -45,7 +46,7 @@ export interface TopSurnamesResult {
 }
 
 export interface TopSurnamesOptions {
-  /** Jumlah marga teratas pada output. Default 10, clamp ke rentang 1 sampai 50. */
+  /** Number of top marga (clan names) in the output. Default 10, clamped to the range 1 to 50. */
   topN?: number
 }
 
@@ -80,9 +81,9 @@ function parseStrictIsoDate(raw: unknown): number {
 }
 
 /**
- * Normalisasi satu surname: trim, guard placeholder @P.N. (diawali @),
- * aksen dihapus via NFD plus strip range Mn, fold case lowercase, tanda
- * baca dihapus. Hasil kosong dibuang (null) tanpa error.
+ * Normalize one surname: trim, @P.N. placeholder guard (starting with @),
+ * accents stripped via NFD plus the Mn range strip, lowercase, punctuation
+ * removed. An empty result is dropped (null) without error.
  */
 function normalizeSurname(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
@@ -129,9 +130,9 @@ export function computeTopSurnames(
     count: surnameCounts.get(surname) ?? 0,
   }))
 
-  // Window dekade agregat tertinggi. Kandidat diurut dekade ASC dulu,
-  // lalu strict greater-than: tie count selalu jatuh ke dekade lebih
-  // awal, independen urutan input (deterministik).
+  // The aggregate decade window with the highest count. Candidates are sorted by decade ASC first,
+  // then a strict greater-than: a count tie always falls to the earlier decade,
+  // independent of input order (deterministic).
   let window: TopSurnamesResult['window'] = null
   const decadeCandidates = Array.from(decadeCounts.entries()).sort((a, b) => a[0] - b[0])
   for (const [decadeStart, count] of decadeCandidates) {

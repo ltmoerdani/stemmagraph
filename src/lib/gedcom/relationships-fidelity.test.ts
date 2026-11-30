@@ -1,9 +1,9 @@
-// Test karakterisasi fidelitas relasi non-inti GEDCOM 7 (GOAL v159 fase i).
-// BUKAN spesifikasi keinginan: tiap kasus mengunci perilaku parser vendor
-// (GEDCStruct.fromString dengan g7ConfGEDC) SAAT INI terhadap FAMC-STAT,
-// CHIL-PEDI, dan ADOP/ADOP-FAMC, dengan komentar status aktual
-// (utuh / sebagian / hilang / diabaikan).
-// Sumber enumset terverifikasi 25 Sep (spec 7.0.18):
+// Characterization test of non-core GEDCOM 7 relation fidelity (GOAL v159 phase i).
+// NOT a desired-behaviour spec: each case locks the CURRENT behaviour of the vendor parser
+// (GEDCStruct.fromString with g7ConfGEDC) on FAMC-STAT,
+// CHIL-PEDI, and ADOP/ADOP-FAMC, with an actual-status comment
+// (intact / partial / missing / ignored).
+// Enumset sources verified 25 Sep (spec 7.0.18):
 // FAMC-STAT = CHALLENGED | DISPROVEN | PROVEN; PEDI = ADOPTED | BIRTH |
 // FOSTER | SEALING | OTHER; ADOP = HUSB | WIFE | BOTH; ADOP-FAMC 0:1 pointer.
 import { describe, expect, it } from 'vitest';
@@ -27,8 +27,8 @@ function subSub(record: GEDCStruct, parent: string, tag: string): GEDCStruct | u
 }
 
 describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
-  it('kasus 1: FAMC STAT 3 nilai resmi terbaca utuh sebagai payload string', () => {
-    // Aktual: parser vendor menyimpan baris STAT sebagai substructure dengan payload string.
+  it('case 1: FAMC STAT with the 3 official values is read intact as a string payload', () => {
+    // Actual: the vendor parser stores the STAT line as a sub-structure with a string payload.
     const ged = HEAD + '0 @I1@ INDI\n1 FAMC @F1@\n2 STAT PROVEN\n0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n';
     const recs = parse(ged);
     const indi = recs.find((r) => r.tag === 'INDI');
@@ -39,7 +39,7 @@ describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
     expect(stat?.payload).toBe('PROVEN');
   });
 
-  it('kasus 2: FAMC STAT CHALLENGED dan DISPROVEN juga terbaca utuh', () => {
+  it('case 2: FAMC STAT CHALLENGED and DISPROVEN are also read intact', () => {
     const ged = HEAD + '0 @I1@ INDI\n1 FAMC @F1@\n2 STAT CHALLENGED\n0 @F2@ INDI\n1 FAMC @F1@\n2 STAT DISPROVEN\n0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n';
     const recs = parse(ged);
     const indis = recs.filter((r) => r.tag === 'INDI');
@@ -50,8 +50,8 @@ describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
     expect(s2?.payload).toBe('DISPROVEN');
   });
 
-  it('kasus 3: FAMC STAT nilai tak dikenal (FOO) tetap tersimpan (parser vendor tanpa validasi enum)', () => {
-    // Aktual: GEDCStruct vendor tidak memvalidasi enumset; nilai FOO tersimpan apa adanya.
+  it('case 3: an unknown FAMC STAT value (FOO) is still stored (vendor parser without enum validation)', () => {
+    // Actual: the vendor GEDCStruct does not validate the enumset; the FOO value is stored as-is.
     const ged = HEAD + '0 @I1@ INDI\n1 FAMC @F1@\n2 STAT FOO\n0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n';
     const recs = parse(ged);
     const indi = recs.find((r) => r.tag === 'INDI');
@@ -59,8 +59,8 @@ describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
     expect(stat?.payload).toBe('FOO');
   });
 
-  it('kasus 4: FAMC STAT phrase (_PHRASE) tersimpan utuh termasuk underscore', () => {
-    // Aktual: phrase GEDCOM 7 ditulis dengan leading underscore, parser menyimpan teks apa adanya.
+  it('case 4: the FAMC STAT phrase (_PHRASE) is stored intact including the underscore', () => {
+    // Actual: a GEDCOM 7 phrase is written with a leading underscore, and the parser stores the text as-is.
     const ged = HEAD + '0 @I1@ INDI\n1 FAMC @F1@\n2 STAT _kira-kira\n0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n';
     const recs = parse(ged);
     const indi = recs.find((r) => r.tag === 'INDI');
@@ -68,8 +68,8 @@ describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
     expect(stat?.payload).toBe('_kira-kira');
   });
 
-  it('kasus 5: CHIL PEDI 5 nilai resmi terbaca utuh di sisi FAM', () => {
-    // Aktual: PEDI ditempatkan di bawah CHIL dalam record FAM dan tersimpan sebagai payload string.
+  it('case 5: CHIL PEDI with the 5 official values is read intact on the FAM side', () => {
+    // Actual: PEDI is placed under CHIL inside the FAM record and stored as a string payload.
     const pedis = ['ADOPTED', 'BIRTH', 'FOSTER', 'SEALING', 'OTHER'];
     const famLines = pedis.map((p, i) => `0 @F${i}@ FAM\n1 CHIL @I${i}@\n2 PEDI ${p}\n`).join('');
     const indiLines = pedis.map((_, i) => `0 @I${i}@ INDI\n1 FAMC @F${i}@\n`).join('');
@@ -84,7 +84,7 @@ describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
     });
   });
 
-  it('kasus 6: CHIL PEDI tak dikenal dan phrase tersimpan apa adanya (tanpa validasi enum)', () => {
+  it('case 6: an unknown CHIL PEDI and phrase are stored as-is (no enum validation)', () => {
     const ged = HEAD + '0 @F1@ FAM\n1 CHIL @I1@\n2 PEDI FOO\n0 @F2@ FAM\n1 CHIL @I2@\n2 PEDI _dianggap\n0 @I1@ INDI\n1 FAMC @F1@\n0 @I2@ INDI\n1 FAMC @F2@\n0 TRLR\n';
     const recs = parse(ged);
     const fams = recs.filter((r) => r.tag === 'FAM');
@@ -92,10 +92,10 @@ describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
     expect(sub(sub(fams[1]!, 'CHIL')!, 'PEDI')?.payload).toBe('_dianggap');
   });
 
-  it('kasus 7: ADOP dengan FAMC pointer dan sub ADOP HUSB/WIFE/BOTH tersimpan di INDI', () => {
-    // Aktual: struktur ADOP-FAMC adalah 1 ADOP berisi 1 FAMC pointer; parser
-    // menyimpannya sebagai substructure dengan payload pointer ter-resolve atau
-    // struktur, keduanya tetap dapat dilalui lewat tag.
+  it('case 7: ADOP with a FAMC pointer and an ADOP HUSB/WIFE/BOTH sub is stored on the INDI', () => {
+    // Actual: the ADOP-FAMC structure is 1 ADOP containing 1 FAMC pointer; the parser
+    // stores it as a sub-structure with a resolved pointer payload or a
+    // structure, both still reachable through the tag.
     const ged = HEAD + '0 @I1@ INDI\n1 ADOP\n2 FAMC @F1@\n3 ADOP BOTH\n0 @F1@ FAM\n1 CHIL @I1@\n0 TRLR\n';
     const recs = parse(ged);
     const indi = recs.find((r) => r.tag === 'INDI');
@@ -107,7 +107,7 @@ describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
     expect(adopVal?.payload).toBe('BOTH');
   });
 
-  it('kasus 8: satu INDI dengan dua FAMC pointer (dua keluarga) keduanya terbaca', () => {
+  it('case 8: one INDI with two FAMC pointers (two families), both are read', () => {
     const ged = HEAD + '0 @I1@ INDI\n1 FAMC @F1@\n1 FAMC @F2@\n0 @F1@ FAM\n1 CHIL @I1@\n0 @F2@ FAM\n1 CHIL @I1@\n0 TRLR\n';
     const recs = parse(ged);
     const indi = recs.find((r) => r.tag === 'INDI');
@@ -115,18 +115,18 @@ describe('karakterisasi parser GEDCOM 7: relasi non-inti (v159-i)', () => {
     expect(famcs).toHaveLength(2);
   });
 
-  it('kasus 9: round-trip parse lalu serialize mempertahankan baris STAT dan PEDI byte-identik', () => {
+  it('case 9: parse then serialize round trip keeps STAT and PEDI lines byte-identical', () => {
     const ged = HEAD + '0 @I1@ INDI\n1 FAMC @F1@\n2 STAT PROVEN\n0 @F1@ FAM\n1 CHIL @I1@\n2 PEDI ADOPTED\n0 TRLR\n';
     const recs = parse(ged);
     const out = (recs as unknown as { toString(newline?: string): string }).toString();
     const statLine = out.split('\n').find((l) => l.includes('STAT'));
     const pediLine = out.split('\n').find((l) => l.includes('PEDI'));
-    // Aktual: serialisasi vendor mempertahankan konten baris STAT/PEDI persis.
+    // Actual: the vendor serialization preserves the STAT/PEDI line content exactly.
     expect(statLine?.trim()).toBe('2 STAT PROVEN');
     expect(pediLine?.trim()).toBe('2 PEDI ADOPTED');
   });
 
-  it('kasus 10: dua arah STAT (sisi INDI) dan PEDI (sisi FAM) terbaca bersamaan dalam satu dokumen', () => {
+  it('case 10: both STAT (INDI side) and PEDI (FAM side) directions are read together in one document', () => {
     const ged = HEAD + '0 @I1@ INDI\n1 FAMC @F1@\n2 STAT DISPROVEN\n0 @F1@ FAM\n1 CHIL @I1@\n2 PEDI FOSTER\n0 TRLR\n';
     const recs = parse(ged);
     const indi = recs.find((r) => r.tag === 'INDI');

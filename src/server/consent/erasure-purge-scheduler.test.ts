@@ -1,10 +1,10 @@
 /**
- * Test scheduler purge erasure (STG v123-i).
- * Kasus yang dijamin: COMPLETED due terpurge sekali, belum due di-skip,
- * sudah purged idempoten tanpa dobel, campuran state, ringkasan hitungan,
- * determinisme urutan, deps error tertangani, nowIso konsisten, nihil due
- * nihil aksi, dua kandidat berurutan, kegagalan executePurge, dan replay
- * ledger rusak.
+ * Erasure purge scheduler tests (STG v123-i).
+ * Guaranteed cases: a due COMPLETED record purges exactly once, a not-yet-due
+ * record is skipped, an already purged record stays idempotent (never doubled),
+ * mixed states, summary counts, deterministic ordering, handled deps errors,
+ * consistent nowIso, nothing due means no action, two candidates in sequence,
+ * executePurge failure, and a corrupted ledger replay.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -34,7 +34,7 @@ function completedRow(memberId: string): ErasureEventRow {
   };
 }
 
-/** Baris ledger pada test: gabungan tipe replay dan tipe audit erasure.purged. */
+/** Ledger row used by the tests: a mix of replay types and erasure.purged audit types. */
 type LedgerRow = { type: string; payloadJson: string };
 
 function purgedAuditRow(memberId: string): LedgerRow {
@@ -80,13 +80,13 @@ function makeEnv(
     },
     async listEvents(memberId) {
       if (options.failListEventsFor === memberId) {
-        throw new Error('ledger tidak terjangkau');
+        throw new Error('ledger unreachable');
       }
       return (ledgers.get(memberId) ?? []) as ErasureEventRow[];
     },
     async executePurge(memberId) {
       if (options.failExecutePurgeFor === memberId) {
-        throw new Error('eksekutor gagal');
+        throw new Error('executor failed');
       }
       env.purgeCalls.push(memberId);
       const outcome = options.executePurgeOutcome
@@ -106,7 +106,7 @@ function makeEnv(
 }
 
 describe('scanErasurePurges', () => {
-  it('COMPLETED due: terpurge tepat sekali dengan audit erasure.purged', async () => {
+  it('due COMPLETED: purged exactly once with an erasure.purged audit row', async () => {
     const env = makeEnv(['m-1'], {
       'm-1': [requestedRow('m-1'), completedRow('m-1')],
     });
@@ -120,7 +120,7 @@ describe('scanErasurePurges', () => {
     expect(audit).toHaveLength(1);
   });
 
-  it('belum due: di-skip tanpa memanggil executePurge', async () => {
+  it('not due yet: skipped without calling executePurge', async () => {
     const env = makeEnv(['m-1'], {
       'm-1': [requestedRow('m-1'), completedRow('m-1')],
     }, { now: NOW_BEFORE });
@@ -133,7 +133,7 @@ describe('scanErasurePurges', () => {
     expect(env.purgeCalls).toEqual([]);
   });
 
-  it('sudah purged: idempoten, scan ulang tidak memanggil executePurge dobel', async () => {
+  it('already purged: idempotent, a rescan does not call executePurge twice', async () => {
     const env = makeEnv(['m-1'], {
       'm-1': [requestedRow('m-1'), completedRow('m-1')],
     });
@@ -151,7 +151,7 @@ describe('scanErasurePurges', () => {
     expect(audit).toHaveLength(1);
   });
 
-  it('campuran state: hanya COMPLETED due yang diproses', async () => {
+  it('mixed states: only due COMPLETED records are processed', async () => {
     const env = makeEnv(['m-req', 'm-can', 'm-done', 'm-early'], {
       'm-req': [requestedRow('m-req')],
       'm-can': [
@@ -172,7 +172,7 @@ describe('scanErasurePurges', () => {
     expect(env.purgeCalls).toEqual([]);
   });
 
-  it('ringkasan hitungan benar: panjang tiap kelompok sesuai isi', async () => {
+  it('summary counts are correct: each group length matches its contents', async () => {
     const env = makeEnv(['m-a', 'm-b', 'm-c'], {
       'm-a': [requestedRow('m-a'), completedRow('m-a')],
       'm-b': [requestedRow('m-b'), completedRow('m-b')],
@@ -187,7 +187,7 @@ describe('scanErasurePurges', () => {
     expect(summary.skipped).toEqual(['m-c']);
   });
 
-  it('determinisme urutan: input acak diproses terurut leksikografis', async () => {
+  it('order determinism: random input is processed in lexicographic order', async () => {
     const env = makeEnv(['m-c', 'm-a', 'm-b'], {
       'm-a': [requestedRow('m-a'), completedRow('m-a')],
       'm-b': [requestedRow('m-b'), completedRow('m-b')],
@@ -201,7 +201,7 @@ describe('scanErasurePurges', () => {
     expect(summary.purged).toEqual(['m-a', 'm-b', 'm-c']);
   });
 
-  it('deps error ditangani: listEvents gagal tetap skip, member lain tetap diproses', async () => {
+  it('handled deps error: a failing listEvents is skipped, other members are still processed', async () => {
     const env = makeEnv(['m-rusak', 'm-sehat'], {
       'm-sehat': [requestedRow('m-sehat'), completedRow('m-sehat')],
     }, { failListEventsFor: 'm-rusak' });
@@ -213,7 +213,7 @@ describe('scanErasurePurges', () => {
     expect(env.purgeCalls).toEqual(['m-sehat']);
   });
 
-  it('nowIso konsisten: dipanggil satu kali untuk seluruh scan', async () => {
+  it('consistent nowIso: called once for the whole scan', async () => {
     const env = makeEnv(['m-1', 'm-2'], {
       'm-1': [requestedRow('m-1'), completedRow('m-1')],
       'm-2': [requestedRow('m-2'), completedRow('m-2')],
@@ -225,7 +225,7 @@ describe('scanErasurePurges', () => {
     expect(env.purgeCalls).toEqual(['m-1', 'm-2']);
   });
 
-  it('nihil due nihil aksi: tanpa kandidat, tanpa panggilan eksekusi', async () => {
+  it('nothing due means no action: no candidates, no execute calls', async () => {
     const env = makeEnv(['m-1'], {
       'm-1': [],
     }, { now: NOW_BEFORE });
@@ -236,7 +236,7 @@ describe('scanErasurePurges', () => {
     expect(env.purgeCalls).toEqual([]);
   });
 
-  it('dua kandidat berurutan: keduanya terpurge pada scan yang sama', async () => {
+  it('two candidates in sequence: both purge in the same scan', async () => {
     const env = makeEnv(['m-2', 'm-1'], {
       'm-1': [requestedRow('m-1'), completedRow('m-1')],
       'm-2': [requestedRow('m-2'), completedRow('m-2')],
@@ -249,7 +249,7 @@ describe('scanErasurePurges', () => {
     expect(env.purgeCalls).toEqual(['m-1', 'm-2']);
   });
 
-  it('executePurge gagal: kandidat terhitung tapi masuk skipped tanpa purged', async () => {
+  it('executePurge fails: the candidate is counted but lands in skipped, not purged', async () => {
     const env = makeEnv(['m-1', 'm-gagal'], {
       'm-1': [requestedRow('m-1'), completedRow('m-1')],
       'm-gagal': [requestedRow('m-gagal'), completedRow('m-gagal')],
@@ -264,11 +264,11 @@ describe('scanErasurePurges', () => {
     expect(summary.skipped).toEqual(['m-gagal']);
   });
 
-  it('executePurge melaporkan purged false: tidak masuk daftar purged', async () => {
+  it('executePurge reports purged false: not listed as purged', async () => {
     const env = makeEnv(['m-1'], {
       'm-1': [requestedRow('m-1'), completedRow('m-1')],
     }, {
-      executePurgeOutcome: () => ({ success: true, purged: false, message: 'sudah bersih' }),
+      executePurgeOutcome: () => ({ success: true, purged: false, message: 'already clean' }),
     });
 
     const summary = await scanErasurePurges(env.deps);
@@ -278,7 +278,7 @@ describe('scanErasurePurges', () => {
     expect(summary.skipped).toEqual(['m-1']);
   });
 
-  it('replay ledger rusak: transisi ilegal membuat member di-skip tanpa crash', async () => {
+  it('corrupted ledger replay: an illegal transition skips the member without crashing', async () => {
     const env = makeEnv(['m-rusak', 'm-sehat'], {
       'm-rusak': [completedRow('m-rusak')],
       'm-sehat': [requestedRow('m-sehat'), completedRow('m-sehat')],

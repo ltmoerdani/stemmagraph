@@ -27,8 +27,8 @@ function pair(
   return { pairId, spouseA: a, spouseB: b, marriageDate: marriage }
 }
 
-describe('marriage age extremes (v362 fase i)', () => {
-  it('kasus 1: input kosong, empat kuadran null dan count nol', () => {
+describe('marriage age extremes (v362 phase i)', () => {
+  it('case 1: empty input, four quadrants null and count zero', () => {
     expect(computeMarriageAgeExtremes([])).toEqual({
       youngestMale: null,
       oldestMale: null,
@@ -38,7 +38,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     })
   })
 
-  it('kasus 2: happy path, empat kuadran terisi dan count benar', () => {
+  it('case 2: happy path, four quadrants filled and counts correct', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', d(1990, 5, 10)), spouse('I-f1', 'F', d(1992, 3, 20)), d(2015, 6, 1)),
       pair('P2', spouse('I-m2', 'M', d(1980, 1, 2)), spouse('I-f2', 'F', d(2000, 12, 31)), d(2020, 8, 15)),
@@ -51,7 +51,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 2, female: 2 })
   })
 
-  it('kasus 3: birth parsial (bulan null), spouse itu skip dan pasangannya tetap dinilai', () => {
+  it('case 3: partial birth (null month), that spouse skipped and the partner still assessed', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', { dateKind: 'EXACT', yearStart: 1990, monthStart: null, dayStart: 10 }), spouse('I-f1', 'F', d(1992, 3, 20)), d(2015, 6, 1)),
     ]
@@ -61,7 +61,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 0, female: 1 })
   })
 
-  it('kasus 4: birth non-EXACT (ABOUT) menggugurkan spouse itu saja', () => {
+  it('case 4: non-EXACT birth (ABOUT) drops only that spouse', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', about(1990, 5, 10)), spouse('I-f1', 'F', d(1992, 3, 20)), d(2015, 6, 1)),
     ]
@@ -71,7 +71,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 0, female: 1 })
   })
 
-  it('kasus 5: birth null (hilang), spouse skip dan pasangannya tetap dinilai', () => {
+  it('case 5: null birth (missing), spouse skipped and the partner still assessed', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', null), spouse('I-f1', 'F', d(1992, 3, 20)), d(2015, 6, 1)),
     ]
@@ -80,7 +80,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.youngestFemale).toEqual({ xref: 'I-f1', pairId: 'P1', age: 23 })
   })
 
-  it('kasus 6: usia negatif (lahir setelah menikah), spouse digugur sendirian', () => {
+  it('case 6: negative age (born after marrying), spouse dropped on its own', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', d(2020, 1, 1)), spouse('I-f1', 'F', d(1992, 3, 20)), d(2015, 6, 1)),
     ]
@@ -90,7 +90,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 0, female: 1 })
   })
 
-  it('kasus 7: marriageDate non-EXACT atau null, kedua spouse pasangan itu skip', () => {
+  it('case 7: non-EXACT or null marriageDate, both spouses of that couple skipped', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', d(1990, 5, 10)), spouse('I-f1', 'F', d(1992, 3, 20)), about(2015, 6, 1)),
       pair('P2', spouse('I-m2', 'M', d(1985, 7, 7)), spouse('I-f2', 'F', d(1990, 9, 9)), null),
@@ -102,7 +102,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 1, female: 1 })
   })
 
-  it('kasus 8: pemisahan sex, kandidat M tidak menodai kuadran F dan sebaliknya', () => {
+  it('case 8: sex separation, M candidates never contaminate the F quadrant and vice versa', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', d(1990, 1, 1)), spouse('I-m2', 'M', d(1995, 1, 1)), d(2015, 1, 1)),
     ]
@@ -114,7 +114,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 2, female: 0 })
   })
 
-  it('kasus 9: tie-break age sama, pairId ascending menang di youngest dan oldest', () => {
+  it('case 9: equal age tie-break, ascending pairId wins in youngest and oldest', () => {
     const rows = [
       pair('PZ', spouse('I-m1', 'M', d(1990, 1, 1)), spouse('I-f1', 'F', d(1990, 1, 1)), d(2010, 1, 1)),
       pair('PB', spouse('I-m2', 'M', d(1990, 1, 1)), spouse('I-f2', 'F', d(1990, 1, 1)), d(2010, 1, 1)),
@@ -125,7 +125,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.youngestFemale?.pairId).toBe('PB')
   })
 
-  it('kasus 10: tie-break pairId sama, xref ascending menang', () => {
+  it('case 10: equal pairId tie-break, ascending xref wins', () => {
     const rows = [
       pair('P1', spouse('I-z', 'M', d(1990, 1, 1)), spouse('I-a', 'M', d(1990, 1, 1)), d(2010, 1, 1)),
     ]
@@ -134,7 +134,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.oldestMale?.xref).toBe('I-a')
   })
 
-  it('kasus 11: satu orang multi-pernikahan jadi kandidat terpisah di tiap entry', () => {
+  it('case 11: one person with several marriages is a separate candidate in each entry', () => {
     const rows = [
       pair('P2', spouse('I-m1', 'M', d(1980, 1, 1)), spouse('I-f1', 'F', d(1985, 1, 1)), d(2000, 1, 1)),
       pair('P1', spouse('I-m1', 'M', d(1980, 1, 1)), spouse('I-f2', 'F', d(1990, 1, 1)), d(2020, 1, 1)),
@@ -146,7 +146,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount.female).toBe(2)
   })
 
-  it('kasus 12: boundary anniversary tepas hari menghasilkan tahun penuh', () => {
+  it('case 12: exact anniversary boundary yields whole years', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', d(1990, 5, 10)), spouse('I-f1', 'F', d(1990, 5, 10)), d(2010, 5, 10)),
       pair('P2', spouse('I-m2', 'M', d(1990, 5, 11)), spouse('I-f2', 'F', d(1990, 5, 11)), d(2010, 5, 10)),
@@ -157,7 +157,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.youngestFemale).toEqual({ xref: 'I-f2', pairId: 'P2', age: 19 })
   })
 
-  it('kasus 13: usia nol (menikah di hari lahir) tetap valid', () => {
+  it('case 13: age zero (married on the birth day) stays valid', () => {
     const rows = [
       pair('P1', spouse('I-f1', 'F', d(2000, 1, 1)), spouse('I-m1', 'M', d(2000, 1, 1)), d(2000, 1, 1)),
     ]
@@ -167,7 +167,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 1, female: 1 })
   })
 
-  it('kasus 14: sex selain M dan F tidak masuk kuadran maupun count', () => {
+  it('case 14: sex other than M and F enters neither quadrant nor count', () => {
     const rows = [
       pair('P1', spouse('I-x1', 'X', d(1990, 1, 1)), spouse('I-u1', 'U', d(1990, 1, 1)), d(2010, 1, 1)),
     ]
@@ -179,7 +179,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 0, female: 0 })
   })
 
-  it('kasus 15: komponen tanggal di luar rentang (bulan 13, hari 32) digugur', () => {
+  it('case 15: date components out of range (month 13, day 32) dropped', () => {
     const rows = [
       pair('P1', spouse('I-m1', 'M', { dateKind: 'EXACT', yearStart: 1990, monthStart: 13, dayStart: 1 }), spouse('I-f1', 'F', { dateKind: 'EXACT', yearStart: 1990, monthStart: 1, dayStart: 32 }), d(2010, 1, 1)),
       pair('P2', spouse('I-m2', 'M', d(1990, 1, 1)), spouse('I-f2', 'F', d(1990, 12, 31)), { dateKind: 'EXACT', yearStart: 2010, monthStart: 13, dayStart: 1 }),
@@ -190,7 +190,7 @@ describe('marriage age extremes (v362 fase i)', () => {
     expect(r.validSpouseCount).toEqual({ male: 0, female: 0 })
   })
 
-  it('kasus 16: urutan input acak tidak mengubah hasil (determinisme)', () => {
+  it('case 16: shuffled input order does not change the result (determinism)', () => {
     const rows = [
       pair('P3', spouse('I-m1', 'M', d(1970, 1, 1)), spouse('I-f1', 'F', d(1975, 1, 1)), d(1990, 1, 1)),
       pair('P1', spouse('I-m2', 'M', d(1980, 1, 1)), spouse('I-f2', 'F', d(1985, 1, 1)), d(2000, 1, 1)),

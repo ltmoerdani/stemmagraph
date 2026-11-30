@@ -1,9 +1,9 @@
 /**
- * Test v322 fase i: rerata umur kematian per sex per abad kelahiran.
- * Kasus mengikuti daftar kontrak: boundary abad, guard MIN_SAMPLES,
- * round 1 desimal, kolom sex, counter invalid dan excludedUnknown,
- * parser strict dengan nama field dan indeks, determinisme, payload
- * utuh pada input kosong.
+ * Test v322 phase i: mean age at death per sex per birth century.
+ * Cases follow the contract list: century boundary, MIN_SAMPLES guard,
+ * round to 1 decimal, sex columns, invalid and excludedUnknown counters,
+ * strict parser with field names and index, determinism, payload
+ * intact on empty input.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -27,20 +27,20 @@ function sameSex(n: number, sex: 'M' | 'F', birth: number, death: number): Lifes
 }
 
 describe('MIN_SAMPLES', () => {
-  it('nilainya 10 sesuai kontrak dan terekspor const', () => {
+  it('the value is 10 per contract and exported as a const', () => {
     expect(MIN_SAMPLES).toBe(10);
   });
 });
 
 describe('computeAvgLifespanBySexCentury', () => {
-  it('umur 0 (deathYear == birthYear) dihitung valid', () => {
+  it('age 0 (deathYear == birthYear) counted as valid', () => {
     const payload = computeAvgLifespanBySexCentury(sameSex(10, 'F', 1900, 1900));
     expect(payload.validLifespans).toBe(10);
     expect(payload.invalidLifespans).toBe(0);
     expect(payload.matrix[0][0]).toBe(0);
   });
 
-  it('boundary abad: 1899 masuk 1800-1899, 1900 masuk 1900-1999', () => {
+  it('century boundary: 1899 goes to 1800-1899, 1900 goes to 1900-1999', () => {
     const payload = computeAvgLifespanBySexCentury([
       ...sameSex(10, 'F', 1899, 1950),
       ...sameSex(10, 'M', 1900, 1950),
@@ -50,25 +50,25 @@ describe('computeAvgLifespanBySexCentury', () => {
     expect(payload.matrix[1][1]).toBe(50);
   });
 
-  it('boundary 1800: floor menghasilkan start 1800, label 1800-1899', () => {
+  it('boundary 1800: floor yields start 1800, label 1800-1899', () => {
     const payload = computeAvgLifespanBySexCentury(sameSex(10, 'F', 1800, 1860));
     expect(payload.centuries).toEqual([{ start: 1800, label: '1800-1899' }]);
   });
 
-  it('guard: sel 9 sampel mengembalikan null, sampleSizes tetap 9', () => {
+  it('guard: a cell with 9 samples returns null, sampleSizes stays 9', () => {
     const payload = computeAvgLifespanBySexCentury(entries(9));
     expect(payload.matrix[0]).toEqual([null, null]);
     expect(payload.sampleSizes[0]).toEqual([9, 0]);
     expect(payload.validLifespans).toBe(9);
   });
 
-  it('guard: sel 10 sampel mengembalikan rerata', () => {
+  it('guard: a cell with 10 samples returns the mean', () => {
     const payload = computeAvgLifespanBySexCentury(entries(10));
     expect(payload.matrix[0][0]).toBe(50);
     expect(payload.matrix[0][1]).toBeNull();
   });
 
-  it('rerata round 1 desimal: 10 sampel total 805 menjadi 80.5', () => {
+  it('mean rounded to 1 decimal: 10 samples totalling 805 become 80.5', () => {
     const list: LifespanEntry[] = [];
     for (let i = 0; i < 10; i += 1) {
       const death = i < 5 ? 1930 : 1931;
@@ -78,7 +78,7 @@ describe('computeAvgLifespanBySexCentury', () => {
     expect(payload.matrix[0][1]).toBe(80.5);
   });
 
-  it('sex F masuk kolom index 0, sex M kolom index 1', () => {
+  it('sex F enters column index 0, sex M column index 1', () => {
     const payload = computeAvgLifespanBySexCentury([
       ...sameSex(10, 'F', 1850, 1910),
       ...sameSex(10, 'M', 1850, 1900),
@@ -88,7 +88,7 @@ describe('computeAvgLifespanBySexCentury', () => {
     expect(payload.sampleSizes[0]).toEqual([10, 10]);
   });
 
-  it("sex 'U' dan sex null masuk excludedUnknown, tidak masuk sel", () => {
+  it('unknown sex U and null go to excludedUnknown, they never enter a cell', () => {
     const list: LifespanEntry[] = [
       ...entries(10),
       { sex: 'U', birthYear: 1850, deathYear: 1900 },
@@ -101,7 +101,7 @@ describe('computeAvgLifespanBySexCentury', () => {
     expect(payload.matrix[0][1]).toBeNull();
   });
 
-  it('umur negatif (deathYear < birthYear) masuk invalidLifespans', () => {
+  it('negative age (deathYear < birthYear) goes to invalidLifespans', () => {
     const list: LifespanEntry[] = [
       ...entries(10),
       { sex: 'M', birthYear: 1900, deathYear: 1899 },
@@ -111,7 +111,7 @@ describe('computeAvgLifespanBySexCentury', () => {
     expect(payload.validLifespans).toBe(10);
   });
 
-  it('birthYear 0 (guard BCE) masuk invalidLifespans', () => {
+  it('birthYear 0 (BCE guard) goes to invalidLifespans', () => {
     const payload = computeAvgLifespanBySexCentury([
       { sex: 'M', birthYear: 0, deathYear: 50 },
     ]);
@@ -119,14 +119,14 @@ describe('computeAvgLifespanBySexCentury', () => {
     expect(payload.validLifespans).toBe(0);
   });
 
-  it('birthYear negatif masuk invalidLifespans', () => {
+  it('negative birthYear goes to invalidLifespans', () => {
     const payload = computeAvgLifespanBySexCentury([
       { sex: 'F', birthYear: -50, deathYear: 10 },
     ]);
     expect(payload.invalidLifespans).toBe(1);
   });
 
-  it('birthYear null masuk invalidLifespans', () => {
+  it('birthYear null goes to invalidLifespans', () => {
     const payload = computeAvgLifespanBySexCentury([
       { sex: 'F', birthYear: null, deathYear: 1900 },
     ]);
@@ -134,36 +134,36 @@ describe('computeAvgLifespanBySexCentury', () => {
     expect(payload.excludedUnknown).toBe(0);
   });
 
-  it('deathYear null masuk invalidLifespans', () => {
+  it('deathYear null goes to invalidLifespans', () => {
     const payload = computeAvgLifespanBySexCentury([
       { sex: 'M', birthYear: 1850, deathYear: null },
     ]);
     expect(payload.invalidLifespans).toBe(1);
   });
 
-  it('parser throw bila payload bukan array', () => {
+  it('parser throws when the payload is not an array', () => {
     expect(() => computeAvgLifespanBySexCentury({ not: 'array' })).toThrow(Error);
-    expect(() => parseLifespanEntries('abc')).toThrow(/payload harus array/);
+    expect(() => parseLifespanEntries('abc')).toThrow(/payload must be an array/);
   });
 
-  it('parser throw elemen bukan objek dengan indeks di pesan', () => {
+  it('parser throws when element is not an object, with index in the message', () => {
     expect(() => parseLifespanEntries([{ sex: 'F', birthYear: 1, deathYear: 2 }, 42]))
-      .toThrow(/elemen\[1\] harus objek/);
+      .toThrow(/element\[1\] must be an object/);
   });
 
-  it("parser throw sex di luar enum dengan field dan indeks", () => {
+  it('parser throws when sex is outside the enum, with field and index', () => {
     expect(() => parseLifespanEntries([{ sex: 'X', birthYear: 1, deathYear: 2 }]))
-      .toThrow(/elemen\[0\]\.sex/);
+      .toThrow(/element\[0\]\.sex/);
   });
 
-  it('parser throw birthYear bukan number dengan nama field di pesan', () => {
+  it('parser throws when birthYear is not a number, with field name in the message', () => {
     expect(() => parseLifespanEntries([
       { sex: 'F', birthYear: 1, deathYear: 2 },
       { sex: 'F', birthYear: '1800', deathYear: 2 },
-    ])).toThrow(/elemen\[1\]\.birthYear harus number atau null/);
+    ])).toThrow(/element\[1\]\.birthYear must be a number or null/);
   });
 
-  it('multi abad ascending dan deterministik terhadap urutan input', () => {
+  it('multiple centuries ascending and deterministic with respect to input order', () => {
     const ordered = [
       ...sameSex(10, 'F', 1750, 1810),
       ...sameSex(10, 'F', 1850, 1910),
@@ -176,7 +176,7 @@ describe('computeAvgLifespanBySexCentury', () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(reversed));
   });
 
-  it('input kosong tetap payload utuh tanpa throw', () => {
+  it('empty input keeps the payload intact without throw', () => {
     const payload = computeAvgLifespanBySexCentury([]);
     expect(payload).toEqual({
       sexes: ['F', 'M'],

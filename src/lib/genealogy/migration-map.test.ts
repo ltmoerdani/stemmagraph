@@ -8,43 +8,43 @@ import {
 } from './migration-map'
 
 describe('mapLegacyGender', () => {
-  it('memetakan male ke M', () => {
+  it('maps male to M', () => {
     expect(mapLegacyGender('male')).toBe('M')
   })
 
-  it('memetakan FEMALE ke F case insensitive', () => {
+  it('maps FEMALE to F case-insensitively', () => {
     expect(mapLegacyGender('FEMALE')).toBe('F')
   })
 
-  it('memetakan other ke X', () => {
+  it('maps other to X', () => {
     expect(mapLegacyGender('other')).toBe('X')
   })
 
-  it('menerima singkatan m dan f', () => {
+  it('accepts the abbreviations m and f', () => {
     expect(mapLegacyGender('m')).toBe('M')
     expect(mapLegacyGender('f')).toBe('F')
   })
 
-  it('memetakan input tak dikenal ke U', () => {
+  it('maps unknown input to U', () => {
     expect(mapLegacyGender('misterius')).toBe('U')
   })
 
-  it('memetakan null dan non-string ke U', () => {
+  it('maps null and non-string to U', () => {
     expect(mapLegacyGender(null)).toBe('U')
     expect(mapLegacyGender(42)).toBe('U')
   })
 })
 
 describe('birthDateToJson', () => {
-  it('mem-parse tahun tunggal ke exact', () => {
+  it('parses a single year to exact', () => {
     expect(birthDateToJson('1920')).toEqual({ modifier: 'exact', year: 1920, quality: null })
   })
 
-  it('mem-parse ABT 1850 ke about', () => {
+  it('parses ABT 1850 to about', () => {
     expect(birthDateToJson('ABT 1850')).toEqual({ modifier: 'about', year: 1850, quality: null })
   })
 
-  it('mem-parse FROM 1900 TO 1910 ke periode from-to', () => {
+  it('parses FROM 1900 TO 1910 to a from-to period', () => {
     expect(birthDateToJson('FROM 1900 TO 1910')).toEqual({
       modifier: 'from',
       year: 1900,
@@ -53,13 +53,13 @@ describe('birthDateToJson', () => {
     })
   })
 
-  it('roundTrip FROM-TO menghasilkan struktur setara', () => {
+  it('roundTrip FROM-TO yields an equivalent structure', () => {
     const pertama = birthDateToJson('FROM 1900 TO 1910')
     const kedua = roundTrip('FROM 1900 TO 1910')
     expect(pertama).toEqual(kedua)
   })
 
-  it('menyimpan phrase utuh saat parse gagal, tanpa year', () => {
+  it('stores the whole phrase when parsing fails, with no year', () => {
     expect(birthDateToJson('sometime in June')).toEqual({
       modifier: 'exact',
       phrase: 'sometime in June',
@@ -67,7 +67,7 @@ describe('birthDateToJson', () => {
     })
   })
 
-  it('mengembalikan null untuk input kosong dan non-string', () => {
+  it('returns null for empty and non-string input', () => {
     expect(birthDateToJson(null)).toBeNull()
     expect(birthDateToJson('')).toBeNull()
     expect(birthDateToJson(1900)).toBeNull()
@@ -75,11 +75,11 @@ describe('birthDateToJson', () => {
 })
 
 describe('deathDateToJson', () => {
-  it('mem-parse BEFORE 1950 ke to', () => {
+  it('parses BEFORE 1950 to to', () => {
     expect(deathDateToJson('BEFORE 1950')).toEqual({ modifier: 'to', year: 1950, quality: null })
   })
 
-  it('menyimpan phrase kematian di struktur', () => {
+  it('stores the death phrase in the structure', () => {
     const hasil = deathDateToJson('died in the winter')
     expect(hasil?.phrase).toBe('died in the winter')
     expect(hasil?.modifier).toBe('exact')
@@ -87,7 +87,7 @@ describe('deathDateToJson', () => {
 })
 
 describe('migrateMemberDates dedup safety', () => {
-  it('dua person beda id menghasilkan hasil saling independen', () => {
+  it('two persons with different ids yield mutually independent results', () => {
     const a = migrateMemberDates({ id: 'p1', birthDate: 'ABT 1850', deathDate: '1901' })
     const b = migrateMemberDates({ id: 'p2', birthDate: 'FROM 1900 TO 1910', deathDate: null })
 
@@ -100,7 +100,7 @@ describe('migrateMemberDates dedup safety', () => {
     expect(b.deathDateGed).toBeNull()
   })
 
-  it('hasil antar person tidak berbagi referensi objek', () => {
+  it('results across persons do not share object references', () => {
     const a = migrateMemberDates({ id: 'p1', birthDate: 'ABT 1850' })
     const b = migrateMemberDates({ id: 'p2', birthDate: 'ABT 1850' })
 

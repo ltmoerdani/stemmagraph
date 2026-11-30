@@ -1,9 +1,8 @@
--- Tabel join LifeEventCitation (v380, ADR 0011 decision 4, fase
--- dual-read): satu baris adalah satu rujukan citation pada satu life
--- event, dengan order untuk urutan baca. Additive only: tidak ada
--- kolom atau tabel lama yang diubah atau dihapus. Kolom citationId
--- tunggal di LifeEvent DIPERTAHANKAN apa adanya sampai cutover
--- (AC6 v380, di luar goal ini).
+-- LifeEventCitation join table (v380, ADR 0011 decision 4, dual-read
+-- phase): one row is one citation reference on one life event, with an
+-- order to preserve reference read order. Additive only: no existing
+-- column or table is changed or dropped. The single citationId column
+-- on LifeEvent is KEPT as is until cutover (AC6 v380, out of scope here).
 
 -- CreateTable
 CREATE TABLE "LifeEventCitation" (

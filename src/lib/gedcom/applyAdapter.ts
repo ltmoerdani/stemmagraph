@@ -1,23 +1,23 @@
-// Adapter Prisma transaksional untuk applyImportPlan (v418 AC2).
+// Transactional Prisma adapter for applyImportPlan (v418 AC2).
 //
-// Modul wiring: menghubungkan antarmuka murni ImportApplyIO
-// (src/lib/gedcom/applyImportPlan.ts) ke database lewat Prisma
-// TransactionClient. Setiap instance terikat pada satu transaksi dan
-// satu pohon: applyImportPlan menerima io ini sehingga seluruh penulisan
-// member + relasi terjadi ATOMIK: error apapun yang lolos dari adapter
-// membuat prisma.$transaction mengembalikan (rollback) semuanya.
+// Wiring module: connects the pure ImportApplyIO interface
+// (src/lib/gedcom/applyImportPlan.ts) to the database through Prisma
+// TransactionClient. Each instance is bound to one transaction and one
+// tree: applyImportPlan receives this io so that every member + relation
+// write happens ATOMICALLY: any error escaping the adapter makes
+// prisma.$transaction revert (roll back) all of it.
 //
-// KEPUTUSAN PM kolom NOT NULL (prisma/schema.prisma model FamilyMember:
-// name String NOT NULL, birthDate String NOT NULL):
-//   - name undefined  → fallback '(tanpa nama)'
-//   - birthDate undefined → string kosong ''
+// PM DECISION on the NOT NULL columns (prisma/schema.prisma model
+// FamilyMember: name String NOT NULL, birthDate String NOT NULL):
+//   - name undefined  → fallback literal '(tanpa nama)' (persisted, must not change)
+//   - birthDate undefined → empty string ''
 //
-// KEPUTUSAN v466 kolom associations (prisma/schema.prisma model
-// FamilyMember: associations Json?, NULL = tanpa asosiasi):
-//   - associations undefined: kolom NULL (INDI tanpa ASSO sah).
-//   - associations array: ditulis verbatim (ParsedAssociation hasil
-//     capture import: xref null untuk @VOID@, role verbatim
-//     case-sensitive, phrase bila ada). Pola cast dari
+// v466 DECISION on the associations column (prisma/schema.prisma model
+// FamilyMember: associations Json?, NULL = no associations):
+//   - associations undefined: NULL column (INDI without a valid ASSO).
+//   - associations array: written verbatim (ParsedAssociation from the
+//     import capture: xref null for @VOID@, verbatim case-sensitive
+//     role, phrase when present). Cast pattern from
 //     src/lib/adapters/prisma.adapter.ts (as never).
 
 import type { Prisma } from '../../../generated/prisma/client';
@@ -27,9 +27,9 @@ import type {
 } from './applyImportPlan';
 
 /**
- * Membangun sepasang callback tulis terikat transaksi (io) yang
- * dipakai applyImportPlan. tx dipakai untuk semua penulisan supaya
- * seluruh import berada dalam satu transaksi database.
+ * Builds a pair of transaction-bound write callbacks (io) used by
+ * applyImportPlan. tx is used for every write so that the whole import
+ * stays inside a single database transaction.
  */
 export function createPrismaApplyAdapter(
   tx: Prisma.TransactionClient,
@@ -43,15 +43,15 @@ export function createPrismaApplyAdapter(
           treeId,
           name: input.name ?? '(tanpa nama)',
           gender: input.gender,
-          // v262 SEX verbatim dari plan; undefined tetap NULL.
+          // v262 SEX verbatim from the plan; undefined stays NULL.
           sexGed: input.sexGed ?? null,
           birthDate: input.birthDate ?? '',
           deathDate: input.deathDate ?? null,
           birthPlace: input.birthPlace ?? null,
           privacyStatus: input.privacyStatus ?? 'private',
-          // GOAL v423 AC2 RESN verbatim (ADR 0014): undefined tetap NULL.
+          // GOAL v423 AC2 RESN verbatim (ADR 0014): undefined stays NULL.
           resnVerbatim: input.resnVerbatim ?? null,
-          // v466 ASSO wiring: verbatim dari plan, undefined tetap NULL.
+          // v466 ASSO wiring: verbatim from the plan, undefined stays NULL.
           associations: input.associations as never,
         },
       });

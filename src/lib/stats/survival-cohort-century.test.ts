@@ -7,11 +7,11 @@ function member(birthDate: string, deathDate: string | null): SurvivalCohortMemb
 }
 
 describe('computeSurvivalCohortCentury', () => {
-  it('kasus 1: input kosong menghasilkan array kosong', () => {
+  it('case 1: empty input yields an empty array', () => {
     expect(computeSurvivalCohortCentury([])).toEqual([])
   })
 
-  it('kasus 2: satu kohort tunggal 1800s dengan campuran meninggal dan hidup', () => {
+  it('case 2: a single 1800s cohort mixing deceased and living', () => {
     const members = [
       member('1850-05-10', '1880-05-10'), // umur 30
       member('1855-01-01', '1900-06-01'), // umur 45
@@ -27,7 +27,7 @@ describe('computeSurvivalCohortCentury', () => {
     expect(result[0].survivorsAtAges[4]).toEqual({ age: 40, aliveCount: 2, survivalFraction: 0.67 })
   })
 
-  it('kasus 3: dua kohort abad beda tetap ASC meski input terbalik', () => {
+  it('case 3: two cohorts from different centuries stay ASC despite reversed input', () => {
     const members = [
       member('1820-06-15', '1850-06-15'), // 1800s, umur 30
       member('1750-01-01', '1800-01-01'), // 1700s, umur 50
@@ -40,7 +40,7 @@ describe('computeSurvivalCohortCentury', () => {
     expect(result[1].survivorsAtAges.map(p => p.age)).toEqual([0, 10, 20, 30])
   })
 
-  it('kasus 4: boundary abad 1899 vs 1900 vs 2000', () => {
+  it('case 4: century boundary 1899 vs 1900 vs 2000', () => {
     const members = [
       member('1899-12-31', null),
       member('1900-01-01', null),
@@ -54,9 +54,9 @@ describe('computeSurvivalCohortCentury', () => {
     }
   })
 
-  it('kasus 5: kematian sebelum birthDate dibuang dari kohort', () => {
+  it('case 5: deaths before birthDate discarded from the cohort', () => {
     const members = [
-      member('1900-05-05', '1899-01-01'), // dibuang
+      member('1900-05-05', '1899-01-01'), // discarded
       member('1901-01-01', null),
     ]
     const result = computeSurvivalCohortCentury(members)
@@ -66,7 +66,7 @@ describe('computeSurvivalCohortCentury', () => {
     expect(result[0].survivorsAtAges[0]).toEqual({ age: 0, aliveCount: 1, survivalFraction: 1 })
   })
 
-  it('kasus 6: format salah dilempar Error tanpa silent-filter', () => {
+  it('case 6: a wrong format throws an Error without silent filtering', () => {
     expect(() => computeSurvivalCohortCentury([member('1900/01/01', null)])).toThrowError(
       /Invalid birthDate format/,
     )
@@ -78,7 +78,7 @@ describe('computeSurvivalCohortCentury', () => {
     )
   })
 
-  it('kasus 7: 2000-02-29 kabisat sah', () => {
+  it('case 7: 2000-02-29 leap day valid', () => {
     const result = computeSurvivalCohortCentury([member('2000-02-29', null)])
     expect(result).toHaveLength(1)
     expect(result[0].century).toBe('2000s')
@@ -86,13 +86,13 @@ describe('computeSurvivalCohortCentury', () => {
     expect(result[0].survivorsAtAges[0]).toEqual({ age: 0, aliveCount: 1, survivalFraction: 1 })
   })
 
-  it('kasus 8: 1900-02-29 dilempar Error, bukan kabisat', () => {
+  it('case 8: 1900-02-29 throws an Error, not a leap year', () => {
     expect(() => computeSurvivalCohortCentury([member('1900-02-29', null)])).toThrowError(
       /Invalid calendar birthDate/,
     )
   })
 
-  it('kasus 9: hidup dihitung selamat di semua titik grid (censored right)', () => {
+  it('case 9: living members counted as surviving at every grid point (right censored)', () => {
     const members = [
       member('1800-01-01', '1890-01-01'), // umur 90, memperpanjang grid
       member('1805-06-01', null), // hidup
@@ -110,10 +110,10 @@ describe('computeSurvivalCohortCentury', () => {
     }
   })
 
-  it('kasus 10: anniversary boundary, belum ulang tahun tidak naik', () => {
+  it('case 10: anniversary boundary, a birthday not yet reached does not advance', () => {
     const members = [
-      member('1850-06-15', '1860-06-14'), // 9, belum ulang tahun ke-10
-      member('1851-03-01', '1861-03-01'), // 10, tepat ulang tahun ke-10
+      member('1850-06-15', '1860-06-14'), // 9, the 10th birthday not yet reached
+      member('1851-03-01', '1861-03-01'), // 10, exactly on the 10th birthday
     ]
     const result = computeSurvivalCohortCentury(members)
     expect(result).toHaveLength(1)
@@ -121,7 +121,7 @@ describe('computeSurvivalCohortCentury', () => {
     expect(result[0].survivorsAtAges[1]).toEqual({ age: 10, aliveCount: 1, survivalFraction: 0.5 })
   })
 
-  it('kasus 11: grid umur ASC kelipatan 10 sampai maksimum kohort', () => {
+  it('case 11: age grid ASC in steps of 10 up to the cohort maximum', () => {
     const members = [
       member('1800-01-01', '1823-01-01'), // 23
       member('1801-01-01', '1848-02-01'), // 47
@@ -137,7 +137,7 @@ describe('computeSurvivalCohortCentury', () => {
     expect(result[0].survivorsAtAges.map(p => p.aliveCount)).toEqual([3, 3, 3, 2, 2, 1, 1, 1, 1])
   })
 
-  it('kasus 12: urutan input acak menghasilkan output identik', () => {
+  it('case 12: shuffled input order yields identical output', () => {
     const members = [
       member('1890-04-04', '1950-04-04'),
       member('1920-08-09', '2001-08-09'),
@@ -155,7 +155,7 @@ describe('computeSurvivalCohortCentury', () => {
     expect(computeSurvivalCohortCentury(shuffled)).toEqual(computeSurvivalCohortCentury(members))
   })
 
-  it('kasus 13: survivalFraction dibulatkan 2 desimal', () => {
+  it('case 13: survivalFraction rounded to 2 decimals', () => {
     const members = [
       member('1800-01-01', '1815-01-01'), // 15
       member('1800-01-01', '1845-06-01'), // 45
@@ -168,10 +168,10 @@ describe('computeSurvivalCohortCentury', () => {
     expect(result[0].survivorsAtAges[5]).toEqual({ age: 50, aliveCount: 1, survivalFraction: 0.33 })
   })
 
-  it('kasus 14: kohort kosong nihil di output', () => {
-    // Seluruh anggota terbuang sehingga tak ada kohort tersisa.
+  it('case 14: an empty cohort is absent from the output', () => {
+    // Every member was discarded so no cohort remains.
     expect(computeSurvivalCohortCentury([member('1900-05-05', '1899-01-01')])).toEqual([])
-    // Abad tanpa anggota tidak muncul di antara dua kohort yang ada.
+    // A century without members does not appear between the two existing cohorts.
     const result = computeSurvivalCohortCentury([
       member('1850-01-01', '1860-01-01'),
       member('2050-01-01', null),
@@ -180,7 +180,7 @@ describe('computeSurvivalCohortCentury', () => {
     expect(result.map(c => c.century)).not.toContain('1900s')
   })
 
-  it('kasus 15: kematian tepat hari lahir tetap masuk, umur 0, grid satu titik', () => {
+  it('case 15: a death exactly on the birth day still counts, age 0, grid of one point', () => {
     const result = computeSurvivalCohortCentury([member('1900-05-05', '1900-05-05')])
     expect(result).toHaveLength(1)
     expect(result[0].century).toBe('1900s')

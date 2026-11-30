@@ -1,11 +1,11 @@
 /**
- * Pure helpers untuk penamaan file backup dan perencanaan retensi.
- * Tanpa I/O, tanpa import, mudah diuji.
+ * Pure helpers for backup file naming and retention planning.
+ * No I/O, no imports, easy to test.
  */
 
 /**
- * Nama file backup deterministik dari sebuah Date.
- * Format: stemmagraph-backup-YYYYMMDDTHHMMSSZ.db (UTC, dua digit per komponen).
+ * Deterministic backup file name from a Date.
+ * Format: stemmagraph-backup-YYYYMMDDTHHMMSSZ.db (UTC, two digits per component).
  */
 export function backupFileNameFor(now: Date): string {
   const pad2 = (n: number): string => String(n).padStart(2, "0");
@@ -19,9 +19,9 @@ export function backupFileNameFor(now: Date): string {
 }
 
 /**
- * Kembalikan daftar file yang harus dihapus agar tersisa `keep` file terbaru.
- * Nama backup memuat timestamp sehingga urut nama sama dengan urut waktu.
- * Tertua dulu di depan.
+ * Return the list of files that must be deleted so that the `keep` newest
+ * files remain. Backup names embed a timestamp, so name order matches time
+ * order. Oldest first.
  */
 export function planRetention(files: string[], keep: number): string[] {
   const safeKeep = Math.max(0, keep);

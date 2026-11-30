@@ -55,21 +55,21 @@ export interface ImportedIndividual {
   deathPlace: string | undefined
   /** RESN payload verbatim (mapping is the consumer's job, not this parser), or undefined when absent. */
   resn?: string | undefined
-  /** NO assertions hasil parseNoLines (payload mentah diteruskan, tanpa normalisasi), kosong bila record nihil NO. */
+  /** NO assertions from parseNoLines (raw payload passed through, no normalization), empty when the record has no NO. */
   noAssertions?: ParsedNoAssertion[]
-  /** Sitasi SOUR event-level verbatim (BIRT/DEAT), tanpa normalisasi payload; kosong bila event nihil SOUR. */
+  /** Event-level SOUR citations verbatim (BIRT/DEAT), no payload normalization; empty when the event has no SOUR. */
   citations?: ParsedCitation[]
-  /** Relasi anak-orang tua FAMC, satu entri per FAMC berpointer, urut dokumen; kosong bila record nihil FAMC. */
+  /** Child-parent FAMC relations, one entry per pointered FAMC, in document order; empty when the record has no FAMC. */
   famcStat?: ImportedFamcStat[]
-  /** Asosiasi ASSO level record (v405), urut dokumen; kosong bila record nihil ASSO ber-ROLE. */
+  /** Record-level ASSO associations (v405), in document order; empty when the record has no ASSO with ROLE. */
   associations?: ParsedAssociation[]
 }
 
-/** Satu relasi FAMC: pointer FAM tanpa @, plus hasil urai STAT lewat parseFamcStat. */
+/** One FAMC relation: FAM pointer without @, plus the STAT parse result via parseFamcStat. */
 export interface ImportedFamcStat {
-  /** Pointer FAMC verbatim tanpa tanda @ (mis. '@F1@' menjadi 'F1'). */
+  /** FAMC pointer verbatim without the @ signs (e.g. '@F1@' becomes 'F1'). */
   fam: string
-  /** Hasil parseFamcStat: nilai enum atau nihil, plus warning. */
+  /** parseFamcStat result: the enum value or nil, plus warnings. */
   stat: FamcStatResult
 }
 
@@ -89,14 +89,14 @@ function payloadOf(struct: GEDCStruct | undefined): string | undefined {
 
 /**
  * Event date of a BIRT/DEAT structure (v459b): through parseEventDateExt
- * (never throws), menangkap periode FROM/TO, phrase INT, dan kalender.
- * Substructure TIME pada DatePeriod ditolak fail-closed sesuai spec
- * type-Date: hasil dateOf menjadi undefined plus log, tanpa crash,
- * tanpa menyimpan bentuk ilegal.
+ * (never throws), capturing FROM/TO periods, INT phrases, and calendars.
+ * A TIME sub-structure on DatePeriod is rejected fail-closed per the
+ * type-Date spec: the dateOf result becomes undefined plus a log, no crash,
+ * and no illegal shape is stored.
  */
-// v465-C2: substructure PHRASE di bawah DATE (bentuk kanonik v7, payload
-// DATE boleh kosong) dijembatani ke konvensi INT inline v459b agar isi
-// phrase verbatim lolos jalur raw exporter.
+// v465-C2: the PHRASE substructure under DATE (v7 canonical shape, payload
+// DATE may be empty) is bridged to the v459b inline INT convention so the phrase
+// content passes the raw exporter path verbatim.
 function dateOf(event: GEDCStruct | undefined): ParsedEventDateExt | undefined {
   const dateStruct = subWithTag(event, 'DATE')
   const phraseSub = dateStruct === undefined ? undefined : dateStruct.sub.find((s) => s.tag === 'PHRASE')
@@ -231,15 +231,15 @@ export function importIndividuals(
       noAssertions: noAssertionsOf(record),
       citations: [...citationsOf(birt), ...citationsOf(deat)],
     }
-    // v159-iii-a: famcStat opsional, hanya hadir bila INDI punya FAMC
-    // berpointer, supaya bentuk output untuk INDI tanpa FAMC byte-shape
-    // identik dengan perilaku lama (kontrak deep-equality test existing).
+    // v159-iii-a: famcStat is optional and only present when the INDI has a
+    // pointered FAMC, so the output shape for an INDI without FAMC stays
+    // byte-shape identical to the old behaviour (existing deep-equality test contract).
     const famcStat = famcStatsOf(record)
     if (famcStat.length > 0) {
       entry.famcStat = famcStat
     }
-    // v405: associations opsional, hanya hadir bila INDI punya ASSO
-    // ber-ROLE; INDI tanpa ASSO tidak mengubah bentuk output sama sekali.
+    // v405: associations is optional and only present when the INDI has an
+    // ASSO with ROLE; an INDI without ASSO does not change the output shape at all.
     const associations = associationsOf(record, logger)
     if (associations.length > 0) {
       entry.associations = associations

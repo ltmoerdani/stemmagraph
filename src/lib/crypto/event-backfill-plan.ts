@@ -3,12 +3,12 @@ import {
   encryptEventPayloadV2,
 } from './event-payload-cipher';
 
-// Perencana backfill payload event: modul PURE, tanpa fs, tanpa env, tanpa
-// prisma, tanpa IO. Fungsi hanya menghitung daftar operasi, eksekusinya
-// ada di lapisan lain. Tidak ada efek samping dan tidak ada pencatatan
-// materi kunci di mana pun.
+// Event payload backfill planner: a PURE module, no fs, no env, no
+// prisma, no IO. Functions only compute the list of operations; execution
+// lives in another layer. There are no side effects and no key material is
+// recorded anywhere.
 
-// Satu baris data event yang akan dievaluasi untuk backfill.
+// One event data row to be evaluated for backfill.
 export type BackfillRow = {
   id: string;
   memberId: string;
@@ -16,11 +16,11 @@ export type BackfillRow = {
   stored: string;
 };
 
-// Resolver DEK per keyId, null berarti kunci tidak tersedia saat ini.
+// DEK resolver per keyId; null means the key is not available right now.
 export type DekResolver = (keyId: string) => Buffer | null;
 
-// Operasi hasil perencanaan: encrypt untuk baris yang naik kelas ke v2,
-// error untuk baris bermasalah. Baris v2 yang sehat tidak menghasilkan op.
+// Planned operations: encrypt for rows being upgraded to v2, error for
+// problematic rows. Healthy v2 rows produce no op.
 export type BackfillOp =
   | {
       kind: 'encrypt';
@@ -35,24 +35,24 @@ export type BackfillOp =
       reason: 'dek_missing' | 'legacy_invalid_json' | 'envelope_corrupt';
     };
 
-// Susun rencana backfill untuk satu batch baris. Aturan per baris:
-// - stored tanpa prefix v1:/v2: adalah legacy JSON, payload diparse lalu
-//   dienkripsi ulang ke v2. JSON rusak menjadi error legacy_invalid_json.
-// - stored berawalan v2: sudah terproses, dilewati total tanpa op apa pun,
-//   sekaligus penanda idempoten tanpa kolom status.
-// - stored berawalan v1: didekripsi tanpa AAD lalu dienkripsi ulang ke v2
-//   dengan AAD binding keyId dan memberId.
-// - DEK tidak ditemukan menjadi error dek_missing.
-// - Kegagalan dekripsi envelope menjadi error envelope_corrupt tanpa crash.
-// Urutan output mengikuti urutan input, dipetakan 1:1 per baris bermasalah.
+// Build the backfill plan for one batch of rows. Rules per row:
+// - stored without a v1:/v2: prefix: it is legacy JSON, the payload is parsed
+//   then re-encrypted to v2. Corrupt JSON becomes a legacy_invalid_json error.
+// - stored with a v2: prefix: already processed, skipped entirely with no op,
+//   which also acts as the idempotence marker without a status column.
+// - stored with a v1: prefix: decrypted without AAD then re-encrypted to v2
+//   with AAD binding of keyId and memberId.
+// - A missing DEK becomes a dek_missing error.
+// - Envelope decryption failure becomes an envelope_corrupt error without crashing.
+// The output order follows the input order, mapped 1:1 per problematic row.
 export function planBackfillBatch(
   rows: BackfillRow[],
   resolveDek: DekResolver,
 ): BackfillOp[] {
   const ops: BackfillOp[] = [];
   for (const row of rows) {
-    // Baris v2 sudah diproses sebelumnya, lewati total, bahkan tidak
-    // memanggil resolver supaya batch idempoten dan murah dijalankan ulang.
+    // A v2 row was processed before: skip it entirely, not even calling the
+    // resolver, so the batch is idempotent and cheap to re-run.
     if (row.stored.startsWith('v2:')) {
       continue;
     }
@@ -64,8 +64,8 @@ export function planBackfillBatch(
     }
 
     if (!row.stored.startsWith('v1:')) {
-      // Jalur legacy: JSON polos tanpa prefix. Parse di sini supaya kegagalan
-      // parse tidak pernah melempar keluar dari perencana.
+      // Legacy path: plain JSON with no prefix. Parse here so a parse failure
+      // never throws out of the planner.
       try {
         const payload = JSON.parse(row.stored) as unknown;
         ops.push({
@@ -90,10 +90,10 @@ export function planBackfillBatch(
       continue;
     }
 
-    // Jalur v1: dekripsi envelope tanpa AAD lalu naik kelas ke v2. Kegagalan
-    // integritas atau format ditangkap sebagai envelope_corrupt, termasuk
-    // plaintext dalam envelope yang bukan JSON valid, tanpa membocorkan
-    // materi kunci karena hanya kode alasan yang dilaporkan.
+    // v1 path: decrypt the envelope without AAD then upgrade to v2. Integrity
+    // or format failures are caught as envelope_corrupt, including a plaintext
+    // inside the envelope that is not valid JSON, without leaking key material
+    // because only the reason code is reported.
     try {
       const { payload } = decryptEventPayload(dek, row.keyId, row.stored);
       ops.push({
@@ -109,8 +109,8 @@ export function planBackfillBatch(
         ),
       });
     } catch {
-      // Semua kegagalan di jalur v1 dipetakan ke envelope_corrupt: tag GCM
-      // tidak cocok, format rusak, maupun plaintext yang bukan JSON valid.
+      // Every failure on the v1 path maps to envelope_corrupt: a GCM tag
+      // mismatch, a corrupt format, or a plaintext that is not valid JSON.
       ops.push({ kind: 'error', rowId: row.id, reason: 'envelope_corrupt' });
     }
   }

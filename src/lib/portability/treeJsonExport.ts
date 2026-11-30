@@ -1,5 +1,5 @@
 // Portability JSON export for Stemmagraph (VISION 2.8 Portability
-// Dashboard fase 1, v402).
+// Dashboard phase 1, v402).
 //
 // Pure, deterministic, zero dependencies: no I/O, no clock reads, no
 // store access. The export time is an explicit parameter so two calls
@@ -22,7 +22,7 @@ import {
   evaluateMemberPrivacy,
 } from '../privacy/exportPrivacyGate'
 
-/** Schema version locked for the fase 1 contract. */
+/** Schema version locked for the phase 1 contract. */
 export const TREE_JSON_EXPORT_SCHEMA_VERSION = 'stemmagraph-tree-export/1'
 
 /** NAME marker substituted for redacted living members (GEDCOM parity). */

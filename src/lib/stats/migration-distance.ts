@@ -1,28 +1,29 @@
 /**
- * Migration distance distribution (v319 fase i): modul PURE untuk
- * distribusi jarak migrasi lintas generasi, pilar 2 VISION-stemmagraph.
- * Jangkar: wt_statistic.php baris 638 getMigrationDistanceDistribution
- * delegasi ke PlaceDispersionRepository::getMigrationDistanceDistribution.
- * Tanpa import server/, tanpa prisma, tanpa fetch: murni transformasi
- * array pasangan koordinat menjadi distribusi band.
+ * Migration distance distribution (v319 phase i): pure module for the
+ * cross-generation migration distance distribution, pillar 2 of
+ * VISION-stemmagraph. Anchor: wt_statistic.php line 638
+ * getMigrationDistanceDistribution delegating to
+ * PlaceDispersionRepository::getMigrationDistanceDistribution. No server/
+ * imports, no prisma, no fetch: a pure transformation of a coordinate pair
+ * array into a band distribution.
  *
- * RUMUS: haversine dengan radius bumi R = 6371 km, hasil dibulatkan
- * ke integer km terdekat (Math.round). Guard antimeridian otomatis
- * dari rumus haversine, tanpa penanganan khusus tambahan.
+ * FORMULA: haversine with earth radius R = 6371 km, the result rounded to the
+ * nearest integer km (Math.round). The antimeridian guard comes for free from
+ * the haversine formula, with no extra special handling.
  *
- * Dua lapis pemeriksaan, dipisah tegas (pola v308/v318):
- *   - Parser strict LEMPAR Error dengan nama field dan indeks elemen
- *     untuk bentuk payload salah (bukan objek, field hilang, tipe
- *     bukan number). DILARANG silent-filter di level parser.
- *   - Nilai di luar domain geografis (lat di luar [-90, 90], lon di
- *     luar [-180, 180], atau NaN/Infinity) adalah data invalid sah:
- *     di-skip dari distribusi dan dihitung invalidPairs.
+ * Two layers of checking, kept strictly separate (pattern v308/v318):
+ *   - The strict parser THROWS an Error with the field name and element index
+ *   for a malformed payload (not an object, missing field, type not number).
+ *   Silent filtering at the parser level is FORBIDDEN.
+ *   - Values outside the geographic domain (lat outside [-90, 90], lon
+ *   outside [-180, 180], or NaN/Infinity) are legitimately invalid data:
+ *   skipped from the distribution and counted in invalidPairs.
  *
- * Semantik output: array kosong tetap mengembalikan keenam band
- * berhitungan 0 (histogram, bukan scalar null), tanpa throw.
+ * Output semantics: an empty array still returns all six bands with count 0
+ * (a histogram, not a scalar null), without throwing.
  */
 
-/** Satu pasangan titik lokasi origin dan destinasi dalam derajat. */
+/** One pair of origin and destination location points in degrees. */
 export interface MigrationDistancePair {
   originLat: number
   originLon: number
@@ -30,7 +31,7 @@ export interface MigrationDistancePair {
   destLon: number
 }
 
-/** Kunci band urut sesuai kontrak; bentuk output stabil. */
+/** Band keys ordered per the contract; stable output shape. */
 export const MIGRATION_DISTANCE_BANDS = [
   '0',
   '1-50',
@@ -50,7 +51,7 @@ export interface MigrationDistanceResult {
   invalidPairs: number
 }
 
-/** Radius bumi kontrak, dalam km. */
+/** Contract earth radius, in km. */
 const EARTH_RADIUS_KM = 6371
 
 function emptyDistribution(): MigrationDistanceDistribution {
@@ -64,7 +65,7 @@ function emptyDistribution(): MigrationDistanceDistribution {
   }
 }
 
-/** Haversine km, dua titik derajat, hasil bulat integer terdekat. */
+/** Haversine km for two points in degrees, rounded to the nearest integer. */
 export function haversineKmRounded(
   originLat: number,
   originLon: number,
@@ -83,7 +84,7 @@ export function haversineKmRounded(
   return Math.round(EARTH_RADIUS_KM * c)
 }
 
-/** Band untuk jarak km bulat; batas inklusif kiri eksklusif kanan. */
+/** Band for an integer km distance; left bound inclusive, right bound exclusive. */
 function bandForKm(km: number): MigrationDistanceBand {
   if (km <= 0) return '0'
   if (km <= 50) return '1-50'
@@ -93,7 +94,7 @@ function bandForKm(km: number): MigrationDistanceBand {
   return '1000+'
 }
 
-/** Domain geografis sah; NaN/Infinity otomatis gugur di sini. */
+/** Valid geographic domain; NaN/Infinity automatically fails here. */
 function isFiniteCoordinate(lat: number, lon: number): boolean {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false
   if (lat < -90 || lat > 90) return false
@@ -102,9 +103,10 @@ function isFiniteCoordinate(lat: number, lon: number): boolean {
 }
 
 /**
- * Distribusi jarak migrasi dari pasangan koordinat tervalidasi parser.
- * Pasangan invalid domain dihitung invalidPairs, tidak masuk bands.
- * Deterministik: iterasi berurutan indeks, tanpa sort maupun paralel.
+ * Migration distance distribution from coordinate pairs already validated by
+ * the parser. Domain-invalid pairs are counted in invalidPairs, they do not
+ * enter bands. Deterministic: iteration by index order, with no sort and no
+ * parallelism.
  */
 export function computeMigrationDistanceDistribution(
   pairs: MigrationDistancePair[],
@@ -127,19 +129,19 @@ export function computeMigrationDistanceDistribution(
   return { bands, validPairs, invalidPairs }
 }
 
-/** Validasi satu pasangan; lempar Error dengan indeks dan field. */
+/** Validate one pair; throw an Error with the index and field. */
 function assertPair(raw: unknown, index: number): MigrationDistancePair {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`migration distance pair[${index}]: bukan objek`)
+    throw new Error(`migration distance pair[${index}]: not an object`)
   }
   const record = raw as Record<string, unknown>
   const fields = ['originLat', 'originLon', 'destLat', 'destLon'] as const
   for (const field of fields) {
     if (!(field in record)) {
-      throw new Error(`migration distance pair[${index}].${field}: hilang`)
+      throw new Error(`migration distance pair[${index}].${field}: missing`)
     }
     if (typeof record[field] !== 'number') {
-      throw new Error(`migration distance pair[${index}].${field}: bukan number`)
+      throw new Error(`migration distance pair[${index}].${field}: not a number`)
     }
   }
   return {
@@ -151,14 +153,14 @@ function assertPair(raw: unknown, index: number): MigrationDistancePair {
 }
 
 /**
- * Parser strict payload pasangan lokasi (pola v308/v318). Lempar
- * Error pada bentuk salah dengan indeks dan nama field; TANPA
- * silent-filter. Nilai di luar domain diteruskan: penilaian
- * invalid dilakukan di lapis komputasi, bukan parser.
+ * Strict parser for the location pair payload (pattern v308/v318). Throws an
+ * Error on a malformed shape with the index and field name; WITHOUT a silent
+ * filter. Out-of-domain values are passed through: the invalid judgement
+ * happens in the compute layer, not the parser.
  */
 export function parseMigrationDistancePairs(raw: unknown): MigrationDistancePair[] {
   if (!Array.isArray(raw)) {
-    throw new Error('migration distance pairs: payload bukan array')
+    throw new Error('migration distance pairs: payload is not an array')
   }
   return raw.map((item, index) => assertPair(item, index))
 }

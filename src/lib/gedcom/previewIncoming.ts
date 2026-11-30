@@ -1,13 +1,13 @@
 /**
- * v417 fase 1: pengubah teks GEDCOM jadi daftar IncomingRecord untuk
- * buildMergePlan di jalur preview dry-run.
+ * v417 phase 1: turns GEDCOM text into a list of IncomingRecord for
+ * buildMergePlan on the preview dry-run path.
  *
- * Teks dipilah per record level 0 dengan tumpukan sub-baris per record;
- * identitas durable (UID, EXID+TYPE, REFN) diekstrak lewat
- * extractDurableIdentity agar preview match candidate memakai jalur
- * pencocokan yang sama dengan apply v418 nanti.
+ * The text is split per level 0 record with a sub-line stack per record;
+ * the durable identity (UID, EXID+TYPE, REFN) is extracted through
+ * extractDurableIdentity so preview match candidates use
+ * the same matching as apply v418 later.
  *
- * Modul PURE: tanpa DB, tanpa server, tanpa filesystem, tidak melempar.
+ * PURE module: no DB, no server, no filesystem, never throws.
  */
 import type { IncomingRecord } from './importMergePlan';
 import { extractDurableIdentity } from './importMergePlan';
@@ -15,11 +15,11 @@ import { extractDurableIdentity } from './importMergePlan';
 interface RawRecord {
   source: 'INDI' | 'FAM';
   xref: string;
-  /** Baris level >= 1 milik record ini, verbatim (dipakai durable identity). */
+  /** Level >= 1 lines belonging to this record, verbatim (used for durable identity). */
   lines: string[];
 }
 
-/** LEVEL [XREF] TAG [payload]; ambil level, xref, tag, dan sisa payload. */
+/** LEVEL [XREF] TAG [payload]; takes level, xref, tag, and the remaining payload. */
 const LINE_RE = /^\s*(\d+)\s+(?:@([^@]+)@\s+)?([A-Za-z0-9_]+)\s*(.*)$/;
 
 function toIncoming(raw: RawRecord): IncomingRecord {
@@ -35,9 +35,9 @@ function toIncoming(raw: RawRecord): IncomingRecord {
 }
 
 /**
- * Pilah teks GEDCOM per record level 0 INDI/FAM. Record lain (HEAD,
- * TRLR, NOTE, dsb) diabaikan. Baris tak terparse diabaikan diam-diam;
- * laporan baris bermasalah tetap tugas import-gate.
+ * Splits GEDCOM text per level 0 INDI/FAM record. Other records (HEAD,
+ * TRLR, NOTE, etc.) are ignored. Unparsable lines are silently ignored;
+ * reporting problem lines stays the import-gate job.
  */
 export function incomingRecordsFromGedcom(text: string): IncomingRecord[] {
   const raws: RawRecord[] = [];
@@ -61,7 +61,7 @@ export function incomingRecordsFromGedcom(text: string): IncomingRecord[] {
       current.lines.push(line);
     }
   }
-  // Mapping dilakukan setelah seluruh baris terkumpul supaya identitas
-  // durable membaca lines lengkap, bukan potongan kosong awal record.
+  // Mapping happens after all lines are collected so the
+  // durable identity reads the full lines, not an empty slice at the start of the record.
   return raws.map(toIncoming);
 }

@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v150-ii: wiring komponen ke engine search-filter fase i.
- * Pola mock meniru DedupReviewMount.test.tsx: useFamilyStore via vi.mock
- * dengan state fixture, komponen diuji sebagai bridge store ke engine.
- * Kasus 2 sampai 4 mengunci opsi terstruktur engine (birthPlace, gender,
- * generation) yang menjadi dasar kontrak wiring.
+ * GOAL v150-ii: wiring the components to the search-filter engine phase i.
+ * The mock pattern imitates DedupReviewMount.test.tsx: useFamilyStore via vi.mock
+ * with fixture state, the component tested as a store-to-engine bridge.
+ * Cases 2 to 4 lock the engine's structured options (birthPlace, gender,
+ * generation) that the wiring contract is built on.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 describe('search wiring v150-ii', () => {
-  it('kasus 1 (wiring grid): query cocok name hanya menampilkan anggota yang cocok', () => {
+  it('case 1 (grid wiring): a matching name query shows only the matching members', () => {
     mockState.members = [
       member({ id: 'a', name: 'Budi Santoso' }),
       member({ id: 'b', name: 'Andi Wijaya' }),
@@ -88,7 +88,7 @@ describe('search wiring v150-ii', () => {
     expect(screen.queryByTestId('card-b')).toBeNull();
   });
 
-  it('kasus 2 (engine): opsi birthPlace cocok substring case-insensitive', () => {
+  it('case 2 (engine): the birthPlace option matches a case-insensitive substring', () => {
     const members = [
       searchMember({ id: 'a', name: 'Budi', birthPlace: 'Bandung, Jawa Barat' }),
       searchMember({ id: 'b', name: 'Andi', birthPlace: 'Surabaya, Jawa Timur' }),
@@ -97,7 +97,7 @@ describe('search wiring v150-ii', () => {
     expect(hasil.map((m) => m.id)).toEqual(['a']);
   });
 
-  it('kasus 3 (engine): opsi gender menyaring jenis kelamin sama persis', () => {
+  it('case 3 (engine): the gender option filters on an exact gender match', () => {
     const members = [
       searchMember({ id: 'a', name: 'Budi', gender: 'M' }),
       searchMember({ id: 'b', name: 'Sari', gender: 'F' }),
@@ -106,7 +106,7 @@ describe('search wiring v150-ii', () => {
     expect(hasil.map((m) => m.id)).toEqual(['b']);
   });
 
-  it('kasus 4 (engine): opsi generation menyaring nomor generasi sama persis', () => {
+  it('case 4 (engine): the generation option filters on an exact generation number', () => {
     const members = [
       searchMember({ id: 'a', name: 'Budi', generation: 1 }),
       searchMember({ id: 'b', name: 'Andi', generation: 2 }),
@@ -115,7 +115,7 @@ describe('search wiring v150-ii', () => {
     expect(hasil.map((m) => m.id)).toEqual(['b']);
   });
 
-  it('kasus 5 (wiring grid): showAlive menurunkan isAlive dari deathDate', () => {
+  it('case 5 (grid wiring): showAlive derives isAlive from deathDate', () => {
     mockState.members = [
       member({ id: 'a', name: 'Budi Santoso' }),
       member({ id: 'b', name: 'Andi Wijaya', deathDate: '2020-01-01', isAlive: false }),
@@ -126,7 +126,7 @@ describe('search wiring v150-ii', () => {
     expect(screen.queryByTestId('card-b')).toBeNull();
   });
 
-  it('kasus 6 (wiring grid): show all menghasilkan urutan deterministik (name asc)', () => {
+  it('case 6 (grid wiring): show all produces a deterministic order (name asc)', () => {
     mockState.members = [
       member({ id: 'c', name: 'Candra' }),
       member({ id: 'a', name: 'Andi' }),
@@ -139,14 +139,14 @@ describe('search wiring v150-ii', () => {
     expect(urutan).toEqual(['card-a', 'card-b', 'card-c']);
   });
 
-  it('kasus 7 (wiring tabel): query name hanya menampilkan baris yang cocok', () => {
+  it('case 7 (table wiring): a name query shows only the matching rows', () => {
     mockState.members = [
       member({ id: 'a', name: 'Budi Santoso' }),
       member({ id: 'b', name: 'Andi Wijaya' }),
     ];
     mockState.searchQuery = 'budi';
     const { container } = render(<FamilyTable />);
-    // Nama dipecah elemen mark oleh highlight, asersi via textContent.
+    // The name is split into mark elements by the highlight, assertion via textContent.
     expect(container.textContent).toContain('Budi Santoso');
     expect(container.textContent).not.toContain('Andi Wijaya');
   });

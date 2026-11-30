@@ -1,31 +1,31 @@
 /**
- * Event entity reads (v381 AC1, GOAL Wiring Pembaca Event):
- * modul PURE yang memotong (cut reads) pembacaan births-by-century
- * dan deaths-by-century dari kolom String legacy ke tabel LifeEvent.
+ * Event entity reads (v381 AC1, GOAL Wiring Pembaca Event): pure module that
+ * cuts the reads of births-by-century and deaths-by-century over from the
+ * legacy String columns to the LifeEvent table.
  *
- * Latar: v380 membangun fondasi ADR 0011 (LifeEvent, LifeEventCitation,
- * modul paritas dual-read). v381 melangkah ke fase cut reads: sumber
- * kebenaran agregasi abad mulai mengalir dari EntityEventInput (baris
- * LifeEvent ringkas) bukan lagi dari kolom String.
+ * Background: v380 built the ADR 0011 foundation (LifeEvent,
+ * LifeEventCitation, the dual-read parity modules). v381 moves to the
+ * cut-reads phase: the source of truth for century aggregation starts flowing
+ * from EntityEventInput (concise LifeEvent rows) instead of the String
+ * columns.
  *
- * Kontrak:
- *   - entityBirthRecords(events): EntityEventInput[] menjadi
- *     BirthRecord[] ({ personId, birthDate }) siap masuk
- *     computeBirthsByCentury. Tanggal ISO hanya terbentuk bila
- *     dateKind EXACT lengkap tahun-bulan-hari (isoDateFromPartial);
- *     presisi parsial menjadi null sehingga masuk penghitung undated,
- *     mengikuti aturan kejujuran ADR 0011.
- *   - entityDeathRecords(events): sama, menghasilkan DeathRecord[]
- *     untuk computeDeathsByCentury.
- *   - computeBirthsByCenturyFromEvents(events): gabungan mapping
- *     plus agregasi dalam satu panggilan.
- *   - computeDeathsByCenturyFromEvents(events): idem untuk kematian.
+ * Contract:
+ *   - entityBirthRecords(events): EntityEventInput[] into BirthRecord[] ({ personId,
+ *   birthDate }) ready for computeBirthsByCentury. An ISO date is only formed
+ *   when dateKind is EXACT with a complete year-month-day
+ *   (isoDateFromPartial); partial precision becomes null so it counts as
+ *   undated, following the ADR 0011 honesty rule.
+ *   - entityDeathRecords(events): the same, producing DeathRecord[] for
+ *   computeDeathsByCentury.
+ *   - computeBirthsByCenturyFromEvents(events): mapping plus aggregation in
+ *   one call.
+ *   - computeDeathsByCenturyFromEvents(events): the same for deaths.
  *
- * Tanpa mengubah signature modul stats existing, tanpa drop kolom
- * legacy (fase dual-read tetap hidup berdampingan), tanpa I/O, tanpa
- * randomness, tanpa jam sistem: murni transformasi array. subjectId
- * kosong difilter pola modul parity v380 (baris tanpa subjek tidak
- * layak dihitung).
+ * Without changing the signature of the existing stats modules, without
+ * dropping the legacy columns (the dual-read phase keeps both alive), without
+ * I/O, without randomness, without a system clock: a pure array
+ * transformation. An empty subjectId is filtered per the v380 parity module
+ * pattern (a row without a subject is not worth counting).
  */
 
 import {
@@ -54,63 +54,63 @@ function entityIso(event: EntityEventInput): string | null {
   return isoDateFromPartial(event.dateKind, event.yearStart, event.monthStart, event.dayStart)
 }
 
-/** familyId pola parity v380: subjectId saja bila tanpa pasangan. */
+/** familyId in the v380 parity pattern: subjectId alone when there is no partner. */
 function familyKeyOf(event: EntityEventInput): string {
   return event.partnerSubjectId
     ? `${event.subjectId}<${event.partnerSubjectId}>`
     : event.subjectId
 }
 
-/** EntityEventInput[] menjadi BirthRecord[] (sumber LifeEvent BIRTH). */
+/** EntityEventInput[] into BirthRecord[] (LifeEvent BIRTH source). */
 export function entityBirthRecords(events: readonly EntityEventInput[]): BirthRecord[] {
   return events
     .filter((e) => e.subjectId !== '')
     .map((e) => ({ personId: e.subjectId, birthDate: entityIso(e) }))
 }
 
-/** EntityEventInput[] menjadi DeathRecord[] (sumber LifeEvent DEATH). */
+/** EntityEventInput[] into DeathRecord[] (LifeEvent DEATH source). */
 export function entityDeathRecords(events: readonly EntityEventInput[]): DeathRecord[] {
   return events
     .filter((e) => e.subjectId !== '')
     .map((e) => ({ personId: e.subjectId, deathDate: entityIso(e) }))
 }
 
-/** EntityEventInput[] menjadi WeddingRecord[] (sumber LifeEvent MARRIAGE). */
+/** EntityEventInput[] into WeddingRecord[] (LifeEvent MARRIAGE source). */
 export function entityWeddingRecords(events: readonly EntityEventInput[]): WeddingRecord[] {
   return events
     .filter((e) => e.subjectId !== '')
     .map((e) => ({ familyId: familyKeyOf(e), marriageDate: entityIso(e) }))
 }
 
-/** EntityEventInput[] menjadi DivorceRecord[] (sumber LifeEvent DIVORCE). */
+/** EntityEventInput[] into DivorceRecord[] (LifeEvent DIVORCE source). */
 export function entityDivorceRecords(events: readonly EntityEventInput[]): DivorceRecord[] {
   return events
     .filter((e) => e.subjectId !== '')
     .map((e) => ({ familyId: familyKeyOf(e), divorceDate: entityIso(e) }))
 }
 
-/** Agregasi kelahiran per abad langsung dari baris LifeEvent ringkas. */
+/** Birth aggregation per century directly from concise LifeEvent rows. */
 export function computeBirthsByCenturyFromEvents(
   events: readonly EntityEventInput[],
 ): BirthsByCenturyResult {
   return computeBirthsByCentury(entityBirthRecords(events))
 }
 
-/** Agregasi pernikahan per abad langsung dari baris LifeEvent ringkas. */
+/** Marriage aggregation per century directly from concise LifeEvent rows. */
 export function computeWeddingsByCenturyFromEvents(
   events: readonly EntityEventInput[],
 ): WeddingsByCenturyResult {
   return computeWeddingsByCentury(entityWeddingRecords(events))
 }
 
-/** Agregasi perceraian per abad langsung dari baris LifeEvent ringkas. */
+/** Divorce aggregation per century directly from concise LifeEvent rows. */
 export function computeDivorcesByCenturyFromEvents(
   events: readonly EntityEventInput[],
 ): DivorcesByCenturyResult {
   return computeDivorcesByCentury(entityDivorceRecords(events))
 }
 
-/** Agregasi kematian per abad langsung dari baris LifeEvent ringkas. */
+/** Death aggregation per century directly from concise LifeEvent rows. */
 export function computeDeathsByCenturyFromEvents(
   events: readonly EntityEventInput[],
 ): DeathsByCenturyResult {

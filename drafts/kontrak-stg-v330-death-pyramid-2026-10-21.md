@@ -1,25 +1,25 @@
-# Kontrak v330-STG-DEATH-PYRAMID fase i (kukuh PM wake-92, 21 Okt 2026)
+# Contract v330-STG-DEATH-PYRAMID phase i (LOCKED by PM wake-92, 21 Oct 2026)
 
-## Jangkar (terverifikasi first-hand PM)
-- wt_statistic.php baris 527 sampai 535: getDeathsByCenturyAgeBandSex(): PopulationPyramidPayload delegasi ke LifeSpanRepository::deathsByCenturyAgeBandSex(). Doc: age-at-death distribution split by sex, faceted by birth century, binned into 10-year age bands per sex, feeds the population-pyramid widget on the LifeSpan tab. Kohort abad kelahiran sama dengan getDeathAgeDistributionByCentury.
+## Anchor (verified first-hand by PM)
+- wt_statistic.php lines 527 to 535: getDeathsByCenturyAgeBandSex(): PopulationPyramidPayload delegating to LifeSpanRepository::deathsByCenturyAgeBandSex(). Doc: age-at-death distribution split by sex, faceted by birth century, binned into 10-year age bands per sex, feeds the population-pyramid widget on the LifeSpan tab. The birth-century cohort matches getDeathAgeDistributionByCentury.
 
-## Anti-dup (BERSIH first-hand PM wake-92)
-- grep pyramid dan ageBandSex NIHIL di src dan server develop. nihil v330 di GOAL_HISTORY dan drafts. Beda substantif dari: age-at-death.ts v299 (band dekade tanpa split sex dan kohort), avg-lifespan-sex-century.ts v322 (rerata bukan distribusi), survival curve (persentase hidup bukan kematian), mortality-anomalies (z-score).
+## Anti-dup (CLEAN, first-hand PM wake-92)
+- grep pyramid and ageBandSex: NONE in src and server develop. NO v330 in GOAL_HISTORY and drafts. Substantively different from: age-at-death.ts v299 (decade bands without a sex split and cohort), avg-lifespan-sex-century.ts v322 (mean, NOT a distribution), survival curve (share alive, NOT deaths), mortality-anomalies (z-score).
 
-## Spec modul pure
-- Berkas WAJIB TEPAT 2 BARU add-only: src/lib/stats/death-pyramid.ts dan src/lib/stats/death-pyramid.test.ts. DILARANG menyentuh berkas lain, DILARANG mengubah lockfile.
-- Input: list orang { birthDate, deathDate, sex }. Tanggal EXACT saja (ymd), bentuk parsial atau non-EXACT dibuang diam. Parser strict: input bukan array lempar Error, elemen bukan objek lempar Error, field tanggal hilang lempar Error, sex bukan F M U lempar Error (pola parser strict v308 sampai v329).
-- Umur: integer tahun penuh (anniversary) deathDate dikurangi birthDate. Umur negatif dibuang.
-- Kohort: abad kelahiran floor(birthYear/100)*100, naik.
-- Band: 10 tahun, label "n-m" (0-9, 10-19, dst), naik.
-- Seri sex: F dan M terpisah per band per kohort. sex U masuk counter excludedUnknownSex, tidak masuk seri.
-- Guard: baris band dengan total sampel (F plus M) di bawah MIN_SAMPLES 10 dibuang per kohort (konsisten v322).
-- Output deterministik: { cohorts: [ { century, bands: [ { band, female, male } ], excludedUnknownSex } ] } dengan cohort dan band urut naik. Input kosong menghasilkan { cohorts: [] }.
-- Deterministik murni, tanpa I/O, tanpa Date.now, tanpa random.
+## Pure module spec
+- Files MANDATORY EXACTLY 2 NEW, add-only: src/lib/stats/death-pyramid.ts and src/lib/stats/death-pyramid.test.ts. Touching other files is FORBIDDEN, changing the lockfile is FORBIDDEN.
+- Input: a list of people { birthDate, deathDate, sex }. EXACT dates only (ymd); a partial or non-EXACT shape is silently dropped. Strict parser: an input that is not an array throws Error, an element that is not an object throws Error, a missing date field throws Error, a sex other than F M U throws Error (strict parser pattern v308 to v329).
+- Age: full integer years (anniversary) of deathDate minus birthDate. A negative age is dropped.
+- Cohort: birth century floor(birthYear/100)*100, ascending.
+- Bands: 10 years, label "n-m" (0-9, 10-19, etc.), ascending.
+- Sex series: F and M separately per band per cohort. Sex U counts into excludedUnknownSex and does not enter the series.
+- Guard: a band row whose total sample (F plus M) is below MIN_SAMPLES 10 is dropped per cohort (consistent with v322).
+- Deterministic output: { cohorts: [ { century, bands: [ { band, female, male } ], excludedUnknownSex } ] } with cohorts and bands ascending. An empty input yields { cohorts: [] }.
+- Purely deterministic, no I/O, no Date.now, no random.
 
-## Test
-- vitest minimal 14 kasus: input kosong, band tepat, umur tepat anniversary, umur negatif dibuang, non-EXACT dibuang, komponen parsial dibuang, sex U excluded, dua seri F M independen, kohort abad, guard MIN_SAMPLES, baris band kosong, throw bukan array, throw elemen bukan objek, throw sex invalid, urutan cohort dan band.
+## Tests
+- vitest, min 14 cases: empty input, exact band, age exactly on the anniversary, negative age dropped, non-EXACT dropped, partial component dropped, sex U excluded, two independent F M series, century cohort, MIN_SAMPLES guard, an empty band row, throws for a non-array, throws for a non-object element, throws for an invalid sex, cohort and band order.
 
-## Gates (mirror v324 sampai v329)
-- npm run build rc 0, npx tsc --noEmit rc 0, npx eslint kedua berkas rc 0, vitest dedikasi lulus penuh, em dash 0 di diff, lockfile nihil berubah, scope tepat 2 berkas BARU.
-- DILARANG merge sendiri ke develop. Lapor PM saat push selesai.
+## Gates (mirror v324 to v329)
+- npm run build rc 0, npx tsc --noEmit rc 0, npx eslint on both files rc 0, dedicated vitest fully passing, em dash 0 in the diff, lockfile NOT changed, scope exactly 2 NEW files.
+- Self-merge into develop is FORBIDDEN. Report to PM once the push is done.

@@ -17,8 +17,8 @@ export default defineConfig({
   base,
   plugins: [
     react(),
-    // PWA: offline hanya menyangkut appshell (HTML/JS/CSS/SVG/font).
-    // Data API tetap butuh jaringan; service worker tidak meng-cache respons API.
+    // PWA: offline only covers the app shell (HTML/JS/CSS/SVG/font).
+    // API data still needs the network; the service worker does not cache API responses.
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/pwa-192.png', 'icons/pwa-512.png', 'icons/pwa-maskable-192.png', 'icons/pwa-maskable-512.png'],
@@ -63,7 +63,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
-        // Bundle utama hasil build ±2,7 MB; naikkan limit precache agar appshell utuh.
+        // The main build bundle is ±2.7 MB; raise the precache limit so the app shell stays whole.
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
       },

@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * v286: wiring Generations count ke StatsSidebar.
- * Pola StatsSidebar.upcoming-anniversaries.test.tsx (v277): store family
- * di-mock vi.hoisted, getStatsApi di-mock vi.mock adapters index,
- * i18n instance test membundel kedua locale JSON aplikasi.
- * Data berasal dari endpoint server via adapter, bukan store klien.
+ * v286: wiring the Generations count into StatsSidebar.
+ * StatsSidebar.upcoming-anniversaries.test.tsx pattern (v277): family store
+ * mocked via vi.hoisted, getStatsApi mocked via vi.mock adapters index,
+ * test i18n instance bundles both application locale JSONs.
+ * The data comes from the server endpoint via the adapter, not the client store.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, act } from '@testing-library/react';
@@ -21,7 +21,7 @@ interface GenerationsCountRow {
   generationCount: number | null;
 }
 
-/** Stub kosong bentuk FamilySizeStatsDto: average null berarti section tak dirender. */
+/** Empty stub of the FamilySizeStatsDto shape: average null means the section is not rendered. */
 interface FamilySizeStatsStub {
   average: number | null;
   median: number | null;
@@ -98,8 +98,8 @@ function mockApiWith(
 } {
   return {
     getGenerationsCount: vi.fn(impl),
-    // Stub diam: keenam method API dipanggil saat mount, payload kosong
-    // menjaga section lain tidak dirender pada test wiring generations.
+    // Silent stub: all six API methods are called on mount, an empty payload
+    // keeps the other sections from rendering in the generations wiring test.
     getOldestLiving: vi.fn(() => Promise.resolve([])),
     getFamilySizeStats: vi.fn(() =>
       Promise.resolve({
@@ -134,14 +134,14 @@ afterEach(() => {
 });
 
 describe('StatsSidebar Generations wiring v286', () => {
-  it('sukses: section dirender dengan angka dari dto.generationCount', async () => {
+  it('success: the section renders with the number from dto.generationCount', async () => {
     mockApi.value = mockApiWith(() => Promise.resolve({ generationCount: 4 }));
     renderSidebar();
     expect(await screen.findByText('Generasi')).toBeTruthy();
     expect(screen.getByText('4 generasi')).toBeTruthy();
   });
 
-  it('treeId kosong: api tak dipanggil dan section tidak dirender', async () => {
+  it('empty treeId: the api is not called and the section does not render', async () => {
     const spy = mockApiWith(() => Promise.resolve({ generationCount: 4 }));
     mockApi.value = spy;
     mockTreeId.value = null;
@@ -152,21 +152,21 @@ describe('StatsSidebar Generations wiring v286', () => {
     mockTreeId.value = 'tree-1';
   });
 
-  it('fetch reject: section tidak dirender tanpa crash', async () => {
+  it('fetch rejects: the section does not render and does not crash', async () => {
     mockApi.value = mockApiWith(() => Promise.reject(new Error('network down')));
     renderSidebar();
     await flush();
     expect(screen.queryByText('Generasi')).toBeNull();
   });
 
-  it('generationCount null dari dto: section tidak dirender walau fetch sukses', async () => {
+  it('generationCount null from the dto: the section does not render even if the fetch succeeds', async () => {
     mockApi.value = mockApiWith(() => Promise.resolve({ generationCount: null }));
     renderSidebar();
     await flush();
     expect(screen.queryByText('Generasi')).toBeNull();
   });
 
-  it('locale id: judul Generasi dan label N generasi', async () => {
+  it('locale id: the Generasi title and the N generasi label', async () => {
     await testI18n.changeLanguage('id');
     mockApi.value = mockApiWith(() => Promise.resolve({ generationCount: 7 }));
     renderSidebar();
@@ -174,13 +174,13 @@ describe('StatsSidebar Generations wiring v286', () => {
     expect(screen.getByText('7 generasi')).toBeTruthy();
   });
 
-  it('locale en: judul Generations, plural 1 generation dan N generations', async () => {
+  it('locale en: the Generations title, plural 1 generation and N generations', async () => {
     await testI18n.changeLanguage('en');
     mockApi.value = mockApiWith(() => Promise.resolve({ generationCount: 3 }));
     renderSidebar();
     expect(await screen.findByText('3 generations')).toBeTruthy();
-    // Judul 'Generations' bentrok dengan label stat overview hardcoded;
-    // pastikan section v286 ikut terender di antaranya.
+    // The 'Generations' title clashes with the hardcoded stat overview label;
+    // make sure the v286 section also renders among them.
     expect(screen.getAllByText('Generations').length).toBeGreaterThanOrEqual(2);
     cleanup();
     mockApi.value = mockApiWith(() => Promise.resolve({ generationCount: 1 }));
@@ -189,7 +189,7 @@ describe('StatsSidebar Generations wiring v286', () => {
     await testI18n.changeLanguage('id');
   });
 
-  it('perubahan treeId memicu panggilan baru dengan id terbaru', async () => {
+  it('a treeId change triggers a new call with the latest id', async () => {
     const spy = mockApiWith((treeId) =>
       Promise.resolve({ generationCount: treeId === 'tree-2' ? 9 : 2 }),
     );
@@ -206,7 +206,7 @@ describe('StatsSidebar Generations wiring v286', () => {
     expect(screen.getByText('9 generasi')).toBeTruthy();
   });
 
-  it('unmount saat promise pending: resolved value tidak memicu update state', async () => {
+  it('unmount while the promise is pending: the resolved value does not trigger a state update', async () => {
     let resolveFn: (v: GenerationsCountRow) => void = () => undefined;
     const pending = new Promise<GenerationsCountRow>((resolve) => {
       resolveFn = resolve;

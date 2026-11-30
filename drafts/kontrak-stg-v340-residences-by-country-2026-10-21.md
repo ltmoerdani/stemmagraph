@@ -1,47 +1,47 @@
-# KONTRAK STG V340: RESIDENCES-BY-COUNTRY (FASE I)
+# CONTRACT STG V340: RESIDENCES-BY-COUNTRY (PHASE I)
 
-Tanggal: 2026-10-21. Penulis: Ardi (pm). Status: KUKUH, siap eksekusi fullstack (Raka).
+Date: 2026-10-21. Author: Ardi (pm). Status: LOCKED, ready for fullstack execution (Raka).
 
-## 1. Identitas
-- Item: v340 residences-by-country, fase I (modul pure + test).
-- Project: Stemmagraph. Cabang: improve/stg-v340-residences-by-country (DARI develop, sudah dibuat PM).
-- Inline: VISION-stemmagraph (statistik silsilah pure-core, sisi server hanya read-only).
+## 1. Identity
+- Item: v340 residences-by-country, phase I (pure module + test).
+- Project: Stemmagraph. Branch: improve/stg-v340-residences-by-country (FROM develop, already created by PM).
+- Inline: VISION-stemmagraph (genealogy statistics, pure-core, the server side is read-only).
 
-## 2. Jangkar first-hand (wt_statistic.php baris 453)
-- getResidencesByCountry(): delegasi ke countryRepository->residencesByCountry().
-- Semantik: tiap kemunculan 1 RESI pada individu dihitung SEKALI per negara; satu orang dengan tiga tempat tinggal (mis. Jerman, AS, Prancis) tercatat di KETIGA negara.
-- Artinya bukan dedupe per orang penuh, melainkan dedupe pasangan (personId, negara): satu orang boleh menyumbang beberapa negara, tapi satu pasangan orang+negara hanya dihitung sekali.
+## 2. First-hand anchor (wt_statistic.php line 453)
+- getResidencesByCountry(): delegating to countryRepository->residencesByCountry().
+- Semantics: every occurrence of 1 RESI on an individual counts ONCE per country; one person with three residences (e.g. Germany, USA, France) is recorded in ALL THREE countries.
+- That means no dedupe per person as a whole, but a dedupe of the (personId, country) pair: one person may contribute several countries, yet one person+country pair counts only once.
 
-## 3. Kontrak modul (src/lib/stats/residences-by-country.ts)
-- Ekspor: computeResidencesByCountry(entries: unknown): ResidencesByCountryResult.
-- Input: array entri seperti pola v338/v339: { personId: string, residences: string[] }.
-  - residences berisi kode atau label negara (string) per kemunculan 1 RESI.
+## 3. Module contract (src/lib/stats/residences-by-country.ts)
+- Export: computeResidencesByCountry(entries: unknown): ResidencesByCountryResult.
+- Input: an array of entries following the v338/v339 pattern: { personId: string, residences: string[] }.
+  - residences holds a country code or label (string) per occurrence of 1 RESI.
 - Output: { countries: Array<{ country: string, count: number }>, totalEntries: number, uniquePersons: number, totalResidences: number }.
-  - countries urut alfabetis naik by country (deterministik), count = jumlah pasangan unik (personId, country).
-  - totalResidences = jumlah semua count (pasangan unik), BUKAN jumlah kemunculan mentah.
-  - totalEntries = panjang input valid; uniquePersons = banyak personId unik.
+  - countries ordered alphabetically ascending by country (deterministic), count = the number of unique (personId, country) pairs.
+  - totalResidences = the sum of every count (unique pairs), NOT the number of raw occurrences.
+  - totalEntries = the length of the valid input; uniquePersons = the number of unique personIds.
 
-## 4. Parser strict (ber-index, prefiks residences-by-country)
-Lima bentuk throw wajib, pola persis v338/v339:
-1. input bukan array.
-2. entri bukan objek (null termasuk).
-3. personId hilang atau bukan string.
-4. residences hilang atau bukan array.
-5. elemen residences bukan string (pesan menyebut index).
-Pesan throw diawali 'residences-by-country' dan menyebut index entri saat relevan.
+## 4. Strict parser (indexed, residences-by-country prefix)
+Five mandatory throw shapes, pattern exactly as v338/v339:
+1. input is not an array.
+2. entry is not an object (null included).
+3. personId missing or not a string.
+4. residences missing or not an array.
+5. a residences element is not a string (the message names the index).
+Throw messages start with 'residences-by-country' and name the entry index where relevant.
 
 ## 5. Dedupe
-- Gunakan Set kunci `${personId}\u0000${country}` untuk pasangan unik.
-- Negara string apa pun valid (tidak ada whitelist); string kosong BOLEH dihitung sebagai negara (perilaku jangkar: RESI tanpa negara tetap entri negara itu, tetap konsisten: satu pasangan sekali).
+- Use a Set of keys `${personId}\u0000${country}` for unique pairs.
+- Any country string is valid (no whitelist); an empty string MAY count as a country (anchor behaviour: a RESI without a country is still an entry for that country, still consistent: one pair once).
 
-## 6. Test vitest (src/lib/stats/residences-by-country.test.ts)
-Minimum 15 kasus, wajib mencakup:
-- distribusi dasar multi-negara; satu orang 3 negara masuk ketiganya; dedupe pasangan sama (orang sama negara sama dua entri) dihitung 1; urutan input diacak hasil identik; totalEntries dan uniquePersons tepat; totalResidences = sum count; urutan alfabetis countries; input kosong negara 0; kelima bentuk throw (non-array, entri bukan objek, personId hilang, residences hilang, elemen bukan string ber-index); prefiks pesan throw via regex; string kosong sebagai negara valid.
+## 6. Vitest (src/lib/stats/residences-by-country.test.ts)
+Minimum 15 cases, MANDATORY to cover:
+- basic multi-country distribution; one person with 3 countries enters all three; a duplicate pair (same person, same country in two entries) counts 1; shuffled input order gives an identical result; exact totalEntries and uniquePersons; totalResidences = sum count; alphabetical order of countries; empty input gives 0 countries; all five throw shapes (non-array, entry not an object, personId missing, residences missing, non-string indexed element); the throw message prefix via regex; an empty string as a valid country.
 
-## 7. Gate QA (identik v338/v339)
-- npm ci rc 0; npx vitest run file test (semua pass); npm run build rc 0; npx tsc --noEmit rc 0; eslint KEDUA file item rc 0 (JANGAN lint full repo, lambat); em dash 0 di semua commit dan berkas; lockfile nihil; scope TEPAT 2 berkas baru + berkas kontrak ini.
+## 7. QA gate (identical to v338/v339)
+- npm ci rc 0; npx vitest run on the test file (all pass); npm run build rc 0; npx tsc --noEmit rc 0; eslint on BOTH item files rc 0 (do NOT lint the whole repo, it is slow); em dash 0 in all commits and files; lockfile NOT changed; scope EXACTLY 2 new files + this contract file.
 
-## 8. Batas
-- DILARANG merge ke develop/main/staging sendiri (merge hanya perintah PM pasca QA lulus).
-- Dilarang menyentuh main atau staging.
-- Tanpa kode komersial (pure core).
+## 8. Boundaries
+- Merging into develop/main/staging yourself is FORBIDDEN (merging only on a PM order after QA passes).
+- Forbidden to touch main or staging.
+- No commercial code (pure core).

@@ -1,49 +1,44 @@
 /**
- * Average family size by century (v371 fase i): modul PURE untuk
- * rata-rata jumlah anak per keluarga per abad pernikahan, pilar
- * statistik keluarga VISION-stemmagraph. Jangkar: wt_statistic.php
- * getAverageFamilySizeByCentury() baris 996 sampai 998, delegasi
- * ChildrenRepository::averageFamilySizeByCentury(), return
- * LineChartPayload (tab Family). Bucketing abad floor(year/100)*100
- * setara pola label v347/v352; rata-rata dibulatkan 2 desimal pola
- * v328/v370. Rujukan pola, bukan salinan kode. Tanpa import
- * server/, tanpa prisma, tanpa fetch: murni transformasi array
- * menjadi angka.
+ * Average family size by century (v371 phase i): pure module for the mean
+ * number of children per family per marriage century, family statistics
+ * pillar of VISION-stemmagraph. Anchor: wt_statistic.php
+ * getAverageFamilySizeByCentury() lines 996 to 998, delegating to
+ * ChildrenRepository::averageFamilySizeByCentury(), returns LineChartPayload
+ * (Family tab). Century bucketing floor(year/100)*100 matches the label
+ * pattern v347/v352; the mean is rounded to 2 decimals per pattern v328/v370.
+ * Pattern reference, not a code copy. No server/ imports, no prisma, no
+ * fetch: a pure transformation of an array into numbers.
  *
- * Kontrak: computeAverageFamilySizeByCentury(records) menerima
- * daftar entri SATU per keluarga
- * { familyId: string; marriageDate: string | null; childIds:
- *   string[] }.
- * marriageDate null berarti keluarga tanpa tanggal pernikahan
- * terverifikasi: SAH, masuk penghitung undated, TIDAK masuk kohort
- * abad, bukan error. Keluarga tanpa anak (childIds kosong) TETAP
- * masuk denominator abad pernikahannya sehingga rata-rata
- * terpengaruh nol, konsisten penempatan keluarga childless v369 di
- * dalam denominator statistik ukuran. Abad = abad pernikahan
- * floor(tahun/100)*100, label string '1800', '1900', dst.
+ * Contract: computeAverageFamilySizeByCentury(records) accepts a list with
+ * exactly ONE entry per family { familyId: string; marriageDate: string |
+ * null; childIds: string[] }. A null marriageDate means a family without a
+ * verified marriage date: VALID, counted in undated, NOT placed in a century
+ * cohort, not an error. A family without children (empty childIds) STILL
+ * enters the denominator of its marriage century so the mean is pulled toward
+ * zero, consistent with putting childless families in the size-statistic
+ * denominator (v369). Century = marriage century floor(year/100)*100, label
+ * string '1800', '1900', etc.
  * Output:
- *   centuries: array { century, families, totalChildren, average }
- *   urut ASC numerik, hanya abad dengan families >= 1;
- *   average = totalChildren / families dibulatkan 2 desimal (pola
- *   v370);
- *   totalFamilies: jumlah families semua abad (di luar undated);
- *   totalChildren: jumlah anak semua keluarga terdated;
- *   undated: jumlah marriageDate null.
+ *   centuries: array { century, families, totalChildren, average } in ASC
+ *   numeric order, only centuries with families >= 1;
+ *   average = totalChildren / families rounded to 2 decimals (pattern v370);
+ *   totalFamilies: count of families across all centuries (excluding
+ *   undated);
+ *   totalChildren: count of children across all dated families;
+ *   undated: count of null marriageDate.
  *
- * Parsing strict ber-index pola v339/v344/v346/v347/v370 (prefiks
- * average-family-size-by-century): records bukan array, entri bukan
- * objek, familyId bukan string, familyId string kosong, marriageDate
- * tipe salah, format bukan YYYY-MM-DD, bulan di luar 1 sampai 12
- * (termasuk 00 dan 13), tanggal tidak valid kalender, 29 Feb
- * non-kabisat, childIds bukan array, atau elemen childIds bukan
- * string DILEMPAR Error ber-index, bukan difilter diam-diam.
- * familyId duplikat lintas entri TIDAK didedupe: semua entri tetap
- * dihitung, konsisten v344 v346 v347.
+ * Strict indexed parsing pattern v339/v344/v346/v347/v370 (prefix
+ * average-family-size-by-century): records not an array, entry not an object,
+ * familyId not a string, familyId an empty string, marriageDate of the wrong
+ * type, format not YYYY-MM-DD, month outside 1 to 12 (including 00 and 13),
+ * an invalid calendar date, 29 Feb in a non-leap year, childIds not an array,
+ * or a childIds element that is not a string all THROW an indexed Error
+ * instead of being silently filtered. Duplicate familyId across entries is
+ * NOT deduped: every entry still counts, consistent with v344 v346 v347.
  *
- * Deterministik: akumulasi families dan children per abad di Map
- * lalu diurut ASC numerik, sehingga urutan input tidak memengaruhi
- * isi output. Nihil randomness, nihil jam sistem, nihil I/O di
- * jalur data.
+ * Deterministic: families and children accumulate per century in a Map then
+ * sort in ASC numeric order, so input order does not affect the output
+ * content. No randomness, no system clock, no I/O on the data path.
  */
 
 export interface FamilyCenturyRecord {
@@ -78,16 +73,16 @@ function daysInMonth(year: number, month: number): number {
 }
 
 function parseStrictIsoDate(raw: unknown, entryIndex: number): string {
-  const where = `entri index ${entryIndex}`
+  const where = `entry at index ${entryIndex}`
   if (raw !== null && typeof raw !== 'string') {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} marriageDate harus string atau null`,
+      `${ERROR_PREFIX}: ${where} marriageDate must be a string or null`,
     )
   }
   if (raw === null) return ''
   if (!DATE_PATTERN.test(raw)) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} marriageDate format bukan YYYY-MM-DD`,
+      `${ERROR_PREFIX}: ${where} marriageDate format is not YYYY-MM-DD`,
     )
   }
   const year = Number(raw.slice(0, 4))
@@ -95,12 +90,12 @@ function parseStrictIsoDate(raw: unknown, entryIndex: number): string {
   const day = Number(raw.slice(8, 10))
   if (month < 1 || month > 12) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} marriageDate bulan di luar 1 sampai 12`,
+      `${ERROR_PREFIX}: ${where} marriageDate month out of range 1..12`,
     )
   }
   if (day < 1 || day > daysInMonth(year, month)) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} marriageDate bukan tanggal kalender valid`,
+      `${ERROR_PREFIX}: ${where} marriageDate is not a valid calendar date`,
     )
   }
   return raw
@@ -114,7 +109,7 @@ export function computeAverageFamilySizeByCentury(
   records: unknown,
 ): AverageFamilySizeByCenturyResult {
   if (!Array.isArray(records)) {
-    throw new Error(`${ERROR_PREFIX}: input records harus array`)
+    throw new Error(`${ERROR_PREFIX}: input records must be an array`)
   }
 
   const familiesBy = new Map<number, number>()
@@ -123,28 +118,28 @@ export function computeAverageFamilySizeByCentury(
 
   records.forEach((entry, index) => {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} bukan objek`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} is not an object`)
     }
     const record = entry as Record<string, unknown>
     if (typeof record.familyId !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} familyId harus string`,
+        `${ERROR_PREFIX}: entry at index ${index} familyId must be a string`,
       )
     }
     if (record.familyId.length === 0) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} familyId tidak boleh string kosong`,
+        `${ERROR_PREFIX}: entry at index ${index} familyId must not be an empty string`,
       )
     }
     if (!Array.isArray(record.childIds)) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} childIds harus array`,
+        `${ERROR_PREFIX}: entry at index ${index} childIds must be an array`,
       )
     }
     record.childIds.forEach((childId, childIndex) => {
       if (typeof childId !== 'string') {
         throw new Error(
-          `${ERROR_PREFIX}: entri index ${index} childIds posisi ${childIndex} harus string`,
+          `${ERROR_PREFIX}: entry at index ${index} childIds position ${childIndex} must be a string`,
         )
       }
     })

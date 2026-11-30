@@ -1,29 +1,28 @@
 /**
- * Religions top-N (v343 fase i): modul PURE untuk frekuensi
- * agama (1 RELI facts per individu) lintas pohon.
- * Jangkar: wt_statistic.php baris 1186 getTopReligions(int $limit)
- * delegasi religionRepository->top($limit), case-folded sehingga
- * varian ejaan merge satu bucket.
+ * Religions top-N (v343 phase i): pure module for religion frequency (1 RELI
+ * fact per individual) across the tree. Anchor: wt_statistic.php line 1186
+ * getTopReligions(int $limit) delegating to religionRepository->top($limit),
+ * case-folded so spelling variants merge into one bucket.
  *
- * DEFINISI: input array item { religion: string }, satu entri per
- * individu ber-RELI. Normalisasi case-folded pola kontrak v343:
- * trim lalu toLowerCase. String kosong setelah trim masuk seri
- * 'unknown' terpisah: tidak masuk ranking items, tidak masuk
- * totalDated maupun distinctCount.
+ * DEFINITION: input is an array of items { religion: string }, one entry per
+ * individual with RELI. Case-folded normalization per contract pattern v343:
+ * trim then toLowerCase. A string that is empty after trim goes into a
+ * separate 'unknown' series: it does not enter the ranking items, and it does
+ * not enter totalDated or distinctCount.
  *
- * Output deterministik: items urut count desc, tie-break
- * alphabetical asc locale-independent, dipotong limit, label
- * lowercase. limit default 8 mirror jangkar topN 8.
+ * Deterministic output: items ordered count desc, tie-break alphabetical asc
+ * locale-independent, truncated by the limit, lowercase label. limit defaults
+ * to 8 mirroring the anchor topN 8.
  *
- * Parser strict (pola top-occupations v333): entries bukan array,
- * entri bukan objek, atau religion bukan string LEMPAR Error
- * ber-index dengan prefiks top-religions. limit wajib integer
- * >= 1 selain itu LEMPAR Error prefiks sama.
+ * Strict parser (pattern top-occupations v333): entries not an array, entry
+ * not an object, or religion not a string THROWS an indexed Error prefixed
+ * with top-religions. limit must be an integer >= 1, otherwise it THROWS with
+ * the same prefix.
  *
- * Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random.
+ * Purely deterministic: no I/O, no Date.now, no random.
  */
 
-/** Hasil lengkap top-N agama. */
+/** Full top-N religion result. */
 export interface TopReligionsResult {
   items: Array<{ label: string; count: number }>
   totalDated: number
@@ -31,46 +30,46 @@ export interface TopReligionsResult {
   limit: number
 }
 
-/** Validasi limit: integer >= 1 selain itu lempar Error. */
+/** Validate the limit: an integer >= 1, otherwise throw an Error. */
 function assertLimit(limit: number): void {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-    throw new Error('top-religions: limit wajib integer >= 1')
+    throw new Error('top-religions: limit must be an integer >= 1')
   }
 }
 
-/** Validasi satu entri religion ber-index; bentuk salah LEMPAR Error. */
+/** Validate one indexed religion entry; a malformed shape THROWS. */
 function assertEntry(raw: unknown, index: number): string {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`top-religions: entries[${index}] bukan objek`)
+    throw new Error(`top-religions: entries[${index}] is not an object`)
   }
   const entry = raw as Record<string, unknown>
   if (typeof entry.religion !== 'string') {
-    throw new Error(`top-religions: entries[${index}].religion hilang atau bukan string`)
+    throw new Error(`top-religions: entries[${index}].religion missing or not a string`)
   }
   return entry.religion
 }
 
 /**
- * Parser strict: menerima array objek { religion: string }.
- * Payload salah LEMPAR Error ber-index dengan prefiks
- * top-religions, tidak pernah silent-filter.
+ * Strict parser: accepts an array of objects { religion: string }. A
+ * malformed payload THROWS an indexed Error prefixed with top-religions,
+ * never a silent filter.
  */
 export function parseReligions(entries: unknown): string[] {
   if (!Array.isArray(entries)) {
-    throw new Error('top-religions: entries bukan array')
+    throw new Error('top-religions: entries are not an array')
   }
   return entries.map((entry, index) => assertEntry(entry, index))
 }
 
-/** Normalisasi case-folded kontrak v343: trim lalu lowercase. */
+/** v343 contract case-folded normalization: trim then lowercase. */
 function normalizeReligion(raw: string): string {
   return raw.trim().toLowerCase()
 }
 
 /**
- * Top-N agama: agregasi frekuensi case-folded, urutan count desc
- * tie-break alphabetical asc, potong limit. Entri kosong setelah
- * trim dikecualikan dari ranking dan seluruh angka ringkasan.
+ * Top-N religions: case-folded frequency aggregation, order count desc
+ * tie-break alphabetical asc, truncated by the limit. An entry that is empty
+ * after trim is excluded from the ranking and from every summary number.
  */
 export function computeTopReligions(
   entries: unknown,

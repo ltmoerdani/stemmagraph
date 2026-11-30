@@ -9,13 +9,33 @@ import {
   type DedupPersonInput,
 } from '../../../lib/genealogy/dedup-detect';
 
-const DEDUP_REASON_LABEL: Record<string, string> = {
-  [DEDUP_REASON.SAME_FIRST_NAME]: 'Nama depan sama',
-  [DEDUP_REASON.SAME_LAST_NAME]: 'Nama belakang sama',
-  [DEDUP_REASON.SAME_BIRTH_YEAR]: 'Tahun lahir sama',
+/** Reason code -> locale key carrying its label (single source: locale JSON). */
+const DEDUP_REASON_KEYS: Record<string, string> = {
+  [DEDUP_REASON.SAME_FIRST_NAME]: 'memberEdit.dedup.reason.SAME_FIRST_NAME',
+  [DEDUP_REASON.SAME_LAST_NAME]: 'memberEdit.dedup.reason.SAME_LAST_NAME',
+  [DEDUP_REASON.SAME_BIRTH_YEAR]: 'memberEdit.dedup.reason.SAME_BIRTH_YEAR',
 };
 
-/** Ubah FamilyMember (nama satu string) menjadi input dedup (depan + belakang). */
+/**
+ * Locale-fixed translator resolved from the locale JSON (one source of truth).
+ * i18n stubs that expose only `language` (some test harnesses) fall back to
+ * the raw keys instead of throwing.
+ */
+function fixedTranslate(i18n: unknown, locale: string | undefined): (key: string) => string {
+  const getFixedT = (i18n as { getFixedT?: (lng: string, ns: string) => unknown } | undefined)
+    ?.getFixedT;
+  const fixed =
+    typeof getFixedT === 'function' ? getFixedT.call(i18n, locale ?? 'id', 'common') : undefined;
+  return typeof fixed === 'function' ? (fixed as (key: string) => string) : (key: string) => key;
+}
+
+/** Label for a dedup reason code, falling back to the raw code when unknown. */
+function dedupReasonLabel(reason: string, translate: (key: string) => string): string {
+  const key = DEDUP_REASON_KEYS[reason];
+  return key ? translate(key) : reason;
+}
+
+/** Convert a FamilyMember (single name string) into a dedup input (first + last). */
 function toDedupPerson(member: FamilyMember): DedupPersonInput {
   const parts = member.name.trim().split(/\s+/);
   const firstName = parts[0] ?? '';
@@ -52,7 +72,10 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
   onClose,
   onSave,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Locale-fixed translator: the duplicate warning follows the active UI
+  // language but resolves from the locale JSON, never from inline maps.
+  const tFixed = fixedTranslate(i18n, i18n?.language);
   const [formData, setFormData] = useState<FamilyMember>(member);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const consentApi = getConsentApi();
@@ -67,9 +90,10 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
   const [dedupAck, setDedupAck] = useState(false);
   const [dedupVisible, setDedupVisible] = useState(true);
 
-  // Store dimuat dinamis (bukan import statis) supaya lingkungan test yang
-  // tidak menyediakan modul store tetap bisa merender modal tanpa error;
-  // kegagalan muat dianggap tidak ada data, peringatan dedup saja yang hilang.
+  // The store is loaded dynamically (not a static import) so a test
+  // environment without the store module can still render the modal without
+  // errors; a failed load counts as no data, so only the dedup warning goes
+  // missing.
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
@@ -85,9 +109,9 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
     };
   }, [isOpen]);
 
-  // Bandingkan data form saat ini dengan seluruh anggota di store
-  // (kecuali anggota yang sedang diedit) supaya peringatan mengikuti
-  // perubahan nama/tanggal lahir langsung saat pengguna mengetik.
+  // Compare the current form data against every member in the store (except
+  // the member being edited) so the warning follows name/birth date changes
+  // while the user types.
   useEffect(() => {
     if (!isOpen || dedupMembers.length === 0) {
       if (!isOpen) setDedupWarning([]);
@@ -248,8 +272,9 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
           </button>
         </div>
 
-        {/* Dedup warning: non-blocking, informasional saja. Simpan tetap jalan
-            tanpa perlu acknowledgment; centang hanya penanda pemeriksaan manual. */}
+        {/* Dedup warning: non-blocking and informational only. Saving still
+            works without any acknowledgment; the checkbox is only a marker for
+            manual review. */}
         {dedupVisible && dedupWarning.length > 0 && (
           <div
             data-testid="dedup-warning"
@@ -258,12 +283,12 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
           >
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-medium text-amber-800">
-                Kemungkinan data duplikat terdeteksi
+                {t('memberEdit.dedup.title')}
               </h3>
               <button
                 type="button"
                 onClick={() => setDedupVisible(false)}
-                aria-label="Tutup peringatan duplikat"
+                aria-label={t('memberEdit.dedup.closeAria')}
                 className="text-amber-500 hover:text-amber-700 transition-colors p-1"
               >
                 <X className="w-4 h-4" />
@@ -276,10 +301,10 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
                   data-testid="dedup-warning-row"
                   className="text-sm text-amber-900"
                 >
-                  {row.name}: skor {row.score} ({row.reasons.map((r, i) => (
+                  {row.name}: {t('memberEdit.dedup.score')} {row.score} ({row.reasons.map((r, i) => (
                     <React.Fragment key={r}>
                       {i > 0 && ', '}
-                      <span data-testid="dedup-reason">{DEDUP_REASON_LABEL[r] ?? r}</span>
+                      <span data-testid="dedup-reason">{dedupReasonLabel(r, tFixed)}</span>
                     </React.Fragment>
                   ))})
                 </li>
@@ -292,10 +317,10 @@ export const MemberEditModal: React.FC<MemberEditModalProps> = ({
                 onChange={(e) => setDedupAck(e.target.checked)}
                 data-testid="dedup-ack"
               />
-              Saya sudah memeriksa, data ini memang berbeda
+              {t('memberEdit.dedup.ack')}
             </label>
             <p className="mt-1 text-xs text-amber-700">
-              Simpan tetap dapat dilanjutkan, dengan atau tanpa centang di atas.
+              {t('memberEdit.dedup.nonBlocking')}
             </p>
           </div>
         )}

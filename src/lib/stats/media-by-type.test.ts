@@ -9,7 +9,7 @@ function media(mediaId: string, typeToken: string | null): MediaEntry {
 }
 
 describe('computeMediaByType', () => {
-  it('kasus dasar grouping tiga token', () => {
+  it('basic case grouping three tokens', () => {
     const result = computeMediaByType([
       media('M1', 'photo'),
       media('M2', 'photo'),
@@ -25,7 +25,7 @@ describe('computeMediaByType', () => {
     expect(result.total).toBe(4)
   })
 
-  it('most-frequent first meski input acak', () => {
+  it('most-frequent first even when the input is shuffled', () => {
     const result = computeMediaByType([
       media('M1', 'audio'),
       media('M2', 'photo'),
@@ -41,7 +41,7 @@ describe('computeMediaByType', () => {
     expect(result.tokens[1]?.count).toBe(2)
   })
 
-  it('tie dua count sama urut localeCompare asc', () => {
+  it('two equal counts tie-break sorted localeCompare asc', () => {
     const result = computeMediaByType([
       media('M1', 'video'),
       media('M2', 'document'),
@@ -54,7 +54,7 @@ describe('computeMediaByType', () => {
     ])
   })
 
-  it('typeToken null masuk undatedCount tanpa throw', () => {
+  it('null typeToken goes to undatedCount without throw', () => {
     const result = computeMediaByType([
       media('M1', 'photo'),
       media('M2', null),
@@ -65,14 +65,14 @@ describe('computeMediaByType', () => {
     expect(result.total).toBe(3)
   })
 
-  it('input kosong menghasilkan tokens kosong undatedCount 0 total 0', () => {
+  it('empty input yields empty tokens, undatedCount 0, total 0', () => {
     const result = computeMediaByType([])
     expect(result.tokens).toEqual([])
     expect(result.undatedCount).toBe(0)
     expect(result.total).toBe(0)
   })
 
-  it('total sama sum counts ditambah undatedCount', () => {
+  it('total equals the sum of counts plus undatedCount', () => {
     const result = computeMediaByType([
       media('M1', 'photo'),
       media('M2', 'photo'),
@@ -90,7 +90,7 @@ describe('computeMediaByType', () => {
     expect(result.total).toBe(7)
   })
 
-  it('case sensitivity: IMAGE dan image dua bucket beda', () => {
+  it('case sensitivity: IMAGE and image are two different buckets', () => {
     const result = computeMediaByType([
       media('M1', 'IMAGE'),
       media('M2', 'image'),
@@ -102,7 +102,7 @@ describe('computeMediaByType', () => {
     ])
   })
 
-  it('mediaId duplikat tetap dihitung per entri', () => {
+  it('duplicate mediaId still counted per entry', () => {
     const result = computeMediaByType([
       media('M1', 'photo'),
       media('M1', 'photo'),
@@ -115,13 +115,13 @@ describe('computeMediaByType', () => {
     expect(result.total).toBe(3)
   })
 
-  it('token string kosong throw ber-index', () => {
+  it('empty token string throws with index', () => {
     expect(() =>
       computeMediaByType([media('M1', 'photo'), media('M2', '')]),
     ).toThrowError(/media-by-type.*index 1.*typeToken/)
   })
 
-  it('typeToken angka throw ber-index', () => {
+  it('a numeric typeToken throws with the index', () => {
     expect(() =>
       computeMediaByType([
         { mediaId: 'M1', typeToken: 42 },
@@ -129,31 +129,31 @@ describe('computeMediaByType', () => {
     ).toThrowError(/media-by-type.*index 0.*typeToken/)
   })
 
-  it('mediaId string kosong throw ber-index', () => {
+  it('empty mediaId string throws with index', () => {
     expect(() =>
       computeMediaByType([media('', 'photo')]),
     ).toThrowError(/media-by-type.*index 0.*mediaId/)
   })
 
-  it('media bukan array throw', () => {
+  it('non-array media throws', () => {
     expect(() =>
       computeMediaByType({ mediaId: 'M1', typeToken: 'photo' }),
-    ).toThrowError(/media-by-type.*harus array/)
+    ).toThrowError(/media-by-type.*must be an array/)
     expect(() => computeMediaByType(null)).toThrowError(
-      /media-by-type.*harus array/,
+      /media-by-type.*must be an array/,
     )
   })
 
-  it('entri bukan objek throw ber-index', () => {
+  it('non-object entry throws with index', () => {
     expect(() =>
       computeMediaByType([media('M1', 'photo'), 'photo' as never]),
-    ).toThrowError(/media-by-type.*index 1.*bukan objek/)
+    ).toThrowError(/media-by-type.*index 1.*not an object/)
     expect(() =>
       computeMediaByType([null as never]),
-    ).toThrowError(/media-by-type.*index 0.*bukan objek/)
+    ).toThrowError(/media-by-type.*index 0.*not an object/)
   })
 
-  it('determinisme: dua urutan input berbeda hasil identik', () => {
+  it('determinism: two different input orders yield identical results', () => {
     const a = computeMediaByType([
       media('M1', 'video'),
       media('M2', 'photo'),

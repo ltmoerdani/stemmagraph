@@ -1,71 +1,70 @@
-// Perencana backfill event keluarga, murni tanpa DB (v380, ADR 0011
-// fase dual-read, lanjutan S1F2-B).
+// Family event backfill planner, pure with no DB (v380, ADR 0011
+// dual-read phase, S1F2-B continuation).
 //
-// Skrip scripts/backfill-family-events.ts membaca FamilyRelationship,
-// FamilyMember, dan LifeEvent lewat PrismaClient, lalu menyerahkan
-// keputusan ke modul ini: pasangan mana yang butuh LifeEvent
-// MARRIAGE/DIVORCE baru, dan kolom PartialDate apa yang harus dibuat.
-// Modul ini TIDAK mengakses database, file, atau environment sehingga
-// aman dijalankan ulang dan mudah diuji (idempotensi penuh ada di
-// skrip: add-only, skip yang sudah ada).
+// The script scripts/backfill-family-events.ts reads FamilyRelationship,
+// FamilyMember, and LifeEvent through PrismaClient, then hands the decision
+// to this module: which couples need a new MARRIAGE/DIVORCE LifeEvent, and
+// which PartialDate columns must be created. This module does NOT touch the
+// database, files, or the environment, so it is safe to re-run and easy to
+// test (full idempotency lives in the script: add-only, skip what exists).
 //
-// Aturan rencana per pasangan (sumber: FamilyRelationship type 'spouse'):
-//   1. Normalisasi arah: pasangan A-B dan B-A adalah SATU pasangan;
-//      urutan kanonik memakai memberId terkecil lebih dulu (pola
-//      coupleKey exportGedcom70.ts).
-//   2. Pasangan sudah punya LifeEvent MARRIAGE dengan pasangan sama
-//      (memberId + partnerMemberId, dua arah) -> skip 'already-exists'
-//      (inilah kunci idempotensi antar-run).
-//   3. Sumber status kosong: kedua member tidak berstatus
-//      married/widowed/divorced -> skip 'empty-source' (tidak ada yang
-//      bisa di-backfill; jangan mengarang status pernikahan). Status
-//      ikut aturan exportGedcom70.ts: married/widowed/divorced berarti
-//      pernah menikah, divorced saja yang memicu slot DIVORCE.
-//   4. Selain itu -> satu aksi MARRIAGE (dan DIVORCE bila ada yang
-//      divorced) dengan date null (model FamilyMember tidak menyimpan
-//      tanggal pernikahan; dokumentasi exportGedcom70 MARR/DIV).
+// Planning rules per couple (source: FamilyRelationship of type 'spouse'):
+//   1. Direction normalization: couples A-B and B-A are ONE couple; the
+//      canonical order uses the smaller memberId first (the coupleKey
+//      pattern from exportGedcom70.ts).
+//   2. The couple already has a MARRIAGE LifeEvent with the same partner
+//      (memberId + partnerMemberId, both directions) -> skip 'already-exists'
+//      (this is the idempotency key across runs).
+//   3. Empty status source: neither member is married/widowed/divorced ->
+//      skip 'empty-source' (there is nothing to backfill; never invent a
+//      marriage status). Status follows the exportGedcom70.ts rule:
+//      married/widowed/divorced means ever married, and only divorced
+//      triggers a DIVORCE slot.
+//   4. Otherwise -> one MARRIAGE action (and DIVORCE when either is
+//      divorced) with date null (the FamilyMember model does not store the
+//      marriage date; see the exportGedcom70 MARR/DIV documentation).
 //
-// Skrip add-only: tidak ada update atau delete. Perilaku backfill
-// BIRTH/DEATH existing di src/lib/gedcom/backfillPlan.ts TIDAK
-// disentuh sama sekali.
+// The script is add-only: no updates or deletes. The existing BIRTH/DEATH
+// backfill behaviour in src/lib/gedcom/backfillPlan.ts is NOT touched at
+// all.
 
-/** eventType keluarga yang dibuat oleh backfill keluarga v380. */
+/** Family eventType created by the v380 family backfill. */
 export const BACKFILL_FAMILY_EVENT_TYPES = ['MARRIAGE', 'DIVORCE'] as const
 
 export type BackfillFamilyEventType = (typeof BACKFILL_FAMILY_EVENT_TYPES)[number]
 
-/** Data pasangan minimum yang diperlukan perencana. */
+/** Minimum couple data required by the planner. */
 export interface BackfillFamilyCoupleInput {
   treeId: string
-  /** Dua member id pasangan, urutan bebas (dinormalisasi di sini). */
+  /** The couple's two member ids, order free (normalized here). */
   memberAId: string
   memberBId: string
-  /** maritalStatus memberA (aturan ever-married: married|widowed|divorced). */
+  /** maritalStatus of memberA (ever-married rule: married|widowed|divorced). */
   statusA: string
   /** maritalStatus memberB. */
   statusB: string
   /**
-   * Pasangan (dua arah) yang sudah punya eventType terkait; dari tabel
-   * LifeEvent. Kunci "idKecil|idBesar" seperti kunci rencana.
+   * Couple keys (both directions) that already have the relevant eventType;
+   * from the LifeEvent table. Key "smallerId|largerId" as used by the plan.
    */
   existingEventKeys?: readonly string[]
 }
 
-/** Satu aksi penulisan event keluarga; date null, model tak menyimpannya. */
+/** One family event write action; date null, the model does not store it. */
 export interface BackfillFamilyAction {
   treeId: string
   memberId: string
   partnerMemberId: string
   eventType: BackfillFamilyEventType
   /**
-   * Selalu null di fase ini: FamilyMember tidak menyimpan tanggal
-   * pernikahan atau perceraian (keterbatasan model terdokumentasi di
-   * exportGedcom70.ts), jadi tidak ada yang bisa di-parse.
+   * Always null in this phase: FamilyMember does not store the marriage or
+   * divorce date (a model limitation documented in exportGedcom70.ts), so
+   * there is nothing to parse.
    */
   date: null
 }
 
-/** Satu slot yang tidak jadi ditulis, beserta alasannya. */
+/** One slot that was not written, along with its reason. */
 export interface BackfillFamilySkip {
   treeId: string
   memberId: string
@@ -74,19 +73,19 @@ export interface BackfillFamilySkip {
   reason: 'already-exists' | 'empty-source'
 }
 
-/** Hasil perencanaan; actions ditulis skrip, skips hanya untuk laporan. */
+/** Planning result; the script writes actions, skips are for reporting only. */
 export interface BackfillFamilyPlan {
   actions: BackfillFamilyAction[]
   skips: BackfillFamilySkip[]
 }
 
-/** Status yang dianggap pernah menikah, pola exportGedcom70.ts. */
+/** Statuses treated as ever married, following the exportGedcom70.ts pattern. */
 export const EVER_MARRIED_STATUSES = ['married', 'widowed', 'divorced'] as const
 
-/** Status yang memicu slot DIVORCE. */
+/** Status that triggers a DIVORCE slot. */
 export const DIVORCED_STATUS = 'divorced'
 
-/** Kunci kanonik pasangan: id kecil dulu, dipisah pipa. */
+/** Canonical couple key: smaller id first, separated by a pipe. */
 export function coupleKeyOf(memberAId: string, memberBId: string): string {
   return memberAId < memberBId
     ? `${memberAId}|${memberBId}`
@@ -105,10 +104,10 @@ function isDivorced(statusA: string, statusB: string): boolean {
 }
 
 /**
- * Susun rencana backfill keluarga dari daftar pasangan. Murni: tanpa
- * DB, tanpa I/O, hasil deterministik untuk input yang sama. Urutan
- * output mengikuti urutan input; pasangan ganda (A-B dan B-A)
- * didedup ke satu entri, entri pertama yang menang.
+ * Builds the family backfill plan from a list of couples. Pure: no DB, no
+ * I/O, deterministic for the same input. Output order follows input order;
+ * a duplicate couple (A-B and B-A) is deduplicated to one entry, first one
+ * wins.
  */
 export function buildBackfillFamilyPlan(
   couples: readonly BackfillFamilyCoupleInput[],
@@ -120,14 +119,14 @@ export function buildBackfillFamilyPlan(
   for (const couple of couples) {
     const key = coupleKeyOf(couple.memberAId, couple.memberBId)
 
-    // Dedup arah: A-B dan B-A satu pasangan, proses sekali.
+    // Direction dedup: A-B and B-A are one couple, process once.
     if (seen.has(key)) continue
     seen.add(key)
 
     const [memberId, partnerMemberId] = key.split('|')
 
-    // Slot MARRIAGE: skip bila sudah ada event MARRIAGE untuk pasangan
-    // ini (dua arah sudah dinormalisasi saat skrip membangun kunci).
+    // MARRIAGE slot: skip when a MARRIAGE event already exists for this
+    // couple (both directions are normalized when the script builds keys).
     if ((couple.existingEventKeys ?? []).includes(`${key}|MARRIAGE`)) {
       skips.push({
         treeId: couple.treeId,
@@ -137,7 +136,7 @@ export function buildBackfillFamilyPlan(
         reason: 'already-exists',
       })
     } else if (!isEverMarried(couple.statusA, couple.statusB)) {
-      // Tidak ada bukti pernikahan di maritalStatus: jangan mengarang.
+      // No evidence of marriage in maritalStatus: never invent one.
       skips.push({
         treeId: couple.treeId,
         memberId,
@@ -155,7 +154,7 @@ export function buildBackfillFamilyPlan(
       })
     }
 
-    // Slot DIVORCE: hanya bila ada status divorced.
+    // DIVORCE slot: only when a divorced status is present.
     if (isDivorced(couple.statusA, couple.statusB)) {
       if ((couple.existingEventKeys ?? []).includes(`${key}|DIVORCE`)) {
         skips.push({

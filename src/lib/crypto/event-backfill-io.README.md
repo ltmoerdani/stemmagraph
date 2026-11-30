@@ -1,11 +1,11 @@
 # event-backfill-io
 
-Lapisan eksekusi IO untuk backfill payload event ke format v2. Modul ini
-jembatan antara perencana pure `planBackfillBatch` (event-backfill-plan.ts)
-dan database via Prisma. Semua keputusan kripto ada di lapisan pure; modul
-ini hanya query, transaksi, dan pelaporan progres.
+IO execution layer for backfilling event payloads to the v2 format. This module
+is the bridge between the pure `planBackfillBatch` planner (event-backfill-plan.ts)
+and the database via Prisma. Every crypto decision lives in the pure layer; this
+module only does queries, transactions, and progress reporting.
 
-## Pemakaian dari script admin
+## Usage from an admin script
 
 ```ts
 import {
@@ -16,13 +16,13 @@ import { runBackfillIo } from '@/lib/crypto/event-backfill-io';
 
 const summary = await runBackfillIo({
   prisma,
-  // Tidak diisi berarti default 200, clamp maksimum 999.
+  // Omitted means the default 200, clamped to a maximum of 999.
   chunkSize: 200,
-  // DEK spesifik per keyId untuk baris v1 dan hasil enkripsi ulang.
+  // DEK specific to each keyId, for v1 rows and re-encryption results.
   resolveDek: (keyId) => getDekByKeyId(treeId, keyId),
-  // Kunci aktif tree untuk baris legacy tanpa keyId. Dibungkus try/catch
-  // supaya kegagalan store kunci tidak menggagalkan run, cukup balik null
-  // dan baris tercatat tree_missing di errorDetails.
+  // The tree's active key for legacy rows without a keyId. Wrapped in
+  // try/catch so a key-store failure does not fail the run; it just returns
+  // null and the row is recorded as tree_missing in errorDetails.
   resolveTreeKey: (treeId) => {
     try {
       return getOrCreateDek(treeId);
@@ -30,7 +30,7 @@ const summary = await runBackfillIo({
       return null;
     }
   },
-  // Opsional: progres tiap selesai satu chunk.
+  // Optional: progress after each chunk completes.
   onProgress: (s) => {
     console.log(
       `total=${s.totalRows} encrypted=${s.encrypted} skipped=${s.skipped} errors=${s.errors}`,
@@ -41,46 +41,45 @@ const summary = await runBackfillIo({
 console.log(JSON.stringify(summary.errorDetails, null, 2));
 ```
 
-Catatan wiring `resolveDek`: signature modul meminta `(keyId) => Buffer | null`
-sehingga treeId perlu diambil dari konteks baris. Bila backfill dijalankan
-per tree, pasang treeId lewat closure seperti contoh di atas dan jalankan
-runBackfillIo sekali per tree. `getDekByKeyId` sudah balik null, bukan throw,
-untuk kunci yang tidak ada.
+`resolveDek` wiring note: the module signature asks for `(keyId) => Buffer | null`
+so the treeId has to come from the row context. When the backfill runs per tree,
+bind treeId through a closure as in the example above and run runBackfillIo once
+per tree. `getDekByKeyId` already returns null instead of throwing for a missing key.
 
 ## Chunk
 
-- Default 200 baris per chunk, clamp maksimum 999.
-- Query kandidat memakai cursor pagination: `orderBy id asc`, `cursor` id
-  terakhir chunk sebelumnya, `take chunkSize`, bukan skip/offset, aman untuk
-  data yang berubah selama run.
-- Semua chunk Event diproses lebih dulu, lalu semua chunk LifeEvent, dengan
-  satu summary gabungan.
-- Kandidat: `payloadJson` yang tidak dimulai `v2:`, jadi run ulang bersifat
-  idempoten.
+- Default 200 rows per chunk, clamped to a maximum of 999.
+- Candidate queries use cursor pagination: `orderBy id asc`, `cursor` set to the
+  previous chunk's last id, `take chunkSize`, not skip/offset, which is safe for
+  data that changes during the run.
+- All Event chunks are processed first, then all LifeEvent chunks, with one
+  combined summary.
+- Candidates: `payloadJson` that does not start with `v2:`, so a re-run is
+  idempotent.
 
-## Transaksi dan retry
+## Transactions and retry
 
-- Update satu chunk dikirim sebagai SATU `prisma.$transaction(arrayUpdates,
+- One chunk's updates are sent as ONE `prisma.$transaction(arrayUpdates,
   { timeout: 30000, maxWait: 5000 })`.
-- Error P2034 write conflict di-retry manual maksimal 3 kali dengan chunk
-  yang sama.
-- Kegagalan final satu chunk tidak menggagalkan run: seluruh rowId chunk itu
-  masuk `errorDetails` dengan reason pendek maksimal 120 karakter tanpa isi
-  payload dan tanpa materi kunci, lalu run lanjut ke chunk berikutnya.
-- `onProgress` dipanggil tiap selesai chunk dengan salinan summary berjalan.
+- P2034 write-conflict errors are retried manually up to 3 times with the same
+  chunk.
+- A chunk's final failure does not fail the run: every rowId of that chunk goes
+  into `errorDetails` with a short reason of at most 120 characters, with no
+  payload content and no key material, and the run continues to the next chunk.
+- `onProgress` is called after each chunk completes with a copy of the running summary.
 
-## Alasan error di errorDetails
+## Error reasons in errorDetails
 
-- `tree_missing`: treeId null atau kosong, atau resolveTreeKey balik null.
-- `memberId_missing`: payload Event valid tapi field memberId bukan string
-  non-empty, atau kolom memberId LifeEvent kosong.
-- `legacy_invalid_json`: payload legacy Event gagal JSON.parse.
-- `dek_missing`: resolveDek balik null untuk keyId baris.
-- `envelope_corrupt`: envelope v1 gagal didekripsi atau formatnya rusak.
-- `tx_error_<KODE>`: transaksi chunk gagal permanen.
+- `tree_missing`: treeId is null or empty, or resolveTreeKey returns null.
+- `memberId_missing`: the Event payload is valid but the memberId field is not a
+  non-empty string, or the LifeEvent memberId column is empty.
+- `legacy_invalid_json`: the legacy Event payload failed JSON.parse.
+- `dek_missing`: resolveDek returned null for the row's keyId.
+- `envelope_corrupt`: the v1 envelope failed to decrypt or its format is corrupt.
+- `tx_error_<CODE>`: the chunk transaction failed permanently.
 
-## Keamanan
+## Security
 
-Tidak ada payload, ciphertext, maupun materi kunci yang masuk log atau
-errorDetails, hanya kode alasan dan rowId. File ini satu-satunya titik IO
-pada alur backfill; planBackfillBatch tetap pure dan mudah dites terpisah.
+No payload, ciphertext, or key material ever reaches a log or errorDetails, only
+reason codes and rowId. This file is the only IO point in the backfill flow;
+planBackfillBatch stays pure and easy to test separately.

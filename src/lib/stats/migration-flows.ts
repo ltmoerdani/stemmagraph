@@ -1,6 +1,7 @@
 /**
- * Statistik migration flows (polanya wt_statistic.php baris 1228, jangkar getMigrationFlows).
- * Pure function, tanpa I/O, tanpa Date, tanpa random, deterministik.
+ * Migration flows statistics (pattern wt_statistic.php line 1228, anchor
+ * getMigrationFlows). A pure function, no I/O, no Date, no random,
+ * deterministic.
  */
 
 export interface MigrationRecord {
@@ -28,31 +29,31 @@ function extractCountry(place: string): string {
 
 function assertTopLinks(value: unknown): void {
   if (typeof value !== 'number') {
-    throw new Error(`${ERROR_PREFIX}: options.topLinks harus number`);
+    throw new Error(`${ERROR_PREFIX}: options.topLinks must be a number`);
   }
   if (Number.isNaN(value)) {
-    throw new Error(`${ERROR_PREFIX}: options.topLinks tidak boleh NaN`);
+    throw new Error(`${ERROR_PREFIX}: options.topLinks must not be NaN`);
   }
   if (!Number.isInteger(value)) {
-    throw new Error(`${ERROR_PREFIX}: options.topLinks harus integer`);
+    throw new Error(`${ERROR_PREFIX}: options.topLinks must be an integer`);
   }
   if (value < 1) {
-    throw new Error(`${ERROR_PREFIX}: options.topLinks harus >= 1`);
+    throw new Error(`${ERROR_PREFIX}: options.topLinks must be >= 1`);
   }
 }
 
 /**
- * Hitung arus migrasi antarnegara dari tempat lahir ke tempat meninggal.
- * Record dengan birthPlace/deathPlace null, kosong, atau negara hasil parsing kosong
- * dikecualikan tanpa error. Pasangan source sama dengan target dibuang dari links
- * dan dihitung droppedSameCountry.
+ * Compute cross-country migration flows from birthplace to place of death.
+ * Records with a null or empty birthPlace/deathPlace, or an empty parsed
+ * country, are excluded without error. A pair whose source equals its target
+ * is dropped from links and counted in droppedSameCountry.
  */
 export function computeMigrationFlows(
   records: MigrationRecord[],
   options: { topLinks: number },
 ): MigrationFlowsResult {
   if (!Array.isArray(records)) {
-    throw new Error(`${ERROR_PREFIX}: records harus array`);
+    throw new Error(`${ERROR_PREFIX}: records must be an array`);
   }
 
   assertTopLinks(options.topLinks);
@@ -64,19 +65,19 @@ export function computeMigrationFlows(
   for (let index = 0; index < records.length; index += 1) {
     const record: unknown = records[index];
     if (typeof record !== 'object' || record === null || Array.isArray(record)) {
-      throw new Error(`${ERROR_PREFIX}: record index ${index} bukan objek`);
+      throw new Error(`${ERROR_PREFIX}: record index ${index} is not an object`);
     }
     const entry = record as Record<string, unknown>;
 
     if (typeof entry.id !== 'string' || entry.id === '') {
-      throw new Error(`${ERROR_PREFIX}: record index ${index} id harus string non-kosong`);
+      throw new Error(`${ERROR_PREFIX}: record index ${index} id must be a non-empty string`);
     }
 
     if (entry.birthPlace !== null && typeof entry.birthPlace !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: record index ${index} birthPlace harus string atau null`);
+      throw new Error(`${ERROR_PREFIX}: record index ${index} birthPlace must be a string or null`);
     }
     if (entry.deathPlace !== null && typeof entry.deathPlace !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: record index ${index} deathPlace harus string atau null`);
+      throw new Error(`${ERROR_PREFIX}: record index ${index} deathPlace must be a string or null`);
     }
 
     const birthValid =

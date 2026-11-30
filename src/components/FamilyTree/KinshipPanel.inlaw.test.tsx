@@ -1,18 +1,18 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v180-ii STG INLAW PANEL DISPLAY: render label in-law dan catatan
- * alias di KinshipPanel dengan prioritas tiga lapis (alias dulu, lalu
- * in-law, lalu frasa polos) persis MemberDetailSidebarKinship. Pola mock
- * graph, render, dan asersi data-testid copy-adapt
- * KinshipPanel.phrase.test.tsx. Stub frasa dan stub alias memakai mock
- * parsial importOriginal pola alias-ui.test.tsx karena graph murni tidak
- * pernah menghasilkan frasa in-law maupun alias regional.
+ * GOAL v180-ii STG INLAW PANEL DISPLAY: render in-law labels and alias
+ * notes in KinshipPanel with three-layer priority (alias first, then
+ * in-law, then the plain phrase) exactly like MemberDetailSidebarKinship. The graph,
+ * render, and data-testid assertion mock pattern is copy-adapted from
+ * KinshipPanel.phrase.test.tsx. The phrase stub and alias stub use a partial
+ * importOriginal mock following the alias-ui.test.tsx pattern because the pure graph never
+ * produces in-law phrases or regional aliases.
  *
- * v257 test-only sinkronisasi: key besan mertua ipar menantu kini ada di
- * KINSHIP_ALIASES (v253-vi dst) sehingga jalur alias menang atas jalur
- * in-law pada frasa-frasa itu; kasus terkait memakai ekspektasi
- * alias-note dual-source.
+ * v257 test-only sync: the besan mertua ipar menantu keys now live in
+ * KINSHIP_ALIASES (v253-vi onward) so the alias path wins over the
+ * in-law path on those phrases; the related cases use the
+ * dual-source alias-note expectation.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -36,9 +36,29 @@ const mocks = vi.hoisted(() => ({
     | ((phrase: string, locale: 'id' | 'en') => AliasDisplay | null),
 }));
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ i18n: { language: mocks.language } }),
-}));
+vi.mock('react-i18next', async () => {
+  const common = {
+    id: (await import('../../lib/i18n/locales/id/common.json')).default,
+    en: (await import('../../lib/i18n/locales/en/common.json')).default,
+  } as Record<string, Record<string, unknown>>;
+  const lookup = (lng: string, key: string): string => {
+    let node: unknown = common[lng.startsWith('en') ? 'en' : 'id'];
+    for (const part of key.split('.')) {
+      node = (node as Record<string, unknown> | undefined)?.[part];
+    }
+    return typeof node === 'string' ? node : key;
+  };
+  return {
+    useTranslation: () => ({
+      i18n: {
+        get language() {
+          return mocks.language;
+        },
+        getFixedT: (lng: string) => (key: string) => lookup(lng, key),
+      },
+    }),
+  };
+});
 
 vi.mock('../../lib/genealogy/kinship-phrase', async (importOriginal) => {
   const asli = await importOriginal<
@@ -70,7 +90,7 @@ function link(childId: string, parentId: string): ChildLink {
   return { childId, parentId, type: 'BIRTH' };
 }
 
-/** Satu relasi partner: dari sudut anak, pasangannya. */
+/** One partner relation: from the child's perspective, their spouse. */
 function partnerGraph(): KinshipGraph {
   return buildKinshipGraph(
     ['anak', 'pasangan'],
@@ -79,7 +99,7 @@ function partnerGraph(): KinshipGraph {
   );
 }
 
-/** Satu relasi parent-child: dari sudut Ayah, anaknya. */
+/** One parent-child relation: from the Father's perspective, his child. */
 function childGraph(): KinshipGraph {
   return buildKinshipGraph(['Ayah', 'Anak'], [], [link('Anak', 'Ayah')]);
 }
@@ -92,8 +112,8 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('KinshipPanel in-law dan alias note (v180-ii)', () => {
-  it('frasa besan kini key map, alias path menang dengan span catatan dual-source', () => {
+describe('KinshipPanel in-law and alias note (v180-ii)', () => {
+  it('besan phrase is now a key map, the alias path wins with a dual-source note span', () => {
     mocks.phraseStub = () => 'besan';
     render(<KinshipPanel graph={partnerGraph()} fromId="anak" />);
     const ul = screen.getByLabelText('kinship');
@@ -105,7 +125,7 @@ describe('KinshipPanel in-law dan alias note (v180-ii)', () => {
     expect(screen.queryAllByTestId('kinship-inlaw-note')).toHaveLength(0);
   });
 
-  it('frasa mertua kini key map, alias path menang dengan span catatan dual-source', () => {
+  it('mertua phrase is now a key map, the alias path wins with a dual-source note span', () => {
     mocks.phraseStub = () => 'mertua';
     render(<KinshipPanel graph={partnerGraph()} fromId="anak" />);
     const ul = screen.getByLabelText('kinship');
@@ -119,7 +139,7 @@ describe('KinshipPanel in-law dan alias note (v180-ii)', () => {
     expect(screen.queryAllByTestId('kinship-inlaw-note')).toHaveLength(0);
   });
 
-  it('frasa ipar kini key map, alias path menang dengan span catatan dual-source', () => {
+  it('ipar phrase is now a key map, the alias path wins with a dual-source note span', () => {
     mocks.phraseStub = () => 'ipar';
     render(<KinshipPanel graph={partnerGraph()} fromId="anak" />);
     const ul = screen.getByLabelText('kinship');
@@ -131,25 +151,27 @@ describe('KinshipPanel in-law dan alias note (v180-ii)', () => {
     expect(screen.queryAllByTestId('kinship-inlaw-note')).toHaveLength(0);
   });
 
-  it('frasa alias regional aki merender span alias note tanpa span in-law', () => {
+  it('regional aki alias phrase renders the alias note span without an in-law span', () => {
     mocks.phraseStub = () => 'aki';
     render(<KinshipPanel graph={partnerGraph()} fromId="anak" />);
     const ul = screen.getByLabelText('kinship');
     expect(ul.textContent).toContain('kakek nenek');
     const spans = screen.getAllByTestId('kinship-alias-note');
     expect(spans).toHaveLength(1);
-    expect(spans[0].textContent).toBe('istilah regional untuk kakek nenek');
+    // The alias note template ships in English since the alias module moved to
+    // English copy; the standard label stays locale-dependent.
+    expect(spans[0].textContent).toBe('regional term for kakek nenek');
     expect(screen.queryAllByTestId('kinship-inlaw-note')).toHaveLength(0);
   });
 
-  it('frasa baku polos anak tanpa span alias maupun in-law', () => {
+  it('plain standard child phrase without alias or in-law spans', () => {
     render(<KinshipPanel graph={childGraph()} fromId="Ayah" />);
     expect(screen.getByText('(anak laki-laki atau anak perempuan)')).toBeTruthy();
     expect(screen.queryAllByTestId('kinship-alias-note')).toHaveLength(0);
     expect(screen.queryAllByTestId('kinship-inlaw-note')).toHaveLength(0);
   });
 
-  it('locale en: mertua kini key map, label bridewealth property plus note dual-source', () => {
+  it('locale en: mertua is now a key map, bridewealth property label plus dual-source note', () => {
     mocks.language = 'en';
     mocks.phraseStub = () => 'mertua';
     render(<KinshipPanel graph={partnerGraph()} fromId="anak" />);
@@ -164,7 +186,7 @@ describe('KinshipPanel in-law dan alias note (v180-ii)', () => {
     expect(screen.queryAllByTestId('kinship-inlaw-note')).toHaveLength(0);
   });
 
-  it('frasa tak dikenali tetap dirender polos via span kinship-phrase', () => {
+  it('an unrecognized phrase is still rendered plain via the kinship-phrase span', () => {
     mocks.phraseStub = () => 'frasa asing';
     render(<KinshipPanel graph={partnerGraph()} fromId="anak" />);
     expect(screen.getByText('(frasa asing)')).toBeTruthy();
@@ -172,7 +194,7 @@ describe('KinshipPanel in-law dan alias note (v180-ii)', () => {
     expect(screen.queryAllByTestId('kinship-inlaw-note')).toHaveLength(0);
   });
 
-  it('prioritas note di atas region bila keduanya ada (keputusan v176-ii)', () => {
+  it('note takes priority over region when both exist (v176-ii decision)', () => {
     mocks.phraseStub = () => 'kakek atau nenek';
     mocks.aliasStub = () => ({
       label: 'kakek nenek',

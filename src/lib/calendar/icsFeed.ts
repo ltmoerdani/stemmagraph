@@ -1,36 +1,36 @@
-// v394 ICS feed kalender keluarga (fase 1): generator ICS murni (RFC 5545).
+// v394 family calendar ICS feed (phase 1): a pure ICS generator (RFC 5545).
 //
-// PURE: tanpa I/O, tanpa jam sistem (now diinjeksi), tanpa dependency.
-// Konsumen: route /api/v1/trees/:treeId/calendar.ics yang menyusun entries
-// dari computeNextAnniversaries (horizon 2 tahun diputuskan pemanggil lewat
-// lebar jendela hari; tanggal efektif haulOverrideDate lewat helper
-// effectiveHaulDate di modul ini). UID dibuat deterministik per kind+refId
-// supaya klien kalender memperbarui event yang sama antar refresh feed,
-// bukan menduplikasi.
+// PURE: no I/O, no system clock (now is injected), no dependency.
+// Consumer: the /api/v1/trees/:treeId/calendar.ics route, which assembles entries
+// from computeNextAnniversaries (the caller decides the 2-year horizon via the
+// day window width; the effective haul date comes from the haulOverrideDate helper
+// effectiveHaulDate in this module). UID is built deterministically per kind+refId
+// so calendar clients update the same event across feed refreshes
+// instead of duplicating it.
 //
-// Aturan format yang diuji: escaping nilai teks (RFC 5545 3.3.11),
-// fold baris maksimal 75 oktet (RFC 5545 3.1), VALUE=DATE all-day,
-// DTSTAMP UTC dari now yang diinjeksi.
+// Format rules under test: text value escaping (RFC 5545 3.3.11),
+// line folding at 75 octets max (RFC 5545 3.1), VALUE=DATE all-day,
+// and DTSTAMP in UTC from the injected now.
 
 export interface IcsEntry {
-  /** 'birthday' | 'wedding' | 'haul', dipetakan ke label via labels. */
+  /** 'birthday' | 'wedding' | 'haul', mapped to a label via labels. */
   kind: string;
-  /** Identitas stabil: anggota atau pasangan (sama dengan refId reminders). */
+  /** Stable identity: a member or a couple (same as the reminders refId). */
   refId: string;
-  /** Nama tampil, sudah final dari modul anniversaries. */
+  /** Display name, already final from the anniversaries module. */
   displayName: string;
-  /** Tanggal sumber YYYY-MM-DD, valid kalender (dari parser strict). */
+  /** Source date YYYY-MM-DD, calendar-valid (from the strict parser). */
   date: string;
-  /** Tanggal peringatan berikutnya YYYY-MM-DD (hasil compute). */
+  /** The next anniversary date YYYY-MM-DD (compute result). */
   nextDate: string;
-  /** Tahun penuh dijangkau (umur / tahun menikah / tahun sejak wafat). */
+  /** Whole years reached (age / years married / years since death). */
   yearsCompleted: number;
 }
 
 /**
- * Tanggal haul efektif satu anggota wafat: prioritas haulOverrideDate
- * keluarga, fallback deathDate saat override nihil atau string kosong.
- * Dipakai pemanggil saat menyusun items kind 'haul' sebelum compute.
+ * The effective haul date of a deceased member: the family's haulOverrideDate
+ * takes priority, falling back to deathDate when the override is empty or an empty string.
+ * Used by the caller when assembling kind 'haul' items before compute.
  */
 export function effectiveHaulDate(
   deathDate: string | null | undefined,
@@ -42,7 +42,7 @@ export function effectiveHaulDate(
   return death.length > 0 ? death : null;
 }
 
-/** Satu peringatan tahunan menjadi satu VEVENT all-day pada nextDate. */
+/** One annual reminder becomes one all-day VEVENT on nextDate. */
 function vevent(entry: IcsEntry, labels: Record<string, string>, dtstamp: string): string[] {
   const uid = `stg-${entry.kind}-${entry.refId}@stemmagraph`;
   const label = labels[entry.kind] ?? entry.kind;
@@ -61,7 +61,7 @@ function vevent(entry: IcsEntry, labels: Record<string, string>, dtstamp: string
   ];
 }
 
-/** YYYYMMDD menjadi YYYYMMDD berikutnya (kalender murni, cukup utk all-day). */
+/** YYYYMMDD to the following YYYYMMDD (pure calendar, enough for all-day events). */
 function nextDay(ymd: string): string {
   const y = Number(ymd.slice(0, 4));
   const m = Number(ymd.slice(4, 6));
@@ -73,7 +73,7 @@ function nextDay(ymd: string): string {
   return `${String(ny).padStart(4, '0')}${String(nm).padStart(2, '0')}01`;
 }
 
-/** Escaping nilai teks RFC 5545 3.3.11: backslash, semicolon, comma, newline. */
+/** RFC 5545 3.3.11 text value escaping: backslash, semicolon, comma, newline. */
 function escapeText(value: string): string {
   return value
     .replace(/\\/g, '\\\\')
@@ -83,9 +83,9 @@ function escapeText(value: string): string {
 }
 
 /**
- * Fold satu konten line maksimal 75 oktet per baris (RFC 5545 3.1):
- * kelanjutan diawali satu spasi. Aman UTF-8: tidak membelah oktet tengah
- * karakter multibyte (potong pada batas code point di bawah anggaran oktet).
+ * Fold one content line at 75 octets per line max (RFC 5545 3.1):
+ * continuations start with a single space. UTF-8 safe: never splits the middle octet of a
+ * multibyte character (cuts at code point boundaries under the octet budget).
  */
 function foldLine(line: string): string[] {
   const budget = 75;
@@ -107,7 +107,7 @@ function octets(s: string): number {
   return Buffer.byteLength(s, 'utf8');
 }
 
-/** Potong pada indeks karakter terakhir yang seluruh oktetnya muat dalam limit. */
+/** Cut at the last character index whose octets all fit within the limit. */
 function cutAt(s: string, limit: number): number {
   let bytes = 0;
   let idx = 0;
@@ -120,16 +120,16 @@ function cutAt(s: string, limit: number): number {
   return idx;
 }
 
-/** DTSTAMP UTC format dasar RFC 5545 dari Date yang diinjeksi. */
+/** DTSTAMP in the RFC 5545 basic UTC format from the injected Date. */
 export function icsDtstamp(now: Date): string {
   const p = (n: number, w = 2) => String(n).padStart(w, '0');
   return `${now.getUTCFullYear()}${p(now.getUTCMonth() + 1)}${p(now.getUTCDate())}T${p(now.getUTCHours())}${p(now.getUTCMinutes())}${p(now.getUTCSeconds())}Z`;
 }
 
 /**
- * Susun dokumen VCALENDAR penuh dari entries hasil computeNextAnniversaries.
- * Deterministik terhadap entries + now: urutan input dipertahankan
- * (compute sudah mengurutkan berdasarkan daysUntil).
+ * Assemble a full VCALENDAR document from computeNextAnniversaries entries.
+ * Deterministic over entries + now: input order is preserved
+ * (compute has already sorted by daysUntil).
  */
 export function buildIcsFeed(
   entries: IcsEntry[],

@@ -181,10 +181,10 @@ export function deserializeTree(raw: unknown): SerializedTree {
 }
 
 /**
- * v110: simpan pohon lewat jalur LWW. Status hasil:
- * 'written' tulis pertama tanpa backup; 'skipped_stale' existing lebih baru,
- * tulisan diabaikan; 'written_with_backup' incoming lebih baru atau sama,
- * record lama pindah ke slot backup satu generasi.
+ * v110: save the tree through the LWW path. Result statuses:
+ * 'written' first write without backup; 'skipped_stale' existing is newer,
+ * so the write is ignored; 'written_with_backup' incoming is newer or equal,
+ * and the old record moves to the one-generation backup slot.
  */
 export async function serializeAndStore(
   treeId: string,

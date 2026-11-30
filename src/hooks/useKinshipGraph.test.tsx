@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v143-i: hook useKinshipGraph sebagai jembatan store ke
- * KinshipGraph. useFamilyStore di-mock via vi.mock dengan state
- * fixture (pola KinshipPanelMount.test.tsx v141). Hook diuji sebagai
- * pure data: pemetaan spouse/parent, duplikasi, memoisasi, dan
- * penerusan selectedMember.
+ * GOAL v143-i: the useKinshipGraph hook as a store-to-KinshipGraph bridge.
+ * useFamilyStore is mocked via vi.mock with fixture state (the
+ * KinshipPanelMount.test.tsx v141 pattern). The hook is tested as pure data:
+ * spouse/parent mapping, duplication, memoization, and forwarding of
+ * selectedMember.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, cleanup } from '@testing-library/react';
@@ -62,7 +62,7 @@ function renderKinship() {
 afterEach(cleanup);
 
 describe('useKinshipGraph', () => {
-  it('graph kosong saat members kosong', () => {
+  it('graph is empty when members are empty', () => {
     setState([], [], null);
     const { result } = renderKinship();
     expect(result.current.graph.partners.size).toBe(0);
@@ -71,7 +71,7 @@ describe('useKinshipGraph', () => {
     expect(result.current.graph.siblingsOf('A')).toEqual([]);
   });
 
-  it('spouse dipetakan partner link dua arah', () => {
+  it('spouse maps to a bidirectional partner link', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     setState([A, B], [rel('r1', 'A', 'B', 'spouse')], null);
@@ -80,10 +80,10 @@ describe('useKinshipGraph', () => {
     expect(result.current.graph.partners.get('B')).toEqual(['A']);
   });
 
-  it('parent dipetakan ChildLink benar arah', () => {
+  it('parent maps to ChildLink with the correct direction', () => {
     const A = member('A', 'Andi');
     const C = member('C', 'Citra');
-    // Konvensi store: memberId orang tua, relatedId anak.
+    // Store convention: memberId is the parent, relatedId is the child.
     setState([A, C], [rel('r1', 'A', 'C', 'parent')], null);
     const { result } = renderKinship();
     expect(result.current.graph.parentsOf('C')).toEqual(['A']);
@@ -91,7 +91,7 @@ describe('useKinshipGraph', () => {
     expect(result.current.graph.parentsOf('A')).toEqual([]);
   });
 
-  it('duplikat link tidak dobel', () => {
+  it('duplicate links are not added twice', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     const C = member('C', 'Citra');
@@ -111,7 +111,7 @@ describe('useKinshipGraph', () => {
     expect(result.current.graph.childrenOf('B')).toEqual(['C']);
   });
 
-  it('memo stabil antar render bila input sama', () => {
+  it('memo is stable across renders when the input is the same', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     setState([A, B], [rel('r1', 'A', 'B', 'spouse')], A);
@@ -122,7 +122,7 @@ describe('useKinshipGraph', () => {
     expect(result.current.selectedMember).toBe(first.selectedMember);
   });
 
-  it('graph terubah saat relationships berubah', () => {
+  it('graph changes when relationships change', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     setState([A, B], [], null);
@@ -133,7 +133,7 @@ describe('useKinshipGraph', () => {
     expect(result.current.graph.partners.get('A')).toEqual(['B']);
   });
 
-  it('selectedMember diteruskan', () => {
+  it('selectedMember is forwarded', () => {
     const A = member('A', 'Andi');
     setState([A], [], A);
     const { result } = renderKinship();
@@ -141,14 +141,14 @@ describe('useKinshipGraph', () => {
     expect(result.current.selectedMember?.id).toBe('A');
   });
 
-  it('null selectedMember diteruskan', () => {
+  it('null selectedMember is forwarded', () => {
     const A = member('A', 'Andi');
     setState([A], [], null);
     const { result } = renderKinship();
     expect(result.current.selectedMember).toBeNull();
   });
 
-  it('urutan insertion stabil deterministik', () => {
+  it('insertion order is stable and deterministic', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     const C = member('C', 'Citra');
@@ -159,7 +159,7 @@ describe('useKinshipGraph', () => {
     setState([A, B, C], rels, null);
     const { result } = renderKinship();
     expect(result.current.graph.parentsOf('C')).toEqual(['A', 'B']);
-    // Input sama dipanggil ulang menghasilkan urutan identik.
+    // The same input called again yields an identical order.
     setState([A, B, C], [...rels], null);
     const first = result.current.graph;
     const { result: second } = renderKinship();
@@ -168,9 +168,9 @@ describe('useKinshipGraph', () => {
     );
   });
 
-  it('id yang tidak ada di members tetap aman', () => {
+  it('an id that is not in members stays safe', () => {
     const A = member('A', 'Andi');
-    // Rel menunjuk id 'X' yang tidak terdaftar sebagai member.
+    // The rel points at id 'X' which is not registered as a member.
     setState(
       [A],
       [

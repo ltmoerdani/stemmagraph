@@ -1,38 +1,40 @@
 /**
- * Average marriage age (v280 fase i): modul PURE untuk usia pernikahan
- * rata-rata, pilar 2 VISION-stemmagraph. Saudara modul dependency-ratio.ts
- * (v278). Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan:
- * murni transformasi array pasangan menjadi statistik atau null.
+ * Average marriage age (v280 phase i): pure module for the mean marriage age,
+ * pillar 2 of VISION-stemmagraph. Sibling of dependency-ratio.ts (v278). No
+ * server/ imports, no prisma, no fetch, no network: a pure transformation of
+ * a couple array into statistics or null.
  *
- * DEFINISI: usia pernikahan = tahun penuh (completed years, floor) antara
- * tanggal lahir dan tanggal MARR, pola fullYears living-stats.ts v267
- * (anniversary belum lewat: kurang 1). Rata-rata dihitung dari jumlah usia
- * dibagi banyak pasangan valid.
+ * DEFINITION: marriage age = full years (completed years, floor) between the
+ * birth date and the MARR date, the fullYears pattern of living-stats.ts v267
+ * (anniversary not yet passed: minus 1). The mean is the sum of ages divided
+ * by the number of valid couples.
  *
- * Presisi: rata-rata presisi penuh tersedia di averageExact
- * (computeMarriageAgeStats); output utama computeAverageMarriageAge
- * dibulatkan 1 desimal via Math.round(x * 10) / 10 (pola v267 v268).
+ * Precision: the full-precision mean is available in averageExact
+ * (computeMarriageAgeStats); the main output of computeAverageMarriageAge is
+ * rounded to 1 decimal via Math.round(x * 10) / 10 (pattern v267 v268).
  *
- * Penyaringan PER PASANGAN (bukan per pohon):
- *   - Tanggal lahir salah satu pihak hilang (null) atau bukan EXACT
- *     lengkap (y, m, d): pasangan di-skip. PartialDate dengan dateKind
- *     selain EXACT (ABOUT/ABT, RANGE/BET, BEFORE/BEF, AFTER/AFT, EST)
- *     mengecualikan pasangan itu, pasangan lain tetap ikut hitung.
- *   - Tanggal MARR hilang atau bukan EXACT lengkap: pasangan di-skip.
- *   - Usia negatif (lahir setelah menikah): pasangan di-skip.
+ * Filtering PER PAIR (not per tree):
+ *   - Either side's birth date is missing (null) or not fully EXACT (y, m,
+ *   d): the pair is skipped. A PartialDate with a dateKind other than EXACT
+ *   (ABOUT/ABT, RANGE/BET, BEFORE/BEF, AFTER/AFT, EST) excludes that pair,
+ *   the other pairs still count.
+ *   - The MARR date is missing or not fully EXACT: the pair is skipped.
+ *   - Negative age (born after marrying): the pair is skipped.
  *
- * Semantik output: pohon kosong atau nihil pasangan valid mengembalikan
- * null (null-guard pola v267), bukan angka 0. Hasil tak pernah negatif
- * karena usia negatif sudah disaring.
+ * Output semantics: an empty tree or no valid pair returns null (null-guard
+ * pattern v267), not the number 0. The result is never negative because
+ * negative ages are already filtered out.
  *
- * Deterministik: usia diproses terurut pairId ascending sehingga urutan
- * input tidak mengubah hasil, termasuk pada tingkat float.
+ * Deterministic: ages are processed in ascending pairId order so input order
+ * does not change the result, including at the float level.
  */
 
-/** Tanggal terstruktur ala kolom PartialDate (subset yang relevan). */
+/** Structured date in the style of the PartialDate column (the relevant subset). */
 export interface MarriageAgeDate {
-  /** "EXACT" untuk tanggal pasti; kind lain (ABOUT, RANGE, EST, dll)
-   *  mengecualikan pasangan pemilik tanggal itu. */
+  /**
+   * "EXACT" for a definite date; any other kind (ABOUT, RANGE, EST, etc)
+   *   excludes the pair owning that date.
+   */
   dateKind: string
   yearStart: number | null
   monthStart: number | null
@@ -52,11 +54,11 @@ export interface MarriageAgePair {
 }
 
 export interface MarriageAgeStats {
-  /** Banyak pasangan valid yang masuk perhitungan. */
+  /** Number of valid couples that entered the computation. */
   count: number
-  /** Rata-rata usia pernikahan tanpa pembulatan; null bila nihil valid. */
+  /** Mean marriage age without rounding; null when nothing is valid. */
   averageExact: number | null
-  /** Rata-rata dibulatkan 1 desimal; null bila nihil valid. */
+  /** Mean rounded to 1 decimal; null when nothing is valid. */
   averageRounded: number | null
 }
 
@@ -66,7 +68,7 @@ interface Ymd {
   d: number
 }
 
-/** Tanggal EXACT dengan komponen kalender lengkap dan dalam rentang masuk akal. */
+/** EXACT date with complete calendar components and within a plausible range. */
 function exactYmd(date: MarriageAgeDate | null): Ymd | null {
   if (date === null) return null
   if (date.dateKind !== 'EXACT') return null
@@ -77,14 +79,14 @@ function exactYmd(date: MarriageAgeDate | null): Ymd | null {
   return { y: yearStart, m: monthStart, d: dayStart }
 }
 
-/** Umur tahun penuh antara dua tanggal kalender (pola v267 living-stats). */
+/** Full years of age between two calendar dates (pattern v267 living-stats). */
 function fullYears(from: Ymd, to: Ymd): number {
   let age = to.y - from.y
   if (to.m < from.m || (to.m === from.m && to.d < from.d)) age -= 1
   return age
 }
 
-/** Kumpulan pasangan valid: terurut pairId ascending agar deterministik. */
+/** The collection of valid couples: sorted by ascending pairId for determinism. */
 function validMarriageAges(pairs: MarriageAgePair[]): { pairId: string; age: number }[] {
   const valid: { pairId: string; age: number }[] = []
   for (const pair of pairs) {
@@ -100,7 +102,7 @@ function validMarriageAges(pairs: MarriageAgePair[]): { pairId: string; age: num
   return valid
 }
 
-/** Statistik lengkap: count, rata-rata presisi penuh, rata-rata 1 desimal. */
+/** Full statistics: count, full-precision mean, 1-decimal mean. */
 export function computeMarriageAgeStats(pairs: MarriageAgePair[]): MarriageAgeStats {
   const valid = validMarriageAges(pairs)
   if (valid.length === 0) {
@@ -116,7 +118,7 @@ export function computeMarriageAgeStats(pairs: MarriageAgePair[]): MarriageAgeSt
   }
 }
 
-/** Usia pernikahan rata-rata dibulatkan 1 desimal; null bila nihil valid. */
+/** Mean marriage age rounded to 1 decimal; null when nothing is valid. */
 export function computeAverageMarriageAge(pairs: MarriageAgePair[]): number | null {
   return computeMarriageAgeStats(pairs).averageRounded
 }

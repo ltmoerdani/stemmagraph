@@ -9,16 +9,16 @@ import { makePartnerRelation } from '../lib/genealogy/relationship';
 import type { FamilyMember } from '../types/family';
 
 /**
- * Hook jembatan store kekerabatan: membangun KinshipGraph murni dari
- * members + relationships dan meneruskan selectedMember dari store.
+ * Kinship store bridge hook: builds a pure KinshipGraph from members +
+ * relationships and forwards selectedMember from the store.
  *
- * Logika pemetaan mengikuti pola selektor KinshipPanelMount (v141):
- * rel 'spouse' simetris dipetakan ke partner link, rel 'parent'
- * berarah (memberId orang tua, relatedId anak) dipetakan ke ChildLink.
- * Hook ini hanya penyedia data; konsumsi di mount menyusul pada fase
- * refactor berikutnya sehingga tidak ada duplikasi perilaku mount.
+ * Mapping logic follows the KinshipPanelMount selector pattern (v141):
+ * symmetric 'spouse' rels map to partner links, directed 'parent' rels
+ * (memberId parent, relatedId child) map to ChildLink. This hook is a data
+ * provider only; consumption in the mount follows in the next refactor phase
+ * so mount behavior is not duplicated.
  *
- * Pure data: tanpa import server/prisma/API, tanpa efek samping.
+ * Pure data: no server/prisma/API imports, no side effects.
  */
 interface KinshipGraphState {
   graph: KinshipGraph;

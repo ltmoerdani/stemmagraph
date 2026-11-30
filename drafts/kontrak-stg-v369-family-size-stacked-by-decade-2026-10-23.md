@@ -1,56 +1,56 @@
-# KONTRAK STG-V369-FAMILY-SIZE-STACKED-BY-DECADE (FASE I, PURE)
+# CONTRACT STG-V369-FAMILY-SIZE-STACKED-BY-DECADE (PHASE I, PURE)
 
-Tanggal kukuh: 23 Okt 2026, 02:4x WIB (PM Ardi, wake-130)
-Project: Stemmagraph. Item vision: statistik pohon (pilar riset 4, arsip jangkar webtrees-statistics).
-Status: fase i modul pure tanpa I/O, tanpa wiring UI.
-Catatan anti-dup: nihil family-size-stacked / stacked-by-decade / FamilySizeStacked di develop (git grep first-hand wake-130). family-size-stats.ts v287 = distribusi agregat seluruh pohon, beda fungsi dari pivot dekade ini.
+Lock date: 23 Oct 2026, 02:4x WIB (PM Ardi, wake-130)
+Project: Stemmagraph. Vision item: tree statistics (research pillar 4, webtrees-statistics anchor archive).
+Status: phase i pure module without I/O, without UI wiring.
+Anti-dup note: NONE family-size-stacked / stacked-by-decade / FamilySizeStacked in develop (git grep first-hand wake-130). family-size-stats.ts v287 = a whole-tree aggregate distribution, a different function from this decade pivot.
 
-## JANGKAR (terverifikasi first-hand PM wake-130)
+## ANCHOR (verified first-hand by PM wake-130)
 
-Modul rujukan: magicsunday/webtrees-statistics wt_statistic.php baris 987:
-- getFamilySizeStackedByDecade(): StackedBarPayload, satu bar per dekade (1900s, 1910s, dst), segmen stack 1/2/3/4+ anak. Repository: childrenRepository::familySizeStackedByDecade.
-- Rujukan pola, bukan salinan kode.
+Reference module: magicsunday/webtrees-statistics wt_statistic.php line 987:
+- getFamilySizeStackedByDecade(): StackedBarPayload, one bar per decade (1900s, 1910s, etc.), stack segments 1/2/3/4+ children. Repository: childrenRepository::familySizeStackedByDecade.
+- A pattern reference, NOT a code copy.
 
-## SCOPE (2 berkas baru saja)
+## SCOPE (2 new files only)
 
 1. src/lib/stats/family-size-stacked-by-decade.ts
 2. src/lib/stats/family-size-stacked-by-decade.test.ts
 
-DILARANG menyentuh berkas lain. DILARANG merge sendiri ke develop.
+Touching other files is FORBIDDEN. Self-merging into develop is FORBIDDEN.
 
-## SPESIFIKASI
+## SPECIFICATION
 
-- Nama fungsi: computeFamilySizeStackedByDecade(entries).
-- Input abstrak: array entri { referenceYear: number, childIds: string[] }. referenceYear = tahun acuan keluarga (mis. tahun pernikahan orang tua) dari lapisan data atas; childIds = daftar id anak (GEDCOM 7 term CHIL, pola v287).
-- Parser strict pola v367 (throw ber-index ber-prefiks family-size-stacked-by-decade:): input bukan array, entri bukan objek, referenceYear bukan integer berhingga, childIds bukan array of string = THROW, bukan difilter diam-diam.
-- Dekade = floor(referenceYear / 10) * 10, sama pola v352/v367.
-- Segmen per bar sesuai jangkar: one = 1 anak, two = 2, three = 3, fourPlus = >= 4. Keluarga 0 anak TIDAK masuk segmen stack; dihitung terpisah sebagai childless per bar (adaptasi konsisten bucket zero v287, terdokumentasi).
-- Output: { bars: Array<{ decade: number, one: number, two: number, three: number, fourPlus: number, childless: number, total: number }> }. total = one+two+three+fourPlus+childless. Bars terurut decade ASC.
-- Leading dan trailing dekade kosong DIPANGKAS; dekade kosong di TENGAH dipertahankan dengan semua segmen 0 (pola v352). Input kosong menghasilkan bars kosong tanpa throw.
-- Deterministik: nihil randomness, nihil Date/jam sistem di jalur data, agregasi per kunci dekade sebelum pembentukan series sehingga urutan input tak memengaruhi output.
-- Tanpa import apa pun, tanpa I/O, tanpa fetch, nihil dependency baru. Add-only. PURE CORE: dilarang kode komersial apa pun.
+- Function name: computeFamilySizeStackedByDecade(entries).
+- Abstract input: an array of entries { referenceYear: number, childIds: string[] }. referenceYear = the family reference year (e.g. the parents' marriage year) supplied by the upper data layer; childIds = the list of child ids (GEDCOM 7 term CHIL, v287 pattern).
+- Strict parser, v367 pattern (indexed throw prefixed family-size-stacked-by-decade:): input not an array, entry not an object, referenceYear not a finite integer, childIds not an array of string = THROW, NOT silently filtered.
+- Decade = floor(referenceYear / 10) * 10, the same as the v352/v367 pattern.
+- Segments per bar per the anchor: one = 1 child, two = 2, three = 3, fourPlus = >= 4. A family with 0 children does NOT enter a stack segment; it is counted separately as childless per bar (an adaptation consistent with the v287 zero bucket, documented).
+- Output: { bars: Array<{ decade: number, one: number, two: number, three: number, fourPlus: number, childless: number, total: number }> }. total = one+two+three+fourPlus+childless. Bars ordered decade ASC.
+- Leading and trailing empty decades are TRIMMED; an empty decade in the MIDDLE is kept with every segment 0 (v352 pattern). Empty input yields empty bars without throw.
+- Deterministic: NO randomness, NO Date/system clock on the data path, aggregation per decade key before building the series so input order does not affect the output.
+- No imports at all, no I/O, no fetch, NO new dependency. Add-only. PURE CORE: any commercial code is forbidden.
 
-## TEST (vitest, dedikasi, minimal 14 kasus)
+## TESTS (vitest, dedicated, at least 14 cases)
 
-1. Input kosong menghasilkan bars kosong tanpa throw.
-2. Satu dekade satu keluarga 2 anak: bar { two: 1, total: 1 }.
-3. Multi dekade terurut ASC meski input acak.
-4. Segmen fourPlus: keluarga 4, 6, 9 anak semua masuk fourPlus.
-5. Keluarga 0 anak masuk childless, tidak masuk stack.
-6. total = jumlah kelima segmen.
-7. Dekade kosong tengah dipertahankan semua segmen 0.
-8. Dekade kosong leading dan trailing dipangkas.
-9. Boundary dekade: tahun 1900 dan 1909 sama-sama dekade 1900; 1910 masuk 1910.
-10. Tahun negatif dan tahun kecil (mis. 45): floor menghasilkan dekade benar (40, 0) tanpa throw.
-11. Throw: input bukan array.
-12. Throw: entri bukan objek, referenceYear bukan integer (1952.5, NaN, string), childIds bukan array.
-13. Determinisme: dua urutan input berbeda menghasilkan bars identik.
-14. Beberapa keluarga dalam satu dekade terakumulasi per segmen.
+1. Empty input yields empty bars without throw.
+2. One decade with one family of 2 children: bar { two: 1, total: 1 }.
+3. Multiple decades ordered ASC even with a shuffled input.
+4. fourPlus segment: families with 4, 6, 9 children all land in fourPlus.
+5. A family with 0 children lands in childless, not in the stack.
+6. total = the sum of the five segments.
+7. A middle empty decade is kept with every segment 0.
+8. Leading and trailing empty decades are trimmed.
+9. Decade boundaries: 1900 and 1909 both fall in decade 1900; 1910 enters 1910.
+10. A negative year and a small year (e.g. 45): floor yields the right decade (40, 0) without throw.
+11. Throws: input not an array.
+12. Throws: entry not an object, referenceYear not an integer (1952.5, NaN, string), childIds not an array.
+13. Determinism: two different input orders produce identical bars.
+14. Several families in one decade accumulate per segment.
 
-## GIT (WAJIB)
+## GIT (MANDATORY)
 
-1. git checkout develop && git pull origin develop di /home/zeroclaw/projects/stemmagraph
-2. Buat branch improve/stg-v369-family-size-stacked DARI develop
-3. Kerjakan sesuai AC, commit granular, PUSH per komit ke origin
-4. Sebelum selesai: git merge develop ke branch, resolve konflik, push
-5. Lapor: repo, nama branch, file diubah, hasil verifikasi lokal
+1. git checkout develop && git pull origin develop in /home/zeroclaw/projects/stemmagraph
+2. Create the branch improve/stg-v369-family-size-stacked FROM develop
+3. Work per the AC, granular commits, PUSH every commit to origin
+4. Before finishing: git merge develop into the branch, resolve conflicts, push
+5. Report: repo, branch name, files changed, local verification results

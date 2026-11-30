@@ -5,11 +5,11 @@ import { MockAdapter } from './mock.adapter';
 import type { CitationSpec } from './types';
 
 /**
- * v155-iii-a: pin permukaan sitasi adapter. Fokus uji: kontrak factory
- * getCitationApi (null untuk adapter non-server, instance untuk
- * RestAdapter), penerusan verbatim pointer dan spec utuh ke route
- * /api/v1, urutan LifeEvent sebelum sitasi, bentuk return string dan
- * void keduanya diterima, serta never throws pada kegagalan jaringan.
+ * v155-iii-a: pin the adapter citation surface. Test focus: the factory
+ * contract of getCitationApi (null for non-server adapters, an instance for
+ * RestAdapter), verbatim pointer and whole-spec pass-through to the
+ * /api/v1 routes, LifeEvent ordering before the citation, both the string
+ * and void return shapes accepted, and never throwing on network failure.
  */
 
 const json = (status: number, payload: unknown) =>
@@ -37,12 +37,12 @@ afterEach(() => {
 });
 
 describe('getCitationApi (factory)', () => {
-  it('null untuk mock adapter tanpa server backend', () => {
+  it('null for a mock adapter without a server backend', () => {
     setAdapter(new MockAdapter());
     expect(getCitationApi()).toBeNull();
   });
 
-  it('bukan null untuk RestAdapter dan mengembalikan instance aktif', () => {
+  it('not null for RestAdapter and returns the active instance', () => {
     const rest = makeRest();
     setAdapter(rest);
     const api = getCitationApi();
@@ -52,7 +52,7 @@ describe('getCitationApi (factory)', () => {
 });
 
 describe('RestAdapter citation surface', () => {
-  it('upsertSource meneruskan pointer verbatim ke route sources/upsert', async () => {
+  it('upsertSource passes the pointer through verbatim to the sources/upsert route', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(200, { id: 'src_baru' }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -65,7 +65,7 @@ describe('RestAdapter citation surface', () => {
     expect(JSON.parse(String(init.body))).toEqual({ pointer: '@S7@' });
   });
 
-  it('upsertCitation meneruskan spec utuh per field ke route citations/upsert', async () => {
+  it('upsertCitation passes the whole spec field by field to the citations/upsert route', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(200, { id: 'cit_9' }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -85,7 +85,7 @@ describe('RestAdapter citation surface', () => {
     expect(sent.note).toBe('akta lahir');
   });
 
-  it('upsertLifeEvent terpanggil sebelum upsertCitation bila keduanya diurutkan', async () => {
+  it('upsertLifeEvent is called before upsertCitation when both are sequenced', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(200, { id: 'evt_1' }))
       .mockResolvedValueOnce(json(200, { id: 'cit_1' }));
@@ -104,7 +104,7 @@ describe('RestAdapter citation surface', () => {
     expect(secondUrl).toContain('/citations/upsert');
   });
 
-  it('bentuk return string dan void dua-duanya diterima pada upsertCitation', async () => {
+  it('both the string and void return shapes are accepted on upsertCitation', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, {})));
     const tanpaId = await makeRest().upsertCitation('tree_1', specPenuh);
     expect(tanpaId).toBeUndefined();
@@ -114,7 +114,7 @@ describe('RestAdapter citation surface', () => {
     expect(denganId).toBe('cit_2');
   });
 
-  it('upsertLifeEvent mengirim optional field hanya bila ada', async () => {
+  it('upsertLifeEvent sends optional fields only when present', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(201, { id: 'evt_2' }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -126,14 +126,14 @@ describe('RestAdapter citation surface', () => {
     expect(JSON.parse(String(init.body))).toEqual({ memberId: 'mem_3', eventType: 'MARRIAGE' });
   });
 
-  it('network error pada upsertSource tidak melempar, kembalikan string kosong', async () => {
+  it('network error on upsertSource does not throw, returns an empty string', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
 
     const id = await makeRest().upsertSource('tree_1', '@S1@');
     expect(id).toBe('');
   });
 
-  it('network error pada upsertCitation dan upsertLifeEvent tidak melempar', async () => {
+  it('network error on upsertCitation and upsertLifeEvent does not throw', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
     const adapter = makeRest();
 
@@ -144,7 +144,7 @@ describe('RestAdapter citation surface', () => {
     expect(evt).toBe('');
   });
 
-  it('respons error HTTP 500 tidak melempar pada upsertSource', async () => {
+  it('an HTTP 500 error response does not throw on upsertSource', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(500, { message: 'boom' })));
 
     const id = await makeRest().upsertSource('tree_1', '@S2@');

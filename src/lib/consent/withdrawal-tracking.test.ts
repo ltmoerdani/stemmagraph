@@ -11,7 +11,7 @@ import {
 } from './withdrawal-tracking';
 
 describe('Withdrawal Tracking Module (STG v115-i)', () => {
-  it('1. dueAt = 30 hari', () => {
+  it('1. dueAt = 30 days', () => {
     const now = '2026-09-01T00:00:00.000Z';
     const ev = recordWithdrawalRequest(now);
     expect(ev.type).toBe('request');
@@ -20,7 +20,7 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(ev.dueAt).toBe(expectedDue);
   });
 
-  it('2. extend menggeser dueAt', () => {
+  it('2. extend shifts dueAt', () => {
     const now = '2026-09-01T00:00:00.000Z';
     const req = recordWithdrawalRequest(now);
     const ext = extendWithdrawalWindow('2026-09-05T00:00:00.000Z', 'Kompleksitas tinggi', req.dueAt);
@@ -31,12 +31,12 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(ext.dueAt).toBe(expectedExtendedDue);
   });
 
-  it('3. refuse menyimpan reason + complaintInfo dan wajib complaintInfo non-kosong', () => {
+  it('3. refuse stores reason + complaintInfo and requires non-empty complaintInfo', () => {
     expect(() => recordWithdrawalRefusal('Alasan sah', '')).toThrow();
-    const ref = recordWithdrawalRefusal('Tidak dapat dihapus saat ini', 'Hak komplain ke Otoritas Perlindungan Data');
+    const ref = recordWithdrawalRefusal('Cannot be deleted at this time', 'Right to complain to the Data Protection Authority');
     expect(ref.type).toBe('refuse');
-    expect(ref.reason).toBe('Tidak dapat dihapus saat ini');
-    expect(ref.complaintInfo).toBe('Hak komplain ke Otoritas Perlindungan Data');
+    expect(ref.reason).toBe('Cannot be deleted at this time');
+    expect(ref.complaintInfo).toBe('Right to complain to the Data Protection Authority');
   });
 
   it('4. resolve', () => {
@@ -46,7 +46,7 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(res.at).toBe(now);
   });
 
-  it('5. replay urutan campuran', () => {
+  it('5. replay of a mixed sequence', () => {
     const now = '2026-09-01T00:00:00.000Z';
     const events: WithdrawalEvent[] = [
       recordWithdrawalRequest(now),
@@ -57,7 +57,7 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(state.stage).toBe('resolved');
   });
 
-  it('6. state awal none', () => {
+  it('6. initial state none', () => {
     const state = withdrawalStateFromEvents([]);
     expect(state.stage).toBe('none');
     expect(state.requestedAt).toBeNull();
@@ -66,7 +66,7 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(state.complaintInfo).toBeNull();
   });
 
-  it('7. dua request berurutan (yang terakhir menang / update state)', () => {
+  it('7. two consecutive requests (the last one wins / updates state)', () => {
     const now1 = '2026-09-01T00:00:00.000Z';
     const now2 = '2026-09-02T00:00:00.000Z';
     const events: WithdrawalEvent[] = [
@@ -78,7 +78,7 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(state.requestedAt).toBe(now2);
   });
 
-  it('8. refusal setelah pending', () => {
+  it('8. refusal after pending', () => {
     const now = '2026-09-01T00:00:00.000Z';
     const events: WithdrawalEvent[] = [
       recordWithdrawalRequest(now),
@@ -91,7 +91,7 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(state.dueAt).not.toBeNull();
   });
 
-  it('9. extend sebelum request (state tetap none)', () => {
+  it('9. extend before request (state stays none)', () => {
     const events: WithdrawalEvent[] = [
       extendWithdrawalWindow('2026-09-01T00:00:00.000Z', 'Invalid extend'),
     ];
@@ -99,7 +99,7 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(state.stage).toBe('none');
   });
 
-  it('10. mapWithdrawalError 3 kode', () => {
+  it('10. mapWithdrawalError 3 codes', () => {
     const e1 = mapWithdrawalError('invalid_state');
     expect(e1.status).toBe(409);
     expect(e1.code).toBe('invalid_state');
@@ -113,14 +113,14 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(e3.code).toBe('invalid_request');
   });
 
-  it('11. format ISO round-trip', () => {
+  it('11. ISO format round-trip', () => {
     const now = new Date().toISOString();
     const req = recordWithdrawalRequest(now);
     expect(() => new Date(req.at).toISOString()).not.toThrow();
     expect(req.dueAt && !Number.isNaN(Date.parse(req.dueAt))).toBe(true);
   });
 
-  it('12. resolve setelah refused', () => {
+  it('12. resolve after refused', () => {
     const events: WithdrawalEvent[] = [
       recordWithdrawalRequest('2026-09-01T00:00:00.000Z'),
       recordWithdrawalRefusal('Tolak', 'Info'),
@@ -130,11 +130,11 @@ describe('Withdrawal Tracking Module (STG v115-i)', () => {
     expect(state.stage).toBe('resolved');
   });
 
-  it('13. invalid now string pada recordWithdrawalRequest throws', () => {
+  it('13. an invalid now string in recordWithdrawalRequest throws', () => {
     expect(() => recordWithdrawalRequest('not-a-date')).toThrow();
   });
 
-  it('14. invalid now string pada extendWithdrawalWindow throws', () => {
-    expect(() => extendWithdrawalWindow('not-a-date', 'alasan')).toThrow();
+  it('14. an invalid now string in extendWithdrawalWindow throws', () => {
+    expect(() => extendWithdrawalWindow('not-a-date', 'reason')).toThrow();
   });
 });

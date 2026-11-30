@@ -1,25 +1,25 @@
-// v111 slice 1a: refresh ulang data pohon saat koneksi internet kembali.
+// v111 slice 1a: refresh tree data when the internet connection comes back.
 //
-// Pola mengikuti autoSave.ts: satu fungsi subscribe yang memasang
-// listener event 'online' pada window dan mengembalikan fungsi
-// unsubscribe untuk membersihkannya. Semua sumber data disuntik lewat
-// deps supaya logika keputusan (refreshed, kept, offline_still) bisa
-// diuji terpisah dari IndexedDB dan server sungguhan.
+// The pattern follows autoSave.ts: one subscribe function that attaches an
+// 'online' event listener on window and returns an unsubscribe function
+// to clean it up. All data sources are injected through
+// deps so the decision logic (refreshed, kept, offline_still) can be
+// tested separately from IndexedDB and a real server.
 //
-// Alur per nama pohon saat event 'online':
-// 1. getLocalTree null atau gagal: lewati pohon ini, lanjut berikutnya.
-// 2. getServerTree reject: server masih tak terjangkau, status
-//    'offline_still', lanjut ke pohon berikutnya tanpa throw.
-// 3. savedAt server lebih baru dari lokal: refreshMembers dijalankan
-//    dalam try-catch, sukses berarti 'refreshed', gagal berarti
-//    'kept' karena data lokal tetap dipakai.
-// 4. Selain itu: 'kept', data lokal tidak ditimpa.
+// Per-tree flow on an 'online' event:
+// 1. getLocalTree null or failing: skip this tree, continue with the next.
+// 2. getServerTree rejects: the server is still unreachable, status
+//    'offline_still', continue to the next tree without throwing.
+// 3. server savedAt is newer than local: refreshMembers runs
+//    inside try-catch; success means 'refreshed', failure means
+//    'kept' because the local data stays in use.
+// 4. Otherwise: 'kept', the local data is not overwritten.
 //
-// Pelindung tambahan (slice 1b): flag inFlight mengabaikan pemicu
-// ganda saat refresh masih berjalan, flag disposed memastikan hasil
-// in-flight tidak ditulis setelah unsubscribe, dan fallback
-// navigator.onLine dicek sekali saat subscribe (pemicu awal bila
-// sudah online).
+// Additional guards (slice 1b): the inFlight flag ignores duplicate triggers
+// while a refresh is still running, the disposed flag ensures in-flight
+// results are not written after unsubscribe, and the
+// navigator.onLine fallback is checked once at subscribe time (an initial trigger when
+// already online).
 
 export type ReconnectStatus = 'refreshed' | 'kept' | 'offline_still';
 
@@ -33,13 +33,13 @@ export interface ReconnectRefreshDeps {
   refreshMembers: (name: string) => Promise<void>;
   onStatus?: (status: ReconnectStatus, treeName: string) => void;
   listTreeNames?: () => Promise<string[]>;
-  /** v112 slice 3: dipanggil sekali per siklus refreshAll bila minimal satu pohon terkonfirmasi reachable. */
+  /** v112 slice 3: called once per refreshAll cycle when at least one tree is confirmed reachable. */
   onServerReachable?: () => Promise<void>;
   /**
-   * Dipanggil saat server menjawab bahwa pohon tidak ada (getServerTree
-   * null sementara lokal ada). Pemanggil boleh membuang snapshot offline
-   * yang sudah yatim; modul ini tidak menghapus apa pun sendiri karena
-   * tidak memiliki akses IndexedDB maupun outbox.
+   * Called when the server answers that the tree does not exist (getServerTree
+   * null while the local one exists). The caller may discard the now-orphaned offline
+   * snapshot; this module deletes nothing itself because it has
+   * no access to IndexedDB or the outbox.
    */
   onTreeMissing?: (treeName: string) => Promise<void>;
 }
@@ -58,9 +58,9 @@ export function subscribeReconnectRefresh(deps: ReconnectRefreshDeps): () => voi
     try {
       const names = listTreeNames ? await listTreeNames() : ['active'];
 
-      // v112 slice 3: true bila minimal satu pohon terkonfirmasi server
-      // reachable pada siklus ini (jalur refreshed atau kept, bukan
-      // offline_still). Dipanggil sekali di akhir siklus, bukan per pohon.
+      // v112 slice 3: true when at least one tree is confirmed server
+      // reachable in this cycle (refreshed or kept path, not
+      // offline_still). Called once at the end of the cycle, not per tree.
       let serverReachable = false;
 
       for (const name of names) {
@@ -95,17 +95,17 @@ export function subscribeReconnectRefresh(deps: ReconnectRefreshDeps): () => voi
           return;
         }
 
-        // Server tak punya record untuk pohon ini: anggap tidak lebih
-        // baru, data lokal dipertahankan, dan beri kesempatan pemanggil
-        // membuang snapshot yatim (pohon sudah dihapus di server).
+        // The server has no record for this tree: treat it as not newer,
+        // keep the local data, and give the caller a chance to
+        // discard the orphaned snapshot (the tree was deleted on the server).
         if (server === null) {
           serverReachable = true;
           if (onTreeMissing) {
             try {
               await onTreeMissing(name);
             } catch {
-              // Pembersihan bersifat best-effort: kegagalan tidak boleh
-              // menghentikan siklus refresh pohon lain.
+              // Cleanup is best effort: a failure must not
+              // stop the refresh cycle for other trees.
             }
             if (disposed) {
               return;
@@ -127,7 +127,7 @@ export function subscribeReconnectRefresh(deps: ReconnectRefreshDeps): () => voi
             if (disposed) {
               return;
             }
-            // Server menjawab, hanya refresh members yang gagal.
+            // The server answered, only the member refresh failed.
             serverReachable = true;
             onStatus?.('kept', name);
           }
@@ -137,9 +137,9 @@ export function subscribeReconnectRefresh(deps: ReconnectRefreshDeps): () => voi
         }
       }
 
-      // v112 slice 3: sekali per siklus, hanya bila minimal satu pohon
-      // terkonfirmasi reachable (refreshed atau kept). Disposed dicek
-      // sebelum panggil agar hasil in-flight tak diproses setelah unsub.
+      // v112 slice 3: once per cycle, only when at least one tree is
+      // confirmed reachable (refreshed or kept). Disposed is checked
+      // before calling so in-flight results are not processed after unsub.
       if (onServerReachable && serverReachable && !disposed) {
         await onServerReachable();
       }
@@ -154,8 +154,8 @@ export function subscribeReconnectRefresh(deps: ReconnectRefreshDeps): () => voi
 
   window.addEventListener('online', handleOnline);
 
-  // Fallback sekali saat subscribe: bila sudah online, jalankan
-  // refresh awal tanpa menunggu event berikutnya.
+  // One-time fallback at subscribe time: when already online, run the
+  // initial refresh without waiting for the next event.
   if (navigator.onLine) {
     void refreshAll();
   }

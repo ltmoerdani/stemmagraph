@@ -1,8 +1,8 @@
-// Test buildImportPlan (S1F6-A): kasus inti perencanaan member dan relasi
-// dari hasil importIndividuals + importFamilies, termasuk SATU round-trip
-// nyata export lalu import lalu plan. Kasus sanitasi tanggal/place sudah
-// dipegang parseEventDate.test.ts dan placePayload.test.ts; di sini cukup
-// wiring level lib.
+// buildImportPlan test (S1F6-A): core member and relation planning cases
+// from importIndividuals + importFamilies results, including ONE real
+// export then import then plan round trip. Date/place sanitization cases are already
+// covered by parseEventDate.test.ts and placePayload.test.ts; here lib-level
+// wiring is enough.
 
 import { describe, expect, it } from 'vitest'
 import { buildImportPlan } from './importPlan'
@@ -48,7 +48,7 @@ describe('buildImportPlan', () => {
     expect(m.deathDate).toBe(death)
     expect(m.birthPlace).toBe('Surabaya, Jawa Timur')
     expect(m.deathPlace).toBeUndefined()
-    // Tidak ada fabrikasi field wiring layer.
+    // No fabricated wiring-layer fields.
     expect('treeId' in m).toBe(false)
     expect('id' in m).toBe(false)
     expect('generation' in m).toBe(false)
@@ -101,10 +101,10 @@ describe('buildImportPlan', () => {
       { xref: 'I3', name: 'Anak', sex: 'M', birthDate: undefined, birthPlace: undefined, deathDate: undefined, deathPlace: undefined },
     ]
     const families = [
-      // HUSB tak dikenal: relasi suami dan parent dari suami hilang;
-      // relasi yang hanya menyentuh member sah tetap dibuat.
+      // Unknown HUSB: the husband relation and the husband parent relation are dropped;
+      // relations that only touch valid members are still created.
       { xref: 'F1', husband: 'IX', wife: 'I2', children: ['I3'], marriageDate: undefined, marriagePlace: undefined, divorceDate: undefined },
-      // Anak tak dikenal: hanya edge parent ke anak itu yang hilang.
+      // Unknown child: only the parent edge to that child is dropped.
       { xref: 'F2', husband: 'I1', wife: 'I2', children: ['IY'], marriageDate: undefined, marriagePlace: undefined, divorceDate: undefined },
     ]
     const plan = buildImportPlan(individuals, families)
@@ -116,7 +116,7 @@ describe('buildImportPlan', () => {
       { source: 'FAM', xref: 'F1', reason: 'unknown-xref' },
       { source: 'FAM', xref: 'F2', reason: 'unknown-xref' },
     ])
-    // Tidak ada member placeholder untuk IX/IY.
+    // No placeholder member for IX/IY.
     expect(plan.members.map((m) => m.xref)).toEqual(['I1', 'I2', 'I3'])
   })
 
@@ -144,7 +144,7 @@ describe('buildImportPlan', () => {
 
   it('returns empty plan for empty input and never throws on null-ish arrays', () => {
     expect(buildImportPlan([], [])).toEqual({ members: [], relationships: [], skipped: [] })
-    // Never throws: pemanggilan dua kali dengan array kosong konsisten.
+    // Never throws: two calls with an empty array stay consistent.
     expect(buildImportPlan([], []).members).toHaveLength(0)
   })
 
@@ -161,7 +161,7 @@ describe('buildImportPlan', () => {
   })
 
   it('emits spouse edge once even when both directions appear across FAMs', () => {
-    // Dedupe berlaku juga untuk pasangan yang sama dari FAM berbeda.
+    // Dedupe also applies to the same couple coming from different FAMs.
     const individuals = [
       { xref: 'I1', name: 'A', sex: 'M', birthDate: undefined, birthPlace: undefined, deathDate: undefined, deathPlace: undefined },
       { xref: 'I2', name: 'B', sex: 'F', birthDate: undefined, birthPlace: undefined, deathDate: undefined, deathPlace: undefined },
@@ -172,7 +172,7 @@ describe('buildImportPlan', () => {
     ]
     const plan = buildImportPlan(individuals, families)
     expect(plan.relationships).toEqual([{ memberXref: 'I1', relatedXref: 'I2', type: 'spouse' }])
-    // Kedua FAM sah: tidak ada skip.
+    // Both FAMs are valid: no skips.
     expect(plan.skipped).toEqual([])
   })
 
@@ -208,7 +208,7 @@ describe('buildImportPlan', () => {
     const families = importFamilies(gedcom)
     const plan = buildImportPlan(individuals, families)
 
-    // Tiga member, nama dan gender ekuivalen dengan input.
+    // Three members, names and genders equivalent to the input.
     expect(plan.members).toHaveLength(3)
     const byXref = new Map(plan.members.map((m) => [m.xref, m]))
     expect(byXref.get('I1')?.name).toBe('Ayah')
@@ -218,11 +218,11 @@ describe('buildImportPlan', () => {
     expect(byXref.get('I3')?.name).toBe('Anak')
     expect(byXref.get('I3')?.gender).toBe('male')
 
-    // Spouse simetris: satu edge spouse antara I1 dan I2.
+    // Spouse is symmetric: one spouse edge between I1 and I2.
     const spouseEdges = plan.relationships.filter((r) => r.type === 'spouse')
     expect(spouseEdges).toEqual([{ memberXref: 'I1', relatedXref: 'I2', type: 'spouse' }])
 
-    // Arah parent: I1 dan I2 masing-masing parent dari I3.
+    // Parent direction: I1 and I2 are each a parent of I3.
     const parentEdges = plan.relationships.filter((r) => r.type === 'parent')
     expect(parentEdges).toEqual([
       { memberXref: 'I1', relatedXref: 'I3', type: 'parent' },

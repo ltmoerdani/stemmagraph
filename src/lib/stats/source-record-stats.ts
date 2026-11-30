@@ -1,4 +1,4 @@
-// Source record stats module (v378 fase i-iii): buckets sources by citation
+// Source record stats module (v378 phase i-iii): buckets sources by citation
 // count and audits note coverage on the source level.
 //
 // DEFINITION: each source is bucketed by how many citations point at its
@@ -101,7 +101,7 @@ function validateSource(
   index: number
 ): ValidatedSource {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`source-record-stats[${index}]: bukan objek`);
+    throw new Error(`source-record-stats[${index}]: not an object`);
   }
 
   const entry = raw as {
@@ -111,17 +111,17 @@ function validateSource(
   };
 
   if (typeof entry.xref !== 'string') {
-    throw new Error(`source-record-stats[${index}].xref: bukan string`);
+    throw new Error(`source-record-stats[${index}].xref: not a string`);
   }
   if (entry.xref === '') {
-    throw new Error(`source-record-stats[${index}].xref: kosong`);
+    throw new Error(`source-record-stats[${index}].xref: empty`);
   }
 
   if (entry.note !== undefined && typeof entry.note !== 'string') {
-    throw new Error(`source-record-stats[${index}].note: bukan string`);
+    throw new Error(`source-record-stats[${index}].note: not a string`);
   }
   if (entry.snote !== undefined && typeof entry.snote !== 'string') {
-    throw new Error(`source-record-stats[${index}].snote: bukan string`);
+    throw new Error(`source-record-stats[${index}].snote: not a string`);
   }
 
   return {
@@ -136,19 +136,19 @@ function validateCitation(
   index: number
 ): string {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`source-record-stats[${index}]: bukan objek`);
+    throw new Error(`source-record-stats[${index}]: not an object`);
   }
 
   const entry = raw as { sourcePointer?: unknown };
 
   if (typeof entry.sourcePointer !== 'string') {
     throw new Error(
-      `source-record-stats[${index}].sourcePointer: bukan string`
+      `source-record-stats[${index}].sourcePointer: not a string`
     );
   }
   if (entry.sourcePointer === '') {
     throw new Error(
-      `source-record-stats[${index}].sourcePointer: kosong`
+      `source-record-stats[${index}].sourcePointer: empty`
     );
   }
 
@@ -163,14 +163,14 @@ export function computeSourceRecordStats(
   input: SourceRecordStatsInput
 ): SourceRecordStats | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    throw new Error('source-record-stats: input bukan objek');
+    throw new Error('source-record-stats: input is not an object');
   }
 
   if (!Array.isArray(input.sources)) {
-    throw new Error('source-record-stats: sources: payload bukan array');
+    throw new Error('source-record-stats: sources: payload is not an array');
   }
   if (!Array.isArray(input.citations)) {
-    throw new Error('source-record-stats: citations: payload bukan array');
+    throw new Error('source-record-stats: citations: payload is not an array');
   }
 
   if (input.sources.length === 0 && input.citations.length === 0) {

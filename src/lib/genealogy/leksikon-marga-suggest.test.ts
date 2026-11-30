@@ -16,7 +16,7 @@ describe('leksikon-marga-suggest', () => {
     resetLeksikonBank();
   });
 
-  it('kasus 1: mengembalikan margaNote unik terurut alfabetis', () => {
+  it('case 1: returns unique margaNote values sorted alphabetically', () => {
     addEntry(entryWithMarga('duman', 'Situmorang'));
     addEntry(entryWithMarga('kalimbubu', 'Ginting'));
     addEntry(entryWithMarga('beru', 'Sembiring'));
@@ -28,13 +28,13 @@ describe('leksikon-marga-suggest', () => {
     ]);
   });
 
-  it('kasus 2: dedup case-insensitive, bentuk kanonik entri pertama menang', () => {
+  it('case 2: case-insensitive dedup, canonical form of the first entry wins', () => {
     addEntry(entryWithMarga('nenek ipar', 'perangin-angin'));
     addEntry(entryWithMarga('kale', 'PERANGIN-ANGIN'));
     expect(suggestMargaValues()).toEqual(['Perangin-angin']);
   });
 
-  it('kasus 3: nilai kosong dan whitespace dibuang', () => {
+  it('case 3: empty and whitespace values are dropped', () => {
     addEntry(entryWithMarga('tanpa-note'));
     addEntry(entryWithMarga('note-kosong', ''));
     addEntry(entryWithMarga('note-spasi', '   '));
@@ -42,7 +42,7 @@ describe('leksikon-marga-suggest', () => {
     expect(suggestMargaValues()).toEqual(['Karokaro', 'Perangin-angin']);
   });
 
-  it('kasus 4: bank nihil margaNote mengembalikan array kosong', () => {
+  it('case 4: a bank with no margaNote returns an empty array', () => {
     expect(suggestMargaValues([])).toEqual([]);
     expect(
       suggestMargaValues([
@@ -52,7 +52,7 @@ describe('leksikon-marga-suggest', () => {
     ).toEqual([]);
   });
 
-  it('kasus 5: deterministik pasca addEntry dan resetLeksikonBank', () => {
+  it('case 5: deterministic after addEntry and resetLeksikonBank', () => {
     addEntry(entryWithMarga('senina', 'Siregar'));
     const withAdd = suggestMargaValues();
     expect(withAdd).toEqual(['Perangin-angin', 'Siregar']);
@@ -61,7 +61,7 @@ describe('leksikon-marga-suggest', () => {
     expect(suggestMargaValues()).toEqual(['Perangin-angin']);
   });
 
-  it('kasus 6: varian spasi dan hyfen melipat via isSameMarga, bentuk pertama menang', () => {
+  it('case 6: space and hyphen variants fold via isSameMarga, first form wins', () => {
     addEntry(entryWithMarga('kale', 'Perangin-angin'));
     addEntry(entryWithMarga('duman', 'perangin  angin'));
     addEntry(entryWithMarga('beru', 'PERANGIN ANGIN'));
@@ -69,7 +69,7 @@ describe('leksikon-marga-suggest', () => {
     expect(suggestMargaValues()).toEqual(['Perangin-angin']);
   });
 
-  it('kasus 7: dedup sebelum sort, bentuk kanonik dipakai dalam localeCompare', () => {
+  it('case 7: dedup before sort, canonical form used inside localeCompare', () => {
     addEntry(entryWithMarga('raja', 'ginting'));
     addEntry(entryWithMarga('pandega', 'GINTING'));
     addEntry(entryWithMarga('kerina', 'Siregar'));
@@ -80,7 +80,7 @@ describe('leksikon-marga-suggest', () => {
     ]);
   });
 
-  it('kasus 8: dedup longgar bekerja pada parameter entries langsung', () => {
+  it('case 8: loose dedup works on the entries parameter directly', () => {
     const entries: LeksikonEntry[] = [
       entryWithMarga('x', 'Karo Karo'),
       entryWithMarga('y', 'karo karo'),

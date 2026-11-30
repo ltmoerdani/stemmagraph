@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * P1 fix: isAuthenticated dipersist sementara token bisa hilang. Test ini
- * memaku perilaku initialize() saat sesi tidak bisa dipulihkan:
- * - adapter menjawab null (sesi PASTI tidak valid) => user dan flag dibuang;
- * - adapter melempar error transport => identitas cache dipertahankan;
- * - sesi valid => user dari server menang.
- * initialize() juga tidak boleh berulang setelah isInitialized true.
+ * P1 fix: isAuthenticated is persisted while the token can be gone. This test
+ * pins initialize() behavior when the session cannot be restored:
+ * - adapter answers null (session DEFINITELY invalid) => user and flag discarded;
+ * - adapter throws a transport error => cached identity is kept;
+ * - valid session => server user wins.
+ * initialize() also must not repeat after isInitialized is true.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useAuthStore } from './authStore';
@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 
 describe('authStore.initialize (P1 session restore)', () => {
-  it('sesi null menghapus user dan isAuthenticated yang dipersist', async () => {
+  it('a null session clears the persisted user and isAuthenticated', async () => {
     mocks.getSession.mockResolvedValue(null);
 
     await useAuthStore.getState().initialize();
@@ -57,7 +57,7 @@ describe('authStore.initialize (P1 session restore)', () => {
     expect(state.isLoading).toBe(false);
   });
 
-  it('error transport mempertahankan identitas cache', async () => {
+  it('a transport error keeps the cached identity', async () => {
     mocks.getSession.mockRejectedValue(new Error('Failed to fetch'));
 
     await useAuthStore.getState().initialize();
@@ -69,7 +69,7 @@ describe('authStore.initialize (P1 session restore)', () => {
     expect(state.isLoading).toBe(false);
   });
 
-  it('sesi valid memakai user dari server', async () => {
+  it('a valid session uses the user from the server', async () => {
     mocks.getSession.mockResolvedValue({ user: freshUser });
 
     await useAuthStore.getState().initialize();
@@ -79,7 +79,7 @@ describe('authStore.initialize (P1 session restore)', () => {
     expect(state.isAuthenticated).toBe(true);
   });
 
-  it('tidak memanggil adapter lagi setelah isInitialized true', async () => {
+  it('does not call the adapter again after isInitialized is true', async () => {
     mocks.getSession.mockResolvedValue(null);
     await useAuthStore.getState().initialize();
     mocks.getSession.mockClear();

@@ -6,8 +6,8 @@ import {
   resolveAlias,
 } from './kinship-aliases'
 
-describe('alias Karo nande ibukota kelompok (v187-i)', () => {
-  it('nande resolve ke sibling depth 1 region Karo', () => {
+describe('alias Karo nande ibukota group (v187-i)', () => {
+  it('nande resolve to sibling depth 1 region Karo', () => {
     const e = resolveAlias('nande')
     expect(e).not.toBeNull()
     expect(e?.kind).toBe('sibling')
@@ -15,56 +15,56 @@ describe('alias Karo nande ibukota kelompok (v187-i)', () => {
     expect(e?.region).toBe('Karo')
   })
 
-  it('nande ter-normalisasi case-insensitive dan trim', () => {
+  it('nande normalized case-insensitive and trim', () => {
     expect(resolveAlias('Nande')).not.toBeNull()
     expect(resolveAlias(' Nande ')).not.toBeNull()
     expect(resolveAlias('NANDE')).not.toBeNull()
   })
 
-  it('nande punya note evidence notes/442', () => {
+  it('nande has note evidence notes/442', () => {
     expect(resolveAlias('nande')?.note).toContain('evidence notes/442')
     expect(resolveAlias('nande')?.note).toContain('ibu')
   })
 
-  it('struktur entri nande persis 4 field kind depth region note', () => {
+  it('structure entry nande exactly 4 field kind depth region note', () => {
     const e = resolveAlias('nande')
     expect(e).not.toBeNull()
     expect(Object.keys(e as object).sort()).toEqual(['depth', 'kind', 'note', 'region'])
   })
 
-  it('aliasKinds memuat nande, tetap sorted', () => {
+  it('aliasKinds contains nande, remains sorted', () => {
     const kinds = aliasKinds()
     expect(kinds).toContain('nande')
     const sorted = [...kinds].sort()
     expect(kinds).toEqual(sorted)
   })
 
-  it('nande key terdaftar tunggal di KINSHIP_ALIASES', () => {
+  it('nande key is registered as a single entry in KINSHIP_ALIASES', () => {
     const keys = Object.keys(KINSHIP_ALIASES).filter((k) => k === 'nande')
     expect(keys).toEqual(['nande'])
   })
 
-  it('negatif: nanam tidak terdaftar', () => {
+  it('negative: nanam unregistered', () => {
     expect(resolveAlias('nanam')).toBeNull()
   })
 
-  it('negatif: nana tidak terdaftar', () => {
+  it('negative: nana unregistered', () => {
     expect(resolveAlias('nana')).toBeNull()
   })
 
-  it('negatif: namuk tidak terdaftar', () => {
+  it('negative: namuk unregistered', () => {
     expect(resolveAlias('namuk')).toBeNull()
   })
 
-  it('negatif: namo tidak terdaftar', () => {
+  it('negative: namo unregistered', () => {
     expect(resolveAlias('namo')).toBeNull()
   })
 
-  it('negatif: perpusteknik bukan key kekerabatan', () => {
+  it('negative: perpusteknik not key kinship', () => {
     expect(resolveAlias('perpusteknik')).toBeNull()
   })
 
-  it('karakterisasi: entri sembuyak dan senina tetap utuh tak berubah pasca penambahan nande', () => {
+  it('characterization: entry sembuyak and senina remains intact unchanged after addition nande', () => {
     const sembuyak = resolveAlias('sembuyak')
     const senina = resolveAlias('senina')
     expect(sembuyak?.kind).toBe('sibling')
@@ -77,7 +77,7 @@ describe('alias Karo nande ibukota kelompok (v187-i)', () => {
     expect(senina?.note).toContain('evidence notes/440')
   })
 
-  it('deterministik: resolveAlias nande dipanggil dua kali menghasilkan hasil sama', () => {
+  it('deterministic: resolveAlias nande called two kali produces result same', () => {
     const first = resolveAlias('nande')
     const second = resolveAlias('nande')
     expect(first).toEqual(second)

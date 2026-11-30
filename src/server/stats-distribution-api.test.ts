@@ -1,16 +1,17 @@
 /**
- * Test dedikasi v413 AC3: route GET /api/v1/trees/:treeId/stats/distribution.
+ * Dedicated v413 AC3 tests: route GET /api/v1/trees/:treeId/stats/distribution.
  *
- * Pola persis src/server/places-distribution-api.test.ts (v399): prisma
- * di-mock penuh lewat vi.hoisted supaya server/index.ts bisa diimpor
- * tanpa DATABASE_URL, server express asli dilisten port ephemeral lalu
- * diakses via fetch native.
+ * Mirrors src/server/places-distribution-api.test.ts (v399): prisma is fully
+ * mocked via vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL, and the real express server listens on an ephemeral port and
+ * is reached through native fetch.
  *
- * Cakupan: 200 agregat multi negara dengan k-anonymity k 3 (region di
- * bawah ambang hilang, negara lolos), pohon tanpa place, anggota hidup
- * privacyStatus private dikeluarkan dari hitungan, negara di bawah
- * ambang hilang total, 401 challenge Bearer, 403 FORBIDDEN_TREE,
- * 404 tree nihil, Cache-Control private, select prisma minimum.
+ * Coverage: 200 multi-country aggregate with k-anonymity k 3 (regions below
+ * the threshold drop out, countries pass), a tree without places, living
+ * members with privacyStatus private removed from the counts, countries below
+ * the threshold dropping out entirely, 401 Bearer challenge, 403
+ * FORBIDDEN_TREE, 404 for an empty tree, Cache-Control private, and a minimal
+ * prisma select.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -50,9 +51,9 @@ function member(place: { birth?: string | null; current?: string | null }, priva
   };
 }
 
-// Indonesia x5: Jawa Barat x3 (lolos), Jawa Timur x2 (region hilang).
-// Malaysia x3 (lolos, tiap region cuma 1 jadi kosong). Singapura x1
-// (negara hilang, di bawah ambang). Satu anggota tanpa place.
+// Indonesia x5: Jawa Barat x3 (passes), Jawa Timur x2 (region dropped).
+// Malaysia x3 (passes, each region has only 1 so it is empty). Singapore x1
+// (country dropped, below the threshold). One member without a place.
 function membersFixture(): MemberRow[] {
   return [
     member({ birth: 'Bandung, Jawa Barat, Indonesia' }),
@@ -118,8 +119,8 @@ async function call(path = '/api/v1/trees/tree-1/stats/distribution', withAuth =
   };
 }
 
-// Timeout eksplisit: import server/index.ts plus ics-rotation initial pass
-// bisa melampaui hookTimeout default 10 detik di mesin lambat.
+// Explicit timeout: importing server/index.ts plus the ics-rotation initial
+// pass can exceed the default 10-second hookTimeout on slow machines.
 beforeAll(async () => {
   const port = 39000 + Math.floor(Math.random() * 2000);
   BASE = `http://127.0.1:${port}`;
@@ -139,7 +140,7 @@ beforeAll(async () => {
       });
       if (probe.status === 401 || probe.ok) break;
     } catch {
-      /* belum siap */
+      /* not ready */
     }
     if (Date.now() > deadline) throw new Error('server failed to start');
     await new Promise((r) => setTimeout(r, 200));
@@ -159,14 +160,14 @@ beforeEach(() => {
 });
 
 describe('GET /api/v1/trees/:treeId/stats/distribution', () => {
-  it('401 tanpa Authorization dengan challenge Bearer', async () => {
+  it('401 without Authorization with a Bearer challenge', async () => {
     const res = await call('/api/v1/trees/tree-1/stats/distribution', false);
     expect(res.status).toBe(401);
     expect(res.body['code']).toBe('UNAUTHORIZED');
     expect(res.wwwAuth).toBe('Bearer');
   });
 
-  it('403 non-anggota tree, query familyMember tidak dijalankan', async () => {
+  it('403 for a non-member of the tree, the familyMember query never runs', async () => {
     mockNonMember();
     const res = await call();
     expect(res.status).toBe(403);
@@ -174,7 +175,7 @@ describe('GET /api/v1/trees/:treeId/stats/distribution', () => {
     expect(prismaMock.familyMember.findMany).not.toHaveBeenCalled();
   });
 
-  it('404 tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     mockRole('viewer');
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const res = await call('/api/v1/trees/tree-404/stats/distribution');
@@ -182,7 +183,7 @@ describe('GET /api/v1/trees/:treeId/stats/distribution', () => {
     expect(res.body['code']).toBe('NOT_FOUND');
   });
 
-  it('200 agregat multi negara: Indonesia x5 lolos, region Jawa Timur x2 hilang, Singapura x1 hilang', async () => {
+  it('200 multi-country aggregate: Indonesia x5 passes, the Jawa Timur region with x2 drops, Singapore x1 drops', async () => {
     const res = await call();
     expect(res.status).toBe(200);
     const countries = res.body['countries'] as Array<Record<string, unknown>>;
@@ -198,7 +199,7 @@ describe('GET /api/v1/trees/:treeId/stats/distribution', () => {
     ]);
   });
 
-  it('pohon tanpa place: countries kosong, excludedNoPlace menghitung semua', async () => {
+  it('tree without places: countries empty, excludedNoPlace counts them all', async () => {
     prismaMock.familyMember.findMany.mockResolvedValue([
       member({}),
       member({ birth: null, current: null }),
@@ -212,9 +213,9 @@ describe('GET /api/v1/trees/:treeId/stats/distribution', () => {
     expect(res.body['excludedNoPlace']).toBe(4);
   });
 
-  it('anggota isAlive privacyStatus private dikeluarkan dari hitungan', async () => {
-    // Satu private ekstra di Jawa Barat: bila dihitung, Indonesia jadi 6
-    // dan Jawa Barat 4. Harapan: tetap 5 dan 3, total 9.
+  it('living members with privacyStatus private are removed from the counts', async () => {
+    // One extra private member in Jawa Barat: if counted, Indonesia would be
+    // 6 and Jawa Barat 4. Expected: still 5 and 3, total 9.
     prismaMock.familyMember.findMany.mockResolvedValue([
       ...membersFixture(),
       member({ birth: 'Depok, Jawa Barat, Indonesia' }, 'private'),
@@ -230,7 +231,7 @@ describe('GET /api/v1/trees/:treeId/stats/distribution', () => {
     });
   });
 
-  it('country dengan count di bawah 3 hilang total dari countries', async () => {
+  it('a country with a count below 3 disappears entirely from countries', async () => {
     prismaMock.familyMember.findMany.mockResolvedValue([
       member({ birth: 'Bandung, Jawa Barat, Indonesia' }),
       member({ birth: 'Semarang, Jawa Tengah, Indonesia' }),
@@ -253,7 +254,7 @@ describe('GET /api/v1/trees/:treeId/stats/distribution', () => {
     expect(res.body['excludedNoPlace']).toBe(0);
   });
 
-  it('Cache-Control private tanpa max-age positif', async () => {
+  it('Cache-Control private without a positive max-age', async () => {
     const res = await call();
     expect(res.status).toBe(200);
     expect(res.cacheControl).toContain('private');
@@ -261,7 +262,7 @@ describe('GET /api/v1/trees/:treeId/stats/distribution', () => {
     expect(res.cacheControl).not.toContain('s-maxage');
   });
 
-  it('select prisma hanya field agregasi tanpa identitas anggota', async () => {
+  it('the prisma select takes only aggregate fields, no member identity', async () => {
     await call();
     expect(prismaMock.familyMember.findMany).toHaveBeenCalledWith({
       where: { treeId: 'tree-1' },

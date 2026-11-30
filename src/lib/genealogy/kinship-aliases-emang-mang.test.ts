@@ -9,14 +9,14 @@ import { kinshipAliasPhrase } from './kinship-alias-phrase'
 import { expandAliasQuery } from './search-filter'
 
 /**
- * v253-viii: duo emang + mang (paman Sunda, dual-source, kontrak PM
- * kontrak-v253viii-stg-emang-mang-2026-10-10.md). Salvase PM 11 Okt 2026:
- * komit dini eksekutor 6a2e7cc (scaffold) diadopsi lalu dilengkapi penuh.
- * Total key global naik PERSIS +2 (82 jadi 84), pola tanpa region field
- * ala engkoh/koko (qualifier sunda saja) agar nihil bump daftar region.
+ * v253-viii: duo emang + mang (paman Sunda, dual-source, PM contract
+ * kontrak-v253viii-stg-emang-mang-2026-10-10.md). PM salvage 11 Oct 2026:
+ * komit dini eksekutor 6a2e7cc (scaffold) diadopsi then dilengkapi full.
+ * Total global key up exactly +2 (82 becomes 84), pattern without a region field
+ * ala engkoh/koko (qualifier sunda only) so that none bump list region.
  */
-describe('kinship-aliases emang dan mang (v253-viii, parent-sibling depth 1 Sunda)', () => {
-  it('1. entri live: emang dan mang di map global, kind parent-sibling depth 1 qualifier sunda, nihil region field', () => {
+describe('kinship-aliases emang and mang (v253-viii, parent-sibling depth 1 Sunda)', () => {
+  it('1. live entry: emang and mang in global map, kind parent-sibling depth 1 qualifier sunda, none region field', () => {
     const e = KINSHIP_ALIASES['emang']
     const m = KINSHIP_ALIASES['mang']
     expect(e).toBeDefined()
@@ -31,21 +31,21 @@ describe('kinship-aliases emang dan mang (v253-viii, parent-sibling depth 1 Sund
     expect(m.region).toBeUndefined()
   })
 
-  it('2. resolveAlias kedua key dengan dan tanpa region Sunda, blok regional nihil', () => {
+  it('2. resolveAlias second key with and without a region Sunda, regional block none', () => {
     expect(resolveAlias('emang')?.kind).toBe('parent-sibling')
     expect(resolveAlias('mang')?.kind).toBe('parent-sibling')
     expect(resolveAlias('emang', 'Toba')?.kind).toBe('parent-sibling')
     expect(resolveAlias('mang', 'Jawa')?.kind).toBe('parent-sibling')
   })
 
-  it('3. kinshipAliasPhrase id dan en untuk kedua key: om atau tante depth 1', () => {
+  it('3. kinshipAliasPhrase id and en for second key: om or tante depth 1', () => {
     expect(kinshipAliasPhrase('emang', 'id')).toBe('om atau tante (1 generasi)')
     expect(kinshipAliasPhrase('emang', 'en')).toBe('uncle or aunt (1 generations)')
     expect(kinshipAliasPhrase('mang', 'id')).toBe('om atau tante (1 generasi)')
     expect(kinshipAliasPhrase('mang', 'en')).toBe('uncle or aunt (1 generations)')
   })
 
-  it('4. expansion query mengenali kedua key menjadi label kanonik id', () => {
+  it('4. expansion query recognizes second key becomes label canonical id', () => {
     expect(expandAliasQuery('emang')).toEqual([
       'emang',
       'om atau tante (1 generasi)',
@@ -56,21 +56,21 @@ describe('kinship-aliases emang dan mang (v253-viii, parent-sibling depth 1 Sund
     ])
   })
 
-  it('5. guard homonim mang: note memuat sapaan sebaya paman sebagai makna yang TIDAK dipetakan', () => {
+  it('5. guard homonym mang: note contains address term peer paman as sense which not mapped', () => {
     const note = resolveAlias('mang')?.note ?? ''
     expect(note).toContain('GUARD HOMONIM')
     expect(note).toContain('sebaya paman')
     expect(note).toContain('TIDAK dipetakan')
   })
 
-  it('6. guard homonim nihil emang: query emang hanya mengenali key emang, note mencatat kekosongan homonim', () => {
+  it('6. guard homonym none emang: query emang only recognizes key emang, note records absence of a homonym', () => {
     const entriesEmang = Object.keys(KINSHIP_ALIASES).filter((k) => k === 'emang')
     expect(entriesEmang).toHaveLength(1)
     const note = resolveAlias('emang')?.note ?? ''
     expect(note).toContain('nihil homonim kekerabatan lain')
   })
 
-  it('7. note memuat dua sumber resmi untuk masing-masing key', () => {
+  it('7. note contains two official sources for each key', () => {
     const ne = resolveAlias('emang')?.note ?? ''
     expect(ne).toContain('DUA SUMBER')
     expect(ne).toContain('kbbi.kemendikdasmen.go.id/entri/emang')
@@ -82,18 +82,18 @@ describe('kinship-aliases emang dan mang (v253-viii, parent-sibling depth 1 Sund
     expect(nm).toContain('rfv')
   })
 
-  it('8. non-regresi tetangga gugus saudara orang tua: pakde Jawa, mamak Minangkabau, tulang Toba utuh', () => {
+  it('8. non-regression neighbor group sibling parent: pakde Jawa, mamak Minangkabau, tulang Toba intact', () => {
     expect(resolveAlias('pakde')?.qualifier).toBe('jw')
     expect(resolveAlias('mamak')?.qualifier).toBe('minangkabau')
     expect(resolveAlias('tulang', 'Toba')?.kind).toBe('parent-sibling')
   })
 
-  it('9. guard bump total key: 85 pasca v253-ix bako di map global dan aliasKinds', () => {
+  it('9. guard bump total key: 85 after v253-ix bako in global map and aliasKinds', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('10. anti-dup: emang dan mang muncul tepat satu kali global dan nihil di semua blok regional', () => {
+  it('10. anti-dup: emang and mang appears exactly once global and none in all regional block', () => {
     const all = Object.keys(KINSHIP_ALIASES)
     expect(all.filter((k) => k === 'emang')).toHaveLength(1)
     expect(all.filter((k) => k === 'mang')).toHaveLength(1)
@@ -103,19 +103,19 @@ describe('kinship-aliases emang dan mang (v253-viii, parent-sibling depth 1 Sund
     }
   })
 
-  it('11. normalisasi: EMANG, spasi pinggir, dan emang sama dengan emang; titik tengah e.mang berbeda key sah tidak dipetakan', () => {
+  it('11. normalization: EMANG, edge whitespace, and emang equal to emang; middle dot e.mang different key legal not mapped', () => {
     expect(resolveAlias('EMANG')).toEqual(resolveAlias('emang'))
     expect(resolveAlias('  Emang ')).toEqual(resolveAlias('emang'))
     expect(resolveAlias('e.mang')).toBeNull()
     expect(resolveAlias('MANG')).toEqual(resolveAlias('mang'))
   })
 
-  it('12. guard emang tanpa makna kedua di jangkar: note mencatat tunggal, nihil sense kedua', () => {
+  it('12. guard emang without a second sense in anchor: note records single, no second sense', () => {
     const note = resolveAlias('emang')?.note ?? ''
     expect(note).toContain('tunggal nihil homograf bernomor')
   })
 
-  it('13. susunan key parent-sibling global tumbuh konsisten: emang dan mang menyisip alfabetis', () => {
+  it('13. susunan key parent-sibling global tumbuh consistent: emang and mang inserted alphabetical', () => {
     const ps = Object.keys(KINSHIP_ALIASES)
       .filter((k) => KINSHIP_ALIASES[k]?.kind === 'parent-sibling')
       .sort()
@@ -129,7 +129,7 @@ describe('kinship-aliases emang dan mang (v253-viii, parent-sibling depth 1 Sund
     expect(ps.indexOf('emang')).toBeLessThan(ps.indexOf('mang'))
   })
 
-  it('14. guard homonim sapaan mang tidak membuat jalur sapaan lain bergeser: memang adverbia tidak berentri', () => {
+  it('14. guard homonym address term mang not makes path address term other shift: indeed adverb not has an entry', () => {
     expect(KINSHIP_ALIASES['memang']).toBeUndefined()
     expect(resolveAlias('memang')).toBeNull()
   })

@@ -1,7 +1,7 @@
-// Unit test modul paritas dual-read (v380): ISO dari PartialDate,
-// paritas lulus di fixture untuk empat modul abad, selisih terdeteksi
-// saat sumbernya beda, dan perilaku presisi parsial (undated). Tanpa
-// DB sama sekali.
+// // Unit test for the dual-read parity module (v380): ISO from PartialDate,
+// parity passes on fixtures for the four century modules, a difference is detected
+// when the source differs, plus partial precision behaviour (undated). With no
+// DB at all.
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -26,12 +26,12 @@ function exactEvent(overrides: Partial<EntityEventInput> = {}): EntityEventInput
 }
 
 describe('isoDateFromPartial', () => {
-  it('EXACT lengkap menghasilkan ISO berpadding nol', () => {
+  it('full EXACT yields zero padded ISO', () => {
     expect(isoDateFromPartial('EXACT', 874, 3, 12)).toBe('0874-03-12')
     expect(isoDateFromPartial('EXACT', 1874, 3, 12)).toBe('1874-03-12')
   })
 
-  it('selain EXACT atau komponen parsial: null (undated, jangan mengarang presisi)', () => {
+  it('other than EXACT or partial components: null (undated, do not invent precision)', () => {
     expect(isoDateFromPartial('ABOUT', 1874, null, null)).toBeNull()
     expect(isoDateFromPartial('RANGE', 1874, 3, 12)).toBeNull()
     expect(isoDateFromPartial('EXACT', 1874, null, 12)).toBeNull()
@@ -40,7 +40,7 @@ describe('isoDateFromPartial', () => {
 })
 
 describe('paritas fixture - lulus', () => {
-  it('births: kolom String legacy vs LifeEvent BIRTH angka sama', () => {
+  it('births: legacy String column vs LifeEvent BIRTH numbers equal', () => {
     const legacy = [
       { personId: 'p1', birthDate: '1874-03-12' },
       { personId: 'p2', birthDate: '1874-07-01' },
@@ -58,7 +58,7 @@ describe('paritas fixture - lulus', () => {
     expect(result.diffs).toEqual([])
   })
 
-  it('deaths: kolom String legacy vs LifeEvent DEATH angka sama', () => {
+  it('deaths: legacy String column vs LifeEvent DEATH numbers equal', () => {
     const legacy = [
       { personId: 'p1', deathDate: '1938-05-20' },
       { personId: 'p2', deathDate: '1938-05-21' },
@@ -73,7 +73,7 @@ describe('paritas fixture - lulus', () => {
     expect(result.match).toBe(true)
   })
 
-  it('weddings: agregat keluarga legacy vs LifeEvent MARRIAGE dua member', () => {
+  it('weddings: legacy family aggregate vs LifeEvent MARRIAGE with two members', () => {
     const legacy = [
       { familyId: 'f1', marriageDate: '1900-01-15' },
       { familyId: 'f2', marriageDate: '1965-06-05' },
@@ -88,7 +88,7 @@ describe('paritas fixture - lulus', () => {
     expect(result.match).toBe(true)
   })
 
-  it('divorces: agregat keluarga legacy vs LifeEvent DIVORCE', () => {
+  it('divorces: legacy family aggregate vs LifeEvent DIVORCE', () => {
     const legacy = [
       { familyId: 'f1', divorceDate: '1972-09-01' },
       { familyId: 'f2', divorceDate: null },
@@ -103,7 +103,7 @@ describe('paritas fixture - lulus', () => {
 })
 
 describe('paritas fixture - selisih terdeteksi', () => {
-  it('count abad beda: match false dengan pesan selisih', () => {
+  it('different century counts: match false with a difference message', () => {
     const legacy = [{ personId: 'p1', birthDate: '1874-03-12' }]
     const entity = [exactEvent({ subjectId: 'p1' }), exactEvent({ subjectId: 'p2' })]
     const result = compareBirthsCenturyParity(legacy, entity)
@@ -120,7 +120,7 @@ describe('paritas fixture - selisih terdeteksi', () => {
     expect(result.diffs.some((d) => d.includes('undated'))).toBe(true)
   })
 
-  it('presisi parsial di sisi entity jatuh ke undated dan selisihnya dilaporkan', () => {
+  it('partial precision on the entity side falls to undated and the difference is reported', () => {
     const legacy = [{ personId: 'p1', birthDate: '1874-03-12' }]
     const entity = [exactEvent({ subjectId: 'p1', dateKind: 'ABOUT', dayStart: null })]
     const result = compareBirthsCenturyParity(legacy, entity)

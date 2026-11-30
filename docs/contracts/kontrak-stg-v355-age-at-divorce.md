@@ -1,27 +1,27 @@
-# Kontrak V355-STG-AGE-AT-DIVORCE-TRIMMED Fase I (modul PURE)
+# CONTRACT V355-STG-AGE-AT-DIVORCE-TRIMMED Phase I (PURE module)
 
-Project: Stemmagraph. Pilar: statistik (pilar 2 VISION-stemmagraph). Tanggal: 2026-10-22.
-Cabang kerja: `improve/stg-v355-age-at-divorce` dari origin/develop 6c9aa79. Tipe: ADD-ONLY 2 berkas baru (modul + test) plus kontrak ini di cabang.
+Project: Stemmagraph. Pillar: statistics (pillar 2 of VISION-stemmagraph). Date: 2026-10-22.
+Work branch: `improve/stg-v355-age-at-divorce` from origin/develop 6c9aa79. Type: ADD-ONLY 2 new files (module + test) plus this contract on the branch.
 
-## Jangkar
+## Anchor
 
-`wt_statistic.php` baris 935 (doc comment 925-934): `getTrimmedAgeAtDivorceDistributions(): array{0: array<string,int>, 1: array<string,int>}` delegasi `DivorceRepository::ageAtDivorceDistribution('M')` dan `('F')` lalu `HistogramTrim::dropCoZeroEnds(...)`. Dokumen jangkar: dua peta band 5 tahun usia saat bercerai (index 0 suami M, index 1 istri F), termasuk bucket overflow 80+, bucket nol di ujung awal dan akhir dibuang simetris (co-trim lintas kedua seri).
+`wt_statistic.php` line 935 (doc comment 925-934): `getTrimmedAgeAtDivorceDistributions(): array{0: array<string,int>, 1: array<string,int>}` delegates to `DivorceRepository::ageAtDivorceDistribution('M')` and `('F')` then to `HistogramTrim::dropCoZeroEnds(...)`. Anchor document: two maps of 5 year age bands at divorce (index 0 husband M, index 1 wife F), including an 80+ overflow bucket, zero buckets at the leading and trailing end are dropped symmetrically (co-trim across both series).
 
-## Anti-dup (diverifikasi first-hand PM 22 Okt)
+## Anti-Duplicate Check (verified first-hand by PM 22 Oct)
 
-Grep `ageAtDivorce|age-at-divorce|age.?at.?divorce` NIHIL di src/ server/ docs/ GOAL_HISTORY drafts. Beda substantif dari: v325 divorce-widowhood (kohort rate pernikahan plus widowhood interval), v299 age-at-death (umur kematian), v280 marriage-age (usia saat menikah), v347 divorces-by-century (hitungan per abad tanpa usia).
+Grep `ageAtDivorce|age-at-divorce|age.?at.?divorce` returns NONE in src/ server/ docs/ GOAL_HISTORY drafts. Substantively different from: v325 divorce-widowhood (marriage cohort rate plus widowhood interval), v299 age-at-death (age at death), v280 marriage-age (age at marriage), v347 divorces-by-century (count per century without age).
 
-## Spesifikasi modul PURE `src/lib/stats/age-at-divorce.ts`
+## Specification of the PURE module `src/lib/stats/age-at-divorce.ts`
 
-- Input: `entries: AgeAtDivorceEntry[]` dengan `{ sex: string; birthDate: string | null; divorceDate: string | null }`. Murni transformasi array, tanpa import eksternal, tanpa I/O, tanpa Date.now, deterministik.
-- Parser strict pola v308: bentuk entry salah (bukan objek, field tipe salah) LEMPAR `Error` ber-prefiks `age-at-divorce`. Tanggal yang gagal pola EXACT `YYYY-MM-DD` (validasi kalender Gregorian termasuk kabisat, pola living-stats/oldest-living) dibuang per record ke counter, BUKAN throw.
-- `divorceDate` sebelum `birthDate` dibuang ke `excludedNegative` (preseden child-mortality).
-- `sex` selain `M` dan `F` masuk `excludedOtherSex`, tidak masuk seri.
-- Umur: full tahun anniversary-aware dari birthDate ke divorceDate (pola marriage-age). Bucket 5 tahun label `'0-4'`, `'5-9'`, `'10-14'`, ... `'75-79'`, overflow `'80+'`.
-- Output: `{ husband: Record<string, number>; wife: Record<string, number>; excludedInvalid: number; excludedNegative: number; excludedOtherSex: number }`. Kedua seri selalu punya set key identik (union bucket tersisa) dan urutan bucket naik.
-- Co-trim (semantik HistogramTrim::dropCoZeroEnds): dari ujung awal, selama nilai KEDUA seri bernilai nol pada bucket terdepan, bucket dibuang dari kedua-duanya; lakukan sama dari ujung akhir; bucket nol interior dipertahankan apa adanya. Input kosong atau semua record gugur: kedua seri `{}` tanpa throw.
-- Test vitest `age-at-divorce.test.ts` minimal 16 kasus: happy path kedua seri, band 80+ overflow, co-trim awal, co-trim akhir, co-trim dua sisi, interior nol dipertahankan, seri satu sisi nol tidak menghapus bucket (pasangan bukan nol), parser throw prefiks, tanggal invalid dibuang, kabisat, DIV sebelum birth, sex lain, input kosong, determinisme urutan input, urutan key naik, counter eksklusi.
+- Input: `entries: AgeAtDivorceEntry[]` with `{ sex: string; birthDate: string | null; divorceDate: string | null }`. A pure array transformation, without external imports, without I/O, without Date.now, deterministic.
+- Strict parser pattern v308: a malformed entry shape (not an object, field of the wrong type) THROWS an `Error` with prefix `age-at-divorce`. A date that fails the EXACT `YYYY-MM-DD` pattern (Gregorian calendar validation including leap years, living-stats/oldest-living pattern) is dropped per record into a counter, NOT thrown.
+- `divorceDate` before `birthDate` is dropped into `excludedNegative` (child-mortality precedent).
+- `sex` other than `M` and `F` goes into `excludedOtherSex`, not into a series.
+- Age: full anniversary-aware years from birthDate to divorceDate (marriage-age pattern). 5 year buckets labelled `'0-4'`, `'5-9'`, `'10-14'`, ... `'75-79'`, overflow `'80+'`.
+- Output: `{ husband: Record<string, number>; wife: Record<string, number>; excludedInvalid: number; excludedNegative: number; excludedOtherSex: number }`. Both series always have an identical key set (the union of the remaining buckets) and the bucket order is ascending.
+- Co-trim (HistogramTrim::dropCoZeroEnds semantics): from the leading end, while BOTH series are zero in the foremost bucket, drop that bucket from both; do the same from the trailing end; interior zero buckets are kept as they are. Empty input or all records dropped: both series `{}` without a throw.
+- vitest test `age-at-divorce.test.ts` at least 16 cases: happy path both series, 80+ overflow band, leading co-trim, trailing co-trim, two-sided co-trim, interior zero kept, a series that is zero on one side does not remove the bucket (the pair is non-zero), parser throw prefix, invalid date dropped, leap year, DIV before birth, other sex, empty input, input order determinism, ascending key order, exclusion counters.
 
-## Gates (mirror v349 sampai v354)
+## Gates (mirror v349 to v354)
 
-`npm ci`, `npm run build` (vite, tanpa DATABASE_URL), `npm run lint`, `npx tsc --noEmit`, vitest dedikasi lulus penuh, regresi `src/lib/stats` tidak menurunkan baseline, em dash 0 di semua berkas, lockfile dan package.json nihil berubah, guard pure-core lulus. DILARANG merge sendiri ke develop.
+`npm ci`, `npm run build` (vite, without DATABASE_URL), `npm run lint`, `npx tsc --noEmit`, dedicated vitest fully passes, the `src/lib/stats` regression does not lower the baseline, em dash 0 in all files, lockfile and package.json unchanged, pure-core guard passes. FORBIDDEN to merge into develop yourself.

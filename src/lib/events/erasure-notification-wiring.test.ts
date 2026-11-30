@@ -6,9 +6,9 @@ import {
 } from './erasure-notification-wiring';
 
 /**
- * Test wiring notifikasi erasure GOAL v421 SLICE 1. Tanpa server dan
- * tanpa database: proyeksi dijalankan sebagai fungsi murni dan sink
- * hanya berupa kontrak tipe, persis pembagian tugas yang diminta.
+ * Tests for the erasure notification wiring, GOAL v421 SLICE 1. No server and
+ * no database: the projection runs as a pure function and the sink
+ * is only a type contract, exactly the division of duties required.
  */
 
 const OWNERS = [{ id: 'owner-1' }, { id: 'owner-2' }, { id: 'owner-3' }];
@@ -22,8 +22,8 @@ const BASE_INPUT = {
   treeOwners: OWNERS,
 };
 
-describe('projectErasureNotifications (proyeksi pure)', () => {
-  it('happy path: satu draft per owner, aktor dikecualikan', () => {
+describe('projectErasureNotifications (pure projection)', () => {
+  it('happy path: one draft per owner, the actor excluded', () => {
     const drafts = projectErasureNotifications(BASE_INPUT);
     expect(drafts).toHaveLength(2);
     expect(drafts.map((d) => d.userId)).toEqual(['owner-2', 'owner-3']);
@@ -33,7 +33,7 @@ describe('projectErasureNotifications (proyeksi pure)', () => {
     }
   });
 
-  it('payloadJson berisi memberId, action, eventType, dan evidence', () => {
+  it('payloadJson contains memberId, action, eventType, and evidence', () => {
     const [draft] = projectErasureNotifications(BASE_INPUT);
     expect(draft).toBeDefined();
     const payload = JSON.parse(draft.payloadJson) as Record<string, unknown>;
@@ -45,18 +45,18 @@ describe('projectErasureNotifications (proyeksi pure)', () => {
     });
   });
 
-  it('semua owner menerima payloadJson yang identik', () => {
+  it('all owners receive an identical payloadJson', () => {
     const drafts = projectErasureNotifications(BASE_INPUT);
     const payloadJsons = new Set(drafts.map((d) => d.payloadJson));
     expect(payloadJsons.size).toBe(1);
   });
 
-  it('audiens kosong menghasilkan daftar draft kosong tanpa lempar', () => {
+  it('an empty audience yields an empty draft list without throwing', () => {
     const drafts = projectErasureNotifications({ ...BASE_INPUT, treeOwners: [] });
     expect(drafts).toEqual([]);
   });
 
-  it('audiens yang hanya berisi aktor juga menghasilkan kosong', () => {
+  it('an audience containing only the actor also yields an empty list', () => {
     const drafts = projectErasureNotifications({
       ...BASE_INPUT,
       treeOwners: [{ id: 'owner-1' }],
@@ -65,22 +65,22 @@ describe('projectErasureNotifications (proyeksi pure)', () => {
   });
 });
 
-describe('erasureNotifyActionFromEvent (pemetaan eventType)', () => {
-  it('erasure.requested dipetakan ke requested', () => {
+describe('erasureNotifyActionFromEvent (eventType mapping)', () => {
+  it('erasure.requested maps to requested', () => {
     expect(erasureNotifyActionFromEvent('erasure.requested')).toBe('requested');
   });
 
-  it('erasure.cancelled dipetakan ke cancelled', () => {
+  it('erasure.cancelled maps to cancelled', () => {
     expect(erasureNotifyActionFromEvent('erasure.cancelled')).toBe('cancelled');
   });
 
-  it('tipe lain jatuh ke purged, termasuk erasure.completed dan erasure.purged', () => {
+  it('other types fall back to purged, including erasure.completed and erasure.purged', () => {
     expect(erasureNotifyActionFromEvent('erasure.completed')).toBe('purged');
     expect(erasureNotifyActionFromEvent('erasure.purged')).toBe('purged');
-    expect(erasureNotifyActionFromEvent('tipe.tidak.dikenal')).toBe('purged');
+    expect(erasureNotifyActionFromEvent('type.unknown')).toBe('purged');
   });
 
-  it('hasil pemetaan purged terbawa utuh ke payload draft', () => {
+  it('the purged mapping is carried intact into the draft payload', () => {
     const drafts = projectErasureNotifications({
       ...BASE_INPUT,
       action: 'purged',
@@ -94,8 +94,8 @@ describe('erasureNotifyActionFromEvent (pemetaan eventType)', () => {
   });
 });
 
-describe('ErasureNotificationSink (kontrak sink minimal)', () => {
-  it('draft hasil proyeksi kompatibel dengan bentuk createNotifications', async () => {
+describe('ErasureNotificationSink (minimal sink contract)', () => {
+  it('projection drafts are compatible with the createNotifications shape', async () => {
     const drafts = projectErasureNotifications(BASE_INPUT);
     const received: string[] = [];
     const sink: ErasureNotificationSink = {

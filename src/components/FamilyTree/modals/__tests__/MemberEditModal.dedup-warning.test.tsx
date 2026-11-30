@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v146 fase ii: wiring peringatan duplikat non-blocking MemberEditModal.
- * Store dimuat dinamis di modal (import('../../../store/familyStore')), jadi
- * mock cukup menyediakan useFamilyStore.getState().members.
+ * GOAL v146 phase ii: wiring the non-blocking duplicate warning in MemberEditModal.
+ * The store is loaded dynamically in the modal (import('../../../store/familyStore')), so
+ * the mock only needs to provide useFamilyStore.getState().members.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/react';
@@ -12,9 +12,28 @@ import type { FamilyMember } from '../../../../types/family';
 const mockGetConsent = vi.fn();
 const mockMembers: FamilyMember[] = [];
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+vi.mock('react-i18next', async () => {
+  const common = {
+    id: (await import('../../../../lib/i18n/locales/id/common.json')).default,
+    en: (await import('../../../../lib/i18n/locales/en/common.json')).default,
+  } as Record<string, Record<string, unknown>>;
+  const lookup = (lng: string, key: string): string => {
+    let node: unknown = common[lng.startsWith('en') ? 'en' : 'id'];
+    for (const part of key.split('.')) {
+      node = (node as Record<string, unknown> | undefined)?.[part];
+    }
+    return typeof node === 'string' ? node : key;
+  };
+  return {
+    useTranslation: () => ({
+      t: (key: string) => key,
+      i18n: {
+        language: 'id',
+        getFixedT: (lng: string) => (key: string) => lookup(lng, key),
+      },
+    }),
+  };
+});
 
 vi.mock('../../../../lib/adapters', () => ({
   getConsentApi: () => ({ getConsent: mockGetConsent, postConsent: vi.fn() }),
@@ -51,8 +70,8 @@ beforeEach(() => {
   mockMembers.splice(0, mockMembers.length, selfMember);
 });
 
-describe('MemberEditModal peringatan duplikat (v146-ii)', () => {
-  it('warning muncul bila ada pasangan dengan skor >= 80', async () => {
+describe('MemberEditModal duplicate warning (v146-ii)', () => {
+  it('warning appears when there is a pair with score >= 80', async () => {
     mockMembers.push(makeMember({ id: 'm2', name: 'Budi Santoso', birthDate: '1990-05-05' }));
 
     const { queryByTestId } = render(
@@ -64,7 +83,7 @@ describe('MemberEditModal peringatan duplikat (v146-ii)', () => {
     });
   });
 
-  it('tidak ada warning bila tidak ada pasangan mirip', async () => {
+  it('no warning when there is no similar pair', async () => {
     mockMembers.push(makeMember({ id: 'm3', name: 'Citra Dewi', birthDate: '1985-03-10', gender: 'female' }));
 
     const { queryByTestId } = render(
@@ -77,7 +96,7 @@ describe('MemberEditModal peringatan duplikat (v146-ii)', () => {
     expect(queryByTestId('dedup-warning')).toBeNull();
   });
 
-  it('maksimal 3 baris warning ditampilkan', async () => {
+  it('at most 3 warning rows are shown', async () => {
     mockMembers.push(
       makeMember({ id: 'm2', name: 'Budi Santoso' }),
       makeMember({ id: 'm3', name: 'Budi Santoso' }),
@@ -95,7 +114,7 @@ describe('MemberEditModal peringatan duplikat (v146-ii)', () => {
     expect(queryAllByTestId('dedup-warning-row')).toHaveLength(3);
   });
 
-  it('label alasan ter-render pada baris warning', async () => {
+  it('reason labels render on the warning rows', async () => {
     mockMembers.push(makeMember({ id: 'm2', name: 'Budi Santoso' }));
 
     const { queryByTestId, getByText } = render(
@@ -110,7 +129,7 @@ describe('MemberEditModal peringatan duplikat (v146-ii)', () => {
     expect(getByText('Tahun lahir sama')).not.toBeNull();
   });
 
-  it('save tetap terpanggil saat warning tampil (non-blocking)', async () => {
+  it('save is still called while the warning shows (non-blocking)', async () => {
     mockMembers.push(makeMember({ id: 'm2', name: 'Budi Santoso' }));
     const onSave = vi.fn();
 
@@ -129,7 +148,7 @@ describe('MemberEditModal peringatan duplikat (v146-ii)', () => {
     });
   });
 
-  it('warning hilang bila nama diubah menjadi unik', async () => {
+  it('the warning disappears when the name is changed to a unique one', async () => {
     mockMembers.push(makeMember({ id: 'm2', name: 'Budi Santoso' }));
 
     const { queryByTestId, container } = render(

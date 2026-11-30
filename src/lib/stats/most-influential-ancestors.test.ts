@@ -14,7 +14,7 @@ const graphOf = (
 ): FamilyGraph => ({ personIds, unions: [], parentEdges });
 
 describe('mostInfluentialAncestors', () => {
-  it('kasus 1: satu leluhur satu anak hitung 1', () => {
+  it('case 1: one ancestor with one child counts 1', () => {
     const graph = graphOf(
       ['p1', 'c1'],
       [edge('c1', 'f1', ['p1'])],
@@ -25,7 +25,7 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 2: rantai 3 generasi leluhur puncak menghitung semua turunan transitif', () => {
+  it('case 2: a 3 generation chain, the top ancestor counts every transitive descendant', () => {
     const graph = graphOf(
       ['gp', 'p', 'c'],
       [edge('p', 'f1', ['gp']), edge('c', 'f2', ['p'])],
@@ -37,7 +37,7 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 3: pasangan dengan anak bersama sama-sama kandidat count sama', () => {
+  it('case 3: a couple with children together are both candidates with equal counts', () => {
     const graph = graphOf(
       ['ayah', 'ibu', 'c1'],
       [edge('c1', 'f1', ['ayah', 'ibu'])],
@@ -49,10 +49,10 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 4: pedigree collapse kakek lewat 2 jalur dihitung sekali per orang', () => {
-    // Kakek gp punya anak a dan b. Anak a punya anak x, anak b punya
-    // anak y. x dan y menikah lalu punya anak z, sehingga z terjangkau
-    // dari gp lewat dua jalur sekaligus.
+  it('case 4: pedigree collapse, a grandparent via 2 paths counted once per person', () => {
+    // Grandparent gp has children a and b. Child a has child x, child b has
+    // child y. x and y marry and then have child z, so z is reachable
+    // from gp through two paths at once.
     const graph = graphOf(
       ['gp', 'a', 'b', 'x', 'y', 'z'],
       [
@@ -73,7 +73,7 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 5: count sama tie-break personId ASC', () => {
+  it('case 5: equal counts tie-break by personId ASC', () => {
     const graph = graphOf(
       ['z9', 'a1', 'k1', 'm1'],
       [edge('k1', 'f1', ['z9']), edge('m1', 'f2', ['a1'])],
@@ -85,7 +85,7 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 6: urutan descendantCount DESC benar', () => {
+  it('case 6: descendantCount DESC order correct', () => {
     const graph = graphOf(
       ['besar', 'kecil', 'b1', 'b2', 'b3', 'k1'],
       [
@@ -102,7 +102,7 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 7: topN memotong hasil', () => {
+  it('case 7: topN truncates the result', () => {
     const graph = graphOf(
       ['p1', 'p2', 'p3', 'c1', 'c2', 'c3'],
       [
@@ -118,20 +118,20 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 8: topN 0 dan negatif mengembalikan array kosong', () => {
+  it('case 8: topN 0 and negative return an empty array', () => {
     const graph = graphOf(['p1', 'c1'], [edge('c1', 'f1', ['p1'])]);
 
     expect(mostInfluentialAncestors(graph, 0)).toEqual([]);
     expect(mostInfluentialAncestors(graph, -3)).toEqual([]);
   });
 
-  it('kasus 9: graph tanpa parentEdge mengembalikan hasil kosong', () => {
+  it('case 9: a graph without parentEdge returns an empty result', () => {
     const graph = graphOf(['p1', 'p2', 'p3'], []);
 
     expect(mostInfluentialAncestors(graph)).toEqual([]);
   });
 
-  it('kasus 10: orang tanpa anak dikecualikan dari hasil', () => {
+  it('case 10: people without children excluded from the result', () => {
     const graph = graphOf(
       ['p1', 'c1', 'c2', 'lajang'],
       [edge('c1', 'f1', ['p1']), edge('c2', 'f2', ['p1'])],
@@ -142,9 +142,9 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 11: remarriage anak tercatat di 2 union tetap dihitung sekali', () => {
-    // Orang tua p1 menikah dua kali; anak c1 tercatat di kedua FAM,
-    // anak d1 hanya di union kedua. Dedup membuat count tetap 2.
+  it('case 11: a remarriage child recorded in 2 unions still counted once', () => {
+    // Parent p1 married twice; child c1 is recorded in both FAMs,
+    // child d1 only in the second union. Dedup keeps the count at 2.
     const graph = graphOf(
       ['p1', 'c1', 'd1'],
       [
@@ -159,7 +159,7 @@ describe('mostInfluentialAncestors', () => {
     ]);
   });
 
-  it('kasus 12: dua kali panggilan hasil identik (determinisme)', () => {
+  it('case 12: two calls yield identical results (determinism)', () => {
     const graph = graphOf(
       ['gp', 'p', 'c'],
       [edge('p', 'f1', ['gp']), edge('c', 'f2', ['p'])],
@@ -172,7 +172,7 @@ describe('mostInfluentialAncestors', () => {
     expect(JSON.stringify(second)).toBe(JSON.stringify(first));
   });
 
-  it('kasus 13: tanpa argumen topN default 10 memotong rantai panjang', () => {
+  it('case 13: with no topN argument the default 10 truncates a long chain', () => {
     const ids = Array.from({ length: 13 }, (_, i) => `p${i + 1}`);
     const edges = ids.slice(0, 12).map((parent, i) =>
       edge(ids[i + 1], `f${i + 1}`, [parent]),

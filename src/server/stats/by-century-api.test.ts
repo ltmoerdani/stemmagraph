@@ -1,20 +1,20 @@
 /**
- * Test dedikasi route stats by-century dari LifeEvent v383
+ * Dedicated stats by-century route tests from LifeEvent v383
  * (GET /api/v1/trees/:treeId/stats/births-by-century,
  *  /deaths-by-century, /weddings-by-century, /divorces-by-century).
  *
- * Pola persis src/server/stats/marriage-months-api.test.ts (v291): prisma
- * di-mock penuh lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL dan tanpa generated prisma client. Server express listen
- * di-intercept untuk capture handle, server dilisten via import
- * server/index.ts, diakses via fetch native.
+ * Mirrors src/server/stats/marriage-months-api.test.ts (v291): prisma is
+ * fully mocked via vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL and without a generated prisma client. The express server
+ * listen call is intercepted to capture the handle, then the server is
+ * loaded via an import of server/index.ts and reached through native fetch.
  *
- * AC kontrak kukuh v383: 401 challenge Bearer, 403 FORBIDDEN_TREE tanpa
- * WWW-Authenticate, 200 payload agregat { centuries, total, undated } dari
- * compute*ByCenturyFromEvents (hanya EXACT lengkap tahun-bulan-hari yang
- * terhitung, presisi parsial gugur ke undated sesuai aturan kejujuran ADR
- * 0011), weddings dan divorces hanya MARRIAGE/DIVORCE berpasangan
- * (partnerMemberId not null), 304 mengulang ETag dan Cache-Control.
+ * Firm contract ACs v383: 401 Bearer challenge, 403 FORBIDDEN_TREE without
+ * WWW-Authenticate, 200 aggregate payload { centuries, total, undated } from
+ * compute*ByCenturyFromEvents (only complete EXACT year-month-day dates
+ * count; partial precision falls back to undated per the ADR 0011 honesty
+ * rule), weddings and divorces only paired MARRIAGE/DIVORCE events
+ * (partnerMemberId not null), and 304 replaying ETag and Cache-Control.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -96,7 +96,7 @@ function ev(
   return { memberId, partnerMemberId, date: { dateKind, yearStart, monthStart, dayStart } };
 }
 
-/** Struktur payload agregat: persis tiga kunci, total konsisten dengan abad. */
+/** Aggregate payload shape: exactly three keys, total consistent with the centuries. */
 function expectStrukturAgregat(body: Record<string, unknown>): void {
   expect(Object.keys(body)).toEqual(['centuries', 'total', 'undated']);
   const centuries = body['centuries'] as { century: string; count: number }[];
@@ -121,7 +121,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -135,7 +135,7 @@ afterAll(async () => {
 });
 
 describe('v383 stats by-century endpoints', () => {
-  it('401 tanpa kredensial dengan header WWW-Authenticate: Bearer', async () => {
+  it('401 without credentials with a WWW-Authenticate: Bearer header', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     const { status, wwwAuthenticate } = await get(PATH_BIRTHS);
@@ -143,7 +143,7 @@ describe('v383 stats by-century endpoints', () => {
     expect(wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 bukan anggota tanpa header WWW-Authenticate, code FORBIDDEN_TREE', async () => {
+  it('403 for a non-member without a WWW-Authenticate header, code FORBIDDEN_TREE', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -153,7 +153,7 @@ describe('v383 stats by-century endpoints', () => {
     expect(wwwAuthenticate).toBeNull();
   });
 
-  it('200 births-by-century: dua EXACT lengkap di abad berbeda terhitung, EXACT parsial gugur ke undated', async () => {
+  it('200 births-by-century: two complete EXACT dates in different centuries count, partial EXACT falls back to undated', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', null, 'EXACT', 1875, 3, 12),
@@ -176,7 +176,7 @@ describe('v383 stats by-century endpoints', () => {
     expectStrukturAgregat(body);
   });
 
-  it('200 deaths-by-century: dua EXACT lengkap di abad berbeda terhitung, EXACT parsial gugur ke undated', async () => {
+  it('200 deaths-by-century: two complete EXACT dates in different centuries count, partial EXACT falls back to undated', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', null, 'EXACT', 1821, 11, 30),
@@ -199,7 +199,7 @@ describe('v383 stats by-century endpoints', () => {
     expectStrukturAgregat(body);
   });
 
-  it('200 weddings-by-century: hanya MARRIAGE berpasangan (partnerMemberId not null) yang dikueri dan terhitung', async () => {
+  it('200 weddings-by-century: only paired MARRIAGE events (partnerMemberId not null) are queried and counted', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'b', 'EXACT', 1910, 5, 20),
@@ -220,7 +220,7 @@ describe('v383 stats by-century endpoints', () => {
     expectStrukturAgregat(body);
   });
 
-  it('200 divorces-by-century: dua perceraian berpasangan di abad berbeda terhitung', async () => {
+  it('200 divorces-by-century: two paired divorces in different centuries count', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'b', 'EXACT', 1925, 4, 2),
@@ -242,7 +242,7 @@ describe('v383 stats by-century endpoints', () => {
     expectStrukturAgregat(body);
   });
 
-  it('200 event tanpa date (date null) gugur ke undated', async () => {
+  it('200 an event without a date (date null) falls back to undated', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       { memberId: 'a', partnerMemberId: 'b', date: null } as EventRow,
@@ -256,7 +256,7 @@ describe('v383 stats by-century endpoints', () => {
     expectStrukturAgregat(body);
   });
 
-  it('304 mengulang ETag dan Cache-Control saat If-None-Match cocok, body kosong', async () => {
+  it('304 replays ETag and Cache-Control when If-None-Match matches, with an empty body', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', null, 'EXACT', 1931, 9, 30),
@@ -272,7 +272,7 @@ describe('v383 stats by-century endpoints', () => {
     expect(second.cacheControl).toBe('private, no-cache');
   });
 
-  it('500 path error mengembalikan code BIRTHS_BY_CENTURY_ERROR', async () => {
+  it('500 on an error path returns code BIRTHS_BY_CENTURY_ERROR', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockRejectedValueOnce(new Error('db boom'));
     const { status, body } = await get(PATH_BIRTHS, { authorization: authHeader('user-1') });
@@ -281,7 +281,7 @@ describe('v383 stats by-century endpoints', () => {
     expect(body['message']).toContain('db boom');
   });
 
-  it('200 membawa Cache-Control eksak private no-cache dan ETag strong 64 hex dalam kutip', async () => {
+  it('200 carries the exact Cache-Control private no-cache and a quoted strong 64-hex ETag', async () => {
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
       ev('a', 'b', 'EXACT', 1988, 4, 17),
@@ -293,7 +293,7 @@ describe('v383 stats by-century endpoints', () => {
   });
 });
 
-describe('v384 stats by-century saklar STATS_READ_SOURCE', () => {
+describe('v384 stats by-century STATS_READ_SOURCE switch', () => {
   const ORIGINAL = process.env['STATS_READ_SOURCE'];
 
   function setSource(raw: string | undefined): void {
@@ -308,7 +308,7 @@ describe('v384 stats by-century saklar STATS_READ_SOURCE', () => {
     setSource(ORIGINAL);
   });
 
-  it('default (env undefined): births dilayani jalur entity, payload bentuk sama', async () => {
+  it('default (env undefined): births are served by the entity path, payload shape identical', async () => {
     setSource(undefined);
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
@@ -323,7 +323,7 @@ describe('v384 stats by-century saklar STATS_READ_SOURCE', () => {
     expectStrukturAgregat(body);
   });
 
-  it('legacy: births payload bentuk sama dengan jalur entity (kasus sama, angka sama)', async () => {
+  it('legacy: births payload has the same shape as the entity path (same cases, same numbers)', async () => {
     setSource('legacy');
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
@@ -338,7 +338,7 @@ describe('v384 stats by-century saklar STATS_READ_SOURCE', () => {
     expectStrukturAgregat(body);
   });
 
-  it('legacy: weddings familyId pola parity subjectId<partnerId, payload identik entity', async () => {
+  it('legacy: weddings familyId uses the subjectId<partnerId parity pattern, payload identical to entity', async () => {
     setSource('legacy');
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
@@ -355,7 +355,7 @@ describe('v384 stats by-century saklar STATS_READ_SOURCE', () => {
     expectStrukturAgregat(body);
   });
 
-  it('legacy: divorces payload valid dan 304 ETag tetap berjalan', async () => {
+  it('legacy: divorces payload is valid and 304 ETag still works', async () => {
     setSource('legacy');
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([
@@ -371,7 +371,7 @@ describe('v384 stats by-century saklar STATS_READ_SOURCE', () => {
     expect(second.etag).toBe(etag);
   });
 
-  it('nilai env tidak dikenal jatuh ke entity (default), bukan error', async () => {
+  it('an unknown env value falls back to entity (default), not an error', async () => {
     setSource('postgres');
     mockGuardAman();
     prismaMock.lifeEvent.findMany.mockResolvedValue([

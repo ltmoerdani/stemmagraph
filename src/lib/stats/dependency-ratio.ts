@@ -1,24 +1,24 @@
 /**
- * Dependency ratio PBB (v278 fase i): modul PURE untuk rasio ketergantungan
- * standar di atas data anggota hidup, pilar 2 VISION-stemmagraph.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan:
- * murni transformasi array member menjadi satu angka atau null.
+ * Dependency ratio UN (v278 phase i): pure module for the standard dependency
+ * ratio over living member data, pillar 2 of VISION-stemmagraph. No server/
+ * imports, no prisma, no fetch, no network: a pure transformation of the
+ * member array into one number or null.
  *
- * Formula World Bank indikator SP.POP.DPND dan SP.POP.DPND.OL (metadata
- * resmi terverifikasi 17 Okt 2026, sumber data UN Population Division
- * WPP): 100 x (populasi 0-14 + populasi 65+) / populasi 15-64.
+ * World Bank indicators SP.POP.DPND and SP.POP.DPND.OL formula (official
+ * metadata verified 17 Oct 2026, UN Population Division WPP data source): 100
+ * x (population 0-14 + population 65+) / population 15-64.
  *
- * Implementasi memanggil computeAgeGroupsPBB dari age-groups.ts (v269)
- * sehingga logika bucket PBB tidak diduplikasi di modul ini.
+ * The implementation calls computeAgeGroupsPBB from age-groups.ts (v269) so
+ * the UN bucket logic is not duplicated in this module.
  *
- * Semantik output:
- *   Hasil dibulatkan 1 desimal (pola avgLifespanYears v267).
- *   Populasi working-age 15-64 NOL mengembalikan null: pohon kosong
- *   atau pohon tanpa dewasa bukan angka 0 (null-guard pola v267).
- *   Hasil tidak pernah negatif karena semua kelompok tak negatif.
+ * Output semantics:
+ *   The result is rounded to 1 decimal (avgLifespanYears pattern v267). A
+ *   working-age population 15-64 of ZERO returns null: an empty tree or a
+ *   tree without adults is not the number 0 (null-guard pattern v267). The
+ *   result is never negative because every group is non-negative.
  *
- * Deterministik: nihil randomness, nihil jam tersembunyi di jalur data
- * (now eksplisit bila diinjeksi), urutan input tidak mengubah hasil.
+ * Deterministic: no randomness, no hidden clock on the data path (now is
+ * explicit when injected), input order does not change the result.
  */
 
 import { computeAgeGroupsPBB, type AgeGroupKey, type AgeGroupsMember } from './age-groups'

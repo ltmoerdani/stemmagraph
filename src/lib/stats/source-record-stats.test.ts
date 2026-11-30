@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { computeSourceRecordStats } from './source-record-stats'
 
 describe('computeSourceRecordStats', () => {
-  it('kasus a: kedua input kosong menghasilkan null', () => {
+  it('case a: both inputs empty yield null', () => {
     expect(computeSourceRecordStats({ sources: [], citations: [] })).toBeNull()
   })
 
-  it('kasus b: sources kosong tapi citations ada tetap diproses, semua citation dangling', () => {
+  it('case b: empty sources but citations present still processed, all citations dangling', () => {
     const r = computeSourceRecordStats({
       sources: [],
       citations: [{ sourcePointer: '@S1@' }, { sourcePointer: '@S2@' }],
@@ -16,7 +16,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.danglingCitations).toBe(2)
   })
 
-  it('kasus c: hitungan dasar tiap bucket', () => {
+  it('case c: basic counts per bucket', () => {
     const sources = [
       { xref: '@S1@' },
       { xref: '@S2@' },
@@ -35,7 +35,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.totalSources).toBe(5)
   })
 
-  it('kasus d: orphan xref urut localeCompare ASC', () => {
+  it('case d: orphan xrefs sorted localeCompare ASC', () => {
     const r = computeSourceRecordStats({
       sources: [{ xref: '@S9@' }, { xref: '@S1@' }, { xref: '@S5@' }],
       citations: [],
@@ -44,7 +44,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.buckets.zero).toBe(3)
   })
 
-  it('kasus e: dangling citation terhitung bukan crash', () => {
+  it('case e: dangling citations counted, not a crash', () => {
     const r = computeSourceRecordStats({
       sources: [{ xref: '@S1@' }],
       citations: [{ sourcePointer: '@S1@' }, { sourcePointer: '@SX@' }],
@@ -53,7 +53,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.buckets.one).toBe(1)
   })
 
-  it('kasus f: xref duplikat di sources di-dedupe, pertama menang', () => {
+  it('case f: duplicate xrefs in sources deduped, the first wins', () => {
     const r = computeSourceRecordStats({
       sources: [{ xref: '@S1@', note: 'pertama' }, { xref: '@S1@', note: '' }],
       citations: [{ sourcePointer: '@S1@' }],
@@ -62,7 +62,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.notes.withNote).toBe(1)
   })
 
-  it('kasus g: note saja dihitung withNote dan noteCount', () => {
+  it('case g: note only counted in withNote and noteCount', () => {
     const r = computeSourceRecordStats({
       sources: [{ xref: '@S1@', note: 'sumber wajib pajak' }, { xref: '@S2@' }],
       citations: [],
@@ -70,7 +70,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.notes).toEqual({ withNote: 1, withoutNote: 1, noteCount: 1, snoteCount: 0, totalNotes: 1 })
   })
 
-  it('kasus h: snote saja dihitung withNote dan snoteCount', () => {
+  it('case h: snote only counted in withNote and snoteCount', () => {
     const r = computeSourceRecordStats({
       sources: [{ xref: '@S1@', snote: 'structured' }],
       citations: [],
@@ -81,7 +81,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.notes.withNote).toBe(1)
   })
 
-  it('kasus i: note dan snote keduanya pada satu source', () => {
+  it('case i: both note and snote on one source', () => {
     const r = computeSourceRecordStats({
       sources: [{ xref: '@S1@', note: 'a', snote: 'b' }],
       citations: [],
@@ -89,7 +89,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.notes).toEqual({ withNote: 1, withoutNote: 0, noteCount: 1, snoteCount: 1, totalNotes: 2 })
   })
 
-  it('kasus j: note string kosong dihitung tanpa note', () => {
+  it('case j: an empty note string counted without a note', () => {
     const r = computeSourceRecordStats({
       sources: [{ xref: '@S1@', note: '' }, { xref: '@S2@', snote: '' }],
       citations: [],
@@ -99,49 +99,49 @@ describe('computeSourceRecordStats', () => {
     expect(r!.notes.totalNotes).toBe(0)
   })
 
-  it('kasus k: bucket tenPlus ambang 10', () => {
+  it('case k: tenPlus bucket with threshold 10', () => {
     const citations = Array.from({ length: 10 }, () => ({ sourcePointer: '@S1@' }))
     const r = computeSourceRecordStats({ sources: [{ xref: '@S1@' }], citations })
     expect(r!.buckets.tenPlus).toBe(1)
     expect(r!.buckets.fiveToNine).toBe(0)
   })
 
-  it('kasus l: bucket fiveToNine ambang atas 9', () => {
+  it('case l: fiveToNine bucket with upper threshold 9', () => {
     const citations = Array.from({ length: 9 }, () => ({ sourcePointer: '@S1@' }))
     const r = computeSourceRecordStats({ sources: [{ xref: '@S1@' }], citations })
     expect(r!.buckets.fiveToNine).toBe(1)
     expect(r!.buckets.tenPlus).toBe(0)
   })
 
-  it('kasus m: throw bila input bukan objek', () => {
-    expect(() => computeSourceRecordStats(null as unknown as never)).toThrow(/input bukan objek/)
-    expect(() => computeSourceRecordStats([1] as unknown as never)).toThrow(/input bukan objek/)
+  it('case m: throws when input is not an object', () => {
+    expect(() => computeSourceRecordStats(null as unknown as never)).toThrow(/input is not an object/)
+    expect(() => computeSourceRecordStats([1] as unknown as never)).toThrow(/input is not an object/)
   })
 
-  it('kasus n: throw bila sources bukan array', () => {
-    expect(() => computeSourceRecordStats({ sources: 'x', citations: [] } as never)).toThrow(/sources: payload bukan array/)
+  it('case n: throws when sources is not an array', () => {
+    expect(() => computeSourceRecordStats({ sources: 'x', citations: [] } as never)).toThrow(/sources: payload is not an array/)
   })
 
-  it('kasus o: throw bila citations bukan array', () => {
-    expect(() => computeSourceRecordStats({ sources: [], citations: 5 } as never)).toThrow(/citations: payload bukan array/)
+  it('case o: throws when citations is not an array', () => {
+    expect(() => computeSourceRecordStats({ sources: [], citations: 5 } as never)).toThrow(/citations: payload is not an array/)
   })
 
-  it('kasus p: throw bila xref bukan string atau kosong, ber-index', () => {
-    expect(() => computeSourceRecordStats({ sources: [{ xref: 1 }], citations: [] } as never)).toThrow(/source-record-stats\[0\]\.xref: bukan string/)
-    expect(() => computeSourceRecordStats({ sources: [{ xref: '' }], citations: [] })).toThrow(/source-record-stats\[0\]\.xref: kosong/)
+  it('case p: throws when xref is not a string or is empty, with index', () => {
+    expect(() => computeSourceRecordStats({ sources: [{ xref: 1 }], citations: [] } as never)).toThrow(/source-record-stats\[0\]\.xref: not a string/)
+    expect(() => computeSourceRecordStats({ sources: [{ xref: '' }], citations: [] })).toThrow(/source-record-stats\[0\]\.xref: empty/)
   })
 
-  it('kasus q: throw bila sourcePointer bukan string atau kosong', () => {
-    expect(() => computeSourceRecordStats({ sources: [], citations: [{ sourcePointer: null }] } as never)).toThrow(/source-record-stats\[0\]\.sourcePointer: bukan string/)
-    expect(() => computeSourceRecordStats({ sources: [], citations: [{ sourcePointer: '' }] })).toThrow(/source-record-stats\[0\]\.sourcePointer: kosong/)
+  it('case q: throws when sourcePointer is not a string or is empty', () => {
+    expect(() => computeSourceRecordStats({ sources: [], citations: [{ sourcePointer: null }] } as never)).toThrow(/source-record-stats\[0\]\.sourcePointer: not a string/)
+    expect(() => computeSourceRecordStats({ sources: [], citations: [{ sourcePointer: '' }] })).toThrow(/source-record-stats\[0\]\.sourcePointer: empty/)
   })
 
-  it('kasus r: throw bila note bukan string', () => {
-    expect(() => computeSourceRecordStats({ sources: [{ xref: '@S1@', note: 7 }], citations: [] } as never)).toThrow(/source-record-stats\[0\]\.note: bukan string/)
-    expect(() => computeSourceRecordStats({ sources: [{ xref: '@S1@', snote: {} }], citations: [] } as never)).toThrow(/source-record-stats\[0\]\.snote: bukan string/)
+  it('case r: throws when note is not a string', () => {
+    expect(() => computeSourceRecordStats({ sources: [{ xref: '@S1@', note: 7 }], citations: [] } as never)).toThrow(/source-record-stats\[0\]\.note: not a string/)
+    expect(() => computeSourceRecordStats({ sources: [{ xref: '@S1@', snote: {} }], citations: [] } as never)).toThrow(/source-record-stats\[0\]\.snote: not a string/)
   })
 
-  it('kasus s: deterministik urutan input beda hasil sama', () => {
+  it('case s: deterministic, a different input order yields the same result', () => {
     const a = computeSourceRecordStats({
       sources: [{ xref: '@S1@', note: 'n' }, { xref: '@S2@' }],
       citations: [{ sourcePointer: '@S1@' }, { sourcePointer: '@S2@' }, { sourcePointer: '@S2@' }],
@@ -153,13 +153,13 @@ describe('computeSourceRecordStats', () => {
     expect(a).toEqual(b)
   })
 
-  it('kasus t: duplikat citation ke source sama menaikkan bucket dengan benar', () => {
+  it('case t: duplicate citations to the same source raise the bucket correctly', () => {
     const citations = Array.from({ length: 4 }, () => ({ sourcePointer: '@S1@' }))
     const r = computeSourceRecordStats({ sources: [{ xref: '@S1@' }], citations })
     expect(r!.buckets.twoToFour).toBe(1)
   })
 
-  it('kasus u: persentase per bucket terhadap totalSources', () => {
+  it('case u: percentage per bucket against totalSources', () => {
     const sources = [
       { xref: '@S1@' },
       { xref: '@S2@' },
@@ -182,7 +182,7 @@ describe('computeSourceRecordStats', () => {
     })
   })
 
-  it('kasus v: pembulatan persentase 2 desimal', () => {
+  it('case v: percentage rounded to 2 decimals', () => {
     const sources = Array.from({ length: 3 }, (_, i) => ({ xref: `@S${i + 1}@` }))
     const r = computeSourceRecordStats({
       sources,
@@ -193,7 +193,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.bucketPercentages.twoToFour).toBe(0)
   })
 
-  it('kasus w: percentWithNote sesuai semantik v377c', () => {
+  it('case w: percentWithNote per the v377c semantics', () => {
     const r = computeSourceRecordStats({
       sources: [
         { xref: '@S1@', note: 'a' },
@@ -207,7 +207,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.percentWithNote).toBe(50)
   })
 
-  it('kasus x: avgNotesPerSource = totalNotes / totalSources dibulatkan 2 desimal', () => {
+  it('case x: avgNotesPerSource = totalNotes / totalSources rounded to 2 decimals', () => {
     const r = computeSourceRecordStats({
       sources: [
         { xref: '@S1@', note: 'a', snote: 'b' },
@@ -220,7 +220,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.avgNotesPerSource).toBe(1)
   })
 
-  it('kasus y: avgNotesPerSource pecahan membulat 2 desimal', () => {
+  it('case y: fractional avgNotesPerSource rounded to 2 decimals', () => {
     const r = computeSourceRecordStats({
       sources: [{ xref: '@S1@', note: 'a', snote: 'b' }],
       citations: [],
@@ -229,7 +229,7 @@ describe('computeSourceRecordStats', () => {
     expect(r!.avgNotesPerSource).toBeCloseTo(2, 2)
   })
 
-  it('kasus z: totalSources nol, metric turunan aman tanpa NaN', () => {
+  it('case z: zero totalSources, derived metrics safe without NaN', () => {
     const r = computeSourceRecordStats({
       sources: [],
       citations: [{ sourcePointer: '@SX@' }],

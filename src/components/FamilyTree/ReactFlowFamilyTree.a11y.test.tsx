@@ -1,13 +1,13 @@
 /**
  * @vitest-environment jsdom
  *
- * S-08 a11y canvas: ReactFlow menerima prop nodesFocusable,
- * edgesFocusable, dan ariaLabelConfig yang dibangun dari
- * useTranslation('canvas'). Kunci mengikuti tipe AriaLabelConfig
- * @xyflow/system (11 kunci, ariaLiveMessage berupa fungsi).
+ * S-08 a11y canvas: ReactFlow receives the nodesFocusable,
+ * edgesFocusable, and ariaLabelConfig props built from
+ * useTranslation('canvas'). Keys follow the AriaLabelConfig type
+ * @xyflow/system (11 keys, ariaLiveMessage is a function).
  *
- * @xyflow/react di-stub supaya test fokus pada penerusan prop,
- * bukan pada render canvas penuh (selaras pola mock minimal
+ * @xyflow/react is stubbed so the test focuses on prop forwarding,
+ * not on the full canvas render (matching the minimal mock pattern
  * MemberEditModal.regrant.test.tsx).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -15,7 +15,7 @@ import { render, cleanup, act, waitFor, screen } from '@testing-library/react';
 import type { FamilyMember } from '../../types/family';
 import idCanvas from '../../lib/i18n/locales/id/canvas.json';
 import enCanvas from '../../lib/i18n/locales/en/canvas.json';
-// Helper murni (tanpa React) untuk uji inferensi handle → relasi.
+// Pure helper (no React) to test handle → relation inference.
 import { resolveConnectIntent } from './connectIntent';
 
 const { capturedProps, storeMock } = vi.hoisted(() => ({
@@ -94,20 +94,20 @@ const EXPECTED_ARIA_KEYS = [
 ] as const;
 
 describe('ReactFlowFamilyTree a11y props (S-08)', () => {
-  it('meneruskan nodesFocusable dan edgesFocusable ke ReactFlow', () => {
+  it('forwards nodesFocusable and edgesFocusable to ReactFlow', () => {
     render(<ReactFlowFamilyTree members={[]} />);
 
     expect(capturedProps['nodesFocusable']).toBe(true);
     expect(capturedProps['edgesFocusable']).toBe(true);
   });
 
-  it('meneruskan ariaLabelConfig dengan 11 kunci AriaLabelConfig @xyflow/system', () => {
+  it('forwards ariaLabelConfig with the 11 AriaLabelConfig keys of @xyflow/system', () => {
     render(<ReactFlowFamilyTree members={[]} />);
 
     const ariaLabelConfig = capturedProps['ariaLabelConfig'] as Record<string, unknown>;
     expect(Object.keys(ariaLabelConfig).sort()).toEqual([...EXPECTED_ARIA_KEYS].sort());
 
-    // Semua nilai berasal dari namespace canvas (mock t mengembalikan kunci).
+    // All values come from the canvas namespace (the mock t returns keys).
     expect(ariaLabelConfig['node.a11yDescription.default']).toBe('a11y.node.default');
     expect(ariaLabelConfig['edge.a11yDescription.default']).toBe('a11y.edge.default');
     expect(ariaLabelConfig['controls.ariaLabel']).toBe('a11y.controls.ariaLabel');
@@ -115,7 +115,7 @@ describe('ReactFlowFamilyTree a11y props (S-08)', () => {
     expect(ariaLabelConfig['handle.ariaLabel']).toBe('a11y.handle');
   });
 
-  it('ariaLiveMessage berupa fungsi yang menerima arah dan posisi node', () => {
+  it('ariaLiveMessage is a function that takes direction and node position', () => {
     render(<ReactFlowFamilyTree members={[]} />);
 
     const ariaLabelConfig = capturedProps['ariaLabelConfig'] as Record<string, unknown>;
@@ -126,7 +126,7 @@ describe('ReactFlowFamilyTree a11y props (S-08)', () => {
     expect(translate({ direction: 'up', x: 12, y: 34 })).toBe('a11y.node.ariaLiveMessage');
   });
 
-  it('perilaku lain tidak berubah: proOptions hideAttribution tetap terkirim', () => {
+  it('other behavior unchanged: proOptions hideAttribution is still forwarded', () => {
     render(<ReactFlowFamilyTree members={[]} />);
 
     const proOptions = capturedProps['proOptions'] as Record<string, unknown>;
@@ -148,7 +148,7 @@ describe('canvas.json a11y parity (en vs id)', () => {
     return out;
   };
 
-  it('a11y punya 11 kunci daun di kedua locale, kunci sama persis', () => {
+  it('a11y has 11 leaf keys in both locales, exactly the same keys', () => {
     const enKeys = leafKeys(enCanvas.a11y as Record<string, unknown>).sort();
     const idKeys = leafKeys(idCanvas.a11y as Record<string, unknown>).sort();
 
@@ -158,10 +158,10 @@ describe('canvas.json a11y parity (en vs id)', () => {
   });
 });
 
-// ─── BUG 1: inferensi handle → relasi & penulisan ke store ─────────────
-// Dulu onConnect hanya memanggil addEdge pada state React Flow lokal,
-// sehingga garis yang digambar pengguna hilang pada recompute layout.
-// Sekarang tarikan diterjemahkan jadi intent lalu ditulis lewat
+// ─── BUG 1: handle → relation inference & store writes ─────────────────
+// onConnect used to call addEdge on local React Flow state only,
+// so a line drawn by the user disappeared on layout recompute.
+// Now a drag is translated into an intent and then written through
 // store.addRelationship.
 
 const member = (overrides: Partial<FamilyMember> = {}): FamilyMember =>
@@ -187,8 +187,8 @@ const connect = (connection: {
     onConnect({ targetHandle: null, ...connection });
   });
 
-describe('resolveConnectIntent: handle → jenis relasi (BUG 1)', () => {
-  it('handle bawah: sumber adalah orang tua target', () => {
+describe('resolveConnectIntent: handle → relation type (BUG 1)', () => {
+  it('bottom handle: the source is the target parent', () => {
     expect(resolveConnectIntent({ source: 'a', target: 'b', sourceHandle: 'bottom' })).toEqual({
       memberId: 'a',
       relatedId: 'b',
@@ -196,7 +196,7 @@ describe('resolveConnectIntent: handle → jenis relasi (BUG 1)', () => {
     });
   });
 
-  it('handle atas: target adalah orang tua sumber', () => {
+  it('top handle: the target is the source parent', () => {
     expect(resolveConnectIntent({ source: 'a', target: 'b', sourceHandle: 'top' })).toEqual({
       memberId: 'b',
       relatedId: 'a',
@@ -204,7 +204,7 @@ describe('resolveConnectIntent: handle → jenis relasi (BUG 1)', () => {
     });
   });
 
-  it('handle kiri/kanan: pasangan (spouse)', () => {
+  it('left/right handle: spouse', () => {
     expect(resolveConnectIntent({ source: 'a', target: 'b', sourceHandle: 'left' })).toEqual({
       memberId: 'a',
       relatedId: 'b',
@@ -217,7 +217,7 @@ describe('resolveConnectIntent: handle → jenis relasi (BUG 1)', () => {
     });
   });
 
-  it('handle null (node tanpa id): fallback sumber sebagai orang tua target', () => {
+  it('null handle (node without id): fallback source as the target parent', () => {
     expect(resolveConnectIntent({ source: 'a', target: 'b', sourceHandle: null })).toEqual({
       memberId: 'a',
       relatedId: 'b',
@@ -225,13 +225,13 @@ describe('resolveConnectIntent: handle → jenis relasi (BUG 1)', () => {
     });
   });
 
-  it('koneksi ke diri sendiri diabaikan', () => {
+  it('a connection to itself is ignored', () => {
     expect(resolveConnectIntent({ source: 'a', target: 'a', sourceHandle: 'bottom' })).toBeNull();
   });
 });
 
-describe('onConnect: garis ditulis ke store, bukan state lokal (BUG 1)', () => {
-  it('menulis relasi spouse untuk tarikan kiri/kanan', async () => {
+describe('onConnect: the line is written to the store, not local state (BUG 1)', () => {
+  it('writes a spouse relation for a left/right drag', async () => {
     storeMock.addRelationship.mockResolvedValue({ id: 'rel-1' });
     render(<ReactFlowFamilyTree members={[member({ id: 'a' }), member({ id: 'b' })]} />);
 
@@ -240,7 +240,7 @@ describe('onConnect: garis ditulis ke store, bukan state lokal (BUG 1)', () => {
     expect(storeMock.addRelationship).toHaveBeenCalledWith('a', 'b', 'spouse');
   });
 
-  it('menulis relasi parent dengan sumber sebagai orang tua (handle bawah)', async () => {
+  it('writes a parent relation with the source as parent (bottom handle)', async () => {
     storeMock.addRelationship.mockResolvedValue({ id: 'rel-1' });
     render(<ReactFlowFamilyTree members={[member({ id: 'a' }), member({ id: 'b' })]} />);
 
@@ -249,7 +249,7 @@ describe('onConnect: garis ditulis ke store, bukan state lokal (BUG 1)', () => {
     expect(storeMock.addRelationship).toHaveBeenCalledWith('a', 'b', 'parent');
   });
 
-  it('pasangan yang sudah berelasi tidak ditulis dua kali, cukup di-refetch', async () => {
+  it('an already-related spouse pair is not written twice, just re-fetched', async () => {
     render(
       <ReactFlowFamilyTree
         members={[
@@ -265,7 +265,7 @@ describe('onConnect: garis ditulis ke store, bukan state lokal (BUG 1)', () => {
     expect(storeMock.fetchMembers).toHaveBeenCalledWith('tree-1');
   });
 
-  it('kegagalan simpan tampil sebagai alert non-blocking', async () => {
+  it('a save failure renders as a non-blocking alert', async () => {
     storeMock.addRelationship.mockRejectedValue(new Error('Server menolak relasi'));
     render(<ReactFlowFamilyTree members={[member({ id: 'a' }), member({ id: 'b' })]} />);
 

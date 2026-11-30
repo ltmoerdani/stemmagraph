@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring badge approval merge di Dashboard (v392 AC6): badge jumlah
- * PENDING tampil untuk tree owner/editor bila > 0, klik membuka
- * MergeApprovalsPanel, nihil badge saat queue kosong, viewer tanpa badge,
- * adapter tanpa server tanpa badge tanpa crash.
+ * Dashboard merge approval badge wiring test (v392 AC6): the PENDING count
+ * badge renders for owner/editor trees when > 0, clicking opens
+ * MergeApprovalsPanel, no badge when the queue is empty, viewer without a badge,
+ * adapter without a server without a badge and without crashing.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -70,7 +70,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Dashboard approvals badge wiring (v392 AC6)', () => {
-  it('owner tree dengan 2 PENDING: badge tampil dengan angka dan klik membuka panel', async () => {
+  it('owner tree with 2 PENDING: badge renders with the number and clicking opens the panel', async () => {
     state.trees = [tree('t1', 'owner')];
     mocks.listMergeApprovals.mockResolvedValue([
       { id: 'apr-1' },
@@ -83,14 +83,14 @@ describe('Dashboard approvals badge wiring (v392 AC6)', () => {
     await waitFor(() => expect(screen.getByTestId('merge-approvals-title')).toBeTruthy());
   });
 
-  it('queue kosong: badge nihil', async () => {
+  it('empty queue: no badge', async () => {
     state.trees = [tree('t1', 'owner')];
     render(<Dashboard />);
     await waitFor(() => expect(mocks.listMergeApprovals).toHaveBeenCalledWith('t1', { status: 'PENDING' }));
     await waitFor(() => expect(screen.queryByTestId('approvals-badge-t1')).toBeNull());
   });
 
-  it('viewer tree: tanpa fetch approval dan tanpa badge', async () => {
+  it('viewer tree: no approval fetch and no badge', async () => {
     state.trees = [tree('t1', 'viewer')];
     render(<Dashboard />);
     await waitFor(() => expect(screen.getByTestId('dashboard')).toBeTruthy());
@@ -98,7 +98,7 @@ describe('Dashboard approvals badge wiring (v392 AC6)', () => {
     expect(screen.queryByTestId('approvals-badge-t1')).toBeNull();
   });
 
-  it('fetch gagal (403 viewer server-side): tanpa badge tanpa crash', async () => {
+  it('fetch fails (403 viewer server-side): no badge, no crash', async () => {
     state.trees = [tree('t1', 'editor')];
     mocks.listMergeApprovals.mockRejectedValueOnce(new Error('403'));
     render(<Dashboard />);

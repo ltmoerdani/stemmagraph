@@ -1,11 +1,11 @@
 /**
- * Helper emisi notifikasi erasure bersama untuk lapisan IO (GOAL v421, SLICE 2).
- * Mengikat modul pure src/lib/events/erasure-notification-wiring.ts ke prisma
- * struktural: resolve member untuk treeId, resolve owner aktif pohon (pola
- * activeTreeOwnerIds), proyeksi draft via projectErasureNotifications, lalu
- * createMany idempoten. Seluruh blok emisi fire-and-log: try/catch yang hanya
- * console.error, kegagalan tidak pernah melempar ke route atau appendEvent.
- * Prisma di-inject, tidak ada import server/index.ts. Bebas em dash.
+ * Shared erasure notification emission helpers for the IO layer (GOAL v421, SLICE 2).
+ * Binds the pure module src/lib/events/erasure-notification-wiring.ts to the
+ * structural prisma: resolve the member for treeId, resolve active tree owners
+ * (activeTreeOwnerIds pattern), project drafts via projectErasureNotifications,
+ * then idempotent createMany. The whole emission block is fire-and-log: a
+ * try/catch that only console.errors, a failure never throws to the route or
+ * appendEvent. Prisma is injected; there is no import of server/index.ts. No em dashes.
  */
 
 import {
@@ -13,7 +13,7 @@ import {
   projectErasureNotifications,
 } from '../../lib/events/erasure-notification-wiring';
 
-/** Bentuk prisma minimal untuk emisi notifikasi erasure. Struktural, di-inject. */
+/** Minimal prisma shape for erasure notification emission. Structural, injected. */
 export interface ErasureNotificationPrismaClient {
   familyMember: {
     findUnique(args: {
@@ -41,26 +41,26 @@ export interface ErasureNotificationPrismaClient {
   };
 }
 
-/** Parameter emisi: klien prisma plus fakta kejadian erasure yang baru dicatat. */
+/** Emission parameters: the prisma client plus the erasure event facts just recorded. */
 export interface EmitErasureOwnerNotificationsOptions {
   prisma: ErasureNotificationPrismaClient;
-  /** Member subjek erasure, diambil dari payloadJson event. */
+  /** The member who is the subject of the erasure, taken from the event payloadJson. */
   memberId: string;
-  /** Tipe event ledger asal, misalnya erasure.requested atau erasure.purged. */
+  /** Source ledger event type, for example erasure.requested or erasure.purged. */
   eventType: string;
-  /** Akun perekam kejadian; ia tidak menerima notifikasi. Kosong berarti sistem. */
+  /** Account that recorded the event; it does not receive a notification. Empty means system. */
   actorUserId: string;
-  /** Evidence idempoten: timestamp ISO saat event append sukses. */
+  /** Idempotency evidence: ISO timestamp when the event append succeeded. */
   evidence: string;
 }
 
 /**
- * Emisi notifikasi owner fire-and-log setelah satu event erasure append sukses.
- * Urutan: familyMember.findUnique untuk treeId, treeMember.findMany role owner
- * aktif (pola activeTreeOwnerIds), proyeksi draft per owner non-aktor, guard
- * idempoten findFirst per owner dengan payloadJson contains evidence, lalu
- * createMany untuk draft yang belum ada. Seluruhnya dalam satu try/catch yang
- * hanya console.error sehingga kegagalan apa pun tidak menggagalkan pemanggil.
+ * Fire-and-log owner notification emission after one erasure event appends successfully.
+ * Order: familyMember.findUnique for treeId, treeMember.findMany role owner
+ * active (activeTreeOwnerIds pattern), project drafts per non-actor owner, guard
+ * idempotency findFirst per owner with payloadJson contains evidence, then
+ * createMany for drafts that do not exist yet. Everything is inside one try/catch
+ * that only console.errors, so any failure never fails the caller.
  */
 export async function emitErasureOwnerNotifications(
   options: EmitErasureOwnerNotificationsOptions,
@@ -119,14 +119,14 @@ export async function emitErasureOwnerNotifications(
 
     await prisma.notification.createMany({ data: pending });
   } catch (err) {
-    console.error('[erasure-notify-wiring] emisi notifikasi erasure gagal (ditelan):', err);
+    console.error('[erasure-notify-wiring] erasure notification emission failed (swallowed):', err);
   }
 }
 
 /**
- * Ekstrak memberId dari payloadJson baris event erasure. Row erasure memuat
- * payloadJson JSON berisi "memberId":"..."; JSON.parse gagal atau field kosong
- * jatuh ke fallback supaya emisi tetap aman dipanggil dari wiring mana pun.
+ * Extract memberId from an erasure event row payloadJson. An erasure row holds
+ * a payloadJson JSON body with "memberId":"..."; a JSON.parse failure or an
+ * empty field falls back so emission stays safe to call from any wiring.
  */
 export function erasureMemberIdFromPayload(payloadJson: string, fallback: string): string {
   try {
@@ -135,7 +135,7 @@ export function erasureMemberIdFromPayload(payloadJson: string, fallback: string
       return parsed.memberId;
     }
   } catch {
-    // payloadJson bukan JSON valid: pakai fallback, emisi tetap fire-and-log.
+    // payloadJson is not valid JSON: use the fallback, emission stays fire-and-log.
   }
   return fallback;
 }

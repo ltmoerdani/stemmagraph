@@ -26,7 +26,7 @@ export function computeResidencesByCountry(
   entries: unknown,
 ): ResidencesByCountryResult {
   if (!Array.isArray(entries)) {
-    throw new Error(`${ERROR_PREFIX}: input harus array`);
+    throw new Error(`${ERROR_PREFIX}: input must be an array`);
   }
 
   const seenPairs = new Set<string>();
@@ -36,24 +36,24 @@ export function computeResidencesByCountry(
   for (let index = 0; index < entries.length; index += 1) {
     const entry: unknown = entries[index];
     if (!isRecord(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} harus objek`);
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} must be an object`);
     }
 
     const rawPersonId: unknown = entry.personId;
     if (typeof rawPersonId !== 'string') {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} personId harus string`);
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} personId must be a string`);
     }
 
     const rawResidences: unknown = entry.residences;
     if (!Array.isArray(rawResidences)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} residences harus array`);
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} residences must be an array`);
     }
 
     for (let resIndex = 0; resIndex < rawResidences.length; resIndex += 1) {
       const rawCountry: unknown = rawResidences[resIndex];
       if (typeof rawCountry !== 'string') {
         throw new Error(
-          `${ERROR_PREFIX}: entri index ${index} residences[${resIndex}] harus string`,
+          `${ERROR_PREFIX}: entry at index ${index} residences[${resIndex}] must be a string`,
         );
       }
       const pairKey = `${rawPersonId}${PAIR_SEPARATOR}${rawCountry}`;

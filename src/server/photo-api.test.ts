@@ -1,18 +1,19 @@
 /**
- * Test dedikasi v398 AC6: routes photo POST/GET/DELETE.
+ * Dedicated v398 AC6 tests: photo POST/GET/DELETE routes.
  *
- * Pola persis src/server/haul-override-api.test.ts (v393): prisma di-mock
- * penuh lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL, server express asli dilisten port ephemeral lalu diakses
- * via fetch native. fs operasi file di-mock (vi.mock node:fs) supaya
- * nihil file nyata di data/uploads; PHOTO_UPLOADS_DIR diarahkan ke
- * direktori sementara sebagai jaring pengaman kedua.
+ * Mirrors src/server/haul-override-api.test.ts (v393): prisma is fully
+ * mocked via vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL, and the real express server listens on an ephemeral port and
+ * is reached through native fetch. fs file operations are mocked
+ * (vi.mock node:fs) so no real files land in data/uploads; PHOTO_UPLOADS_DIR
+ * points at a temporary directory as a second safety net.
  *
- * Cakupan AC: 401 challenge Bearer, 403 FORBIDDEN_TREE viewer, 404 member
- * nihil, unggah sukses multipart (200 + photoUrl endpoint + file ditulis),
- * unggah JSON base64 sukses, penolakan EMPTY_FILE/TOO_LARGE/NOT_AN_IMAGE
- * 422, file lama terhapus saat ganti, DELETE menghapus file + kosongkan
- * photoUrl, GET menyajikan byte berotorisasi + Cache-Control private.
+ * AC coverage: 401 Bearer challenge, 403 FORBIDDEN_TREE for a viewer, 404 for
+ * an empty member, a successful multipart upload (200 + photoUrl endpoint +
+ * file written), a successful base64 JSON upload, EMPTY_FILE / TOO_LARGE /
+ * NOT_AN_IMAGE rejections with 422, the old file removed on replace, DELETE
+ * removing the file + clearing photoUrl, and GET serving authorised bytes +
+ * Cache-Control private.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -93,7 +94,7 @@ async function call(method: string, path: string, init: RequestInit = {}, withAu
   };
 }
 
-/** Guard lolos: tree ada, caller editor tree. */
+/** Passing guard: the tree exists and the caller is a tree editor. */
 function mockGuardEditor(): void {
   prismaMock.user.findUnique.mockResolvedValue(USER_1);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
@@ -133,7 +134,7 @@ beforeAll(async () => {
       });
       if (probe.status === 401 || probe.ok) break;
     } catch {
-      /* belum siap */
+      /* not ready */
     }
     if (Date.now() > deadline) throw new Error('server failed to start');
     await new Promise((r) => setTimeout(r, 200));
@@ -157,12 +158,12 @@ function multipartBody(): { body: FormData; headers: Record<string, string> } {
 }
 
 describe('POST /api/v1/members/:id/photo', () => {
-  it('401 tanpa Authorization', async () => {
+  it('401 without Authorization', async () => {
     const r = await call('POST', '/api/v1/members/m-1/photo', { body: multipartBody().body }, false);
     expect(r.status).toBe(401);
   });
 
-  it('404 member nihil', async () => {
+  it('404 for an empty member', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue(null);
     const { body } = multipartBody();
     const r = await call('POST', '/api/v1/members/m-1/photo', { body });
@@ -182,7 +183,7 @@ describe('POST /api/v1/members/:id/photo', () => {
     expect((r.body as { code?: string }).code).toBe('FORBIDDEN_TREE');
   });
 
-  it('200 multipart sukses: file ditulis, photoUrl endpoint, update DB dipanggil', async () => {
+  it('200 successful multipart: the file is written, photoUrl is an endpoint, the DB update is called', async () => {
     prismaMock.familyMember.update.mockResolvedValue(
       memberDenganFoto('/api/v1/members/m-1/photo?f=uuid.jpg'),
     );
@@ -194,7 +195,7 @@ describe('POST /api/v1/members/:id/photo', () => {
     expect(fsMock.mkdirSync).toHaveBeenCalledOnce();
   });
 
-  it('200 JSON base64 sukses', async () => {
+  it('200 successful base64 JSON', async () => {
     const payload = Buffer.from(jpeg()).toString('base64');
     const r = await call('POST', '/api/v1/members/m-1/photo', {
       body: JSON.stringify({ photoBase64: payload }),
@@ -219,7 +220,7 @@ describe('POST /api/v1/members/:id/photo', () => {
     expect((r.body as { code?: string }).code).toBe('NOT_AN_IMAGE');
   });
 
-  it('ganti foto: file lama terhapus (anti file yatim)', async () => {
+  it('photo replacement: the old file is deleted (no orphan files)', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue(
       memberDenganFoto('/api/v1/members/m-1/photo?f=11111111-1111-1111-1111-111111111111.jpg'),
     );
@@ -231,12 +232,12 @@ describe('POST /api/v1/members/:id/photo', () => {
 });
 
 describe('GET /api/v1/members/:id/photo', () => {
-  it('401 tanpa Authorization', async () => {
+  it('401 without Authorization', async () => {
     const r = await call('GET', '/api/v1/members/m-1/photo', {}, false);
     expect(r.status).toBe(401);
   });
 
-  it('200 berotorisasi: byte + Content-Type + Cache-Control private', async () => {
+  it('200 authorised: bytes + Content-Type + Cache-Control private', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue({
       ...memberDenganFoto(null),
       photoUrl: '/api/v1/members/m-1/photo?f=22222222-2222-2222-2222-222222222222.jpg',
@@ -247,13 +248,13 @@ describe('GET /api/v1/members/:id/photo', () => {
     expect(r.contentType).toContain('image/jpeg');
   });
 
-  it('404 photo nihil', async () => {
+  it('404 for a missing photo', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue(memberDenganFoto(null));
     const r = await call('GET', '/api/v1/members/m-1/photo');
     expect(r.status).toBe(404);
   });
 
-  it('404 file fisik hilang', async () => {
+  it('404 when the physical file is gone', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue({
       ...memberDenganFoto(null),
       photoUrl: '/api/v1/members/m-1/photo?f=33333333-3333-3333-3333-333333333333.jpg',
@@ -265,7 +266,7 @@ describe('GET /api/v1/members/:id/photo', () => {
 });
 
 describe('DELETE /api/v1/members/:id/photo', () => {
-  it('403 viewer tidak boleh hapus', async () => {
+  it('403 a viewer may not delete', async () => {
     prismaMock.treeMember.findUnique.mockResolvedValue({
       id: 'tm-1',
       userId: 'user-1',
@@ -280,7 +281,7 @@ describe('DELETE /api/v1/members/:id/photo', () => {
     expect(r.status).toBe(403);
   });
 
-  it('200 hapus: file di-unlink + photoUrl null', async () => {
+  it('200 delete: the file is unlinked + photoUrl null', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue({
       ...memberDenganFoto(null),
       photoUrl: '/api/v1/members/m-1/photo?f=55555555-5555-5555-5555-555555555555.jpg',

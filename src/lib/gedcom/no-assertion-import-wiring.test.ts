@@ -12,7 +12,7 @@ function ged(lines: string[]): string {
 }
 
 describe('no-assertion import wiring (v137-ii-a)', () => {
-  it('INDI NO MARR dengan DATE TO diteruskan verbatim', () => {
+  it('INDI NO MARR with DATE TO is passed through verbatim', () => {
     const indis = importIndividuals(
       ged(['0 @I1@ INDI', '1 NO MARR', '2 DATE TO 1900']),
     )
@@ -22,7 +22,7 @@ describe('no-assertion import wiring (v137-ii-a)', () => {
     ])
   })
 
-  it('INDI NO BURI dengan DATE TO 1900', () => {
+  it('INDI NO BURI with DATE TO 1900', () => {
     const indis = importIndividuals(
       ged(['0 @I1@ INDI', '1 NO BURI', '2 DATE TO 1900']),
     )
@@ -31,7 +31,7 @@ describe('no-assertion import wiring (v137-ii-a)', () => {
     ])
   })
 
-  it('multi kejadian dalam satu INDI record, masing-masing benar', () => {
+  it('multiple events in one INDI record, each correct', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',
@@ -47,14 +47,14 @@ describe('no-assertion import wiring (v137-ii-a)', () => {
     ])
   })
 
-  it('extTag _MYEVENT diterima sebagai payload NO', () => {
+  it('extTag _MYEVENT is accepted as a NO payload', () => {
     const indis = importIndividuals(ged(['0 @I1@ INDI', '1 NO _MYEVENT']))
     expect(indis[0].noAssertions).toEqual([{ event: '_MYEVENT' }])
   })
 
-  it('payload invalid menghasilkan warning di lapisan parse, BUKAN throw', () => {
-    // Warning terstruktur sudah dites di no-assertion.test.ts; di lapisan
-    // wiring yang dibuktikan: import tetap sukses, assertion tak terbentuk.
+  it('an invalid payload produces a warning at the parse layer, NOT a throw', () => {
+    // Structured warnings are already tested in no-assertion.test.ts; at the
+    // the wiring proven here: the import still succeeds, no assertion is created.
     const indis = importIndividuals(
       ged(['0 @I1@ INDI', '1 NO NOTANEVENT', '1 NAME Budi']),
     )
@@ -63,7 +63,7 @@ describe('no-assertion import wiring (v137-ii-a)', () => {
     expect(indis[0].name).toBe('Budi')
   })
 
-  it('FAM NO MARR level record dengan field lain utuh', () => {
+  it('FAM NO MARR record level with other fields intact', () => {
     const fams = importFamilies(
       ged([
         '0 @F1@ FAM',
@@ -83,14 +83,14 @@ describe('no-assertion import wiring (v137-ii-a)', () => {
     ])
   })
 
-  it('record tanpa NO menghasilkan noAssertions kosong yang konsisten', () => {
+  it('a record without NO yields a consistent empty noAssertions', () => {
     const indis = importIndividuals(ged(['0 @I1@ INDI', '1 NAME Budi']))
     const fams = importFamilies(ged(['0 @F1@ FAM']))
     expect(indis[0].noAssertions).toEqual([])
     expect(fams[0].noAssertions).toEqual([])
   })
 
-  it('urutan dua NO dalam satu record terjaga', () => {
+  it('the order of two NO entries in one record is preserved', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',
@@ -103,7 +103,7 @@ describe('no-assertion import wiring (v137-ii-a)', () => {
     expect(indis[0].noAssertions?.[1].date).toBe('TO 1900')
   })
 
-  it('round-trip GEDCStruct toString lalu parse lagi: noAssertions konsisten', () => {
+  it('GEDCStruct toString round trip then parse again: noAssertions is consistent', () => {
     const source = ged([
       '0 @I1@ INDI',
       '1 NO MARR',
@@ -113,8 +113,8 @@ describe('no-assertion import wiring (v137-ii-a)', () => {
       '1 HUSB @I1@',
     ])
     const once = importIndividuals(source)
-    // Catatan vendor: xref hanya ditulis ulang saat record dirujuk pointer
-    // lain, makanya dokumen ini menyertakan FAM HUSB @I1@.
+    // Vendor note: the xref is only written again when the record is referenced by a pointer
+    // other, which is why this document includes a FAM HUSB @I1@.
     const roundTripped = GEDCStruct.fromString(source, g7ConfGEDC).toString(
       '\n',
     )
@@ -126,7 +126,7 @@ describe('no-assertion import wiring (v137-ii-a)', () => {
     ])
   })
 
-  it('regresi: INDI tanpa NO identik dengan perilaku lama', () => {
+  it('regression: INDI without NO is identical to the old behaviour', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',

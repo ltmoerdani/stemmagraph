@@ -7,75 +7,75 @@ import {
 } from './relationship-privacy'
 
 /**
- * v441 STG Relationship Privacy fase 1 (AC1 + AC5): jarak kekerabatan
- * minimum dua member pada graf keluarga, BFS bidirectional dengan
- * visited terpisah per arah dan guard 12 langkah.
+ * v441 STG Relationship Privacy phase 1 (AC1 + AC5): minimum relationship
+ * distance between two members on the family graph, bidirectional BFS with a
+ * separate visited set per direction and a 12-step guard.
  *
- * Arah baris relasi mengikuti viewer-relation.ts: type 'parent' =
- * memberId orang tua dari relatedId; 'child' = invers; 'spouse' dan
- * 'sibling' simetris. Graf dianggap tak berarah untuk jarak.
+ * The relationship row direction follows viewer-relation.ts: type 'parent' =
+ * memberId is the parent of relatedId; 'child' = inverse; 'spouse' and
+ * 'sibling' are symmetric. The graph is treated as undirected for distance.
  */
 
 function rel(memberId: string, relatedId: string, type: string): RelationshipDistanceEdge {
   return { memberId, relatedId, type }
 }
 
-/** Rantai linear nEdge busur, node n0..nEdge. */
+/** Linear chain of nEdge edges, nodes n0..nEdge. */
 function chain(nEdge: number): RelationshipDistanceEdge[] {
   const out: RelationshipDistanceEdge[] = []
   for (let i = 0; i < nEdge; i++) out.push(rel(`n${i}`, `n${i + 1}`, 'parent'))
   return out
 }
 
-describe('calculateRelationshipDistance (v441 fase 1)', () => {
-  it('1. jarak 0: diri sendiri, bahkan tanpa relasi apa pun', () => {
+describe('calculateRelationshipDistance (v441 phase 1)', () => {
+  it('1. distance 0: self, even with no relationships at all', () => {
     expect(calculateRelationshipDistance([], 'a', 'a')).toBe(0)
     const rels = [rel('a', 'b', 'spouse')]
     expect(calculateRelationshipDistance(rels, 'a', 'a')).toBe(0)
   })
 
-  it('2. jarak 1: orang tua (type parent, arah memberId orang tua)', () => {
+  it('2. distance 1: parent (type parent, memberId is the parent side)', () => {
     const rels = [rel('ayah', 'anak', 'parent')]
     expect(calculateRelationshipDistance(rels, 'ayah', 'anak')).toBe(1)
     expect(calculateRelationshipDistance(rels, 'anak', 'ayah')).toBe(1)
   })
 
-  it('3. jarak 1: anak (type child, invers parent)', () => {
+  it('3. distance 1: child (type child, the parent inverse)', () => {
     const rels = [rel('anak', 'ortu', 'child')]
     expect(calculateRelationshipDistance(rels, 'anak', 'ortu')).toBe(1)
     expect(calculateRelationshipDistance(rels, 'ortu', 'anak')).toBe(1)
   })
 
-  it('4. jarak 1: pasangan (spouse simetris)', () => {
+  it('4. distance 1: spouse (symmetric)', () => {
     const rels = [rel('suami', 'istri', 'spouse')]
     expect(calculateRelationshipDistance(rels, 'suami', 'istri')).toBe(1)
     expect(calculateRelationshipDistance(rels, 'istri', 'suami')).toBe(1)
   })
 
-  it('5. jarak 2: kakek ke cucu lewat dua busur parent', () => {
+  it('5. distance 2: grandparent to grandchild over two parent edges', () => {
     const rels = [rel('kakek', 'ortu', 'parent'), rel('ortu', 'cucu', 'parent')]
     expect(calculateRelationshipDistance(rels, 'kakek', 'cucu')).toBe(2)
     expect(calculateRelationshipDistance(rels, 'cucu', 'kakek')).toBe(2)
   })
 
-  it('6. jarak 2: saudara lewat orang tua sama, dan sibling eksplisit jarak 1', () => {
+  it('6. distance 2: siblings through the same parent, and an explicit sibling at distance 1', () => {
     const viaParent = [rel('ortu', 'anak1', 'parent'), rel('ortu', 'anak2', 'parent')]
     expect(calculateRelationshipDistance(viaParent, 'anak1', 'anak2')).toBe(2)
     const explicitSibling = [rel('anak1', 'anak2', 'sibling')]
     expect(calculateRelationshipDistance(explicitSibling, 'anak1', 'anak2')).toBe(1)
   })
 
-  it('7. di luar N: jarak 3 terhitung dan lebih besar dari DEFAULT_RELATIONSHIP_DISTANCE_LIMIT', () => {
+  it('7. beyond N: distance 3 is computed and greater than DEFAULT_RELATIONSHIP_DISTANCE_LIMIT', () => {
     const rels = chain(3)
     const d = calculateRelationshipDistance(rels, 'n0', 'n3')
     expect(d).toBe(3)
-    // Kategori di luar batas untuk wiring server: null atau > N.
+    // Beyond-limit category for the server wiring: null or > N.
     expect(d === null || d > DEFAULT_RELATIONSHIP_DISTANCE_LIMIT).toBe(true)
     expect(DEFAULT_RELATIONSHIP_DISTANCE_LIMIT).toBe(2)
   })
 
-  it('8. graf siklus pernikahan sesama keturunan selesai tanpa hang', () => {
-    // Siklus: A orang tua B, B pasangan C, C orang tua A.
+  it('8. a marriage cycle among relatives finishes without hanging', () => {
+    // Cycle: A is the parent of B, B is the spouse of C, C is the parent of A.
     const cyclic: RelationshipDistanceEdge[] = [
       rel('A', 'B', 'parent'),
       rel('B', 'C', 'spouse'),
@@ -84,13 +84,13 @@ describe('calculateRelationshipDistance (v441 fase 1)', () => {
     expect(calculateRelationshipDistance(cyclic, 'A', 'B')).toBe(1)
     expect(calculateRelationshipDistance(cyclic, 'A', 'C')).toBe(1)
     expect(calculateRelationshipDistance(cyclic, 'B', 'C')).toBe(1)
-    // Rute lebih panjang di sekeliling siklus tidak dipilih (minimum).
+    // A longer route around the cycle is not chosen (minimum).
     expect(calculateRelationshipDistance(cyclic, 'A', 'A')).toBe(0)
   })
 
-  it('9. graf siklus besar dengan jarak dalam guard tetap benar', () => {
-    // Dua jalur paralel dari X ke Y: pendek langsung, panjang memutar
-    // lewat siklus tertutup; hasil harus jarak minimum.
+  it('9. a large cyclic graph with a distance inside the guard is still correct', () => {
+    // Two parallel paths from X to Y: a short direct one and a long one looping
+    // through a closed cycle; the result must be the minimum distance.
     const ring: RelationshipDistanceEdge[] = []
     const size = 10
     for (let i = 0; i < size; i++) {
@@ -101,13 +101,13 @@ describe('calculateRelationshipDistance (v441 fase 1)', () => {
     expect(calculateRelationshipDistance(ring, 'r0', 'r9')).toBe(1)
   })
 
-  it('10. non-connected component hasil tak terhubung (null)', () => {
+  it('10. a non-connected component yields not connected (null)', () => {
     const rels = [rel('a', 'b', 'spouse'), rel('x', 'y', 'parent')]
     expect(calculateRelationshipDistance(rels, 'a', 'x')).toBeNull()
     expect(calculateRelationshipDistance(rels, 'b', 'y')).toBeNull()
   })
 
-  it('11. id nihil atau tidak ada di graf hasil null', () => {
+  it('11. a null or unknown id in the graph yields null', () => {
     const rels = [rel('a', 'b', 'spouse')]
     expect(calculateRelationshipDistance(rels, null, 'b')).toBeNull()
     expect(calculateRelationshipDistance(rels, 'a', undefined)).toBeNull()
@@ -116,22 +116,22 @@ describe('calculateRelationshipDistance (v441 fase 1)', () => {
     expect(calculateRelationshipDistance([], 'a', 'b')).toBeNull()
   })
 
-  it('12. guard 12 langkah: rantai 13 busur dianggap tak terhubung', () => {
+  it('12. 12-step guard: a 13-edge chain is treated as not connected', () => {
     expect(RELATIONSHIP_DISTANCE_MAX_STEPS).toBe(12)
-    // Rantai 12 busur = jarak 12, masih tepat di guard.
+    // A 12-edge chain = distance 12, still exactly at the guard.
     expect(calculateRelationshipDistance(chain(12), 'n0', 'n12')).toBe(12)
-    // Rantai 13 busur = jarak 13, lewat guard: tak terhubung.
+    // A 13-edge chain = distance 13, past the guard: not connected.
     expect(calculateRelationshipDistance(chain(13), 'n0', 'n13')).toBeNull()
-    // Rantai jauh lebih panjang juga null dan selesai cepat.
+    // A much longer chain is also null and finishes fast.
     expect(calculateRelationshipDistance(chain(50), 'n0', 'n50')).toBeNull()
   })
 
-  it('13. guard juga berlaku saat maxSteps argumen lebih kecil', () => {
+  it('13. the guard also applies when the maxSteps argument is smaller', () => {
     expect(calculateRelationshipDistance(chain(5), 'n0', 'n5', 3)).toBeNull()
     expect(calculateRelationshipDistance(chain(3), 'n0', 'n3', 3)).toBe(3)
   })
 
-  it('14. duplikasi relasi dan self-loop busur tidak merusak hasil', () => {
+  it('14. duplicated relationships and self-loop edges do not break the result', () => {
     const rels = [
       rel('a', 'b', 'spouse'),
       rel('a', 'b', 'spouse'),

@@ -1,9 +1,9 @@
 /**
- * Test v343 fase i modul top-religions sesuai kontrak bagian 5:
- * agregasi dasar, case-folded, urutan count desc, tie alphabetical,
- * limit default dan custom, limit invalid, input kosong, seri
- * unknown terpisah, lima bentuk throw ber-index, prefiks pesan
- * via regex /top-religions/, distinctCount, totalDated.
+ * Test v343 phase i for the top-religions module per contract section 5:
+ * basic aggregation, case-folded, count desc order, alphabetical ties,
+ * default and custom limits, invalid limit, empty input, separate
+ * unknown series, five indexed throw shapes, message prefix
+ * via the regex /top-religions/, distinctCount, totalDated.
  */
 import { describe, expect, it } from 'vitest'
 import { computeTopReligions } from './top-religions'
@@ -13,7 +13,7 @@ function e(religion: string): { religion: string } {
 }
 
 describe('computeTopReligions', () => {
-  it('agregasi dasar: frekuensi dihitung per nilai ternormalisasi', () => {
+  it('basic aggregation: frequency counted per normalised value', () => {
     const r = computeTopReligions([e('Islam'), e('Kristen'), e('Islam')])
     expect(r.items).toEqual([
       { label: 'islam', count: 2 },
@@ -21,12 +21,12 @@ describe('computeTopReligions', () => {
     ])
   })
 
-  it('case-folded merge: varian ejaan merge satu bucket', () => {
+  it('case-folded merge: spelling variants merge into one bucket', () => {
     const r = computeTopReligions([e('  Islam  '), e('ISLAM'), e('islam')])
     expect(r.items).toEqual([{ label: 'islam', count: 3 }])
   })
 
-  it('urutan count desc: bucket terbesar lebih dulu', () => {
+  it('count desc order: the largest bucket first', () => {
     const r = computeTopReligions([
       e('hindu'), e('islam'), e('islam'), e('islam'), e('hindu'),
     ])
@@ -34,7 +34,7 @@ describe('computeTopReligions', () => {
     expect(r.items.map((i) => i.count)).toEqual([3, 2])
   })
 
-  it('tie alphabetical asc: count sama diurut label naik', () => {
+  it('alphabetical asc ties: equal counts sorted by ascending label', () => {
     const r = computeTopReligions([
       e('buddha'), e('kristen'), e('hindu'), e('islam'),
     ])
@@ -43,7 +43,7 @@ describe('computeTopReligions', () => {
     ])
   })
 
-  it('limit default 8 memotong ranking lebih dari 8 bucket', () => {
+  it('the default limit 8 truncates a ranking beyond 8 buckets', () => {
     const entries = 'abcdefghij'.split('').map((c) => e(c))
     const r = computeTopReligions(entries)
     expect(r.items).toHaveLength(8)
@@ -51,7 +51,7 @@ describe('computeTopReligions', () => {
     expect(r.distinctCount).toBe(10)
   })
 
-  it('limit custom: slice sesuai limit yang diberikan', () => {
+  it('custom limit: sliced to the given limit', () => {
     const entries = [e('a'), e('b'), e('c'), e('d')]
     const r = computeTopReligions(entries, { limit: 2 })
     expect(r.items).toEqual([
@@ -61,79 +61,79 @@ describe('computeTopReligions', () => {
     expect(r.limit).toBe(2)
   })
 
-  it('limit 1: hanya item teratas', () => {
+  it('limit 1: only the top item', () => {
     const r = computeTopReligions([e('x'), e('x'), e('y')], { limit: 1 })
     expect(r.items).toEqual([{ label: 'x', count: 2 }])
   })
 
-  it('limit invalid: 0 throw pesan prefiks top-religions', () => {
+  it('invalid limit: 0 throws a top-religions prefixed message', () => {
     expect(() => computeTopReligions([e('islam')], { limit: 0 })).toThrow(
       /top-religions/,
     )
   })
 
-  it('limit invalid: negatif throw', () => {
+  it('invalid limit: negative throws', () => {
     expect(() => computeTopReligions([e('islam')], { limit: -3 })).toThrow(
-      'top-religions: limit wajib integer >= 1',
+      'top-religions: limit must be an integer >= 1',
     )
   })
 
-  it('limit invalid: pecahan dan NaN throw', () => {
+  it('invalid limit: fractional and NaN throw', () => {
     expect(() => computeTopReligions([], { limit: 1.5 })).toThrow(/top-religions/)
     expect(() => computeTopReligions([], { limit: Number.NaN })).toThrow(
       /top-religions/,
     )
   })
 
-  it('input kosong: hasil nol semua, tanpa throw', () => {
+  it('empty input: all zeroed result, no throw', () => {
     const r = computeTopReligions([])
     expect(r).toEqual({ items: [], totalDated: 0, distinctCount: 0, limit: 8 })
   })
 
-  it('string kosong: seri unknown terpisah, tidak masuk ranking', () => {
+  it('empty string: separate unknown series, not in the ranking', () => {
     const r = computeTopReligions([e('islam'), e('   '), e('')])
     expect(r.items).toEqual([{ label: 'islam', count: 1 }])
     expect(r.totalDated).toBe(1)
     expect(r.distinctCount).toBe(1)
   })
 
-  it('semua string kosong: items kosong, ringkasan nol', () => {
+  it('all empty strings: empty items, zeroed summary', () => {
     const r = computeTopReligions([e(''), e('  ')])
     expect(r.items).toEqual([])
     expect(r.totalDated).toBe(0)
     expect(r.distinctCount).toBe(0)
   })
 
-  it('throw: entries bukan array, pesan sebut prefiks', () => {
+  it('throw: non-array entries, the message names the prefix', () => {
     expect(() => computeTopReligions('islam')).toThrow(
-      'top-religions: entries bukan array',
+      'top-religions: entries are not an array',
     )
     expect(() => computeTopReligions(null)).toThrow(/top-religions/)
   })
 
-  it('throw: entri bukan objek, pesan sebut index entri', () => {
+  it('throw: entry that is not an object, the message names the entry index', () => {
     const call = () => computeTopReligions([e('islam'), 'kristen'])
-    expect(call).toThrow('top-religions: entries[1] bukan objek')
+    expect(call).toThrow('top-religions: entries[1] is not an object')
     expect(call).toThrow(/top-religions/)
   })
 
-  it('throw: entri null dan angka, pesan sebut index entri', () => {
+  it('throw: null and numeric entries, the message names the entry index', () => {
     expect(() => computeTopReligions([null])).toThrow(
-      'top-religions: entries[0] bukan objek',
+      'top-religions: entries[0] is not an object',
     )
     expect(() => computeTopReligions([e('a'), 42])).toThrow(/entries\[1\]/)
   })
 
-  it('throw: religion bukan string, pesan sebut index entri', () => {
+  it('throw: religion that is not a string, the message names the entry index', () => {
     const bad = [{ religion: 7 }] as unknown[]
     expect(() => computeTopReligions(bad)).toThrow(
-      'top-religions: entries[0].religion hilang atau bukan string',
+      'top-religions: entries[0].religion missing or not a string',
     )
     const missing = [{}] as unknown[]
     expect(() => computeTopReligions(missing)).toThrow(/entries\[0\]/)
   })
 
-  it('prefiks pesan: regex /top-religions/ pada semua bentuk throw', () => {
+  it('message prefix: regex /top-religions/ on every throw shape', () => {
     const samples: Array<() => unknown> = [
       () => computeTopReligions('bukan array'),
       () => computeTopReligions([true]),
@@ -145,14 +145,14 @@ describe('computeTopReligions', () => {
     }
   })
 
-  it('distinctCount tepat: bucket unik non-kosong', () => {
+  it('distinctCount exact: unique non-empty buckets', () => {
     const r = computeTopReligions([
       e('islam'), e('ISLAM'), e('kristen'), e(''), e('  '),
     ])
     expect(r.distinctCount).toBe(2)
   })
 
-  it('totalDated tepat: hanya entri string non-kosong', () => {
+  it('totalDated exact: only non-empty string entries', () => {
     const r = computeTopReligions([
       e('islam'), e(' hindu '), e(''), e(' '), e('islam'),
     ])
@@ -160,7 +160,7 @@ describe('computeTopReligions', () => {
     expect(r.distinctCount).toBe(2)
   })
 
-  it('result shape: keys dan nilai limit terkanal di hasil', () => {
+  it('result shape: keys and the limit value present in the result', () => {
     const r = computeTopReligions([e('islam')], { limit: 3 })
     expect(Object.keys(r).sort()).toEqual([
       'distinctCount', 'items', 'limit', 'totalDated',

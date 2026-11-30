@@ -63,7 +63,7 @@ class MockObjectStore {
   }
 
   createIndex(): void {
-    // index sudah diwakili indexNames statis di atas
+    // the index is already represented by the static indexNames above
   }
 
   private settle<T>(request: MockRequest<T>): MockRequest<T> {
@@ -83,8 +83,8 @@ class MockTransaction {
   }
 
   constructor(private store: MockObjectStore) {
-    // Macrotask, alasan sama dengan idb.test.ts: handler oncomplete harus
-    // terpasang sebelum callback dijalankan.
+    // Macrotask, same reason as idb.test.ts: the oncomplete handler must be
+    // attached before the callback runs.
     setTimeout(() => {
       this.oncomplete?.();
     }, 0);
@@ -166,7 +166,7 @@ describe('offline outbox wrapper', () => {
     vi.unstubAllGlobals();
   });
 
-  it('(a) enqueueOp menyimpan entry dengan id, batchKey, createdAt terisi', async () => {
+  it('(a) enqueueOp stores the entry with id, batchKey, createdAt filled', async () => {
     const batchKey = beginBatch();
     const entry = await enqueueOp(
       { kind: 'member.add', memberId: 'm1', data: { name: 'Ali' } },
@@ -181,7 +181,7 @@ describe('offline outbox wrapper', () => {
     expect(entry.createdAt).toBeTypeOf('number');
   });
 
-  it('(b) listOutbox urut createdAt naik', async () => {
+  it('(b) listOutbox is ordered by ascending createdAt', async () => {
     const batchKey = beginBatch();
     await enqueueOp({ kind: 'member.add', memberId: 'm1' }, batchKey);
     await enqueueOp({ kind: 'member.update', memberId: 'm2' }, batchKey);
@@ -193,7 +193,7 @@ describe('offline outbox wrapper', () => {
     }
   });
 
-  it('(c) clearBatch menghapus hanya batch yang diminta', async () => {
+  it('(c) clearBatch deletes only the requested batch', async () => {
     const batchA = beginBatch();
     const batchB = beginBatch();
     await enqueueOp({ kind: 'member.add', memberId: 'm1' }, batchA);
@@ -206,7 +206,7 @@ describe('offline outbox wrapper', () => {
     expect(remaining[0].batchKey).toBe(batchB);
   });
 
-  it('(d) countOutbox benar', async () => {
+  it('(d) countOutbox is correct', async () => {
     expect(await countOutbox()).toBe(0);
     const batchKey = beginBatch();
     await enqueueOp({ kind: 'member.add', memberId: 'm1' }, batchKey);
@@ -216,10 +216,10 @@ describe('offline outbox wrapper', () => {
     expect(await countOutbox()).toBe(0);
   });
 
-  it('(e) upgrade versi DB tidak menghapus store lama', async () => {
-    // Mulai dari DB versi lama yang hanya punya trees (v1).
-    // Mock menjalankan onupgradeneeded saat open, jadi tree-backup dan
-    // outbox dibuat oleh upgrade; yang di-assert adalah trees tetap utuh.
+  it('(e) a DB version upgrade does not delete old stores', async () => {
+    // Start from an old DB version that only has trees (v1).
+    // The mock runs onupgradeneeded on open, so tree-backup and
+    // outbox are created by the upgrade; what is asserted is that trees stay intact.
     installMockIndexedDb(['trees']);
     const dbUpgraded = await openOfflineDb();
     expect(dbUpgraded.objectStoreNames.contains('trees')).toBe(true);
@@ -227,7 +227,7 @@ describe('offline outbox wrapper', () => {
     expect(dbUpgraded.objectStoreNames.contains('outbox')).toBe(true);
     closeOfflineDb();
 
-    // Buka ulang dengan store tree penuh: semua store tetap terbaca.
+    // Reopen with the full tree stores: all stores remain readable.
     installMockIndexedDb(['trees', 'tree-backup', 'outbox']);
     const dbFull = await openOfflineDb();
     expect(dbFull.objectStoreNames.contains('trees')).toBe(true);
@@ -246,7 +246,7 @@ describe('outbox v113: createdAt inject, setEntryStatus, purgeExpiredOutbox', ()
     vi.unstubAllGlobals();
   });
 
-  it('enqueueOp menerima createdAt inject, tanpa argumen ketiga tetap backward compatible', async () => {
+  it('enqueueOp accepts an injected createdAt, and stays backward compatible without the third argument', async () => {
     const batchKey = beginBatch();
     const injected = 1_000_000;
     const entry = await enqueueOp({ kind: 'member.add', memberId: 'm1' }, batchKey, injected);
@@ -258,22 +258,22 @@ describe('outbox v113: createdAt inject, setEntryStatus, purgeExpiredOutbox', ()
     expect(Math.abs(entryDefault.createdAt - Date.now())).toBeLessThan(1000);
   });
 
-  it('setEntryStatus menulis status failed plus lastError, lalu balik pending', async () => {
+  it('setEntryStatus writes status failed plus lastError, then back to pending', async () => {
     const batchKey = beginBatch();
     const entry = await enqueueOp({ kind: 'member.add', memberId: 'm1' }, batchKey);
 
-    await setEntryStatus(entry.id, 'failed', 'gagal 5x transport: b1');
+    await setEntryStatus(entry.id, 'failed', 'failed 5x transport: b1');
     const list = await listOutbox();
     expect(list).toHaveLength(1);
     expect(list[0].status).toBe('failed');
-    expect(list[0].lastError).toBe('gagal 5x transport: b1');
+    expect(list[0].lastError).toBe('failed 5x transport: b1');
 
     await setEntryStatus(entry.id, 'pending');
     const list2 = await listOutbox();
     expect(list2[0].status).toBe('pending');
   });
 
-  it('purgeExpiredOutbox: failed 25 jam dibuang, failed 23 jam dan pending 25 jam aman', async () => {
+  it('purgeExpiredOutbox: failed 25 hours is dropped, failed 23 hours and pending 25 hours are safe', async () => {
     const NOW = 100 * 60 * 60 * 1000;
     const HOUR = 60 * 60 * 1000;
     const oldFailed = await enqueueOp(
@@ -297,7 +297,7 @@ describe('outbox v113: createdAt inject, setEntryStatus, purgeExpiredOutbox', ()
     expect(remaining.map((e) => e.memberId).sort()).toEqual(['m2', 'm3']);
   });
 
-  it('purgeExpiredOutbox: entry tanpa status lebih tua 25 jam dianggap pending dan aman', async () => {
+  it('purgeExpiredOutbox: an entry without status older than 25 hours counts as pending and is safe', async () => {
     const NOW = 100 * 60 * 60 * 1000;
     const HOUR = 60 * 60 * 1000;
     await enqueueOp({ kind: 'member.add', memberId: 'legacy' }, beginBatch(), NOW - 25 * HOUR);
@@ -307,7 +307,7 @@ describe('outbox v113: createdAt inject, setEntryStatus, purgeExpiredOutbox', ()
     expect(await countOutbox()).toBe(1);
   });
 
-  it('deleteEntriesByIds: hapus 2 id dari 3, sisanya tetap utuh', async () => {
+  it('deleteEntriesByIds: deletes 2 ids out of 3, the rest stay intact', async () => {
     const e1 = await enqueueOp({ kind: 'member.add', memberId: 'm1' }, beginBatch());
     const e2 = await enqueueOp({ kind: 'member.add', memberId: 'm2' }, beginBatch());
     const e3 = await enqueueOp({ kind: 'member.add', memberId: 'm3' }, beginBatch());
@@ -319,7 +319,7 @@ describe('outbox v113: createdAt inject, setEntryStatus, purgeExpiredOutbox', ()
     expect(remaining[0].memberId).toBe('m2');
   });
 
-  it('deleteEntriesByIds: id tidak ada di store adalah no-op aman', async () => {
+  it('deleteEntriesByIds: an id absent from the store is a safe no-op', async () => {
     const entry = await enqueueOp({ kind: 'member.add', memberId: 'm1' }, beginBatch());
 
     await expect(deleteEntriesByIds(['id-palsu-1', 'id-palsu-2'])).resolves.toBeUndefined();

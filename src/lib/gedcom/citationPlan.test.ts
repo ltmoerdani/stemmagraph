@@ -1,25 +1,27 @@
-// Test builder rencana sitasi (v155-i): buildCitationPlanFromRecords di atas
-// record GEDCStruct mentah hasil parse vendor (GEDCStruct.fromString dengan
-// dialect g7ConfGEDC), pola yang sama dengan famcStat.test.ts.
+// Citation plan builder test (v155-i): buildCitationPlanFromRecords over
+// raw GEDCStruct records produced by the vendor parser (GEDCStruct.fromString
+// with the g7ConfGEDC dialect), the same pattern as famcStat.test.ts.
 //
-// Kontrak yang dikunci: eventKind eksplisit per entry (BIRT vs DEAT pada
-// individu sama terbedakan, MARR vs DIV pada family sama terbedakan), event
-// tanpa SOUR terlewat otomatis (citationsOf return kosong), payload
+// Contract locked in: explicit eventKind per entry (BIRT vs DEAT on the same
+// individual are distinguishable, MARR vs DIV on the same family are
+// distinguishable), events without SOUR are skipped automatically
+// (citationsOf returns empty), payloads
 // sourcePointer/page/quay/note verbatim byte-identical, multi SOUR per event
-// jadi multi entry, input kosong hasil kosong, urutan file dipertahankan,
-// memberId dari record INDI dan relationId dari record FAM.
+// become multiple entries, empty input yields empty output, file order is
+// preserved, memberId comes from the INDI record and relationId from the FAM
+// record.
 //
 // Purity: no DB, no env, no network, never throws.
 import { describe, it, expect } from 'vitest'
 import { GEDCStruct, g7ConfGEDC } from './vendor/gedcstruct.js'
 import { buildCitationPlanFromRecords } from './citationPlan'
 
-/** Urai teks GEDCOM menjadi record top-level. */
+/** Split GEDCOM text into top-level records. */
 function parse(gedcom: string): GEDCStruct[] {
   return GEDCStruct.fromString(gedcom, g7ConfGEDC)
 }
 
-/** Pisah record INDI dan FAM dari satu hasil parse. */
+/** Split INDI and FAM records from one parse result. */
 function split(records: GEDCStruct[]): {
   indi: GEDCStruct[]
   fam: GEDCStruct[]
@@ -30,17 +32,17 @@ function split(records: GEDCStruct[]): {
   }
 }
 
-/** Dokumen GEDCOM 7 minimal dengan HEAD dan TRLR. */
+/** Minimal GEDCOM 7 document with HEAD and TRLR. */
 function doc(body: string[]): string {
   return ['0 HEAD', '1 GEDC', '2 VERS 7.0', ...body, '0 TRLR'].join('\n')
 }
 
 describe('buildCitationPlanFromRecords', () => {
-  it('kosong: input kosong hasil kosong', () => {
+  it('empty: empty input yields empty output', () => {
     expect(buildCitationPlanFromRecords([], [])).toEqual([])
   })
 
-  it('dokumen tanpa sitasi menghasilkan plan kosong', () => {
+  it('a document without citations yields an empty plan', () => {
     const records = parse(
       doc([
         '0 @I1@ INDI',
@@ -55,7 +57,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(buildCitationPlanFromRecords(indi, fam)).toEqual([])
   })
 
-  it('BIRT vs DEAT terbedakan pada individu sama, memberId terisi', () => {
+  it('BIRT vs DEAT are distinguishable on the same individual, memberId filled', () => {
     const records = parse(
       doc([
         '0 @I1@ INDI',
@@ -89,7 +91,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(plan[0].page).not.toBe(plan[1].page)
   })
 
-  it('MARR vs DIV terbedakan pada family sama, relationId terisi', () => {
+  it('MARR vs DIV are distinguishable on the same family, relationId filled', () => {
     const records = parse(
       doc([
         '0 @F1@ FAM',
@@ -118,7 +120,7 @@ describe('buildCitationPlanFromRecords', () => {
     })
   })
 
-  it('event tanpa SOUR terlewat: BIRT tanpa SOUR di antara dua event bersitasi', () => {
+  it('events without SOUR are skipped: BIRT without SOUR between two cited events', () => {
     const records = parse(
       doc([
         '0 @I1@ INDI',
@@ -134,7 +136,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(plan[0]).toMatchObject({ memberId: 'I1', eventKind: 'DEAT' })
   })
 
-  it('page/quay/note verbatim byte-identical termasuk karakter spasi dan kapitalisasi', () => {
+  it('page/quay/note verbatim byte-identical including space characters and capitalization', () => {
     const records = parse(
       doc([
         '0 @I1@ INDI',
@@ -154,7 +156,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(plan[0].note).toBe('Catatan: tetap apa adanya, tanpa ubah')
   })
 
-  it('multi SOUR per event menjadi multi entry, urutan file dipertahankan', () => {
+  it('multiple SOUR per event become multiple entries, file order preserved', () => {
     const records = parse(
       doc([
         '0 @I1@ INDI',
@@ -175,7 +177,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(plan.map((e) => e.page)).toEqual(['pertama', 'kedua', undefined])
   })
 
-  it('determinisme urutan file: INDI sebelum FAM, urutan sub record dipertahankan', () => {
+  it('file order determinism: INDI before FAM, sub-record order preserved', () => {
     const records = parse(
       doc([
         '0 @I1@ INDI',
@@ -199,7 +201,7 @@ describe('buildCitationPlanFromRecords', () => {
     ).toEqual(['DEAT @S1@', 'BIRT @S2@', 'DIV @S3@'])
   })
 
-  it('pointer ke record tak terdaftar jadi @VOID@ dan diteruskan apa adanya', () => {
+  it('a pointer to an unregistered record becomes @VOID@ and is passed through as-is', () => {
     const records = parse(
       doc(['0 @I1@ INDI', '1 BIRT', '2 SOUR @NOPE@']),
     )
@@ -209,7 +211,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(plan[0].sourcePointer).toBe('@VOID@')
   })
 
-  it('payload non-pointer pada SOUR diteruskan apa adanya', () => {
+  it('a non-pointer payload on SOUR is passed through as-is', () => {
     const records = parse(
       doc(['0 @I1@ INDI', '1 BIRT', '2 SOUR bukan pointer']),
     )
@@ -219,7 +221,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(plan[0].sourcePointer).toBe('bukan pointer')
   })
 
-  it('record non-INDI/non-FAM diabaikan, hanya tag relevan yang dipindai', () => {
+  it('non-INDI/non-FAM records are ignored, only relevant tags are scanned', () => {
     const records = parse(
       doc([
         '0 @S1@ SOUR',
@@ -236,7 +238,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(plan[0].memberId).toBe('I1')
   })
 
-  it('gabungan INDI dan FAM sekaligus: urutan INDI dulu lalu FAM', () => {
+  it('INDI and FAM together: INDI first, then FAM', () => {
     const records = parse(
       doc([
         '0 @I1@ INDI',
@@ -256,7 +258,7 @@ describe('buildCitationPlanFromRecords', () => {
     expect(plan[1].relationId).toBe('F1')
   })
 
-  it('dipanggil dua kali pada input sama hasil identik (determinisme)', () => {
+  it('called twice with the same input yields identical results (determinism)', () => {
     const records = parse(
       doc([
         '0 @I1@ INDI',

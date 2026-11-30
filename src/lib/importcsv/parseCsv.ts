@@ -1,10 +1,10 @@
 /**
- * v386 Import CSV Anggota Fase 1: parser RFC 4180 pure.
+ * v386 Member CSV Import Phase 1: pure RFC 4180 parser.
  *
- * Mendukung: pemisah koma, quote ganda, escape "" di dalam quoted
- * field, CRLF dan LF (dan CR tunggal) sebagai akhir baris, dan strip
- * BOM UTF-8 di awal input. Baris kosong penuh dilewati. Tanpa
- * dependency; string masuk, string[][] keluar.
+ * Supports: comma separator, double quotes, "" escaping inside quoted
+ * fields, CRLF and LF (and lone CR) as line endings, and stripping the
+ * UTF-8 BOM at the start of the input. Fully empty rows are skipped. No
+ * dependency; a string comes in, string[][] comes out.
  */
 
 /** Strips a UTF-8 BOM from the start of the text, if present. */

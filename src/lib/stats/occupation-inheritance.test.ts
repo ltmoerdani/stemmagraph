@@ -14,7 +14,7 @@ function rec(
 }
 
 describe('computeOccupationInheritance', () => {
-  it('flow dasar father dan mother dengan agregat multi anak', () => {
+  it('basic father and mother flow with a multi-child aggregate', () => {
     const result = computeOccupationInheritance([
       rec('C1', 'farmer', 'blacksmith', null),
       rec('C2', 'farmer', 'blacksmith', null),
@@ -30,7 +30,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.childrenExcluded).toBe(0)
   })
 
-  it('satu anak dua-duanya parent berprofesi menghasilkan dua flow', () => {
+  it('one child whose parents both have a profession yields two flows', () => {
     const result = computeOccupationInheritance([
       rec('C1', 'cook', 'smith', 'weaver'),
     ])
@@ -43,7 +43,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.childrenExcluded).toBe(0)
   })
 
-  it('father saja dan mother saja masing-masing satu flow', () => {
+  it('father only and mother only each yield one flow', () => {
     const result = computeOccupationInheritance([
       rec('C1', 'farmer', 'smith', null),
       rec('C2', 'baker', null, 'weaver'),
@@ -60,7 +60,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.childrenExcluded).toBe(0)
   })
 
-  it('urutan input diacak menghasilkan output identik', () => {
+  it('shuffled input order yields identical output', () => {
     const base = [
       rec('C1', 'farmer', 'blacksmith', null),
       rec('C2', 'smith', 'blacksmith', 'weaver'),
@@ -78,7 +78,7 @@ describe('computeOccupationInheritance', () => {
     )
   })
 
-  it('sort count DESC lalu tie from ASC lalu to ASC', () => {
+  it('sort count DESC then tie from ASC then to ASC', () => {
     const result = computeOccupationInheritance([
       rec('C1', 'zeta', 'alpha', null),
       rec('C2', 'beta', 'alpha', null),
@@ -94,7 +94,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.totalFlows).toBe(4)
   })
 
-  it('anak tanpa profession valid dibuang', () => {
+  it('a child without a valid profession is dropped', () => {
     const result = computeOccupationInheritance([
       rec('C1', null, 'farmer', null),
       rec('C2', '', 'farmer', null),
@@ -106,7 +106,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.childrenExcluded).toBe(3)
   })
 
-  it('anak berprofesi tanpa satu pun parent berprofesi dibuang', () => {
+  it('a child with a profession but no parent with one is dropped', () => {
     const result = computeOccupationInheritance([
       rec('C1', 'farmer', null, null),
       rec('C2', 'baker', '', '   '),
@@ -117,7 +117,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.childrenExcluded).toBe(2)
   })
 
-  it('profession parent null kosong whitespace tidak valid, valid tetap dihitung', () => {
+  it('parent profession null, empty, or whitespace is invalid, valid ones still counted', () => {
     const result = computeOccupationInheritance([
       rec('C1', 'farmer', null, ''),
       rec('C2', 'baker', '   ', null),
@@ -129,7 +129,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.childrenExcluded).toBe(2)
   })
 
-  it('normalisasi collapse whitespace dan case-fold mengagregasi satu flow', () => {
+  it('whitespace collapse and case-fold normalisation aggregates one flow', () => {
     const result = computeOccupationInheritance([
       rec('C1', '  Farmer ', 'BLACKSMITH', null),
       rec('C2', 'FARMER', 'blacksmith  ', 'weaver'),
@@ -145,7 +145,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.childrenExcluded).toBe(0)
   })
 
-  it('like-to-like farmer ke farmer tetap sah', () => {
+  it('like-to-like farmer to farmer stays valid', () => {
     const result = computeOccupationInheritance([
       rec('C1', 'farmer', 'Farmer', null),
       rec('C2', 'FARMER', ' farmer ', 'farmer'),
@@ -158,7 +158,7 @@ describe('computeOccupationInheritance', () => {
     expect(result.childrenExcluded).toBe(0)
   })
 
-  it('input kosong menghasilkan output nol penuh', () => {
+  it('empty input yields a fully zeroed output', () => {
     const result = computeOccupationInheritance([])
     expect(result).toEqual({
       flows: [],
@@ -168,64 +168,64 @@ describe('computeOccupationInheritance', () => {
     })
   })
 
-  it('throw records bukan array', () => {
+  it('throws when records is not an array', () => {
     expect(() => computeOccupationInheritance('bukan array')).toThrowError(
-      /^occupation-inheritance: input records harus array$/,
+      /^occupation-inheritance: input records must be an array$/,
     )
   })
 
-  it('throw entri bukan objek ber-index', () => {
+  it('non-object entry throws with index', () => {
     const payload = [rec('C1', 'farmer', null, null), 42]
     expect(() => computeOccupationInheritance(payload)).toThrowError(
-      /^occupation-inheritance: entri index 1 bukan objek$/,
+      /^occupation-inheritance: entry at index 1 is not an object$/,
     )
   })
 
-  it('throw childId bukan string ber-index', () => {
+  it('throws on a non-string childId with index', () => {
     const payload = [
       rec('C1', 'farmer', null, null),
       { childId: 42, childProfession: 'farmer', fatherProfession: null, motherProfession: null },
     ]
     expect(() => computeOccupationInheritance(payload)).toThrowError(
-      /^occupation-inheritance: entri index 1 childId harus string$/,
+      /^occupation-inheritance: entry at index 1 childId must be a string$/,
     )
   })
 
-  it('throw childId string kosong ber-index', () => {
+  it('empty childId string throws with index', () => {
     const payload = [rec('', 'farmer', null, null)]
     expect(() => computeOccupationInheritance(payload)).toThrowError(
-      /^occupation-inheritance: entri index 0 childId tidak boleh string kosong$/,
+      /^occupation-inheritance: entry at index 0 childId must not be an empty string$/,
     )
   })
 
-  it('throw childProfession tipe salah ber-index', () => {
+  it('throws on wrong-typed childProfession with the index', () => {
     const payload = [
       { childId: 'C1', childProfession: 42, fatherProfession: null, motherProfession: null },
     ]
     expect(() => computeOccupationInheritance(payload)).toThrowError(
-      /^occupation-inheritance: entri index 0 childProfession harus string atau null$/,
+      /^occupation-inheritance: entry at index 0 childProfession must be a string or null$/,
     )
   })
 
-  it('throw fatherProfession tipe salah ber-index', () => {
+  it('throws on wrong-typed fatherProfession with the index', () => {
     const payload = [
       { childId: 'C1', childProfession: 'farmer', fatherProfession: true, motherProfession: null },
     ]
     expect(() => computeOccupationInheritance(payload)).toThrowError(
-      /^occupation-inheritance: entri index 0 fatherProfession harus string atau null$/,
+      /^occupation-inheritance: entry at index 0 fatherProfession must be a string or null$/,
     )
   })
 
-  it('throw motherProfession tipe salah ber-index', () => {
+  it('throws on wrong-typed motherProfession with the index', () => {
     const payload = [
       { childId: 'C1', childProfession: 'farmer', fatherProfession: null, motherProfession: 7 },
     ]
     expect(() => computeOccupationInheritance(payload)).toThrowError(
-      /^occupation-inheritance: entri index 0 motherProfession harus string atau null$/,
+      /^occupation-inheritance: entry at index 0 motherProfession must be a string or null$/,
     )
   })
 
-  it('childId duplikat dihitung keduanya', () => {
+  it('duplicate childId counted twice', () => {
     const result = computeOccupationInheritance([
       rec('C1', 'farmer', 'smith', null),
       rec('C1', 'baker', 'weaver', null),

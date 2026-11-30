@@ -1,19 +1,19 @@
 /**
- * v417 fase 1: pemetaan teks GEDCOM mentah jadi entri schema gate yang
- * line-aware.
+ * v417 phase 1: mapping raw GEDCOM text into line-aware schema gate
+ * entries.
  *
- * Vendor lib (GEDCStruct) tidak membawa nomor baris, sedangkan import-gate
- * melaporkan reject per baris. Modul ini menjalan ulang baris mentah dengan
- * tumpukan level sederhana untuk memperkirakan (baris, URI induk, tag)
- * tiap struktur, lalu hasilnya siap diberikan ke runImportGate.
+ * The vendor lib (GEDCStruct) carries no line numbers, while import-gate
+ * reports rejects per line. This module replays the raw lines with a
+ * simple level stack to estimate (line, parent URI, tag)
+ * for each structure, then the result is ready to hand to runImportGate.
  *
- * Aturan penelusuran:
- * - Struktur dengan induk tidak dikenal tidak ikut dilaporkan (masalah
- *   induk cukup dilaporkan sekali, tanpa reject berantai palsu).
- * - Baris yang tidak bisa diparse (bukan format level+tag) diabaikan;
- *   validasi keabsahan dokumen tetap tugas pemanggil.
+ * Walking rules:
+ * - A structure with an unknown parent is not reported (the parent
+ *   problem is reported once, without false chained rejects).
+ * - Lines that cannot be parsed (not a level+tag format) are ignored;
+ *   validating document legality stays the caller's job.
  *
- * Modul PURE: tanpa DB, tanpa server, tanpa filesystem, tidak melempar.
+ * PURE module: no DB, no server, no filesystem, never throws.
  */
 import type { SchemaGateEntry } from './schema-gate';
 import { lookupStructure } from './structure-lookup';
@@ -24,7 +24,7 @@ interface Frame {
   known: boolean;
 }
 
-/** LEVEL [XREF] TAG [payload]; xref @..@ dan payload tidak dipakai gate. */
+/** LEVEL [XREF] TAG [payload]; the @..@ xref and payload are unused by the gate. */
 const LINE_RE = /^\s*(\d+)\s+(?:@[^@]+@\s+)?([A-Za-z0-9_]+)/;
 
 export function gateEntriesFromGedcom(text: string): SchemaGateEntry[] {
@@ -47,8 +47,8 @@ export function gateEntriesFromGedcom(text: string): SchemaGateEntry[] {
       const def = lookupStructure(parent.uri, tag);
       stack.push({ level, uri: def?.uri ?? '', known: def !== undefined });
     } else {
-      // Induk tak dikenal: anak tidak dilaporkan, tapi tetap ditumpuk
-      // agar level berikutnya dibaca konsisten.
+      // Unknown parent: the child is not reported but is still pushed
+      // so the next level is read consistently.
       stack.push({ level, uri: '', known: false });
     }
   }

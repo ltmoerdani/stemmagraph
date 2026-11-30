@@ -1,11 +1,11 @@
 /**
- * Pure search-filter engine untuk daftar anggota keluarga.
- * GOAL v150-STG-SEARCH-FILTER-ENGINE fase i.
+ * Pure search-filter engine for the family member list.
+ * GOAL v150-STG-SEARCH-FILTER-ENGINE phase i.
  *
- * Pencarian teks dan filter terstruktur, deterministik, tanpa efek samping
- * pada sistem luar (pola mengikuti dedup-detect.ts).
- * Sejak v169-iii modul ini mengimpor kinship-alias-phrase (pure) untuk
- * ekspansi query lema alias kekerabatan menjadi label kanonik id.
+ * Deterministic free-text search and structured filters with no side effects
+ * on external systems (pattern follows dedup-detect.ts).
+ * Since v169-iii this module imports kinship-alias-phrase (pure) to
+ * expand kinship alias lemma queries into canonical id labels.
  */
 
 import { kinshipAliasPhrase } from './kinship-alias-phrase';
@@ -14,8 +14,8 @@ import { isSameMarga, varianEquiv } from './leksikon-bank';
 export type SearchGender = 'M' | 'F' | 'X' | 'U';
 
 /**
- * Bentuk anggota minimum yang dibutuhkan engine.
- * Field teks opsional diperlakukan sama dengan null.
+ * Minimum member shape required by the engine.
+ * Optional text fields are treated the same as null.
  */
 export interface SearchMember {
   id: string;
@@ -31,64 +31,64 @@ export interface SearchMember {
   generation: number;
 }
 
-/** Opsi filter terstruktur untuk applySearchFilter. */
+/** Structured filter options for applySearchFilter. */
 export interface SearchFilterOptions {
-  /** Substring tempat lahir, case-insensitive. */
+  /** Birthplace substring, case-insensitive. */
   birthPlace?: string;
-  /** Jenis kelamin yang harus sama persis. */
+  /** Gender that must match exactly. */
   gender?: SearchGender;
-  /** Nomor generasi yang harus sama persis. */
+  /** Generation number that must match exactly. */
   generation?: number;
-  /** true = masih hidup (deathDate null), false = sudah meninggal. */
+  /** true = still alive (deathDate null), false = already deceased. */
   isAlive?: boolean;
-  /** Filter marga toleran ortografi (v252-v), dicocokkan via matchesMargaTolerant. */
+  /** Orthography-tolerant marga filter (v252-v), matched via matchesMargaTolerant. */
   marga?: string;
 }
 
-/** Mode tampilan untuk filterAndSort. */
+/** View mode for filterAndSort. */
 export type SearchViewMode = 'showAlive' | 'showDeceased' | 'selectedGeneration';
 
-/** Kolom sortir yang didukung filterAndSort. */
+/** Sort columns supported by filterAndSort. */
 export type SearchSortBy = 'name' | 'birthDate' | 'generation' | 'profession' | 'currentLocation';
 
 export type SearchSortDirection = 'asc' | 'desc';
 
-/** Konfigurasi gabungan untuk filterAndSort. */
+/** Combined configuration for filterAndSort. */
 export interface FilterSortOptions {
   viewMode: SearchViewMode;
   sortBy: SearchSortBy;
   sortDirection: SearchSortDirection;
-  /** Nomor generasi, dipakai saat viewMode 'selectedGeneration'. */
+  /** Generation number, used when viewMode is 'selectedGeneration'. */
   generation?: number;
 }
 
 /**
- * Normalisasi teks untuk pencarian: lowercase dan trim.
- * Nilai null/undefined mengembalikan string kosong agar perbandingan aman.
+ * Normalize text for searching: lowercase and trim.
+ * null/undefined values return an empty string so comparisons are safe.
  */
 function normalizeText(value: string | null | undefined): string {
   return (value ?? '').toLowerCase().trim();
 }
 
 /**
- * Status hidup diturunkan dari deathDate: null (atau kosong) berarti hidup.
+ * Alive status derived from deathDate: null (or empty) means alive.
  */
 function isMemberAlive(member: SearchMember): boolean {
   return (member.deathDate ?? null) === null;
 }
 
 /**
- * Cek kecocokan query pada satu field teks anggota (substring, case-insensitive).
+ * Check whether the query matches a single member text field (substring, case-insensitive).
  */
 function matchesField(member: SearchMember, query: string, field: keyof SearchMember): boolean {
   return normalizeText(member[field] as string | null | undefined).includes(query);
 }
 
 /**
- * Kunci normalisasi marga untuk pencocokan toleran ortografi: lowercase,
- * rangkaian spasi dan hyfen dilipat menjadi satu spasi, lalu trim.
- * Pola mengikuti isSameMarga pada leksikon-bank.ts sehingga bentuk
- * ber-hyfen, ber-spasi, dan rapat dianggap setara.
+ * Marga normalization key for orthography-tolerant matching: lowercase,
+ * runs of spaces and hyphens collapsed into a single space, then trimmed.
+ * Pattern follows isSameMarga in leksikon-bank.ts so hyphenated,
+ * spaced, and compact forms are treated as equivalent.
  */
 function margaKey(value: string | null | undefined): string {
   return (value ?? '')
@@ -98,17 +98,17 @@ function margaKey(value: string | null | undefined): string {
 }
 
 /**
- * Pencocokan marga toleran ortografi (v252-iii).
+ * Orthography-tolerant marga matching (v252-iii).
  *
- * Kedua sisi dinormalisasi lewat margaKey, lalu dicocokkan dua arah:
- * kunci query adalah substring dari kunci tercatat ATAU sebaliknya.
- * Arah balik menutup kasus query komposit 'Sembiring Meliala' terhadap
- * tercatat 'Sembiring' yang tidak tertangani matchesField. Lapis kedua
- * membandingkan kunci rapat tanpa pemisah sehingga tiga ortografi satu
- * marga (Peranginangin, Perangin-angin, Perangin Angin) saling cocok.
- * Kosong atau null di salah satu sisi mengembalikan false.
+ * Both sides are normalized via margaKey, then matched in both directions:
+ * the query key is a substring of the recorded key OR vice versa.
+ * The reverse direction covers the composite query 'Sembiring Meliala' against
+ * the recorded 'Sembiring' that matchesField does not handle. The second layer
+ * compares compact keys without separators so three orthographies of one
+ * marga (Peranginangin, Perangin-angin, Perangin Angin) match each other.
+ * Empty or null on either side returns false.
  *
- * Pure: tanpa efek samping, deterministik.
+ * Pure: no side effects, deterministic.
  */
 export function matchesMargaTolerant(
   recorded: string | null | undefined,
@@ -126,16 +126,16 @@ export function matchesMargaTolerant(
 }
 
 /**
- * Pencocokan marga dengan lapis varian ejaan (v252-vi).
+ * Marga matching with a spelling-variant layer (v252-vi).
  *
- * Bila matchesMargaTolerant gagal, cek kelompok varian terkurasi lewat
- * varianEquiv di KEDUA arah: varian dari query dicocokkan ke tercatat,
- * dan varian dari tercatat dicocokkan ke query. Contoh kasus yang lolos
- * lapis ini: query 'Galingging' terhadap tercatat 'Sigalingging' (satu
- * marga dua ejaan). Kasus Garingging tidak tersentuh karena sengaja
- * tidak dikelompokkan di MARGA_VARIAN_EQUIV seed.
+ * If matchesMargaTolerant fails, check curated variant groups via
+ * varianEquiv in BOTH directions: variants of the query are matched to the
+ * recorded value, and variants of the recorded value are matched to the query.
+ * A case that passes this layer: query 'Galingging' against recorded
+ * 'Sigalingging' (one marga, two spellings). The Garingging case is untouched
+ * because it is intentionally not grouped in the MARGA_VARIAN_EQUIV seed.
  *
- * Pure: tanpa efek samping, deterministik.
+ * Pure: no side effects, deterministic.
  */
 function matchesMargaVarian(
   recorded: string | null | undefined,
@@ -152,13 +152,13 @@ function matchesMargaVarian(
 }
 
 /**
- * Terapkan pencarian teks dan filter terstruktur pada daftar anggota.
+ * Apply free-text search and structured filters to the member list.
  *
- * Query dinormalisasi (lowercase, trim) lalu dicocokkan sebagai substring
- * case-insensitive pada name, profession, currentLocation, dan nickname.
- * Query kosong (setelah trim) meloloskan semua anggota yang lolos filter opsional.
+ * The query is normalized (lowercase, trim) then matched as a case-insensitive
+ * substring against name, profession, currentLocation, and nickname.
+ * An empty query (after trim) passes every member that also passes the optional filters.
  *
- * Pure: input tidak dimutasi, output array baru, hasil deterministik.
+ * Pure: input is not mutated, output is a new array, deterministic result.
  */
 export function applySearchFilter(
   members: SearchMember[],
@@ -211,16 +211,16 @@ export function applySearchFilter(
 }
 
 /**
- * Ekspansi query alias kekerabatan (v169-iii).
+ * Kinship alias query expansion (v169-iii).
  *
- * Bila query (setelah normalisasi internal resolveAlias) cocok persis satu
- * lema KINSHIP_ALIASES, hasilnya [query asli, label kanonik id]. Urutan
- * stabil [asli, label] dan deterministik. Bila label sama dengan query asli
- * (contoh lema 'anak' berlabel 'anak'), label tidak diduplikasi.
- * Query kosong atau tidak dikenali kembali sebagai [query] sehingga pemanggil
- * berperilaku identik dengan pencarian tanpa ekspansi.
+ * If the query (after internal resolveAlias normalization) matches exactly one
+ * KINSHIP_ALIASES lemma, the result is [original query, canonical id label]. The
+ * [original, label] order is stable and deterministic. If the label equals the
+ * original query (e.g. lemma 'anak' labeled 'anak'), the label is not duplicated.
+ * An empty or unrecognized query returns [query] so the caller behaves
+ * identically to a search without expansion.
  *
- * Pure: input tidak dimutasi, output array baru.
+ * Pure: input is not mutated, output is a new array.
  */
 export function expandAliasQuery(query: string): string[] {
   if (normalizeText(query) === '') {
@@ -234,12 +234,12 @@ export function expandAliasQuery(query: string): string[] {
 }
 
 /**
- * Pencarian alias-aware (v169-iii): jalankan applySearchFilter untuk tiap
- * kandidat dari expandAliasQuery lalu gabungkan hasilnya dengan dedup by id
- * pada urutan pertama-seen (kandidat [asli, label] diproses berurutan).
- * Query non-alias menghasilkan perilaku identik dengan applySearchFilter.
+ * Alias-aware search (v169-iii): run applySearchFilter for each candidate from
+ * expandAliasQuery then merge the results with dedup by id in first-seen order
+ * (the [original, label] candidates are processed in order).
+ * A non-alias query behaves identically to applySearchFilter.
  *
- * Pure: input tidak dimutasi, output array baru, deterministik.
+ * Pure: input is not mutated, output is a new array, deterministic.
  */
 export function searchWithAliases(
   members: SearchMember[],
@@ -259,7 +259,7 @@ export function searchWithAliases(
 }
 
 /**
- * Bandingkan dua string secara leksikal deterministik (lowercase, trim).
+ * Compare two strings lexically and deterministically (lowercase, trim).
  */
 function compareString(a: string | null | undefined, b: string | null | undefined): number {
   const na = normalizeText(a);
@@ -270,8 +270,8 @@ function compareString(a: string | null | undefined, b: string | null | undefine
 }
 
 /**
- * Bandingkan dua tanggal string (ISO) secara deterministik.
- * Nilai null diletakkan di akhir pada urutan asc.
+ * Compare two date strings (ISO) deterministically.
+ * Null values are placed at the end in asc order.
  */
 function compareDate(a: string | null | undefined, b: string | null | undefined): number {
   const na = a ?? null;
@@ -285,19 +285,19 @@ function compareDate(a: string | null | undefined, b: string | null | undefined)
 }
 
 /**
- * Filter viewMode lalu sortir dalam satu panggilan.
+ * Filter by viewMode then sort in a single call.
  *
  * viewMode:
- * - 'showAlive': hanya anggota dengan deathDate null.
- * - 'showDeceased': hanya anggota dengan deathDate terisi.
- * - 'selectedGeneration': hanya anggota dengan generation sama dengan
- *   options.generation (tanpa options.generation hasilnya kosong).
+ * - 'showAlive': only members with deathDate null.
+ * - 'showDeceased': only members with a deathDate set.
+ * - 'selectedGeneration': only members whose generation equals
+ *   options.generation (without options.generation the result is empty).
  *
- * Sortir deterministik: hasil diurutkan berdasarkan sortBy dengan arah
- * sortDirection, tie-break by id sehingga input sama selalu menghasilkan
- * urutan output sama.
+ * Deterministic sort: the result is ordered by sortBy in sortDirection,
+ * with a tie-break by id so identical input always yields the same
+ * output order.
  *
- * Pure: input tidak dimutasi, output array baru.
+ * Pure: input is not mutated, output is a new array.
  */
 export function filterAndSort(
   members: SearchMember[],
@@ -343,7 +343,7 @@ export function filterAndSort(
     if (result !== 0) {
       return result * directionFactor;
     }
-    // Tie-break deterministik by id.
+    // Deterministic tie-break by id.
     return compareString(a.id, b.id);
   });
 }

@@ -5,16 +5,16 @@ import { serializeAndStore } from './familyStoreAdapter';
 const AUTOSAVE_DEBOUNCE_MS = 1500;
 
 /**
- * v109: langganan autosave offline untuk pohon keluarga.
+ * v109: offline autosave subscription for the family tree.
  *
- * Setiap perubahan state yang lolos guard (tidak sedang loading dan
- * currentFamilyTreeId terisi) dijadwalkan tersimpan ke IndexedDB lewat
- * debounce 1500ms dengan satu timer tunggal; perubahan baru mereset
- * jendela debounce. Nama pohon diambil dari dashboardStore berdasarkan
+ * Every state change that passes the guard (not currently loading and
+ * currentFamilyTreeId filled) is scheduled for saving to IndexedDB through a
+ * 1500ms debounce with a single timer; a new change resets the debounce
+ * window. The tree name is taken from dashboardStore based on
  * treeId.
  *
- * Mengembalikan fungsi unsubscribe yang membersihkan timer pending dan
- * melepas listener.
+ * Returns an unsubscribe function that clears the pending timer and
+ * detaches the listener.
  */
 export function subscribeAutoSave(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;

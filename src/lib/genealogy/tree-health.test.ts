@@ -1,8 +1,8 @@
 /**
- * Dedikasi testfile GOAL v292 fase i. Pola family-graph.test.ts.
- * Jangkar kasus 13: Wikipedia EN Pedigree collapse (addendum 1):
- * anak dua sepupu pertama maksimal 6 kakek buyut berbeda dari 8
- * slot generasi 3.
+ * Dedicated testfile GOAL v292 phase i. family-graph.test.ts pattern.
+ * Case 13 anchor: Wikipedia EN Pedigree collapse (addendum 1):
+ * a child of two first cousins has at most 6 distinct great-grandparents of 8
+ * generation-3 slots.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -17,7 +17,7 @@ import {
 } from './family-graph';
 
 describe('computeGenerationDepth', () => {
-  it('t1: node tunggal depth 0 dua arah', () => {
+  it('t1: single node depth 0 both directions', () => {
     const graph = buildFamilyGraph([{ id: 'A' }]);
     expect(computeGenerationDepth(graph, 'A')).toEqual({
       ancestral: 0,
@@ -46,20 +46,20 @@ describe('computeGenerationDepth', () => {
     });
   });
 
-  it('t3: loop A-B-A selesai tanpa hangus via visited set', () => {
+  it('t3: A-B-A loop finishes without hanging via the visited set', () => {
     const indis: IndiInput[] = [
       { id: 'A', fams: ['FL'], famc: [{ fam: 'FL' }] },
       { id: 'B', fams: ['FL'] },
     ];
     const graph = buildFamilyGraph(indis);
     const d = computeGenerationDepth(graph, 'A');
-    // A leluhur dirinya via edge loop (ancestral 1, B); turunnya
-    // kembali ke A yang sudah di visited, jadi descendant 0.
+    // A is its own ancestor via the loop edge (ancestral 1, B); its descent
+    // returns to A which is already visited, so descendant 0.
     expect(d.ancestral).toBe(1);
     expect(d.descendant).toBe(0);
   });
 
-  it('t4: depth struktural menghitung anak adopsi', () => {
+  it('t4: structural depth counts adopted children', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -69,7 +69,7 @@ describe('computeGenerationDepth', () => {
     expect(computeGenerationDepth(graph, 'C').ancestral).toBe(1);
   });
 
-  it('t5: descendant depth anak dari dua pernikahan', () => {
+  it('t5: descendant depth of children from two marriages', () => {
     const indis: IndiInput[] = [
       { id: 'P', fams: ['F1', 'F2'] },
       { id: 'X1', fams: ['F1'] },
@@ -81,7 +81,7 @@ describe('computeGenerationDepth', () => {
     expect(computeGenerationDepth(graph, 'P').descendant).toBe(1);
   });
 
-  it('t6: graph kosong depth 0', () => {
+  it('t6: empty graph depth 0', () => {
     const graph = buildFamilyGraph([]);
     expect(computeGenerationDepth(graph, 'X')).toEqual({
       ancestral: 0,
@@ -89,7 +89,7 @@ describe('computeGenerationDepth', () => {
     });
   });
 
-  it('t7: root nihil aman depth 0', () => {
+  it('t7: null root safe, depth 0', () => {
     const graph = buildFamilyGraph([{ id: 'A' }]);
     expect(computeGenerationDepth(graph, 'NOPE')).toEqual({
       ancestral: 0,
@@ -117,7 +117,7 @@ describe('computePedigreeCompleteness', () => {
     { id: 'C', famc: [{ fam: 'F3' }] },
   ];
 
-  it('t8: tiga generasi lengkap fraction 1 per generasi', () => {
+  it('t8: three complete generations, fraction 1 per generation', () => {
     const graph = buildFamilyGraph(fullThree());
     const rows = computePedigreeCompleteness(graph, 'C', 3);
     expect(rows).toHaveLength(3);
@@ -126,7 +126,7 @@ describe('computePedigreeCompleteness', () => {
     expect(rows[2]).toEqual({ generation: 3, known: 8, total: 8, fraction: 1 });
   });
 
-  it('t9: satu sisi orang tua fraction 0,5 generasi 1', () => {
+  it('t9: one parent side, fraction 0.5 at generation 1', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'C', famc: [{ fam: 'F1' }] },
@@ -136,7 +136,7 @@ describe('computePedigreeCompleteness', () => {
     expect(rows[0]).toEqual({ generation: 1, known: 1, total: 2, fraction: 0.5 });
   });
 
-  it('t10: anak adopsi tidak masuk pedigree darah', () => {
+  it('t10: adopted children do not enter the blood pedigree', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -148,12 +148,12 @@ describe('computePedigreeCompleteness', () => {
     expect(rows[0].fraction).toBe(0);
   });
 
-  it('t11: maxGenerations 0 array kosong', () => {
+  it('t11: maxGenerations 0 yields an empty array', () => {
     const graph = buildFamilyGraph([{ id: 'A' }]);
     expect(computePedigreeCompleteness(graph, 'A', 0)).toEqual([]);
   });
 
-  it('t12: generasi kosong fraction 0 dan invariant known/total', () => {
+  it('t12: empty generations fraction 0 and the known/total invariant', () => {
     const graph = buildFamilyGraph([{ id: 'A' }]);
     const rows = computePedigreeCompleteness(graph, 'A', 3);
     expect(rows[0]).toEqual({ generation: 1, known: 0, total: 2, fraction: 0 });
@@ -166,11 +166,11 @@ describe('computePedigreeCompleteness', () => {
     }
   });
 
-  it('t13: pedigree collapse anak dua sepupu pertama, generasi 3 known 6 dari 8', () => {
-    // UDA dan ADE bersaudara kandung (ortu KK1, KN1). F anak UDA,
-    // M anak ADE, jadi F dan M sepupu pertama. Kakek buyut C:
-    // KK1, KN1 (dipakai dua kali, dihitung sekali), KI1, KI2
-    // (ortu IBU), KM1, KM2 (ortu MTA) = 6 unik dari 8 slot.
+  it('t13: pedigree collapse, child of two first cousins, generation 3 known 6 of 8', () => {
+    // UDA and ADE are full siblings (parents KK1, KN1). F is UDA's child,
+    // M is ADE's child, so F and M are first cousins. C's great-grandparents:
+    // KK1, KN1 (used twice, counted once), KI1, KI2
+    // (IBU's parents), KM1, KM2 (MTA's parents) = 6 unique of 8 slots.
     const indis: IndiInput[] = [
       { id: 'KK1', fams: ['FS'] },
       { id: 'KN1', fams: ['FS'] },
@@ -195,8 +195,8 @@ describe('computePedigreeCompleteness', () => {
     expect(rows[2].fraction).toBe(0.75);
   });
 
-  it('t14: tanpa collapse struktur sama fraction 1 di generasi 3', () => {
-    // Kontrol t13: ganti ADE dengan orang tua sendiri, kembali 8.
+  it('t14: without collapse the same structure gives fraction 1 at generation 3', () => {
+    // Control for t13: replace ADE with their own parents, back to 8.
     const indis: IndiInput[] = [
       { id: 'KK1', fams: ['FS'] },
       { id: 'KN1', fams: ['FS'] },

@@ -1,13 +1,13 @@
 /**
- * Test death causes by sex (v334 fase i): 18 kasus kontrak,
- * mirror pola v332 v333. Semua deterministik, tanpa I/O.
+ * Test death causes by sex (v334 phase i): 18 contract cases,
+ * mirroring the v332 v333 pattern. All deterministic, no I/O.
  */
 import { describe, expect, it } from 'vitest'
 
 import { deathCausesBySex } from './death-causes-by-sex'
 
 describe('deathCausesBySex', () => {
-  it('input kosong: tiga seri kosong, counter nol', () => {
+  it('empty input: three empty series, zero counters', () => {
     expect(deathCausesBySex([], 5)).toEqual({
       series: {
         F: { items: [], totalValid: 0 },
@@ -20,7 +20,7 @@ describe('deathCausesBySex', () => {
     })
   })
 
-  it('hitungan dasar per sex', () => {
+  it('basic counts per sex', () => {
     const result = deathCausesBySex(
       [
         { cause: 'flu', sex: 'F' },
@@ -62,14 +62,14 @@ describe('deathCausesBySex', () => {
     expect(result.series.F.items[0].count).toBe(3)
   })
 
-  it('sex lowercase naik ke uppercase seri F', () => {
+  it('lowercase sex raised to uppercase enters series F', () => {
     const result = deathCausesBySex([{ cause: 'flu', sex: 'f' }], 5)
     expect(result.series.F.totalValid).toBe(1)
     expect(result.series.F.items).toEqual([{ cause: 'flu', count: 1 }])
     expect(result.series.U.totalValid).toBe(0)
   })
 
-  it('sex kosong atau whitespace masuk seri U', () => {
+  it('empty or whitespace sex goes to series U', () => {
     const result = deathCausesBySex(
       [
         { cause: 'flu', sex: '' },
@@ -84,7 +84,7 @@ describe('deathCausesBySex', () => {
     expect(result.excludedEmpty).toBe(0)
   })
 
-  it('cause kosong atau whitespace masuk excludedEmpty, seri tetap kosong', () => {
+  it('empty or whitespace cause goes to excludedEmpty, series stay empty', () => {
     const result = deathCausesBySex(
       [
         { cause: '', sex: 'F' },
@@ -100,14 +100,14 @@ describe('deathCausesBySex', () => {
     expect(result.distinctCount).toBe(0)
   })
 
-  it('cause dan sex kosong sekaligus dihitung sekali di excludedEmpty', () => {
+  it('empty cause and empty sex together counted once in excludedEmpty', () => {
     const result = deathCausesBySex([{ cause: '', sex: '' }], 5)
     expect(result.excludedEmpty).toBe(1)
     expect(result.totalValid).toBe(0)
     expect(result.distinctCount).toBe(0)
   })
 
-  it('tie-break alphabetical asc locale-independent per seri', () => {
+  it('tie-break alphabetical asc locale-independent per series', () => {
     const result = deathCausesBySex(
       [
         { cause: 'bronkitis', sex: 'F' },
@@ -119,7 +119,7 @@ describe('deathCausesBySex', () => {
     expect(result.series.F.items.map((row) => row.cause)).toEqual(['anemia', 'asma', 'bronkitis'])
   })
 
-  it('urutan count desc per seri', () => {
+  it('count desc order per series', () => {
     const result = deathCausesBySex(
       [
         { cause: 'z', sex: 'M' },
@@ -135,7 +135,7 @@ describe('deathCausesBySex', () => {
     expect(result.series.M.items.map((row) => row.count)).toEqual([3, 2, 1])
   })
 
-  it('limit memotong tiap seri independen dengan limit sama', () => {
+  it('limit truncates each series independently with the same limit', () => {
     const result = deathCausesBySex(
       [
         { cause: 'a1', sex: 'F' },
@@ -158,35 +158,35 @@ describe('deathCausesBySex', () => {
     expect(() => deathCausesBySex([], 0)).toThrow(/death-causes-by-sex/)
   })
 
-  it('limit bukan integer throw', () => {
+  it('a non-integer limit throws', () => {
     expect(() => deathCausesBySex([], 1.5)).toThrow(/death-causes-by-sex/)
     expect(() => deathCausesBySex([], Number.NaN)).toThrow(/death-causes-by-sex/)
   })
 
-  it('input bukan array throw', () => {
-    expect(() => deathCausesBySex('bukan array', 1)).toThrow(/death-causes-by-sex: payload bukan array/)
-    expect(() => deathCausesBySex(null, 1)).toThrow(/death-causes-by-sex: payload bukan array/)
+  it('non-array input throws', () => {
+    expect(() => deathCausesBySex('bukan array', 1)).toThrow(/death-causes-by-sex: payload is not an array/)
+    expect(() => deathCausesBySex(null, 1)).toThrow(/death-causes-by-sex: payload is not an array/)
   })
 
-  it('elemen bukan objek throw ber-index', () => {
+  it('a non-object element throws with index', () => {
     expect(() => deathCausesBySex([{ cause: 'flu', sex: 'F' }, 42], 1)).toThrow(
       /death-causes-by-sex item\[1\]/,
     )
   })
 
-  it('cause hilang throw ber-index', () => {
+  it('a missing cause throws with index', () => {
     expect(() => deathCausesBySex([{ sex: 'F' }], 1)).toThrow(/item\[0\]\.cause/)
   })
 
-  it('sex hilang throw ber-index', () => {
+  it('a missing sex throws with index', () => {
     expect(() => deathCausesBySex([{ cause: 'flu' }], 1)).toThrow(/item\[0\]\.sex/)
   })
 
-  it('sex bukan string throw ber-index', () => {
+  it('a non-string sex throws with index', () => {
     expect(() => deathCausesBySex([{ cause: 'flu', sex: 3 }], 1)).toThrow(/item\[0\]\.sex/)
   })
 
-  it('distinctCount dihitung lintas seri cause normalized unik', () => {
+  it('distinctCount computed across series on unique normalized causes', () => {
     const result = deathCausesBySex(
       [
         { cause: 'Flu', sex: 'F' },

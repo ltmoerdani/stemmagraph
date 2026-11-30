@@ -11,24 +11,24 @@ function pair(husbandSurname: string | null, wifeSurname: string | null): Surnam
 }
 
 /**
- * `expect(result).not.toBeNull()` tidak menyempitkan tipe di mata TS,
- * jadi helper ini menegakkan invarian non-null yang sama sekaligus
- * mengembalikan hasil yang sudah tersempitkan untuk akses field.
+ * `expect(result).not.toBeNull()` does not narrow the type in the eyes of TS,
+ * so this helper enforces the same non-null invariant and at the same time
+ * returns the already narrowed result for field access.
  */
 function nonNull(result: SurnameMarriageMatrixResult | null): SurnameMarriageMatrixResult {
   expect(result).not.toBeNull()
   if (result === null) {
-    throw new Error('computeSurnameMarriageMatrix mengembalikan null tak terduga')
+    throw new Error('computeSurnameMarriageMatrix returned null unexpectedly')
   }
   return result
 }
 
 describe('computeSurnameMarriageMatrix', () => {
-  it('kasus 1: array kosong mengembalikan null', () => {
+  it('case 1: empty array returns null', () => {
     expect(computeSurnameMarriageMatrix([])).toBeNull()
   })
 
-  it('kasus 2: satu pasangan beda surname, 2 node, matriks 2x2 simetris count 1', () => {
+  it('case 2: one couple with different surnames, 2 nodes, 2x2 symmetric matrix with count 1', () => {
     const result = nonNull(computeSurnameMarriageMatrix([pair('Anshari', 'Bakri')]))
     expect(result).not.toBeNull()
     expect(result.nodes).toEqual(['Anshari', 'Bakri'])
@@ -40,7 +40,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(result.skippedMissing).toBe(0)
   })
 
-  it('kasus 3: pasangan surname sama masuk satu node dengan diagonal bertambah', () => {
+  it('case 3: a couple with the same surname enters one node with a larger diagonal', () => {
     const result = nonNull(computeSurnameMarriageMatrix([
       pair('Anshari', 'Anshari'),
       pair('Anshari', 'Bakri'),
@@ -53,7 +53,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(result.totalPairs).toBe(2)
   })
 
-  it('kasus 4: varian kapital Anshari vs anshari jadi satu node, label kemunculan pertama menang', () => {
+  it('case 4: capitalisation variants Anshari vs anshari become one node, the first occurrence label wins', () => {
     const result = nonNull(computeSurnameMarriageMatrix([
       pair('Anshari', 'Bakri'),
       pair('anshari', 'Cakranegara'),
@@ -66,7 +66,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(result.totalPairs).toBe(2)
   })
 
-  it('kasus 5: whitespace di kedua sisi di-trim sebelum agregasi', () => {
+  it('case 5: whitespace on both sides trimmed before aggregation', () => {
     const result = nonNull(computeSurnameMarriageMatrix([
       pair('  Anshari  ', 'Bakri'),
       pair('Anshari', '   Bakri\t'),
@@ -80,7 +80,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(result.skippedMissing).toBe(0)
   })
 
-  it('kasus 6: null, empty, dan whitespace-only masuk skippedMissing', () => {
+  it('case 6: null, empty, and whitespace-only go to skippedMissing', () => {
     const result = nonNull(computeSurnameMarriageMatrix([
       pair(null, 'Bakri'),
       pair('Anshari', ''),
@@ -92,7 +92,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(result.nodes).toEqual(['Anshari', 'Bakri'])
   })
 
-  it('kasus 7: topN memotong node terlemah keluar matriks', () => {
+  it('case 7: topN truncates the weakest nodes out of the matrix', () => {
     const result = nonNull(computeSurnameMarriageMatrix(
       [
         pair('Aa', 'Bb'),
@@ -103,18 +103,18 @@ describe('computeSurnameMarriageMatrix', () => {
       { topN: 2 },
     ))
     expect(result.nodes).toHaveLength(2)
-    // Bb, Cc, Dd masing-masing terlibat 2 keterlibatan; tie alfabetis
-    // mengangkat Bb dan Cc, Aa dan Ee (1 keterlibatan) terpotong
+    // Bb, Cc, Dd each have 2 involvements; an alphabetical tie
+    // lifts Bb and Cc, Aa and Ee (1 involvement) truncated
     expect(result.nodes).toEqual(['Bb', 'Cc'])
     expect(result.matrix).toEqual([
       [0, 1],
       [1, 0],
     ])
-    // totalPairs tetap menghitung seluruh pasangan valid meski node terpotong
+    // totalPairs still counts every valid pair even when nodes are truncated
     expect(result.totalPairs).toBe(4)
   })
 
-  it('kasus 8: tie count diurutkan alfabetis key ASC', () => {
+  it('case 8: count ties sorted alphabetically by key ASC', () => {
     const result = nonNull(computeSurnameMarriageMatrix([
       pair('Zainal', 'Bakri'),
       pair('Anshari', 'Cakranegara'),
@@ -122,7 +122,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(result.nodes).toEqual(['Anshari', 'Bakri', 'Cakranegara', 'Zainal'])
   })
 
-  it('kasus 9: simetri [i][j] sama [j][i] pada beberapa sel', () => {
+  it('case 9: symmetry [i][j] equals [j][i] on several cells', () => {
     const result = nonNull(computeSurnameMarriageMatrix([
       pair('Anshari', 'Bakri'),
       pair('Bakri', 'Cakranegara'),
@@ -141,7 +141,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(matrix[1][2]).toBe(1)
   })
 
-  it('kasus 10: pairs terurut count DESC lalu key ASC', () => {
+  it('case 10: pairs sorted by count DESC then key ASC', () => {
     const result = nonNull(computeSurnameMarriageMatrix([
       pair('Anshari', 'Bakri'),
       pair('Anshari', 'Bakri'),
@@ -158,7 +158,7 @@ describe('computeSurnameMarriageMatrix', () => {
     ])
   })
 
-  it('kasus 11: totalPairs dan skippedMissing akurat pada campuran', () => {
+  it('case 11: totalPairs and skippedMissing accurate on a mix', () => {
     const result = nonNull(computeSurnameMarriageMatrix([
       pair('Anshari', 'Bakri'),
       pair(null, null),
@@ -170,7 +170,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(result.skippedMissing).toBe(2)
   })
 
-  it('kasus 12: determinisme, urutan input diacak menghasilkan output identik', () => {
+  it('case 12: determinism, shuffled input order yields identical output', () => {
     const base = [
       pair('Anshari', 'Bakri'),
       pair('Bakri', 'Cakranegara'),
@@ -190,7 +190,7 @@ describe('computeSurnameMarriageMatrix', () => {
     expect(first).toEqual(second)
   })
 
-  it('kasus tambahan: default topN 8 mengikuti jangkar, node ke-9 terpotong', () => {
+  it('extra case: the default topN 8 follows the anchor, the 9th node truncated', () => {
     const many: SurnamePair[] = [
       pair('Anshari', 'Bakri'),
       pair('Anshari', 'Cakranegara'),

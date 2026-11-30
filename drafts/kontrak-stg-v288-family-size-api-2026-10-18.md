@@ -1,32 +1,32 @@
-# KONTRAK KUKUH v288-STG-FAMILY-SIZE-API (fase ii)
+# LOCKED CONTRACT v288-STG-FAMILY-SIZE-API (phase ii)
 
-PM Ardi, 18 Okt 2026, em dash 0. Item: endpoint GET /api/v1/trees/:treeId/stats/family-size mengkonsumsi modul pure computeFamilySizeStats (v287 fase i, merged c9ceb59).
+PM Ardi, 18 Oct 2026, em dash 0. Item: endpoint GET /api/v1/trees/:treeId/stats/family-size consumes the pure module computeFamilySizeStats (v287 phase i, merged c9ceb59).
 
-## Putusan basis PM (dari evidence Sena wake ini)
+## PM basis decision (from the Sena evidence of this wake)
 
-Basis POINTER CHIL, bukan f_numchil: keluarga unit dibangun dari FamilyRelationship data nyata (type spouse/parent/child, pola query route generations v284), BUKAN dari FamilyLink (nihil konsumen DB terverifikasi) dan BUKAN kolom skema baru.
-Algoritma pembentukan keluarga di route (inline, pola v284):
-1. childToParents: dari rel type parent (memberId ortu, relatedId anak) dan child (kebalikannya), map anak ke set ortu ternormalisasi sorted.
-2. Family key A: tiap set ortu unik = satu keluarga, childIds = anak yang berbagi set.
-3. Family key B: tiap pasangan spouse (sorted pair) yang TIDAK muncul sebagai key A (subset sama) = keluarga tanpa anak, childIds kosong.
-4. Keluarga unit dikirim ke computeFamilySizeStats.
+Basis: POINTER CHIL, NOT f_numchil: family units are built from real FamilyRelationship data (type spouse/parent/child, the query pattern of the generations route v284), NOT from FamilyLink (NONE verified DB consumer) and NOT from a new schema column.
+Family formation algorithm inside the route (inline, v284 pattern):
+1. childToParents: from rel type parent (memberId = parent, relatedId = child) and child (the reverse), map each child to a normalized sorted set of parents.
+2. Family key A: each unique parent set = one family, childIds = the children sharing that set.
+3. Family key B: each spouse pair (sorted pair) that does NOT appear as an A key (same subset) = a family without children, childIds empty.
+4. The family units are passed to computeFamilySizeStats.
 
-## Scope TEPAT 2 berkas
+## Scope EXACTLY 2 files
 
-1. server/index.ts ADD-ONLY satu route + helper pembentuk keluarga lokal (pola v284 generations, tanpa berkas baru server).
-2. src/server/stats/family-size-api.test.ts BARU min 10 kasus, harness pola living-stats-api (mock prisma vi.hoisted + express port ephemeral + fetch native).
+1. server/index.ts, ADD-ONLY one route + a local family-formation helper (v284 generations pattern, no new server file).
+2. src/server/stats/family-size-api.test.ts NEW, min 10 cases, harness following living-stats-api (prisma mock via vi.hoisted + express on an ephemeral port + native fetch).
 
-## Respons dan header
+## Response and headers
 
-- 200 payload agregat: { average, median, max, distribution, familyCount, excludedCount }. Null modul (nihil keluarga) direpresentasikan familyCount 0, average dan median null, max 0, distribution semua 0 (keputusan PM).
-- Cache-Control private no-cache + ETag STRONG hash body, 304 mengulang keduanya (addendum RFC 9111, pola v281 v284).
+- 200 aggregate payload: { average, median, max, distribution, familyCount, excludedCount }. A module null (NO families) is represented as familyCount 0, average and median null, max 0, distribution all 0 (PM decision).
+- Cache-Control private no-cache + ETag STRONG over the body hash, 304 repeats both (RFC 9111 addendum, v281 v284 pattern).
 - requireAuthStatsLiving (401 challenge Bearer) + guardTreeAction view_tree (403).
-- Tanpa field individu (gap 3, non-PII agregat saja).
+- No individual fields (gap 3, aggregate non-PII only).
 
-## Kasus test wajib (min 10)
+## MANDATORY test cases (min 10)
 
-401 tanpa kredensial; 403 non-anggota; 404 tree nihil; 200 pasangan spouse dengan anak dedupe dua ortu; pasangan tanpa anak masuk bucket zero; ortu tunggal tanpa spouse; anak dua ortu tanpa spouse link; tree tanpa relasi apapun (bentuk null); 304 mengulang ETag dan Cache-Control; keys respons tanpa field individu; keluarga rel rusak type lain diabaikan.
+401 without credentials; 403 non-member; 404 no tree; 200 spouse pair with children, two-parent dedupe; childless pair lands in the zero bucket; single parent without spouse; child with two parents and no spouse link; tree with no relations at all (null shape); 304 repeats the ETag and Cache-Control; response keys without individual fields; families with a broken relation of another type are ignored.
 
 ## Gates
 
-npm run build rc 0 SEBELUM vitest, dedikasi min 10/10, folder genealogy 2049/2049 nihil regresi, tsc rc 0, eslint delta rc 0, em dash 0 di delta, guard pure core 0 hit, scope name-only TEPAT 2 berkas, DILARANG sentuh schema lockfile src UI. DILARANG merge sendiri. QA R1 PM pasca push stabil atau ambang salvase 75 menit.
+npm run build rc 0 BEFORE vitest, dedicated min 10/10, genealogy folder 2049/2049 with no regression, tsc rc 0, eslint delta rc 0, em dash 0 in the delta, pure core guard 0 hits, name-only scope EXACTLY 2 files, touching schema, the lockfile, src or UI is FORBIDDEN. Self-merge is FORBIDDEN. QA R1 by PM once the push is stable, or the 75-minute salvage threshold.

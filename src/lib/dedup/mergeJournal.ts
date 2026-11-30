@@ -1,36 +1,36 @@
 /**
- * Jurnal merge dan rencana un-merge anggota, logika keputusan pure
- * (v391 Un-Merge via Jurnal Merge fase 1).
+ * Merge journal and member un-merge plan, pure decision logic
+ * (v391 Un-Merge via Merge Journal, phase 1).
  *
- * Modul ini TIDAK menyentuh database. Dua fungsi inti:
- * - buildMergeJournal: menyusun snapshot reverse yang ditulis ATOMIK
- *   bersama operasi merge (transaksi yang sama, server/index.ts),
- * - planUnmerge: memverifikasi jurnal terhadap state terkini lalu
- *   menghasilkan daftar operasi balik atau kode guard 422.
+ * This module does NOT touch the database. Two core functions:
+ * - buildMergeJournal: assembles the reverse snapshot written ATOMICALLY
+ *   together with the merge operation (same transaction, server/index.ts),
+ * - planUnmerge: verifies the journal against the current state and then
+ *   produces the list of reverse operations or a 422 guard code.
  *
- * Kontrak GOAL v391: jurnal memuat daftar relasi rewire dengan sisi
- * asal, relasi terhapus dengan data penuh, id genealogyEvent dan
- * lifeEvent yang dipindah, id dan nama primary, timestamp. Un-merge
- * membalikan persis dari jurnal; baris duplikat tidak pernah dihapus
- * (hanya penanda mergedIntoId/mergedAt/mergeJournal yang dibersihkan).
- * Deterministik, tanpa I/O, tanpa dependency.
+ * GOAL v391 contract: the journal carries the rewired-relationship list with
+ * the origin side, deleted relationships with their full data, the ids of
+ * moved genealogyEvent and lifeEvent rows, the primary id and name, and a
+ * timestamp. Un-merge reverses exactly from the journal; the duplicate row is
+ * never deleted (only its mergedIntoId/mergedAt/mergeJournal markers are
+ * cleared). Deterministic, no I/O, no dependencies.
  */
 
-/** Sisi baris relasi yang di-update saat merge (sisi asal rewire). */
+/** Side of the relationship row updated by the merge (the rewire origin side). */
 export type RewireSide = 'memberId' | 'relatedId';
 
-/** Satu entri rewire: snapshot baris relasi PASCA update. */
+/** One rewire entry: snapshot of the relationship row AFTER the update. */
 export interface JournalRewireEntry {
   relationId: string;
-  /** Sisi yang diarahkan dari duplikat ke primary saat merge. */
+  /** Side that was redirected from the duplicate to the primary during the merge. */
   side: RewireSide;
-  /** Nilai ketiga kolom setelah rewire (verifikasi state saat unmerge). */
+  /** Values of the three columns after the rewire (state check during unmerge). */
   memberId: string;
   relatedId: string;
   type: string;
 }
 
-/** Satu relasi terhapus saat merge, data penuh untuk recreate. */
+/** One relationship deleted by the merge, full data for recreation. */
 export interface JournalDeletedEntry {
   id: string;
   treeId: string;
@@ -39,7 +39,7 @@ export interface JournalDeletedEntry {
   type: string;
 }
 
-/** Snapshot reverse merge, disimpan di FamilyMember.mergeJournal (Json). */
+/** Reverse merge snapshot, stored in FamilyMember.mergeJournal (Json). */
 export interface MergeJournal {
   version: 1;
   mergedAt: string;
@@ -51,7 +51,7 @@ export interface MergeJournal {
   movedLifeEventIds: string[];
 }
 
-/** Bentuk baris relasi penuh yang dibutuhkan penyusun jurnal. */
+/** Full relationship row shape required by the journal builder. */
 export interface JournalRelRow {
   id: string;
   treeId: string;
@@ -64,18 +64,18 @@ export interface BuildMergeJournalInput {
   duplicateId: string;
   primary: { id: string; name: string };
   mergedAt: Date;
-  /** Entri rewire: { relasi, sisi asal } pasca update. */
+  /** Rewire entries: { relationship, origin side } after the update. */
   rewire: Array<{ rel: JournalRelRow; side: RewireSide }>;
-  /** Relasi yang dihapus merge, data penuh sebelum dihapus. */
+  /** Relationships deleted by the merge, full data before deletion. */
   deleted: JournalRelRow[];
   movedGenealogyEventIds: string[];
   movedLifeEventIds: string[];
 }
 
 /**
- * Susun snapshot jurnal dari keputusan merge. Dipanggil di route merge
- * SEBELUM transaksi; objek yang dihasilkan ditulis di operasi penandaan
- * merged yang sama sehingga merge dan jurnal atomik.
+ * Assemble the journal snapshot from the merge decision. Called in the merge
+ * route BEFORE the transaction; the resulting object is written inside the
+ * same mark-as-merged operation so the merge and the journal are atomic.
  */
 export function buildMergeJournal(input: BuildMergeJournalInput): MergeJournal {
   return {
@@ -102,7 +102,7 @@ export function buildMergeJournal(input: BuildMergeJournalInput): MergeJournal {
   };
 }
 
-/** Operasi balik hasil planUnmerge; eksekusi transaksional ada di server. */
+/** Reverse operations produced by planUnmerge; transactional execution lives on the server. */
 export type UnmergeOp =
   | { kind: 'rewireBack'; relationId: string; side: RewireSide; duplicateId: string }
   | { kind: 'deleteRecreated'; relationId: string }
@@ -114,23 +114,23 @@ export type UnmergePlan = { ok: true; ops: UnmergeOp[] } | { ok: false; code: 'J
 
 export interface PlanUnmergeInput {
   journal: MergeJournal;
-  /** Id member yang di-unmerge (harus cocok jurnal). */
+  /** Id of the member being un-merged (must match the journal). */
   duplicateId: string;
-  /** Id primary live saat ini (dari mergedIntoId baris duplikat). */
+  /** Current live primary id (from the duplicate row's mergedIntoId). */
   currentPrimaryId: string;
-  /** Semua relasi tree saat ini (id, memberId, relatedId, type). */
+  /** All current tree relationships (id, memberId, relatedId, type). */
   rels: Array<Pick<JournalRelRow, 'id' | 'memberId' | 'relatedId' | 'type'>>;
-  /** Id genealogyEvent yang SAAT INI menempel di primary. */
+  /** Ids of genealogyEvent rows CURRENTLY attached to the primary. */
   currentGenealogyEventIds: string[];
-  /** Id lifeEvent yang SAAT INI menempel di primary. */
+  /** Ids of lifeEvent rows CURRENTLY attached to the primary. */
   currentLifeEventIds: string[];
 }
 
 /**
- * Verifikasi jurnal terhadap state terkini dan susun operasi balik.
- * Guard kasus luar (belum merged, tanpa jurnal, primary merged ke pihak
- * lain) diambil dari baris duplikat/primary di server; plan ini fokus
- * pada mismatch struktural jurnal (422 JOURNAL_MISMATCH).
+ * Verify the journal against the current state and assemble the reverse
+ * operations. Edge-case guards (not merged, no journal, primary merged into
+ * another party) come from the duplicate/primary rows on the server; this plan
+ * focuses on structural journal mismatches (422 JOURNAL_MISMATCH).
  */
 export function planUnmerge(input: PlanUnmergeInput): UnmergePlan {
   const j = input.journal;
@@ -150,8 +150,8 @@ export function planUnmerge(input: PlanUnmergeInput): UnmergePlan {
   const relById = new Map(input.rels.map((r) => [r.id, r]));
   const ops: UnmergeOp[] = [];
 
-  // rewire balik: baris harus ada dengan isi PERSIS snapshot pasca merge,
-  // lalu sisi asal diarahkan kembali ke duplikat.
+  // rewire back: the row must exist with the contents EXACTLY matching the
+  // post-merge snapshot, then the origin side is redirected back to the duplicate.
   for (const entry of j.rewire) {
     const rel = relById.get(entry.relationId);
     if (!rel) return { ok: false, code: 'JOURNAL_MISMATCH' };
@@ -167,13 +167,13 @@ export function planUnmerge(input: PlanUnmergeInput): UnmergePlan {
     ops.push({ kind: 'rewireBack', relationId: entry.relationId, side: entry.side, duplicateId: input.duplicateId });
   }
 
-  // relasi yang dulu dihapus harus TIDAK ada lagi; recreate data penuh.
+  // a previously deleted relationship must NOT exist anymore; recreate its full data.
   for (const d of j.deleted) {
     if (relById.has(d.id)) return { ok: false, code: 'JOURNAL_MISMATCH' };
     ops.push({ kind: 'deleteRecreated', relationId: d.id });
   }
 
-  // events yang dipindah harus masih menempel di primary.
+  // moved events must still be attached to the primary.
   const geneSet = new Set(input.currentGenealogyEventIds);
   for (const id of j.movedGenealogyEventIds) {
     if (!geneSet.has(id)) return { ok: false, code: 'JOURNAL_MISMATCH' };

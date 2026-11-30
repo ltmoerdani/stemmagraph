@@ -1,9 +1,9 @@
 /**
- * Dedikasi testfile GOAL v294 fase i. Pola tree-health.test.ts.
- * Jangkar kasus: putusan PM riset 079, komponen dihitung atas graf
- * relasi FAM saja; putusan PM salvase 18 Okt menyempurnakan bacaan
- * relasi: ParentEdge (FAMC) dan UnionNode.spouses (FAMS) keduanya
- * menyambung individu, pasangan tanpa anak satu komponen.
+ * Dedicated testfile GOAL v294 phase i. tree-health.test.ts pattern.
+ * Case anchor: PM research decision 079, components are computed over the FAM
+ * relation graph only; PM salvage decision 18 Oct refines the relation reading:
+ * ParentEdge (FAMC) and UnionNode.spouses (FAMS) both connect individuals,
+ * a childless couple is one component.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ function memberSets(graph: ReturnType<typeof buildFamilyGraph>): string[][] {
 }
 
 describe('computeConnectedComponents', () => {
-  it('t1: personIds kosong, semua hasil nol', () => {
+  it('t1: empty personIds, all results zero', () => {
     const graph = buildFamilyGraph([]);
     expect(computeConnectedComponents(graph)).toEqual({
       components: [],
@@ -31,7 +31,7 @@ describe('computeConnectedComponents', () => {
     });
   });
 
-  it('t2: satu orang tanpa edge, satu komponen size 1 fraksi 1', () => {
+  it('t2: one person without edges, one component size 1 fraction 1', () => {
     const graph = buildFamilyGraph([{ id: 'A' }]);
     const result = computeConnectedComponents(graph);
     expect(result.componentCount).toBe(1);
@@ -40,7 +40,7 @@ describe('computeConnectedComponents', () => {
     expect(result.largestFraction).toBe(1);
   });
 
-  it('t3: keluarga inti 2 ortu 1 anak, satu komponen size 3', () => {
+  it('t3: nuclear family 2 parents 1 child, one component size 3', () => {
     const indis: IndiInput[] = [
       { id: 'GF', fams: ['F1'] },
       { id: 'GM', fams: ['F1'] },
@@ -53,7 +53,7 @@ describe('computeConnectedComponents', () => {
     expect(memberSets(graph)).toEqual([['C', 'GF', 'GM']]);
   });
 
-  it('t4: dua keluarga lepas, dua komponen urut size desc', () => {
+  it('t4: two separate families, two components in size desc order', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -72,7 +72,7 @@ describe('computeConnectedComponents', () => {
     ]);
   });
 
-  it('t5: remarriage, anak dari dua FAM ortu sama menyatu', () => {
+  it('t5: remarriage, children from two FAM with the same parents merge', () => {
     const indis: IndiInput[] = [
       { id: 'A', fams: ['F1', 'F2'] },
       { id: 'B', fams: ['F1', 'F2'] },
@@ -86,7 +86,7 @@ describe('computeConnectedComponents', () => {
     expect(memberSets(graph)).toEqual([['A', 'B', 'C', 'D']]);
   });
 
-  it('t6: menantu sepupu, DAG leluhur duplikat tetap satu komponen', () => {
+  it('t6: cousin-in-law, duplicate-ancestor DAG stays one component', () => {
     const indis: IndiInput[] = [
       { id: 'GP1', fams: ['F1'] },
       { id: 'GP2', fams: ['F1'] },
@@ -103,9 +103,9 @@ describe('computeConnectedComponents', () => {
     expect(result.largestFraction).toBe(1);
   });
 
-  it('t7: tie size sama, urut anggota pertama asc', () => {
-    // Tiga keluarga inti size 3 semua; deklarasi keluarga C lebih
-    // dulu, tie-break memaksa urutan A, B, C.
+  it('t7: equal size tie, first member asc order', () => {
+    // Three nuclear families all of size 3; family C is declared
+    // first, the tie-break forces the order A, B, C.
     const indis: IndiInput[] = [
       { id: 'Cf', fams: ['FC'] },
       { id: 'Cm', fams: ['FC'] },
@@ -128,7 +128,7 @@ describe('computeConnectedComponents', () => {
     ]);
   });
 
-  it('t8: anak angkat PEDI adopted tetap sisi sah', () => {
+  it('t8: adopted child PEDI adopted remains a valid edge', () => {
     const indis: IndiInput[] = [
       { id: 'F', fams: ['F1'] },
       { id: 'M', fams: ['F1'] },
@@ -140,7 +140,7 @@ describe('computeConnectedComponents', () => {
     expect(result.largestSize).toBe(3);
   });
 
-  it('t9: person yatim tanpa FAMC, komponen sendirian', () => {
+  it('t9: orphan person without FAMC, a component alone', () => {
     const indis: IndiInput[] = [
       { id: 'A', fams: ['F1'] },
       { id: 'B', fams: ['F1'] },
@@ -150,8 +150,8 @@ describe('computeConnectedComponents', () => {
     const graph = buildFamilyGraph(indis);
     const result = computeConnectedComponents(graph);
     expect(result.componentCount).toBe(2);
-    // Urutan members mengikuti penemuan BFS: dari A menyusul C
-    // (edge FAMC), baru B dicapai lewat C.
+    // Member order follows BFS discovery: from A comes C
+    // (FAMC edge), then B is reached through C.
     expect(result.components).toEqual([
       { members: ['A', 'C', 'B'], size: 3 },
       { members: ['Z'], size: 1 },
@@ -159,7 +159,7 @@ describe('computeConnectedComponents', () => {
     expect(result.largestFraction).toBe(0.75);
   });
 
-  it('t10: fraksi eksak 3 dari 5', () => {
+  it('t10: exact fraction 3 of 5', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -173,7 +173,7 @@ describe('computeConnectedComponents', () => {
     expect(result.largestFraction).toBe(0.6);
   });
 
-  it('t11: rantai 3 generasi, depth tak pengaruhi size', () => {
+  it('t11: 3-generation chain, depth does not affect size', () => {
     const indis: IndiInput[] = [
       { id: 'G', fams: ['F1'] },
       { id: 'P', famc: [{ fam: 'F1' }], fams: ['F2'] },
@@ -186,7 +186,7 @@ describe('computeConnectedComponents', () => {
     expect(result.largestSize).toBe(4);
   });
 
-  it('t12: determinisme, input sama output deep-equal dua kali', () => {
+  it('t12: determinism, identical input yields a deep-equal output twice', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -199,11 +199,11 @@ describe('computeConnectedComponents', () => {
     );
   });
 
-  it('t13: pasangan FAMS tanpa FAMC satu komponen (putusan PM)', () => {
-    // Sisi pasangan dibaca dari UnionNode.spouses (putusan PM
-    // salvase 18 Okt): semantik GEDCOM FAM menyatukan HUSB WIFE
-    // CHIL dalam satu record, kontrak v294 menyebut relasi
-    // pasangan, sehingga pasangan tanpa anak tetap satu komponen.
+  it('t13: a couple with FAMS and no FAMC is one component (PM decision)', () => {
+    // The couple side is read from UnionNode.spouses (PM decision
+    // salvage 18 Oct): GEDCOM FAM semantics unite HUSB WIFE
+    // CHIL in one record, and contract v294 names the
+    // partner relation, so a childless couple is still one component.
     const indis: IndiInput[] = [
       { id: 'H', fams: ['F1'] },
       { id: 'W', fams: ['F1'] },
@@ -216,7 +216,7 @@ describe('computeConnectedComponents', () => {
     expect(result.largestFraction).toBe(1);
   });
 
-  it('t14: invarian, tanpa dobel, size integer positif, jumlah sama total', () => {
+  it('t14: invariants, no duplicates, positive integer size, totals match', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -240,7 +240,7 @@ describe('computeConnectedComponents', () => {
     }
   });
 
-  it('t15: urutan input tidak mengubah partisi, count, dan fraksi', () => {
+  it('t15: input order does not change the partition, count, or fraction', () => {
     const a: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },

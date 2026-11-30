@@ -1,20 +1,21 @@
-// Modul pure ASSO/ROLE GEDCOM 7 (v405 fase 1): enum role asosiasi dan
-// bentuk data asosiasi antar individu hasil capture import.
+// Pure ASSO/ROLE GEDCOM 7 module (v405 phase 1): the association role enum
+// and the association data shape between individuals captured on import.
 //
-// Spec GEDCOM 7.0.18 (halaman term resmi gedcom.io, diverifikasi 26 Okt
+// GEDCOM 7.0.18 spec (official term pages on gedcom.io, verified 26 Oct
 // 2026, evidence notes/956):
-//   - ASSO {0:M} di bawah record INDI, payload pointer ke record-INDI
-//     atau voidPtr @VOID@ dengan syarat PHRASE menjelaskan.
-//   - ROLE {1:1} WAJIB di bawah ASSO: asosiasi tanpa ROLE adalah berkas
-//     tidak valid. Enum 15 nilai: CHIL, CLERGY, FATH, FRIEND, GODP, HUSB,
-//     MOTH, MULTIPLE, NGHBR, OFFICIATOR, PARENT, SPOU, WIFE, WITN, OTHER.
-//   - PHRASE {0:1} di bawah ROLE (OTHER sebaiknya punya PHRASE).
+//   - ASSO {0:M} under an INDI record, payload is a pointer to a record-INDI
+//     or the voidPtr @VOID@ provided a PHRASE explains it.
+//   - ROLE {1:1} is REQUIRED under ASSO: an association without ROLE is an
+//     invalid file. Enum of 15 values: CHIL, CLERGY, FATH, FRIEND, GODP,
+//     HUSB, MOTH, MULTIPLE, NGHBR, OFFICIATOR, PARENT, SPOU, WIFE, WITN,
+//     OTHER.
+//   - PHRASE {0:1} under ROLE (OTHER should carry a PHRASE).
 //
-// Kontrak modul (gaya relationship-enum.ts): murni fungsi, tanpa fs/
-// network/db, tanpa efek samping, tanpa dependency. Enum case-sensitive
-// dan tidak dinormalisasi. Tidak pernah melempar error.
+// Module contract (in the style of relationship-enum.ts): pure functions,
+// no fs/network/db, no side effects, no dependencies. The enum is
+// case-sensitive and never normalized. Never throws an error.
 
-/** Nilai valid ROLE di bawah ASSO menurut spec GEDCOM 7.0.18 enumset-ROLE. */
+/** Valid ROLE values under ASSO per the GEDCOM 7.0.18 spec enumset-ROLE. */
 export const ASSO_ROLE_VALUES = [
   'CHIL',
   'CLERGY',
@@ -35,7 +36,7 @@ export const ASSO_ROLE_VALUES = [
 
 export type AssoRole = (typeof ASSO_ROLE_VALUES)[number]
 
-/** Hasil resolusi enum ROLE, pola EnumResolution di relationship-enum.ts. */
+/** ROLE enum resolution result, following the EnumResolution pattern in relationship-enum.ts. */
 export type AssoRoleResolution = {
   value: AssoRole | null
   phrase: string | null
@@ -44,8 +45,9 @@ export type AssoRoleResolution = {
 }
 
 /**
- * Resolusi enum ROLE case-sensitive tanpa normalisasi: nilai dikenal
- * menghasilkan value terisi, selain itu value null dengan raw utuh.
+ * Case-sensitive ROLE enum resolution without normalization: a known value
+ * yields a filled value, anything else yields null with the raw payload
+ * kept intact.
  */
 export function resolveAssoRole(raw: string): AssoRoleResolution {
   const known = (ASSO_ROLE_VALUES as readonly string[]).includes(raw)
@@ -55,14 +57,14 @@ export function resolveAssoRole(raw: string): AssoRoleResolution {
   return { value: null, phrase: raw, raw, known: false }
 }
 
-/** Satu asosiasi ASSO level record INDI hasil capture import (verbatim). */
+/** One record-level ASSO association on an INDI captured from import (verbatim). */
 export interface ParsedAssociation {
-  /** Pointer target tanpa tanda @, atau null bila @VOID@ (tanpa record target). */
+  /** Target pointer without the @ signs, or null for @VOID@ (no target record). */
   xref: string | null
-  /** Payload ROLE verbatim apa adanya (mis. 'WITN', atau nilai non-enum). */
+  /** ROLE payload exactly as-is (e.g. 'WITN', or a non-enum value). */
   role: string
-  /** Hasil resolveAssoRole atas role: known bila termasuk 15 nilai enum. */
+  /** resolveAssoRole result for role: known when it is one of the 15 enum values. */
   roleResolved: AssoRoleResolution
-  /** Payload PHRASE di bawah ROLE, atau undefined bila tidak ada. */
+  /** PHRASE payload under ROLE, or undefined when absent. */
   phrase?: string
 }
