@@ -1,36 +1,36 @@
-# Catatan Kinerja Canvas S-04
+# S-04 Canvas Performance Notes
 
-Tanggal: 2026-10-22
+Date: 2026-10-22
 Branch: improve/s04-kinerja
 
-## Latar
+## Background
 
-Laporan A/B v177-ii (`docs/perf/canvas-ab-report.md`) menunjukkan culling
-`onlyRenderVisibleElements` tidak menaikkan FPS secara berarti (241 node:
-~35-40 FPS di kedua mode; 5000 node: hasil on-off saling menyusul).
-Kesimpulannya bottleneck bukan pada culling viewport.
+The v177-ii A/B report (`docs/perf/canvas-ab-report.md`) shows that `onlyRenderVisibleElements` culling
+does not meaningfully raise FPS (241 nodes: ~35-40 FPS in both modes; 5000 nodes:
+the on-off results chase each other).
+The conclusion is that the bottleneck is not viewport culling.
 
-## Temuan
+## Findings
 
-`FamilyMemberNode` sudah `React.memo` sejak S-09 dengan stable hydration
-cache untuk nodes/edges (konstruksi memo per lingkup generasi). Ketiga
-komponen edge (`MarriageEdge`, `ParentChildEdge`, `SiblingEdge`) belum
-dibungkus `memo`, sehingga setiap re-render canvas (drag, zoom, selection)
-menggambar ulang seluruh SVG path edge padahal koordinatnya tidak berubah.
+`FamilyMemberNode` has been `React.memo` since S-09 with a stable hydration
+cache for nodes/edges (memo construction per generation scope). The three edge
+components (`MarriageEdge`, `ParentChildEdge`, `SiblingEdge`) are not yet
+wrapped in `memo`, so every canvas re-render (drag, zoom, selection)
+redraws all the edge SVG paths even though their coordinates do not change.
 
-## Perubahan
+## Changes
 
-1. Ketiga komponen edge dibungkus `React.memo` + `displayName` (pola sama
-   dengan `FamilyMemberNode`).
-2. Test kontrak `src/components/FamilyTree/edges/edges.memo.test.tsx`:
-   ketiga edge harus memo, punya displayName, dan render path tanpa crash.
-3. `eslint.config.js`: arsip/scratch non-produksi (`.qa-archive`,
-   `.probe-wake`, `.tmp-*`, `tmp*`, `*.log`) masuk ignores sehingga hasil
-   lint hanya mencerminkan kode sumber nyata.
+1. The three edge components are wrapped in `React.memo` + `displayName` (the same pattern
+   as `FamilyMemberNode`).
+2. Contract test `src/components/FamilyTree/edges/edges.memo.test.tsx`:
+   all three edges must be memoized, have a displayName, and render their path without crashing.
+3. `eslint.config.js`: non-production archives/scratch (`.qa-archive`,
+   `.probe-wake`, `.tmp-*`, `tmp*`, `*.log`) go into ignores so the
+   lint result only reflects real source code.
 
-## Ekspektasi & Ukuran Lanjutan
+## Expectations & Follow-up Metrics
 
-Manfaat memo edge baru terasa saat interaksi lokal (drag satu node, edit
-satu kartu): edge tetap di-skip React reconciliation. Untuk pengukuran
-FPS interaksi drag berikutnya, runner browser v177-ii bisa dipakai ulang
-dengan skenario drag node tunggal dibanding skenario pan/zoom.
+The edge memo benefit is only felt during local interaction (drag one node, edit
+one card): the edges are still skipped by React reconciliation. For the next
+drag interaction FPS measurement, the v177-ii browser runner can be reused
+with a single node drag scenario compared against the pan/zoom scenario.

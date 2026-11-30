@@ -1,12 +1,12 @@
 /**
- * Test dedikasi v282 fase i: computeGenerations (src/lib/stats/generations.ts).
- * Test-only, pure: nihil DB, nihil jaringan, nihil jam nyata.
+ * Dedicated test v282 phase i: computeGenerations (src/lib/stats/generations.ts).
+ * Test-only, pure: no DB, no network, no real clock.
  *
- * 12 kasus kontrak kukuh v282 (18 Okt 2026): kosong; satu founder; rantai
- * linear; dua root terpisah; anak dua orang tua ambil maks; diamond;
- * komponen diskontinu; siklus diputus deterministik tanpa hang; rantai
- * panjang 10; urutan input acak identik; dua jalur ambil maks; campuran
- * valid dan orphan.
+ * 12 firm contract cases v282 (18 Oct 2026): empty; one founder; linear
+ * chain; two separate roots; a child of two parents takes the max; diamond;
+ * discontinuous components; cycles broken deterministically without hanging; chain
+ * length 10; shuffled input order identical; two paths take the max; mixed
+ * valid and orphan.
  */
 import { describe, expect, it } from 'vitest';
 import { computeGenerations, type GenerationEdge } from './generations';
@@ -15,21 +15,21 @@ function edge(childId: string, parentId: string): GenerationEdge {
   return { childId, parentId };
 }
 
-describe('v282 computeGenerations fase i', () => {
-  it('kasus 1: nihil edge menghasilkan objek kosong dan count 0', () => {
+describe('v282 computeGenerations phase i', () => {
+  it('case 1: no edges yields an empty object and count 0', () => {
     expect(computeGenerations([])).toEqual({
       depthByMember: {},
       generationCount: 0,
     });
   });
 
-  it('kasus 2: satu founder depth 1, anaknya depth 2', () => {
+  it('case 2: one founder depth 1, their child depth 2', () => {
     const r = computeGenerations([edge('c1', 'p1')]);
     expect(r.depthByMember).toEqual({ c1: 2, p1: 1 });
     expect(r.generationCount).toBe(2);
   });
 
-  it('kasus 3: rantai linear 4 anggota depth bertingkat', () => {
+  it('case 3: linear chain of 4 members with tiered depth', () => {
     const r = computeGenerations([
       edge('c1', 'p1'),
       edge('c2', 'c1'),
@@ -39,13 +39,13 @@ describe('v282 computeGenerations fase i', () => {
     expect(r.generationCount).toBe(4);
   });
 
-  it('kasus 4: dua root terpisah masing-masing depth 1, count 2', () => {
+  it('case 4: two separate roots each depth 1, count 2', () => {
     const r = computeGenerations([edge('a1', 'r1'), edge('b1', 'r2')]);
     expect(r.depthByMember).toEqual({ a1: 2, b1: 2, r1: 1, r2: 1 });
     expect(r.generationCount).toBe(2);
   });
 
-  it('kasus 5: anak dua orang tua ambil depth maksimum', () => {
+  it('case 5: child of two parents takes the maximum depth', () => {
     const r = computeGenerations([
       edge('c', 'p1'),
       edge('c', 'p2'),
@@ -55,7 +55,7 @@ describe('v282 computeGenerations fase i', () => {
     expect(r.generationCount).toBe(3);
   });
 
-  it('kasus 6: diamond dua jalur bertemu tetap depth 3', () => {
+  it('case 6: diamond where two paths meet stays depth 3', () => {
     const r = computeGenerations([
       edge('p1', 'gp'),
       edge('p2', 'gp'),
@@ -66,7 +66,7 @@ describe('v282 computeGenerations fase i', () => {
     expect(r.generationCount).toBe(3);
   });
 
-  it('kasus 7: komponen diskontinu dihitung independen, count maks global', () => {
+  it('case 7: discontinuous components counted independently, count is the global max', () => {
     const r = computeGenerations([
       edge('a1', 'r1'),
       edge('a2', 'a1'),
@@ -76,16 +76,16 @@ describe('v282 computeGenerations fase i', () => {
     expect(r.generationCount).toBe(3);
   });
 
-  it('kasus 8: siklus dua anggota diputus deterministik tanpa hang', () => {
+  it('case 8: a two member cycle broken deterministically without hanging', () => {
     const r = computeGenerations([edge('c', 'p'), edge('p', 'c')]);
-    // Pemutusan parentId ascending: edge {child p, parent c} gugur karena
-    // parent c terkecil, sisa edge {child c, parent p}: p founder depth 1,
-    // c depth 2. Proses berhingga, nihil infinite loop.
+    // // Break by ascending parentId: edge {child p, parent c} is dropped because
+    // // parent c is the smallest, leaving edge {child c, parent p}: p founder depth 1,
+    // // c depth 2. The process terminates, no infinite loop.
     expect(r.depthByMember).toEqual({ c: 2, p: 1 });
     expect(r.generationCount).toBe(2);
   });
 
-  it('kasus 9: rantai panjang 10 menghasilkan count 10', () => {
+  it('case 9: a chain of length 10 yields count 10', () => {
     const edges: GenerationEdge[] = [];
     for (let i = 2; i <= 10; i += 1) {
       edges.push(edge(`n${i}`, `n${i - 1}`));
@@ -96,7 +96,7 @@ describe('v282 computeGenerations fase i', () => {
     expect(r.depthByMember.n10).toBe(10);
   });
 
-  it('kasus 10: urutan input acak identik hasilnya', () => {
+  it('case 10: shuffled input order yields an identical result', () => {
     const sorted = [
       edge('c', 'p1'),
       edge('c', 'p2'),
@@ -110,7 +110,7 @@ describe('v282 computeGenerations fase i', () => {
     expect(rShuffled.generationCount).toBe(3);
   });
 
-  it('kasus 11: dua jalur beda panjang ambil jalur terpanjang', () => {
+  it('case 11: two paths of different length take the longest', () => {
     const r = computeGenerations([
       edge('x', 'r'),
       edge('c', 'x'),
@@ -121,7 +121,7 @@ describe('v282 computeGenerations fase i', () => {
     expect(r.generationCount).toBe(3);
   });
 
-  it('kasus 12: campuran rantai valid dan pasangan orphan terpisah', () => {
+  it('case 12: a mix of a valid chain and separate orphan pairs', () => {
     const r = computeGenerations([
       edge('p', 'gp'),
       edge('c', 'p'),

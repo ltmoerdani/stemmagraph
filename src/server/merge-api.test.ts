@@ -1,16 +1,16 @@
 /**
- * Test dedikasi route merge anggota v390
+ * Dedicated member merge route tests v390
  * (POST /api/v1/trees/:treeId/members/:memberId/merge).
  *
- * Pola persis src/server/duplicates-api.test.ts (v388): prisma di-mock
- * penuh lewat vi.hoisted, server express asli dilisten di port ephemeral
- * lalu diakses via fetch native.
+ * Mirrors src/server/duplicates-api.test.ts (v388): prisma is fully mocked
+ * via vi.hoisted, the real express server listens on an ephemeral port and
+ * is reached through native fetch.
  *
- * AC kontrak v390: 401 challenge Bearer, 403 FORBIDDEN_TREE tanpa
- * WWW-Authenticate, 404 tree/member, 422 self / merged / cycle /
- * confirmName salah / target absen, 200 merged true, rollback saat
- * transaksi gagal (diperiksa lewat kontrak kode, prisma $transaction
- * dibalas 500 MERGE_ERROR).
+ * v390 contract ACs: 401 Bearer challenge, 403 FORBIDDEN_TREE without
+ * WWW-Authenticate, 404 tree/member, 422 self / merged / cycle / wrong
+ * confirmName / missing target, 200 merged true, and a rollback when the
+ * transaction fails (verified through the code contract: a failing prisma
+ * $transaction answers 500 MERGE_ERROR).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -101,7 +101,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -115,14 +115,14 @@ afterAll(async () => {
 });
 
 describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
-  it('401 tanpa kredensial dengan challenge Bearer', async () => {
+  it('401 without credentials with a Bearer challenge', async () => {
     mockGuardAman();
     const out = await post(PATH, { targetId: 'pri-1', confirmName: 'Andi' });
     expect(out.status).toBe(401);
     expect(out.wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 bukan anggota tree tanpa WWW-Authenticate', async () => {
+  it('403 for a non-member of the tree without WWW-Authenticate', async () => {
     mockGuardAman();
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     const out = await post(PATH, { targetId: 'pri-1', confirmName: 'Andi' }, { Authorization: authHeader('user-1') });
@@ -131,7 +131,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('FORBIDDEN_TREE');
   });
 
-  it('404 tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     mockGuardAman();
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const out = await post(PATH, { targetId: 'pri-1', confirmName: 'Andi' }, { Authorization: authHeader('user-1') });
@@ -139,7 +139,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('NOT_FOUND');
   });
 
-  it('422 tanpa targetId', async () => {
+  it('422 without targetId', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     const out = await post(PATH, { confirmName: 'Andi' }, { Authorization: authHeader('user-1') });
@@ -147,7 +147,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('INVALID_TARGET');
   });
 
-  it('422 tanpa confirmName', async () => {
+  it('422 without confirmName', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     const out = await post(PATH, { targetId: 'pri-1' }, { Authorization: authHeader('user-1') });
@@ -155,7 +155,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('INVALID_CONFIRM_NAME');
   });
 
-  it('422 merge ke diri sendiri', async () => {
+  it('422 when merging into itself', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     const out = await post(PATH, { targetId: 'dup-1', confirmName: 'Andi' }, { Authorization: authHeader('user-1') });
@@ -163,7 +163,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('MERGE_SELF');
   });
 
-  it('404 duplikat tidak ada di tree', async () => {
+  it('404 when the duplicate does not exist in the tree', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     prismaMock.familyMember.findUnique
@@ -174,7 +174,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('NOT_FOUND');
   });
 
-  it('404 primary tidak ada di tree', async () => {
+  it('404 when the primary does not exist in the tree', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     prismaMock.familyMember.findUnique
@@ -185,7 +185,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('NOT_FOUND');
   });
 
-  it('422 confirmName tidak cocok nama primary', async () => {
+  it('422 when confirmName does not match the primary name', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     prismaMock.familyMember.findUnique
@@ -196,7 +196,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('CONFIRM_NAME_MISMATCH');
   });
 
-  it('422 salah satu sudah merged', async () => {
+  it('422 when either side is already merged', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     prismaMock.familyMember.findUnique
@@ -207,7 +207,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('ALREADY_MERGED');
   });
 
-  it('422 merge menciptakan cycle parent-child', async () => {
+  it('422 when the merge would create a parent-child cycle', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     prismaMock.familyMember.findUnique
@@ -221,7 +221,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.body['code']).toBe('MERGE_CYCLE');
   });
 
-  it('200 sukses: transaksi berisi rewire, delete, reassign event, dan penandaan merged', async () => {
+  it('200 success: the transaction holds rewire, delete, event reassignment and the merged flag', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     prismaMock.familyMember.findUnique
@@ -229,12 +229,12 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
       .mockResolvedValueOnce(PRIMARY);
     const rels = [
       { id: 'r-w', memberId: 'dup-1', relatedId: 'w-1', type: 'spouse' }, // rewire
-      { id: 'r-x', memberId: 'w-1', relatedId: 'w-2', type: 'parent' }, // hidup
+      { id: 'r-x', memberId: 'w-1', relatedId: 'w-2', type: 'parent' }, // alive
     ];
-    // v392: fixture TANPA edge internal primary<->duplicate. Edge internal
-    // memicu jalur NEEDS_APPROVAL (RELATION_DELETE, threshold 1) sehingga
-    // kasus ini tidak lagi menguji transaksi 200. Kasus NEEDS_APPROVAL
-    // diperiksa terpisah di merge-approval-api.test.ts.
+    // v392: fixture WITHOUT an internal primary<->duplicate edge. An
+    // internal edge triggers the NEEDS_APPROVAL path (RELATION_DELETE,
+    // threshold 1), so this case no longer exercises the 200 transaction.
+    // NEEDS_APPROVAL is covered separately in merge-approval-api.test.ts.
     prismaMock.familyRelationship.findMany.mockResolvedValue(rels);
     prismaMock.genealogyEvent.findMany.mockResolvedValue([
       { id: 'e-1', memberId: 'dup-1', type: 'BIRT' },
@@ -255,9 +255,9 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     expect(out.status).toBe(200);
     expect(out.body['merged']).toBe(true);
     expect(out.body['primaryId']).toBe('pri-1');
-    // transaksi terpanggil dengan operasi: 1 rewire, 1 genealogy event,
-    // 1 life event, 1 penandaan merged (tanpa delete: fixture bebas edge
-    // internal sejak v392 agar jalur ALLOW).
+    // the transaction is called with these ops: 1 rewire, 1 genealogy event,
+    // 1 life event, 1 merged flag (no delete: the fixture has no internal
+    // edge since v392 so the ALLOW path is taken).
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     const ops = prismaMock.$transaction.mock.calls[0][0] as unknown[];
     expect(ops).toHaveLength(4);
@@ -279,7 +279,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
       data: {
         mergedIntoId: 'pri-1',
         mergedAt: expect.any(Date),
-        // v391 AC2: jurnal merge ditulis atomik dengan penandaan merged.
+        // v391 AC2: the merge journal is written atomically with the merged flag.
         mergeJournal: expect.objectContaining({
           version: 1,
           duplicateId: 'dup-1',
@@ -295,7 +295,7 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     });
   });
 
-  it('rewire sisi relatedId menghasilkan update di sisi related', async () => {
+  it('rewiring on the relatedId side produces an update on the related side', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     prismaMock.familyMember.findUnique
@@ -315,14 +315,14 @@ describe('POST /api/v1/trees/:treeId/members/:memberId/merge (v390)', () => {
     const out = await post(PATH, { targetId: 'pri-1', confirmName: 'Andi' }, { Authorization: authHeader('user-1') });
     expect(out.status).toBe(200);
     const ops = prismaMock.$transaction.mock.calls[0][0] as unknown[];
-    expect(ops).toHaveLength(2); // 1 rewire + 1 penandaan merged
+    expect(ops).toHaveLength(2); // 1 rewire + 1 merged flag
     expect(prismaMock.familyRelationship.update).toHaveBeenCalledWith({
       where: { id: 'r-c' },
       data: { relatedId: 'pri-1' },
     });
   });
 
-  it('500 rollback: $transaction gagal dijawab MERGE_ERROR tanpa merged true', async () => {
+  it('500 rollback: a failed $transaction answers MERGE_ERROR without merged true', async () => {
     mockGuardAman();
     mockAnggotaEditor();
     prismaMock.familyMember.findUnique

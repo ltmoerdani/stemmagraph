@@ -1,36 +1,34 @@
 /**
- * Surname marriage matrix (v313 fase i): modul PURE untuk matriks
- * simetris surname x surname dari daftar perkawinan, pilar statistik
- * pohon VISION-stemmagraph. Jangkar: magicsunday/webtrees-statistics
- * getSurnameMarriageMatrix (baris 156, default topN 8) dengan
- * MarriageMatrixRepository::surnameMarriageMatrix. Rujukan pola,
- * bukan salinan kode. Tanpa import server/, tanpa prisma, tanpa
- * fetch: murni transformasi array pasangan surname menjadi angka.
+ * Surname marriage matrix (v313 phase i): pure module for the symmetric
+ * surname x surname matrix from a marriage list, tree statistics pillar of
+ * VISION-stemmagraph. Anchor: magicsunday/webtrees-statistics
+ * getSurnameMarriageMatrix (line 156, default topN 8) with
+ * MarriageMatrixRepository::surnameMarriageMatrix. Pattern reference, not a
+ * code copy. No server/ imports, no prisma, no fetch: a pure transformation
+ * of a surname pair array into numbers.
  *
- * Kontrak: computeSurnameMarriageMatrix(pairs, options) menerima
- * daftar pasangan { husbandSurname, wifeSurname } bertipe
- * string | null dan menghasilkan:
- *   nodes: topN surname berdasarkan total keterlibatan (sebagai
- *     husband atau wife), count DESC, tie key ASC alfabetis;
- *   matrix: matriks simetris n x n, matrix[i][j] = jumlah pasangan
- *     antara node i dan node j, diagonal termasuk (surname sama);
- *   pairs: daftar pasangan agregat { a, b, count }, count DESC,
- *     tie key ASC;
- *   skippedMissing: pasangan dengan sisi null, empty, atau
- *     whitespace-only, tidak masuk matriks;
- *   totalPairs: seluruh pasangan valid (kedua sisi terisi).
- *   Array input kosong mengembalikan null (pola v267).
+ * Contract: computeSurnameMarriageMatrix(pairs, options) accepts a list of { husbandSurname,
+ * wifeSurname } pairs typed string | null and produces:
+ *   nodes: the topN surnames by total involvement (as husband or wife), count
+ *   DESC, tie key ASC alphabetical;
+ *   matrix: a symmetric n x n matrix, matrix[i][j] = number of pairs between
+ *   node i and node j, the diagonal included (same surname);
+ *   pairs: the list of aggregate pairs { a, b, count }, count DESC, tie key
+ *   ASC;
+ *   skippedMissing: pairs with a side that is null, empty, or whitespace
+ *   only, they do not enter the matrix;
+ *   totalPairs: all valid pairs (both sides filled).
+ *   An empty input array returns null (pattern v267).
  *
- * Normalisasi: trim spasi di kedua sisi. Kunci dedup lowercase;
- * label node memakai bentuk kemunculan pertama (fold varian ejaan
- * pola v311). Pasangan surname sama (case-insensitive) dihitung di
- * sel diagonal dan matriks tetap simetris [i][j] sama [j][i].
- * pairs hanya memuat pasangan antar node terpilih topN, paralel
- * dengan sel matriks (payload chord diagram).
+ * Normalization: trim spaces on both sides. The dedup key is lowercase; the
+ * node label uses the first occurrence form (spelling-variant folding,
+ * pattern v311). A pair with the same surname (case-insensitive) counts in
+ * the diagonal cell and the matrix stays symmetric ([i][j] equals [j][i]).
+ * pairs only holds pairs between the topN selected nodes, parallel to the
+ * matrix cells (chord diagram payload).
  *
- * Deterministik: nihil randomness, nihil jam sistem di jalur data;
- * agregasi berupa penjumlahan sehingga urutan input tidak
- * memengaruhi angka output.
+ * Deterministic: no randomness, no system clock on the data path; aggregation
+ * is summation so input order does not affect the output numbers.
  */
 
 export interface SurnamePair {
@@ -53,11 +51,11 @@ export interface SurnameMarriageMatrixResult {
 }
 
 export interface SurnameMarriageMatrixOptions {
-  /** Jumlah node maksimum yang masuk matriks, default 8 (jangkar). */
+  /** Maximum number of nodes entering the matrix, default 8 (anchor). */
   topN?: number
 }
 
-/** Default topN mengikuti jangkar getSurnameMarriageMatrix(int $topN = 8). */
+/** Default topN follows the anchor getSurnameMarriageMatrix(int $topN = 8). */
 const DEFAULT_TOP_N = 8
 
 interface NodeAcc {

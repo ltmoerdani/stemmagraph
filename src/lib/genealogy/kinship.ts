@@ -4,16 +4,16 @@ export type { GenealogicalEvent } from './event-model'
 export { EVENT_TYPES, isEventType, makeEvent } from './event-model'
 export { makePartnerRelation } from './relationship'
 
-/** Link anak ke orang tua untuk input buildKinshipGraph. */
+/** Child-to-parent link for buildKinshipGraph input. */
 export interface ChildLink {
   childId: string
   parentId: string
   type: RelationshipType
 }
 
-/** Hasil graph: akses relasi lewat fungsi query, bukan struktur mentah. */
+/** Graph result: access relations through query functions, not raw structure. */
 export interface KinshipGraph {
-  /** Pasangan tiap person; satu person boleh punya lebih dari satu pasangan. */
+  /** Partners of each person; one person may have more than one partner. */
   partners: Map<string, string[]>
   parentsOf: (childId: string) => string[]
   childrenOf: (parentId: string) => string[]
@@ -23,12 +23,12 @@ export interface KinshipGraph {
 }
 
 /**
- * Bangun graph kekerabatan murni dari input eksplisit.
+ * Build a pure kinship graph from explicit input.
  *
- * Pure function: tanpa import server/prisma, tanpa state global, tanpa
- * inferensi gender. Urutan hasil mengikuti urutan input yang stabil
- * (insertion order, duplikat link otomatis dihindari), sehingga pemanggilan
- * dua kali dengan input sama menghasilkan output identik.
+ * Pure function: no server/prisma import, no global state, no
+ * gender inference. Result order follows the stable input order
+ * (insertion order, duplicate links automatically avoided), so calling
+ * twice with the same input yields identical output.
  */
 export function buildKinshipGraph(
   persons: Iterable<string>,
@@ -78,7 +78,7 @@ export function buildKinshipGraph(
 
   const siblings = new Map<string, string[]>()
   for (const id of personSet) {
-    // Saudara: berbagi minimal satu orang tua, diri sendiri tidak termasuk.
+    // Siblings: share at least one parent, excluding the person themself.
     const sibs: string[] = []
     for (const p of parents.get(id) ?? []) {
       for (const c of children.get(p) ?? []) {
@@ -90,7 +90,7 @@ export function buildKinshipGraph(
     siblings.set(id, sibs)
   }
 
-  // BFS deterministik dari satu titik, maksimal maxDepth level.
+  // Deterministic BFS from one point, at most maxDepth levels.
   const walk = (
     start: string,
     edges: Map<string, string[]>,

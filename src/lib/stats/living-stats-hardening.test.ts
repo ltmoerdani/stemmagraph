@@ -1,19 +1,19 @@
 /**
- * Test dedikasi v272 fase i: stats living hardening (header cache + challenge auth).
+ * Dedicated test v272 phase i: stats living hardening (cache headers + auth challenge).
  *
- * Harness pola preseden living-stats-api.test.ts: prisma di-mock penuh lewat
- * vi.hoisted, server express asli dilisten di port ephemeral (rentang berbeda
- * dari baseline supaya aman saat keduanya jalan paralel), diakses via fetch
- * native tanpa dependency baru.
+ * Harness pattern precedent living-stats-api.test.ts: prisma fully mocked through
+ * vi.hoisted, the real express server listens on an ephemeral port (a different range
+ * from the baseline so it is safe when both run in parallel), reached via native
+ * fetch with no new dependency.
  *
- * AC kontrak v272: 200 membawa Cache-Control "private, no-cache" persis
- * (tes negatif: tanpa public, tanpa s-maxage, tanpa max-age positif),
- * 200 membawa ETag dan If-None-Match sama dijawab 304 tanpa body (ETag
- * eksplisit dari hash payload karena express 5.2.1 terbukti tidak
- * mengonversi If-None-Match menjadi 304 secara otomatis),
- * 401 membawa WWW-Authenticate: Bearer (RFC 9110) hanya di route ini,
- * body 401 dan 403 tetap pola repo { code, message }, 403 dan 404 tidak
- * berubah vs baseline, route lain tanpa WWW-Authenticate.
+ * v272 contract AC: 200 carries Cache-Control "private, no-cache" exactly
+ * (negative test: no public, no s-maxage, no positive max-age),
+ * 200 carries an ETag and a matching If-None-Match is answered 304 without body (ETag
+ * explicit from the payload hash because express 5.2.1 provably does not
+ * convert If-None-Match into a 304 automatically),
+ * 401 carries WWW-Authenticate: Bearer (RFC 9110) only on this route,
+ * 401 and 403 bodies keep the repo pattern { code, message }, 403 and 404 stay
+ * unchanged vs the baseline, other routes without WWW-Authenticate.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -70,7 +70,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('test server not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -104,7 +104,7 @@ function mockHappyPath(members: unknown = MEMBERS): void {
   prismaMock.familyMember.findMany.mockResolvedValue(members);
 }
 
-describe('v272 stats living hardening: Cache-Control pada 200', () => {
+describe('v272 stats living hardening: Cache-Control on 200', () => {
   it('200 membawa header Cache-Control persis "private, no-cache"', async () => {
     mockHappyPath();
     const out = await call(PATH, { authorization: authHeader('user-1') });
@@ -112,19 +112,19 @@ describe('v272 stats living hardening: Cache-Control pada 200', () => {
     expect(out.headers['cache-control']).toBe('private, no-cache');
   });
 
-  it('negatif: Cache-Control 200 tanpa direktif public', async () => {
+  it('negative: Cache-Control on 200 without a public directive', async () => {
     mockHappyPath();
     const out = await call(PATH, { authorization: authHeader('user-1') });
     expect(out.headers['cache-control']).not.toContain('public');
   });
 
-  it('negatif: Cache-Control 200 tanpa s-maxage', async () => {
+  it('negative: Cache-Control on 200 without s-maxage', async () => {
     mockHappyPath();
     const out = await call(PATH, { authorization: authHeader('user-1') });
     expect(out.headers['cache-control']).not.toContain('s-maxage');
   });
 
-  it('negatif: Cache-Control 200 tanpa max-age bernilai positif', async () => {
+  it('negative: Cache-Control on 200 without a positive max-age', async () => {
     mockHappyPath();
     const out = await call(PATH, { authorization: authHeader('user-1') });
     const cc = out.headers['cache-control'] ?? '';
@@ -132,8 +132,8 @@ describe('v272 stats living hardening: Cache-Control pada 200', () => {
   });
 });
 
-describe('v272 stats living hardening: ETag dan 304', () => {
-  it('200 membawa header ETag (strong atau weak keduanya sah)', async () => {
+describe('v272 stats living hardening: ETag and 304', () => {
+  it('200 carries an ETag header (strong or weak, both valid)', async () => {
     mockHappyPath();
     const out = await call(PATH, { authorization: authHeader('user-1') });
     expect(out.status).toBe(200);
@@ -142,7 +142,7 @@ describe('v272 stats living hardening: ETag dan 304', () => {
     expect(etag!.length).toBeGreaterThan(0);
   });
 
-  it('If-None-Match dengan ETag sama menghasilkan 304 tanpa body', async () => {
+  it('If-None-Match with the same ETag yields 304 without body', async () => {
     mockHappyPath();
     const first = await call(PATH, { authorization: authHeader('user-1') });
     expect(first.status).toBe(200);
@@ -156,21 +156,21 @@ describe('v272 stats living hardening: ETag dan 304', () => {
   });
 });
 
-describe('v272 stats living hardening: WWW-Authenticate pada 401', () => {
-  it('401 tanpa Authorization membawa WWW-Authenticate: Bearer', async () => {
+describe('v272 stats living hardening: WWW-Authenticate on 401', () => {
+  it('401 without Authorization carries WWW-Authenticate: Bearer', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     const out = await call(PATH);
     expect(out.status).toBe(401);
     expect(out.headers['www-authenticate']).toBe('Bearer');
   });
 
-  it('401 dengan token invalid tetap membawa WWW-Authenticate: Bearer', async () => {
+  it('401 with an invalid token still carries WWW-Authenticate: Bearer', async () => {
     const out = await call(PATH, { authorization: 'Bearer bukan-jwt' });
     expect(out.status).toBe(401);
     expect(out.headers['www-authenticate']).toBe('Bearer');
   });
 
-  it('body 401 tetap pola repo { code, message }', async () => {
+  it('401 body keeps the repo pattern { code, message }', async () => {
     const out = await call(PATH);
     expect(out.status).toBe(401);
     const body = parseBody(out);
@@ -180,8 +180,8 @@ describe('v272 stats living hardening: WWW-Authenticate pada 401', () => {
   });
 });
 
-describe('v272 stats living hardening: 403 dan 404 nihil regresi', () => {
-  it('403 tanpa akses tree: code FORBIDDEN_TREE, body pola repo, tanpa WWW-Authenticate', async () => {
+describe('v272 stats living hardening: 403 and 404 with no regression', () => {
+  it('403 without tree access: code FORBIDDEN_TREE, repo pattern body, no WWW-Authenticate', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -193,7 +193,7 @@ describe('v272 stats living hardening: 403 dan 404 nihil regresi', () => {
     expect(out.headers['www-authenticate']).toBeUndefined();
   });
 
-  it('404 tree nihil: code NOT_FOUND, body pola repo, perilaku baseline utuh', async () => {
+  it('404 empty tree: code NOT_FOUND, repo pattern body, baseline behaviour intact', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const out = await call(PATH, { authorization: authHeader('user-1') });
@@ -205,8 +205,8 @@ describe('v272 stats living hardening: 403 dan 404 nihil regresi', () => {
   });
 });
 
-describe('v272 stats living hardening: dampak terbatas satu route', () => {
-  it('401 di route lain tidak membawa WWW-Authenticate (requireAuth global tidak disentuh)', async () => {
+describe('v272 stats living hardening: impact limited to a single route', () => {
+  it('401 on another route carries no WWW-Authenticate (global requireAuth untouched)', async () => {
     const out = await call(OTHER_PATH);
     expect(out.status).toBe(401);
     expect(out.headers['www-authenticate']).toBeUndefined();
@@ -214,7 +214,7 @@ describe('v272 stats living hardening: dampak terbatas satu route', () => {
     expect(body['code']).toBe('UNAUTHORIZED');
   });
 
-  it('200 route stats/living tetap membawa payload agregat yang benar', async () => {
+  it('200 on the stats/living route still carries the correct aggregate payload', async () => {
     mockHappyPath();
     const out = await call(PATH, { authorization: authHeader('user-1') });
     expect(out.status).toBe(200);

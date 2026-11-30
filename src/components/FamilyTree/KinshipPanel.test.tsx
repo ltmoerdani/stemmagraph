@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v140 fase ii: wiring panel hubungan kekerabatan ke UI.
- * Graph uji dibangun manual via ChildLink/partners, pola sama
- * dengan src/lib/genealogy/kinship-calc.test.ts.
- * react-i18next di-mock minimal: hanya i18n.language yang dipakai
- * komponen untuk memilih locale id/en.
+ * GOAL v140 phase ii: wiring the kinship relationship panel into the UI.
+ * The test graph is built manually via ChildLink/partners, the same pattern
+ * as src/lib/genealogy/kinship-calc.test.ts.
+ * react-i18next is mocked minimally: the component only uses i18n.language
+ * to pick the id/en locale.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -21,15 +21,38 @@ const { mockState } = vi.hoisted(() => ({
   mockState: { language: 'id' },
 }));
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ i18n: { language: mockState.language } }),
-}));
+// react-i18next is mocked, so the locale-fixed translator the component asks
+// for (`i18n.getFixedT`) resolves labels from the real locale JSON instead of
+// booting i18next.
+vi.mock('react-i18next', async () => {
+  const common = {
+    id: (await import('../../lib/i18n/locales/id/common.json')).default,
+    en: (await import('../../lib/i18n/locales/en/common.json')).default,
+  } as Record<string, Record<string, unknown>>;
+  const lookup = (lng: string, key: string): string => {
+    let node: unknown = common[lng.startsWith('en') ? 'en' : 'id'];
+    for (const part of key.split('.')) {
+      node = (node as Record<string, unknown> | undefined)?.[part];
+    }
+    return typeof node === 'string' ? node : key;
+  };
+  return {
+    useTranslation: () => ({
+      i18n: {
+        get language() {
+          return mockState.language;
+        },
+        getFixedT: (lng: string) => (key: string) => lookup(lng, key),
+      },
+    }),
+  };
+});
 
 function link(childId: string, parentId: string): ChildLink {
   return { childId, parentId, type: 'BIRTH' };
 }
 
-/** Rantai tiga generasi: P1 tua P2, P2 tua P3. */
+/** Three-generation chain: P1 parents P2, P2 parents P3. */
 function chainGraph(): KinshipGraph {
   return buildKinshipGraph(['P1', 'P2', 'P3'], [], [link('P2', 'P1'), link('P3', 'P2')]);
 }
@@ -45,58 +68,58 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('KinshipPanel', () => {
-  it('label id default: pasangan tampil dalam bahasa Indonesia', () => {
+  it('default id label: spouse renders in Indonesian', () => {
     render(<KinshipPanel graph={partnerGraph()} fromId="A" />);
     expect(screen.getByText(/^pasangan/)).toBeTruthy();
   });
 
-  it('label en saat i18n.language berubah ke en', () => {
+  it('en label when i18n.language changes to en', () => {
     mockState.language = 'en';
     render(<KinshipPanel graph={partnerGraph()} fromId="A" />);
     expect(screen.getByText(/^spouse/)).toBeTruthy();
   });
 
-  it('depth tampil kata generasi (id) untuk grandparent', () => {
+  it('depth renders the generation word (id) for a grandparent', () => {
     render(<KinshipPanel graph={chainGraph()} fromId="P3" />);
     expect(screen.getByText('kakek nenek (2 generasi)')).toBeTruthy();
   });
 
-  it('depth tampil kata generations (en) untuk grandparent', () => {
+  it('depth renders the generations word (en) for a grandparent', () => {
     mockState.language = 'en';
     render(<KinshipPanel graph={chainGraph()} fromId="P3" />);
     expect(screen.getByText('grandparent (2 generations)')).toBeTruthy();
   });
 
-  it('getPersonName dipakai bila diberi', () => {
+  it('getPersonName is used when provided', () => {
     render(
       <KinshipPanel
         graph={partnerGraph()}
         fromId="A"
-        getPersonName={(id) => `Nama ${id}`}
+        getPersonName={(id) => `Name ${id}`}
       />,
     );
-    expect(screen.getByText('Nama B')).toBeTruthy();
+    expect(screen.getByText('Name B')).toBeTruthy();
   });
 
-  it('fallback personId bila getPersonName tidak diberi', () => {
+  it('personId fallback when getPersonName is not provided', () => {
     render(<KinshipPanel graph={partnerGraph()} fromId="A" />);
     expect(screen.getByText('B')).toBeTruthy();
   });
 
-  it('empty state id bila tidak ada hubungan lain', () => {
+  it('id empty state when there are no other relationships', () => {
     const g = buildKinshipGraph(['X'], [], []);
     render(<KinshipPanel graph={g} fromId="X" />);
     expect(screen.getByText('tidak ada hubungan lain')).toBeTruthy();
   });
 
-  it('empty state en bila tidak ada hubungan lain', () => {
+  it('en empty state when there are no other relationships', () => {
     mockState.language = 'en';
     const g = buildKinshipGraph(['X'], [], []);
     render(<KinshipPanel graph={g} fromId="X" />);
     expect(screen.getByText('no other relationships')).toBeTruthy();
   });
 
-  it('dua relasi PARTNER legal tampil dua baris', () => {
+  it('two legal PARTNER relations render two rows', () => {
     const g = buildKinshipGraph(
       ['A', 'B', 'C'],
       [makePartnerRelation('A', 'B'), makePartnerRelation('A', 'C')],
@@ -108,7 +131,7 @@ describe('KinshipPanel', () => {
     expect(screen.getAllByText(/^pasangan/)).toHaveLength(2);
   });
 
-  it('graph kosong tidak crash', () => {
+  it('empty graph does not crash', () => {
     const g = buildKinshipGraph([], [], []);
     render(<KinshipPanel graph={g} fromId="A" />);
     expect(screen.getByText('tidak ada hubungan lain')).toBeTruthy();

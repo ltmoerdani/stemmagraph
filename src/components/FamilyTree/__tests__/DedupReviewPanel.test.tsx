@@ -1,15 +1,18 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v147 fase ii: panel review dedup dua kolom.
- * Komponen pure props-driven, tak perlu mock store/API.
- * Zonasi mengikuti dedup-review-list: kuat >= 80, review 60..79,
- * di bawah 60 diabaikan.
+ * GOAL v147 phase ii: two-column dedup review panel.
+ * A pure props-driven component, no store/API mock needed.
+ * Zoning follows dedup-review-list: strong >= 80, review 60..79,
+ * below 60 is ignored.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import type { DedupCandidate } from '../../../lib/genealogy/dedup-detect';
 import { DedupReviewPanel } from '../DedupReviewPanel';
+// The panel resolves its fixed-locale labels through i18n.getFixedT, so this
+// test boots the real instance (both locales are bundled eagerly).
+import '../../../lib/i18n';
 
 afterEach(cleanup);
 
@@ -24,7 +27,7 @@ function candidate(
 
 const REVIEWER_DECISIONS = ['ACCEPT', 'REJECT', 'SKIP'] as const;
 
-/** Paritas label tombol keputusan: tiga keputusan terpasang di dua bahasa. */
+/** Decision button label parity: three decisions present in both languages. */
 function expectDecisionButtons(pairId: string, locale: 'id' | 'en'): void {
   const labels: Record<(typeof REVIEWER_DECISIONS)[number], Record<'id' | 'en', string>> = {
     ACCEPT: { id: 'Terima', en: 'Accept' },
@@ -37,8 +40,8 @@ function expectDecisionButtons(pairId: string, locale: 'id' | 'en'): void {
   }
 }
 
-describe('DedupReviewPanel zonasi', () => {
-  it('kandidat skor 85 masuk zona kuat, bukan zona review', () => {
+describe('DedupReviewPanel zoning', () => {
+  it('a score 85 candidate lands in the strong zone, not the review zone', () => {
     render(
       <DedupReviewPanel
         candidates={[candidate('P1', 'P2', 85)]}
@@ -51,7 +54,7 @@ describe('DedupReviewPanel zonasi', () => {
     );
   });
 
-  it('kandidat skor 70 masuk zona review, bukan zona kuat', () => {
+  it('a score 70 candidate lands in the review zone, not the strong zone', () => {
     render(
       <DedupReviewPanel
         candidates={[candidate('P3', 'P4', 70)]}
@@ -64,7 +67,7 @@ describe('DedupReviewPanel zonasi', () => {
     );
   });
 
-  it('kandidat skor 50 diabaikan: tidak dirender di zona mana pun', () => {
+  it('a score 50 candidate is ignored: not rendered in any zone', () => {
     render(
       <DedupReviewPanel
         candidates={[candidate('P5', 'P6', 50)]}
@@ -81,7 +84,7 @@ describe('DedupReviewPanel zonasi', () => {
     );
   });
 
-  it('batas: skor 79 di zona review, skor 80 di zona kuat', () => {
+  it('boundary: score 79 in the review zone, score 80 in the strong zone', () => {
     render(
       <DedupReviewPanel
         candidates={[candidate('A1', 'B1', 79), candidate('A2', 'B2', 80)]}
@@ -98,8 +101,8 @@ describe('DedupReviewPanel zonasi', () => {
   });
 });
 
-describe('DedupReviewPanel render dua kolom', () => {
-  it('tiap pasangan render dua kolom idA dan idB plus skor', () => {
+describe('DedupReviewPanel two-column render', () => {
+  it('each pair renders the idA and idB columns plus the score', () => {
     render(
       <DedupReviewPanel
         candidates={[candidate('M1', 'M2', 90, ['SAME_FIRST_NAME', 'SAME_LAST_NAME'])]}
@@ -112,7 +115,7 @@ describe('DedupReviewPanel render dua kolom', () => {
     expect(screen.getByTestId('dedup-pair-M1::M2').textContent).toContain('skor: 90');
   });
 
-  it('reasons kandidat dirender sebagai teks zona id', () => {
+  it('candidate reasons render as the id zone text', () => {
     render(
       <DedupReviewPanel
         candidates={[
@@ -133,9 +136,9 @@ describe('DedupReviewPanel render dua kolom', () => {
   });
 });
 
-describe('DedupReviewPanel keputusan', () => {
+describe('DedupReviewPanel decisions', () => {
   it.each(REVIEWER_DECISIONS)(
-    'klik tombol %s memanggil onDecision(pairId, %s)',
+    'clicking the %s button calls onDecision(pairId, %s)',
     (decision) => {
       const onDecision = vi.fn();
       render(
@@ -154,8 +157,8 @@ describe('DedupReviewPanel keputusan', () => {
   );
 });
 
-describe('DedupReviewPanel i18n dan empty state', () => {
-  it('empty state dua bahasa saat candidates kosong (id)', () => {
+describe('DedupReviewPanel i18n and empty state', () => {
+  it('bilingual empty state when candidates is empty (id)', () => {
     render(<DedupReviewPanel candidates={[]} onDecision={vi.fn()} locale="id" />);
     expect(screen.getByTestId('dedup-empty-strong').textContent).toBe(
       'tidak ada kandidat kemiripan kuat',
@@ -165,7 +168,7 @@ describe('DedupReviewPanel i18n dan empty state', () => {
     );
   });
 
-  it('empty state dua bahasa saat candidates kosong (en)', () => {
+  it('bilingual empty state when candidates is empty (en)', () => {
     render(<DedupReviewPanel candidates={[]} onDecision={vi.fn()} locale="en" />);
     expect(screen.getByTestId('dedup-empty-strong').textContent).toBe(
       'no strong similarity candidates',
@@ -175,7 +178,7 @@ describe('DedupReviewPanel i18n dan empty state', () => {
     );
   });
 
-  it('label i18n parity: heading zona dan tiga tombol keputusan id vs en', () => {
+  it('i18n label parity: zone headings and three decision buttons id vs en', () => {
     const { unmount } = render(
       <DedupReviewPanel
         candidates={[candidate('L1', 'L2', 65)]}

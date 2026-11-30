@@ -1,27 +1,27 @@
 /**
- * Masking API key untuk log (STG v420 Pilar 5, micro-2, AC1).
+ * API key masking for logs (STG v420 Pillar 5, micro-2, AC1).
  *
- * Kontrak: API key pengguna TIDAK PERNAH muncul utuh di log, pesan
- * error, maupun exception. Semua jalur logging di modul BYO wajib
- * melewati maskApiKey sebelum menulis keluar.
+ * Contract: a user API key NEVER appears in full in logs, error
+ * messages, or exceptions. Every logging path in the BYO module must
+ * go through maskApiKey before writing anything out.
  */
 
 /**
- * Panjang minimum agar 4 karakter akhir boleh ditampilkan. Di bawah
- * ambang ini suffix bisa menebak sebagian besar key, jadi seluruh
- * karakter ditutup tanpa kecuali.
+ * Minimum length for the last 4 characters to be shown. Below this
+ * threshold the suffix could give away most of the key, so every
+ * character is hidden without exception.
  */
 const MIN_MASKED_LENGTH = 12;
 
 /**
- * Sembunyikan API key untuk keperluan log.
+ * Hide an API key for logging purposes.
  *
- * Key panjang tampil sebagai `****` diikuti 4 karakter terakhir
- * (mis. `****9f2a`), key pendek ditutup penuh menjadi `****`. Output
- * dijamin tidak mengandung prefix maupun bagian tengah key.
+ * Long keys appear as `****` followed by the last 4 characters
+ * (e.g. `****9f2a`), short keys are fully hidden as `****`. The output
+ * is guaranteed to contain neither the key prefix nor its middle part.
  *
- * @param key API key mentah, boleh string kosong atau non-string.
- * @returns representasi aman untuk log.
+ * @param key Raw API key, may be an empty string or non-string.
+ * @returns A safe representation for logs.
  */
 export function maskApiKey(key: unknown): string {
   if (typeof key !== 'string' || key.length < MIN_MASKED_LENGTH) {
@@ -31,14 +31,14 @@ export function maskApiKey(key: unknown): string {
 }
 
 /**
- * Bangun pesan error generik untuk kegagalan terkait API key.
+ * Build a generic error message for API key related failures.
  *
- * Pesan yang dihasilkan tidak memuat key maupun mask dengan suffix
- * untuk jalur yang dianggap sensitif (validasi, dekripsi), sehingga
- * error yang menyebar ke konsol atau crash report tetap bebas leak.
+ * The produced message contains neither the key nor a masked suffix
+ * for paths treated as sensitive (validation, decryption), so an error
+ * that spreads to the console or a crash report stays leak-free.
  *
- * @param reason kode penyebab pendek, mis. 'invalid-format'.
+ * @param reason Short cause code, e.g. 'invalid-format'.
  */
 export function apiKeyError(reason: string): string {
-  return `API key ditolak: ${reason}`;
+  return `API key rejected: ${reason}`;
 }

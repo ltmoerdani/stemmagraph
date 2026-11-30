@@ -7,6 +7,7 @@ import { useDashboardStore } from '../../store/dashboardStore';
 import { getChangeReviewApi, getDuplicateCheckApi, getMergeApi } from '../../lib/adapters';
 import { suggestMargaValues } from '../../lib/genealogy/leksikon-bank';
 import { MergeMemberDialog } from './MergeMemberDialog';
+import { UnmergeMemberDialog } from './UnmergeMemberDialog';
 
 interface DuplicateCandidateView {
   memberId: string;
@@ -20,7 +21,7 @@ const buildInitialFormData = (editingMember?: FamilyMember): FormData => {
     name: editingMember.name ?? '',
     nickname: editingMember.nickname ?? '',
     marga: editingMember.marga ?? '',
-    gender: (editingMember.gender ?? 'male') as FormData['gender'],
+    gender: editingMember.gender ?? 'male',
     birthDate: editingMember.birthDate ?? '',
     birthPlace: editingMember.birthPlace ?? '',
     isAlive: editingMember.isAlive ?? true,
@@ -42,7 +43,7 @@ interface UnifiedMemberModalProps {
   familyTreeName?: string;
   isFirstMember?: boolean;
   relationshipContext?: RelationshipContext;
-  /** S-14 U3: beri tahu pemanggil id anggota baru untuk reveal di canvas. */
+  /** S-14 U3: tell the caller the new member id for reveal in the canvas. */
   onMemberAdded?: (memberId: string) => void;
 }
 
@@ -50,12 +51,13 @@ interface FormData {
   name: string;
   nickname: string;
   marga: string;
-  gender: 'male' | 'female';
+  /** The form radio is only male/female; 'other' can come from imported data. */
+  gender: 'male' | 'female' | 'other';
   birthDate: string;
   birthPlace: string;
   isAlive: boolean;
   deathDate: string;
-  /** v393: tanggal haul manual keluarga, kosong = fallback deathDate. */
+  /** v393: manual family haul date, empty = fallback deathDate. */
   haulOverrideDate: string;
   role?: 'myself' | 'parent' | 'grandparent' | 'other'; // Only for first member
 }
@@ -97,20 +99,20 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
   const [reasonNote, setReasonNote] = useState('');
   const [proposeSent, setProposeSent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // v388: peringatan duplikat non-blocking khusus mode create.
+  // v388: non-blocking duplicate warning, create mode only.
   const [dupCandidates, setDupCandidates] = useState<DuplicateCandidateView[]>([]);
-  // v390: aksi lanjutan Merge dari panel peringatan. Draft entri baru
-  // (sisi duplikat) dan kandidat existing (primary tujuan merge); dialog
-  // tampil hanya bila kedua nilai terisi. null = dialog tertutup.
+  // v390: follow-up Merge action from the warning panel. The new entry draft
+  // (duplicate side) and the existing candidate (merge target primary); the dialog
+  // renders only when both values are filled. null = dialog closed.
   const [mergeTarget, setMergeTarget] = useState<{ draft: { name: string; birthDate: string; marga: string }; duplicateId: string } | null>(null);
-  // v391: dialog un-merge untuk anggota berstatus merged. null = tertutup.
+  // v391: un-merge dialog for a member with merged status. null = closed.
   const [unmergeOpen, setUnmergeOpen] = useState(false);
-  // v388: ack duplikat disimpan di ref (bukan state) supaya requestSubmit
-  // sinkron di handleDupProceed membaca nilai terbaru tanpa re-render.
+  // v388: the duplicate ack is stored in a ref (not state) so that the synchronous
+  // requestSubmit in handleDupProceed reads the latest value without a re-render.
   const dupAckRef = useRef(false);
   const formRef = useRef<HTMLFormElement | null>(null);
 
-  // v250-ii: saran marga dari bank leksikon, dihitung sekali per mount.
+  // v250-ii: marga suggestions from the lexicon bank, computed once per mount.
   const margaSuggestions = useMemo(() => suggestMargaValues(), []);
 
   // Reset form state when the modal opens or the editing target changes.
@@ -189,10 +191,10 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
     setError('');
 
     try {
-      // v388: peringatan duplikat non-blocking, khusus mode create.
-      // Acknowledge sekali per isi form: bila kandidat muncul, submit
-      // berhenti di panel peringatan; Lanjut menandai ack lalu submit
-      // berikutnya jalan normal. Tanpa API rest, alur persis sebelum v388.
+      // v388: non-blocking duplicate warning, create mode only.
+      // Acknowledge once per form content: when a candidate appears, submit
+      // stops at the warning panel; Continue marks the ack then the next
+      // submit runs normally. Without a rest API, the flow is exactly as before v388.
       if (!editingMember && !dupAckRef.current) {
         const dupApi = getDuplicateCheckApi();
         if (dupApi && currentFamilyTreeId) {
@@ -208,7 +210,7 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
               return;
             }
           } catch {
-            // Cek duplikat gagal (jaringan, 4xx): jangan blokir entri.
+            // Duplicate check failed (network, 4xx): do not block the entry.
           }
         }
       }
@@ -285,9 +287,9 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
         } else {
           addedId = await addMember(newMember);
         }
-        // S-14 fix (QA put-1 T1): pakai id balikan store (id adapter) agar
-        // effect reveal menemukan anggota di store; id lokal newMember tidak
-        // pernah ada di store dan memutus rantai reveal.
+        // S-14 fix (QA put-1 T1): use the id returned by the store (adapter id) so
+        // the reveal effect finds the member in the store; the local newMember id
+        // never exists in the store and breaks the reveal chain.
         if (addedId) onMemberAdded?.(addedId);
       }
       
@@ -319,8 +321,8 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
   };
 
   /**
-   * v388 Lanjut: tandai kandidat sudah dilihat, submit ulang memakai
-   * formData terkini sehingga create jalan persis jalur biasa.
+   * v388 Continue: mark the candidate as seen, resubmit uses the
+   * current formData so create runs exactly the normal path.
    */
   const handleDupProceed = () => {
     dupAckRef.current = true;
@@ -368,7 +370,7 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
             <div>
               <h2 className="text-xl font-bold text-gray-900">{getModalTitle()}</h2>
               <p className="text-sm text-gray-500">{getModalSubtitle()}</p>
-              {/* v391: indikator anggota merged + aksi Un-merge. */}
+              {/* v391: merged member indicator + Un-merge action. */}
               {editingMember?.mergedIntoId != null && (
                 <div className="mt-1 flex items-center space-x-2" data-testid="merged-indicator">
                   <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700">{t('dedup.unmerge.mergedBadge')}</span>
@@ -698,7 +700,7 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
               </div>
             )}
 
-            {/* v388: peringatan duplikat non-blocking, kandidat dari API saat submit. */}
+            {/* v388: non-blocking duplicate warning, candidates from the API at submit. */}
             {dupCandidates.length > 0 && (
               <div
                 data-testid="duplicate-warning"
@@ -732,8 +734,8 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
                       >
                         {t('dedup.entry.proceed')}
                       </button>
-                      {/* v390: aksi lanjutan Merge per kandidat, hanya saat
-                          adapter server tersedia (getMergeApi tidak null). */}
+                      {/* v390: follow-up Merge action per candidate, only when
+                          the server adapter is available (getMergeApi not null). */}
                       {getMergeApi() && dupCandidates.map((c) => (
                         <button
                           key={`merge-${c.memberId}`}
@@ -805,7 +807,7 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
           </div>
         </form>
       </div>
-      {/* v390: dialog merge terpandu, dibuka dari panel peringatan. */}
+      {/* v390: guided merge dialog, opened from the warning panel. */}
       {mergeTarget && (
         <MergeMemberDialog
           isOpen
@@ -820,7 +822,7 @@ export const UnifiedMemberModal: React.FC<UnifiedMemberModalProps> = ({
           }}
         />
       )}
-      {/* v391: dialog un-merge, dibuka dari indikator merged di header. */}
+      {/* v391: un-merge dialog, opened from the merged indicator in the header. */}
       {unmergeOpen && editingMember && (
         <UnmergeMemberDialog
           isOpen

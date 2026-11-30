@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v149-ii: wiring ACCEPT dedup ke buildMergeProposal di Dashboard.
- * Pola mock store mengikuti Dashboard.dedup.test.tsx (v148-ii). DedupReviewMount
- * di-mock sebagai pemicu onDecision agar kasus pairId tanpa separator '::'
- * bisa diuji langsung pada handler Dashboard. Builder dipakai versi asli
- * (dibungkus spy) supaya payload merge_person diverifikasi end to end.
+ * GOAL v149-ii: wiring dedup ACCEPT to buildMergeProposal in the Dashboard.
+ * The store mock pattern follows Dashboard.dedup.test.tsx (v148-ii). DedupReviewMount
+ * is mocked as an onDecision trigger so the pairId-without-'::'-separator case
+ * can be tested directly on the Dashboard handler. The builder uses the real
+ * version (wrapped in a spy) so the merge_person payload is verified end to end.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
@@ -26,7 +26,7 @@ const { PAIR_AB, PAIR_PLAIN, mockMembers } = vi.hoisted(() => ({
 vi.mock('../../../store/authStore', () => ({
   useAuthStore: (selector?: (s: unknown) => unknown) => {
     const state = {
-      user: { name: 'Pengguna Uji', email: 'uji@example.com', avatar: null },
+      user: { name: 'Test User', email: 'test@example.com', avatar: null },
     };
     return selector ? selector(state) : state;
   },
@@ -77,7 +77,7 @@ vi.mock('../../../lib/genealogy/build-merge-proposal', async (importOriginal) =>
 
 const builderSpy = vi.mocked(buildMergeProposal);
 
-// Panel dedup hanya ter-mount setelah tombol pemicu diklik (pola v148-ii).
+// The dedup panel only mounts after the trigger button is clicked (v148-ii pattern).
 function mountWithPanel(): void {
   render(<Dashboard />);
   fireEvent.click(screen.getByRole('button', { name: 'Cek Duplikat' }));
@@ -100,7 +100,7 @@ afterEach(() => {
 });
 
 describe('Dashboard merge proposal wiring (v149-ii)', () => {
-  it('kasus 1: ACCEPT membangun payload merge_person, survivor idA duplicate idB', () => {
+  it('case 1: ACCEPT builds the merge_person payload, survivor idA duplicate idB', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     mountWithPanel();
     fireEvent.click(screen.getByTestId(`dedup-accept-${PAIR_AB}`));
@@ -113,7 +113,7 @@ describe('Dashboard merge proposal wiring (v149-ii)', () => {
     expect(payload.fields.duplicateId).toBe('member-b');
   });
 
-  it('kasus 2: REJECT tidak memanggil builder dan tetap log lama', () => {
+  it('case 2: REJECT does not call the builder and keeps the old log', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     mountWithPanel();
     fireEvent.click(screen.getByTestId(`dedup-reject-${PAIR_AB}`));
@@ -124,7 +124,7 @@ describe('Dashboard merge proposal wiring (v149-ii)', () => {
     expect(log.payload).toBeUndefined();
   });
 
-  it('kasus 3: SKIP tidak memanggil builder dan tetap log lama', () => {
+  it('case 3: SKIP does not call the builder and keeps the old log', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     mountWithPanel();
     fireEvent.click(screen.getByTestId(`dedup-skip-${PAIR_AB}`));
@@ -134,7 +134,7 @@ describe('Dashboard merge proposal wiring (v149-ii)', () => {
     expect(log.payload).toBeUndefined();
   });
 
-  it('kasus 4: ACCEPT dengan pairId tanpa :: jatuh ke log lama tanpa throw', () => {
+  it('case 4: ACCEPT with a pairId without :: falls back to the old log without throwing', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     mountWithPanel();
     expect(() => fireEvent.click(screen.getByTestId(`dedup-accept-${PAIR_PLAIN}`))).not.toThrow();
@@ -145,7 +145,7 @@ describe('Dashboard merge proposal wiring (v149-ii)', () => {
     expect(log.payload).toBeUndefined();
   });
 
-  it('kasus 5: resourcePlan default berisi 1 birth dan 1 relationship unik', () => {
+  it('case 5: the default resourcePlan contains 1 birth and 1 unique relationship', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     mountWithPanel();
     fireEvent.click(screen.getByTestId(`dedup-accept-${PAIR_AB}`));
@@ -160,7 +160,7 @@ describe('Dashboard merge proposal wiring (v149-ii)', () => {
     expect(plan.relationship.target).toBe('survivor');
   });
 
-  it('kasus 6: decisions terbawa ke payload sesuai keputusan reviewer', () => {
+  it('case 6: decisions are carried into the payload per the reviewer decision', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     mountWithPanel();
     fireEvent.click(screen.getByTestId(`dedup-accept-${PAIR_AB}`));
@@ -168,12 +168,12 @@ describe('Dashboard merge proposal wiring (v149-ii)', () => {
     expect(payload.decisions).toHaveLength(1);
     expect(payload.decisions[0].pairId).toBe(PAIR_AB);
     expect(payload.decisions[0].decision).toBe('ACCEPT');
-    // Kontrak v149-i: applyReviewerDecision hanya membawa pairId dan decision,
-    // decidedAt tidak masuk payload (jejak waktu hidup di log wiring, bukan payload pure).
+    // v149-i contract: applyReviewerDecision only carries pairId and decision,
+    // decidedAt does not enter the payload (the time trail lives in the wiring log, not the pure payload).
     expect(payload.decisions[0]).toEqual({ pairId: PAIR_AB, decision: 'ACCEPT' });
   });
 
-  it('kasus 7: determinisme, dua panggilan sama input menghasilkan payload sama', () => {
+  it('case 7: determinism, two calls with the same input produce the same payload', () => {
     vi.useFakeTimers({ now: new Date('2026-09-23T01:02:03.000Z') });
     vi.spyOn(console, 'info').mockImplementation(() => {});
     mountWithPanel();
@@ -186,7 +186,7 @@ describe('Dashboard merge proposal wiring (v149-ii)', () => {
     expect(JSON.stringify(second)).toBe(JSON.stringify(first));
   });
 
-  it('kasus 8: payload merge_person masuk console.info sebagai JSON satu baris', () => {
+  it('case 8: the merge_person payload goes to console.info as one-line JSON', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     mountWithPanel();
     fireEvent.click(screen.getByTestId(`dedup-accept-${PAIR_AB}`));

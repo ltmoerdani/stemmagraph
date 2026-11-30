@@ -49,7 +49,7 @@ describe('buildTreeJsonExport', () => {
     expect(doc.schemaVersion).toBe('stemmagraph-tree-export/1')
   })
 
-  it('deterministik: dua panggilan input sama hasil string identik', () => {
+  it('deterministic: two calls on the same input yield an identical string', () => {
     const a = buildTreeJsonExport({
       members: [...FIXTURE_MEMBERS].reverse(),
       relationships: [...FIXTURE_RELATIONSHIPS].reverse(),
@@ -63,7 +63,7 @@ describe('buildTreeJsonExport', () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
   })
 
-  it('mode clean: anggota hidup tanpa consent shared direduksi tapi id dan generation bertahan', () => {
+  it('clean mode: a living member without shared consent is reduced but id and generation survive', () => {
     const doc = buildTreeJsonExport({
       members: FIXTURE_MEMBERS,
       relationships: FIXTURE_RELATIONSHIPS,
@@ -84,7 +84,7 @@ describe('buildTreeJsonExport', () => {
     expect(unknownConsent?.redacted).toBe(true)
   })
 
-  it('mode clean: mendiang dan consent shared diekspor penuh', () => {
+  it('clean mode: deceased members and shared consent are exported in full', () => {
     const doc = buildTreeJsonExport({
       members: FIXTURE_MEMBERS,
       relationships: FIXTURE_RELATIONSHIPS,
@@ -94,13 +94,16 @@ describe('buildTreeJsonExport', () => {
     expect(byId.get('m2')?.redacted).toBe(false)
     expect(byId.get('m3')?.redacted).toBe(false)
     const full = byId.get('m2')
-    if (!full?.redacted) {
-      expect(full.name).toBe('Siti Aminah')
-      expect(full.deathDate).toBe('2020-05-05')
-    }
+    if (full === undefined) throw new Error('m2 must be present in the export')
+    expect(full.redacted).toBe(false)
+    // MemberExport is a discriminated union: narrow to the full variant
+    // before accessing columns that only exist on that variant.
+    if (full.redacted) throw new Error('m2 must be exported in full')
+    expect(full.name).toBe('Siti Aminah')
+    expect(full.deathDate).toBe('2020-05-05')
   })
 
-  it('mode full: gate tidak menyaring apa pun', () => {
+  it('full mode: the gate filters nothing', () => {
     const doc = buildTreeJsonExport({
       members: FIXTURE_MEMBERS,
       relationships: FIXTURE_RELATIONSHIPS,
@@ -113,7 +116,7 @@ describe('buildTreeJsonExport', () => {
     expect(byId.get('m4')?.redacted).toBe(false)
   })
 
-  it('laporan privasi berasal dari gate yang sama dengan jalur GEDCOM', () => {
+  it('the privacy report comes from the same gate as the GEDCOM path', () => {
     const doc = buildTreeJsonExport({
       members: FIXTURE_MEMBERS,
       relationships: FIXTURE_RELATIONSHIPS,
@@ -128,7 +131,7 @@ describe('buildTreeJsonExport', () => {
     expect(doc.privacy.livingRedacted).toBe(3)
   })
 
-  it('urutan stabil: members dan relationships terurut id naik', () => {
+  it('stable order: members and relationships are sorted by ascending id', () => {
     const doc = buildTreeJsonExport({
       members: FIXTURE_MEMBERS,
       relationships: FIXTURE_RELATIONSHIPS,
@@ -140,7 +143,7 @@ describe('buildTreeJsonExport', () => {
     expect(relIds).toEqual(['r1', 'r2'])
   })
 
-  it('exportedAt diserialisasi ISO dan timestamps DB tidak ikut', () => {
+  it('exportedAt is serialized as ISO and DB timestamps are not included', () => {
     const doc = buildTreeJsonExport({
       members: [member({ createdAt: '2000-01-01T00:00:00.000Z', updatedAt: '2000-01-02T00:00:00.000Z' })],
       relationships: [],
@@ -153,7 +156,7 @@ describe('buildTreeJsonExport', () => {
     expect(first).not.toHaveProperty('updatedAt')
   })
 
-  it('tree identity block diteruskan bila diberikan', () => {
+  it('the tree identity block is forwarded when provided', () => {
     const doc = buildTreeJsonExport({
       members: [],
       relationships: [],
@@ -163,7 +166,7 @@ describe('buildTreeJsonExport', () => {
     expect(doc.tree).toEqual({ id: 't1', name: 'Keluarga Besar' })
   })
 
-  it('dokumen kosong tetap valid', () => {
+  it('an empty document stays valid', () => {
     const doc = buildTreeJsonExport({
       members: [],
       relationships: [],

@@ -9,7 +9,7 @@ function rec(familyId: string, divorceDate: string | null): DivorceRecord {
 }
 
 describe('computeDivorcesByCentury', () => {
-  it('kasus dasar satu abad', () => {
+  it('basic case for a single century', () => {
     const result = computeDivorcesByCentury([
       rec('F1', '1540-05-10'),
       rec('F2', '1566-01-02'),
@@ -20,7 +20,7 @@ describe('computeDivorcesByCentury', () => {
     expect(result.undated).toBe(0)
   })
 
-  it('multi abad urut ASC numerik dari input acak', () => {
+  it('multiple centuries sorted ASC numerically from shuffled input', () => {
     const result = computeDivorcesByCentury([
       rec('F1', '1850-06-15'),
       rec('F2', '1720-03-01'),
@@ -37,7 +37,7 @@ describe('computeDivorcesByCentury', () => {
     expect(result.centuries.map((c) => c.count)).toEqual([1, 2, 1, 1])
   })
 
-  it('urutan input diacak menghasilkan output identik', () => {
+  it('shuffled input order yields identical output', () => {
     const base = [
       rec('F1', '1520-01-01'),
       rec('F2', '1888-08-08'),
@@ -57,7 +57,7 @@ describe('computeDivorcesByCentury', () => {
     )
   })
 
-  it('abad tanpa perceraian tidak muncul di output', () => {
+  it('centuries without a divorce do not appear in the output', () => {
     const result = computeDivorcesByCentury([
       rec('F1', '1510-02-02'),
       rec('F2', '1730-08-09'),
@@ -68,12 +68,12 @@ describe('computeDivorcesByCentury', () => {
     ])
   })
 
-  it('input kosong menghasilkan centuries kosong total 0 undated 0', () => {
+  it('empty input yields empty centuries, total 0, undated 0', () => {
     const result = computeDivorcesByCentury([])
     expect(result).toEqual({ centuries: [], total: 0, undated: 0 })
   })
 
-  it('semua divorceDate null hanya menghasilkan undated', () => {
+  it('all divorceDate null yields only undated', () => {
     const result = computeDivorcesByCentury([
       rec('F1', null),
       rec('F2', null),
@@ -84,7 +84,7 @@ describe('computeDivorcesByCentury', () => {
     expect(result.undated).toBe(3)
   })
 
-  it('campuran dated dan undated dihitung terpisah', () => {
+  it('mixed dated and undated counted separately', () => {
     const result = computeDivorcesByCentury([
       rec('F1', null),
       rec('F2', '1622-09-30'),
@@ -99,7 +99,7 @@ describe('computeDivorcesByCentury', () => {
     ])
   })
 
-  it('familyId duplikat tetap semua dihitung dua kali', () => {
+  it('duplicate familyId, every entry still counted twice', () => {
     const result = computeDivorcesByCentury([
       rec('F1', '1550-01-01'),
       rec('F1', '1560-03-03'),
@@ -112,13 +112,13 @@ describe('computeDivorcesByCentury', () => {
     expect(result.total).toBe(3)
   })
 
-  it('label century adalah string centuryStart', () => {
+  it('century label is the centuryStart string', () => {
     const result = computeDivorcesByCentury([rec('F1', '1234-04-05')])
     expect(result.centuries[0]?.century).toBe('1200')
     expect(typeof result.centuries[0]?.century).toBe('string')
   })
 
-  it('tahun 2000 masuk abad 2000 dan 1999 masuk abad 1900', () => {
+  it('year 2000 enters century 2000 and 1999 enters century 1900', () => {
     const result = computeDivorcesByCentury([
       rec('F1', '2000-01-01'),
       rec('F2', '1999-12-31'),
@@ -129,7 +129,7 @@ describe('computeDivorcesByCentury', () => {
     ])
   })
 
-  it('input bukan array throw dengan prefiks', () => {
+  it('non-array input throws with a prefix', () => {
     expect(() => computeDivorcesByCentury('bukan array')).toThrowError(
       /divorces-by-century/,
     )
@@ -141,10 +141,10 @@ describe('computeDivorcesByCentury', () => {
     )
   })
 
-  it('entri bukan objek throw ber-index', () => {
+  it('non-object entry throws with index', () => {
     const input = [rec('F1', '1500-01-01'), 42, rec('F2', '1501-01-01')]
     expect(() => computeDivorcesByCentury(input)).toThrowError(
-      /divorces-by-century: entri index 1 bukan objek/,
+      /divorces-by-century: entry at index 1 is not an object/,
     )
     expect(() => computeDivorcesByCentury([null])).toThrowError(
       /divorces-by-century/,
@@ -154,22 +154,22 @@ describe('computeDivorcesByCentury', () => {
     )
   })
 
-  it('familyId bukan string dan string kosong throw ber-index', () => {
+  it('non-string and empty-string familyId throws with index', () => {
     expect(() =>
       computeDivorcesByCentury([
         rec('F1', '1500-01-01'),
         { familyId: 7, divorceDate: null },
       ]),
-    ).toThrowError(/divorces-by-century: entri index 1 familyId harus string/)
+    ).toThrowError(/divorces-by-century: entry at index 1 familyId must be a string/)
     expect(() => computeDivorcesByCentury([rec('', '1500-01-01')])).toThrowError(
-      /divorces-by-century: entri index 0 familyId tidak boleh string kosong/,
+      /divorces-by-century: entry at index 0 familyId must not be an empty string/,
     )
   })
 
-  it('divorceDate tipe salah throw ber-index', () => {
+  it('a wrong-typed divorceDate throws with the index', () => {
     expect(() =>
       computeDivorcesByCentury([{ familyId: 'F1', divorceDate: 20200101 }]),
-    ).toThrowError(/divorces-by-century: entri index 0/)
+    ).toThrowError(/divorces-by-century: entry at index 0/)
     expect(() =>
       computeDivorcesByCentury([{ familyId: 'F1', divorceDate: {} }]),
     ).toThrowError(/divorces-by-century/)
@@ -178,11 +178,11 @@ describe('computeDivorcesByCentury', () => {
     ).toThrowError(/divorces-by-century/)
   })
 
-  it('format bukan YYYY-MM-DD throw ber-index', () => {
+  it('a format other than YYYY-MM-DD throws with index', () => {
     expect(() =>
       computeDivorcesByCentury([rec('F1', '01-01-2020')]),
     ).toThrowError(
-      /divorces-by-century: entri index 0 divorceDate format bukan YYYY-MM-DD/,
+      /divorces-by-century: entry at index 0 divorceDate format is not YYYY-MM-DD/,
     )
     expect(() =>
       computeDivorcesByCentury([rec('F1', '2020/01/01')]),
@@ -192,20 +192,20 @@ describe('computeDivorcesByCentury', () => {
     ).toThrowError(/divorces-by-century/)
   })
 
-  it('bulan 00 dan 13 throw', () => {
+  it('month 00 and 13 throw', () => {
     expect(() =>
       computeDivorcesByCentury([rec('F1', '2020-00-10')]),
     ).toThrowError(
-      /divorces-by-century: entri index 0 divorceDate bulan di luar 1 sampai 12/,
+      /divorces-by-century: entry at index 0 divorceDate month out of range 1..12/,
     )
     expect(() =>
       computeDivorcesByCentury([rec('F1', '2020-13-10')]),
     ).toThrowError(
-      /divorces-by-century: entri index 0 divorceDate bulan di luar 1 sampai 12/,
+      /divorces-by-century: entry at index 0 divorceDate month out of range 1..12/,
     )
   })
 
-  it('29 Feb kabisat sah dan non-kabisat throw', () => {
+  it('29 Feb in a leap year valid, in a non leap year throws', () => {
     const ok = computeDivorcesByCentury([rec('F1', '2024-02-29')])
     expect(ok.centuries).toEqual([{ century: '2000', count: 1 }])
 
@@ -220,23 +220,23 @@ describe('computeDivorcesByCentury', () => {
     ).toThrowError(/divorces-by-century/)
   })
 
-  it('tanggal kalender invalid throw: 31 Feb dan 31 April', () => {
+  it('an invalid calendar date throws: 31 Feb and 31 April', () => {
     expect(() =>
       computeDivorcesByCentury([rec('F1', '2020-02-31')]),
     ).toThrowError(
-      /divorces-by-century: entri index 0 divorceDate bukan tanggal kalender valid/,
+      /divorces-by-century: entry at index 0 divorceDate is not a valid calendar date/,
     )
     expect(() =>
       computeDivorcesByCentury([rec('F1', '2020-04-31')]),
     ).toThrowError(
-      /divorces-by-century: entri index 0 divorceDate bukan tanggal kalender valid/,
+      /divorces-by-century: entry at index 0 divorceDate is not a valid calendar date/,
     )
     expect(() =>
       computeDivorcesByCentury([rec('F1', '2020-01-00')]),
     ).toThrowError(/divorces-by-century/)
   })
 
-  it('tahun batas 4 digit: 0001 masuk abad 0 dan 9999 masuk abad 9900', () => {
+  it('4 digit boundary years: 0001 enters century 0 and 9999 enters century 9900', () => {
     const result = computeDivorcesByCentury([
       rec('F1', '0001-01-01'),
       rec('F2', '9999-12-31'),
@@ -248,7 +248,7 @@ describe('computeDivorcesByCentury', () => {
     expect(result.total).toBe(2)
   })
 
-  it('pesan error selalu memuat prefiks divorces-by-century', () => {
+  it('error messages always carry the divorces-by-century prefix', () => {
     const samples = [
       () => computeDivorcesByCentury(123),
       () => computeDivorcesByCentury([true]),

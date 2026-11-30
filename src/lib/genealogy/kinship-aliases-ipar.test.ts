@@ -3,34 +3,34 @@ import { KINSHIP_ALIASES, aliasKinds, resolveAlias } from './kinship-aliases'
 
 /**
  * Guard test key ipar (v253-xxii, test-only).
- * Sumber entri: KBBI VI resmi kemendikdasmen i.par dua makna (saudara suami
- * atau istri, serta suami atau istri dari saudara) plus Wiktionary ID oldid
- * 1463006 blok Indonesia nomina dengan kutipan 1950 (templat rfv dicatat
- * jujur di note entri). Entri live ada di kinship-aliases.ts; test ini
- * mengunci kontrak gugus affine baku dan guard anti penempatan salah kind.
+ * Entry source: Official KBBI VI kemendikdasmen i.par two senses (sibling suami
+ * or istri, and suami or istri from sibling) plus Wiktionary ID oldid
+ * 1463006 block Indonesia noun with quotation 1950 (template rfv recorded
+ * honest in the note entry). Live entry exists in kinship-aliases.ts; this test
+ * locks contract group affine standard and guards against wrong-kind placement.
  */
 describe('kinship-aliases ipar (v253-xxii)', () => {
-  it('1. entri ipar live: kind property, tanpa region', () => {
+  it('1. entry ipar live: kind property, without a region', () => {
     const e = KINSHIP_ALIASES['ipar']
     expect(e).toBeDefined()
     expect(e.kind).toBe('property')
     expect(e.region).toBeUndefined()
   })
 
-  it('2. resolveAlias ipar non-null dan kind property', () => {
+  it('2. resolveAlias ipar non-null and kind property', () => {
     const r = resolveAlias('ipar')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('property')
   })
 
-  it('3. gugus affine baku konsisten: property eksak besan ipar menantu mertua', () => {
+  it('3. group affine standard consistent: property exact besan ipar menantu mertua', () => {
     const props = Object.keys(KINSHIP_ALIASES)
       .filter((k) => KINSHIP_ALIASES[k]?.kind === 'property')
       .sort()
     expect(props).toEqual(['besan', 'biras', 'ipar', 'mantu', 'menantu', 'mertua', 'semenda'])
   })
 
-  it('4. guard anti parent-sibling: array 19 entri tetap utuh tanpa ipar', () => {
+  it('4. guard anti parent-sibling: array 19 entries remains intact without ipar', () => {
     const ps = Object.keys(KINSHIP_ALIASES)
       .filter((k) => KINSHIP_ALIASES[k]?.kind === 'parent-sibling')
       .sort()
@@ -38,7 +38,7 @@ describe('kinship-aliases ipar (v253-xxii)', () => {
     expect(ps).not.toContain('ipar')
   })
 
-  it('5. guard anti sibling-child: array 5 entri tetap utuh tanpa ipar', () => {
+  it('5. guard anti sibling-child: array 5 entries remains intact without ipar', () => {
     const sc = Object.keys(KINSHIP_ALIASES)
       .filter((k) => KINSHIP_ALIASES[k]?.kind === 'sibling-child')
       .sort()
@@ -46,13 +46,13 @@ describe('kinship-aliases ipar (v253-xxii)', () => {
     expect(sc).not.toContain('ipar')
   })
 
-  it('6. key sanak DITOLAK: nihil di map utama dan resolveAlias null', () => {
+  it('6. key sanak rejected: absent from the main map and resolveAlias null', () => {
     expect(KINSHIP_ALIASES['sanak']).toBeUndefined()
     expect(aliasKinds()).not.toContain('sanak')
     expect(resolveAlias('sanak')).toBeNull()
   })
 
-  it('7. note sumber lengkap: KBBI VI dua makna plus Wiktionary oldid 1463006 rfv jujur', () => {
+  it('7. note source complete: KBBI VI two senses plus Wiktionary oldid 1463006 rfv honest', () => {
     const note = KINSHIP_ALIASES['ipar'].note
     expect(note).toContain('KBBI VI')
     expect(note).toContain('saudara suami atau istri')
@@ -62,18 +62,18 @@ describe('kinship-aliases ipar (v253-xxii)', () => {
     expect(note).toContain('sanak DITOLAK')
   })
 
-  it('8. guard jumlah key PERSIS 107 pasca V253-XXII (106 jadi 107: ipar)', () => {
+  it('8. guard count key exactly 107 after V253-XXII (106 becomes 107: ipar)', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('9. non-regresi gugus affine: besan menantu mertua tetap live kind property', () => {
+  it('9. non-regression group affine: besan menantu mertua remains live kind property', () => {
     expect(resolveAlias('besan')?.kind).toBe('property')
     expect(resolveAlias('menantu')?.kind).toBe('property')
     expect(resolveAlias('mertua')?.kind).toBe('property')
   })
 
-  it('10. nihil varian salah: ipar2 dan sanak2 nihil sebagai key', () => {
+  it('10. none variant wrong: ipar2 and sanak2 none as key', () => {
     expect(resolveAlias('ipar2')).toBeNull()
     expect(resolveAlias('sanak2')).toBeNull()
     expect(aliasKinds()).not.toContain('ipar2')

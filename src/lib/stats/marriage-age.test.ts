@@ -33,11 +33,11 @@ function pair(
 }
 
 describe('computeAverageMarriageAge', () => {
-  it('1 pohon kosong mengembalikan null', () => {
+  it('1 empty tree returns null', () => {
     expect(computeAverageMarriageAge([])).toBeNull()
   })
 
-  it('2 nihil pasangan valid mengembalikan null', () => {
+  it('2 no valid couple returns null', () => {
     const pairs = [
       pair('p1', exact(1990, 5, 10), exact(1992, 6, 20), null),
       pair('p2', null, null, exact(2010, 1, 1)),
@@ -46,14 +46,14 @@ describe('computeAverageMarriageAge', () => {
     expect(computeMarriageAgeStats(pairs).count).toBe(0)
   })
 
-  it('3 satu pasangan dengan usia pernikahan tepat', () => {
-    // Lahir 1990-05-10, menikah 2015-05-10: anniversary tepat, usia penuh 25.
+  it('3 one couple with an exact marriage age', () => {
+    // Born 1990-05-10, married 2015-05-10: exact anniversary, full age 25.
     const pairs = [pair('p1', exact(1990, 5, 10), exact(1992, 6, 20), exact(2015, 5, 10))]
     expect(computeAverageMarriageAge(pairs)).toBe(25)
   })
 
-  it('4 pembulatan 1 desimal pada rata-rata', () => {
-    // Usia 25, 25, 26: rata-rata 76/3 = 25.333... -> 25.3.
+  it('4 rounded to 1 decimal on the mean', () => {
+    // Ages 25, 25, 26: mean 76/3 = 25.333... -> 25.3.
     const pairs = [
       pair('p1', exact(1990, 1, 1), exact(1991, 1, 1), exact(2015, 1, 1)),
       pair('p2', exact(1990, 1, 1), exact(1991, 1, 1), exact(2015, 1, 2)),
@@ -63,28 +63,28 @@ describe('computeAverageMarriageAge', () => {
     expect(computeMarriageAgeStats(pairs).averageExact).toBe(76 / 3)
   })
 
-  it('5 PartialDate satu pihak (ABT dan BET) me-skip pasangan itu saja', () => {
+  it('5 PartialDate on one side (ABT and BET) skips only that couple', () => {
     const pairs = [
       pair('p1', exact(1985, 3, 3), exact(1986, 4, 4), exact(2015, 3, 3)),
       pair('p2', about(1985), exact(1986, 4, 4), exact(2015, 3, 3)),
       pair('p3', exact(1985, 3, 3), range(1985), exact(2015, 3, 3)),
     ]
-    // Hanya p1 valid, usia 30.
+    // Only p1 is valid, age 30.
     expect(computeAverageMarriageAge(pairs)).toBe(30)
     expect(computeMarriageAgeStats(pairs).count).toBe(1)
   })
 
-  it('6 lahir setelah menikah (usia negatif) di-skip', () => {
+  it('6 born after marrying (negative age) is skipped', () => {
     const pairs = [
       pair('p1', exact(2000, 1, 1), exact(1999, 1, 1), exact(1998, 1, 1)),
       pair('p2', exact(1990, 6, 15), exact(1992, 6, 15), exact(2010, 6, 15)),
     ]
-    // p1 usia -2 (A lahir setelah MARR): skip; p2 usia 20 tetap dihitung.
+    // p1 age -2 (A born after MARR): skipped; p2 age 20 still counted.
     expect(computeAverageMarriageAge(pairs)).toBe(20)
     expect(computeMarriageAgeStats(pairs).count).toBe(1)
   })
 
-  it('7 tanggal lahir hilang pada salah satu pihak me-skip pasangan', () => {
+  it('7 a missing birth date on one side skips the couple', () => {
     const pairs = [
       pair('p1', exact(1990, 1, 1), null, exact(2012, 1, 1)),
       pair('p2', null, exact(1992, 1, 1), exact(2012, 1, 1)),
@@ -94,7 +94,7 @@ describe('computeAverageMarriageAge', () => {
     expect(computeMarriageAgeStats(pairs).count).toBe(1)
   })
 
-  it('8 urutan input tidak mengubah hasil', () => {
+  it('8 input order does not change the result', () => {
     const base = [
       pair('pa', exact(1990, 1, 1), exact(1991, 1, 1), exact(2015, 1, 1)),
       pair('pb', exact(1985, 2, 2), exact(1986, 2, 2), exact(2010, 2, 2)),
@@ -107,7 +107,7 @@ describe('computeAverageMarriageAge', () => {
     )
   })
 
-  it('9 determinisme: hasil identik antar pemanggilan, sort pairId ascending', () => {
+  it('9 determinism: identical results across calls, sorted by pairId ascending', () => {
     const pairs = [
       pair('p2', exact(1990, 1, 1), exact(1991, 1, 1), exact(2015, 1, 1)),
       pair('p1', exact(1992, 1, 1), exact(1993, 1, 1), exact(2016, 1, 1)),
@@ -116,13 +116,13 @@ describe('computeAverageMarriageAge', () => {
     const first = computeMarriageAgeStats(pairs)
     const second = computeMarriageAgeStats([...pairs].reverse())
     expect(second).toEqual(first)
-    // Usia 25, 24, 26: jumlah 75, rata-rata tepat 25.
+    // Ages 25, 24, 26: sum 75, mean exactly 25.
     expect(first.count).toBe(3)
     expect(first.averageExact).toBe(25)
     expect(first.averageRounded).toBe(25)
   })
 
-  it('10 campuran valid dan skip: count dan hitungan tepat', () => {
+  it('10 mixed valid and skipped: the count and totals are exact', () => {
     const pairs = [
       pair('p1', exact(1990, 1, 1), exact(1992, 1, 1), exact(2015, 1, 1)),
       pair('p2', about(1990), about(1992), exact(2015, 1, 1)),
@@ -132,17 +132,17 @@ describe('computeAverageMarriageAge', () => {
     ]
     const stats = computeMarriageAgeStats(pairs)
     expect(stats.count).toBe(3)
-    // Usia 25, 25, 25: rata-rata 25.0.
+    // Ages 25, 25, 25: mean 25.0.
     expect(stats.averageExact).toBe(25)
     expect(stats.averageRounded).toBe(25)
   })
 
-  it('11 tanggal MARR hilang me-skip pasangan', () => {
+  it('11 a missing MARR date skips the couple', () => {
     const pairs = [pair('p1', exact(1990, 1, 1), exact(1992, 1, 1), null)]
     expect(computeAverageMarriageAge(pairs)).toBeNull()
   })
 
-  it('12 dateKind non-EXACT pada MARR (EST, BEF) me-skip pasangan', () => {
+  it('12 non-EXACT dateKind on MARR (EST, BEF) skips the couple', () => {
     const est: MarriageAgeDate = { dateKind: 'EST', yearStart: 2015, monthStart: null, dayStart: null }
     const bef: MarriageAgeDate = { dateKind: 'BEFORE', yearStart: 2015, monthStart: 1, dayStart: 1 }
     const pairs = [
@@ -153,8 +153,8 @@ describe('computeAverageMarriageAge', () => {
     expect(computeMarriageAgeStats(pairs).count).toBe(0)
   })
 
-  it('13 rata-rata presisi penuh tersimpan, output dibulatkan 1 desimal', () => {
-    // Usia 25 dan 26: exact 25.5; usia 25, 26, 24: exact 25, dst.
+  it('13 full precision mean is kept, output rounded to 1 decimal', () => {
+    // Ages 25 and 26: exact 25.5; ages 25, 26, 24: exact 25, etc.
     const pairs = [
       pair('p1', exact(1990, 1, 1), exact(1991, 1, 1), exact(2015, 1, 1)),
       pair('p2', exact(1990, 1, 1), exact(1991, 1, 1), exact(2016, 1, 1)),

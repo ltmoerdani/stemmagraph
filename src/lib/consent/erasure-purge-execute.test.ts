@@ -1,9 +1,9 @@
 /**
- * Test eksekutor purge erasure fase II (STG v122-ii).
- * Kasus yang dijamin: due tercapai plus COMPLETED meredaksi semua field
- * PII, belum due atau status selain COMPLETED nihil, purge run kedua
- * idempoten, member hilang terpetakan, event audit tercatat sekali,
- * presisi field sesuai daftar target, dan determinisme hasil.
+ * Tests for the erasure purge executor, phase II (STG v122-ii).
+ * Guaranteed cases: due reached plus COMPLETED redacts all PII
+ * fields, not yet due or a status other than COMPLETED yields nothing, the second purge run is
+ * idempotent, a missing member is mapped, the audit event is recorded once,
+ * field precision matches the target list, and the result is deterministic.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -96,7 +96,7 @@ function makeEnv(
 }
 
 describe('executeErasurePurge', () => {
-  it('due tercapai plus COMPLETED: semua field PII ter-redaksi jadi null', async () => {
+  it('due reached plus COMPLETED: all PII fields are redacted to null', async () => {
     const member = makeMember();
     const env = makeEnv(member, NOW_DUE, [requestedRow(), completedRow()]);
 
@@ -109,7 +109,7 @@ describe('executeErasurePurge', () => {
     }
   });
 
-  it('belum due: nihil berubah, member tidak disentuh', async () => {
+  it('not yet due: nothing changes, the member is untouched', async () => {
     const member = makeMember();
     const env = makeEnv(member, NOW_BEFORE, [requestedRow(), completedRow()]);
 
@@ -122,7 +122,7 @@ describe('executeErasurePurge', () => {
     expect(member.email).toBe('budi@contoh.id');
   });
 
-  it('state selain COMPLETED ditolak lewat assertErasurePurgeAllowed, ter-map 409', async () => {
+  it('a status other than COMPLETED is rejected via assertErasurePurgeAllowed, mapped to 409', async () => {
     const member = makeMember();
     const env = makeEnv(member, NOW_DUE, [requestedRow()]);
 
@@ -134,7 +134,7 @@ describe('executeErasurePurge', () => {
     expect(member.email).toBe('budi@contoh.id');
   });
 
-  it('ledger kosong: tidak ada permintaan erasure, ter-map 409', async () => {
+  it('empty ledger: no erasure request exists, mapped to 409', async () => {
     const member = makeMember();
     const env = makeEnv(member, NOW_DUE, []);
 
@@ -145,7 +145,7 @@ describe('executeErasurePurge', () => {
     expect(env.calls.update).toBe(0);
   });
 
-  it('idempoten: run kedua pada state yang sama nihil delta', async () => {
+  it('idempotent: a second run on the same state produces no delta', async () => {
     const member = makeMember();
     const env = makeEnv(member, NOW_DUE, [requestedRow(), completedRow()]);
 
@@ -162,7 +162,7 @@ describe('executeErasurePurge', () => {
     expect(env.calls.appended).toBe(appendedAfterFirst);
   });
 
-  it('member hilang: error ter-map 400, tidak ada update maupun event', async () => {
+  it('missing member: the error is mapped to 400, with no update and no event', async () => {
     const env = makeEnv(null, NOW_DUE, [requestedRow(), completedRow()]);
 
     const result = await executeErasurePurge('m-1', env.deps);
@@ -173,7 +173,7 @@ describe('executeErasurePurge', () => {
     expect(env.calls.appended).toBe(0);
   });
 
-  it('event audit tercatat tepat sekali dengan tipe erasure.purged', async () => {
+  it('the audit event is recorded exactly once with type erasure.purged', async () => {
     const member = makeMember();
     const env = makeEnv(member, NOW_DUE, [requestedRow(), completedRow()]);
 
@@ -189,7 +189,7 @@ describe('executeErasurePurge', () => {
     expect(payload.fields).toEqual([...ERASURE_PURGE_FIELDS]);
   });
 
-  it('plan presisi: hanya field daftar ERASURE_PURGE_FIELDS yang tersentuh', async () => {
+  it('precise plan: only the fields in ERASURE_PURGE_FIELDS are touched', async () => {
     const member = makeMember();
     const env = makeEnv(member, NOW_DUE, [requestedRow(), completedRow()]);
 
@@ -202,7 +202,7 @@ describe('executeErasurePurge', () => {
     expect(member.privacyStatus).toBe('LIVING');
   });
 
-  it('determinisme: dua eksekusi pada input sama menghasilkan plan identik', async () => {
+  it('determinism: two executions on the same input yield an identical plan', async () => {
     const rows = [requestedRow(), completedRow()];
     const envA = makeEnv(makeMember(), NOW_DUE, rows);
     const envB = makeEnv(makeMember(), NOW_DUE, rows);

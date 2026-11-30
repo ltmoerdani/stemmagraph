@@ -1,5 +1,5 @@
 /**
- * Tests for v386 Import CSV Fase 1: parseCsv, previewCsvImport,
+ * Tests for v386 Import CSV Phase 1: parseCsv, previewCsvImport,
  * generateCsvTemplate. Pure modules, no DOM, no adapter.
  */
 import { describe, it, expect } from 'vitest';

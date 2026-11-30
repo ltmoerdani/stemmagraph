@@ -1,36 +1,36 @@
 /**
- * Util statistik benchmark canvas v442 (test-only, murni tanpa DOM).
+ * Canvas benchmark stats util v442 (test-only, pure without DOM).
  *
- * Dipakai runner Playwright v442 (initial load, drag/zoom FPS, baseline
- * p95 + frame-drop, memory median) dan diuji vitest tanpa browser.
- * Pola p95 dan FPS mengikuti canvas-drag-stats.ts; tambahan v442:
- * frame-drop count, median, dan persentase.
+ * Used by the Playwright runner v442 (initial load, drag/zoom FPS, baseline
+ * p95 + frame-drop, memory median) and tested by vitest without a browser.
+ * The p95 and FPS pattern follows canvas-drag-stats.ts; v442 additions:
+ * frame-drop count, median, and percentage.
  */
 
-/** Delta rAF ke-95 persentil (ms), semantik sama dengan runner v177-ii. */
+/** 95th percentile rAF delta (ms), same semantics as the v177-ii runner. */
 export const computeP95Delta = (values: number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
   const idx = Math.max(0, Math.ceil(sorted.length * 0.95) - 1);
   return sorted[idx] ?? 0;
 };
 
-/** FPS rata-rata dari daftar delta rAF (ms); 0 bila kosong. */
+/** Average FPS from a list of rAF deltas (ms); 0 when empty. */
 export const computeFpsAvg = (deltas: number[]): number =>
   deltas.length > 0 ? 1000 / (deltas.reduce((a, b) => a + b, 0) / deltas.length) : 0;
 
 /**
- * Jumlah frame yang melebihi budget (ms). Budget default 32 ms
- * (setengah 60 fps dikali dua): delta di atasnya berarti render
- * setidaknya setengah laju normal, terasa sebagai tersendat.
+ * Number of frames exceeding the budget (ms). Default budget 32 ms
+ * (half of 60 fps times two): a delta above it means rendering
+ * at least half the normal rate, felt as stutter.
  */
 export const computeFrameDrops = (values: number[], budgetMs = 32): number =>
   values.filter((v) => v > budgetMs).length;
 
-/** Persentase frame-drop terhadap total sampel; 0 bila kosong. */
+/** Frame-drop percentage of the total samples; 0 when empty. */
 export const computeFrameDropPct = (values: number[], budgetMs = 32): number =>
   values.length > 0 ? (computeFrameDrops(values, budgetMs) / values.length) * 100 : 0;
 
-/** Median daftar angka; 0 bila kosong. */
+/** Median of a list of numbers; 0 when empty. */
 export const computeMedian = (values: number[]): number => {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);

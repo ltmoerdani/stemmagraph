@@ -1,9 +1,9 @@
-# Laporan Canvas A/B on-off v177-ii
+# Canvas A/B On-Off Report v177-ii
 
-Tanggal: 2026-10-14T00:24:28.183Z
-Sampel: 10 detik per run, 3 run per kombinasi, interaksi drag + pan/zoom.
+Date: 2026-10-14T00:24:28.183Z
+Samples: 10 seconds per run, 3 runs per combination, drag + pan/zoom interaction.
 
-| Mode | Node | FPS rata-rata | p95 rAF delta (ms) |
+| Mode | Node | Average FPS | p95 rAF delta (ms) |
 |---|---|---|---|
 | on | 241 | 40.33 | 66.70 |
 | on | 241 | 30.25 | 83.40 |
@@ -18,5 +18,5 @@ Sampel: 10 detik per run, 3 run per kombinasi, interaksi drag + pan/zoom.
 | off | 5000 | 46.77 | 50.00 |
 | off | 5000 | 47.86 | 50.00 |
 
-Catatan: mode on memaksa onlyRenderVisibleElements aktif, off mematikan;
-default app tanpa query param tidak berubah (override hanya di host perf).
+Note: mode on forces onlyRenderVisibleElements on, off turns it off;
+the app default without a query param is unchanged (the override is only on the perf host).

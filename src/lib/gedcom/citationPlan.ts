@@ -1,41 +1,41 @@
-// Builder rencana sitasi (v155-i): menterjemahkan record mentah GEDCOM 7
-// (GEDCStruct dari parser vendor) menjadi daftar entry rencana sitasi
-// event-level, siap dipakai pembuat plan import tanpa menyentuh summary
-// ImportedIndividual/ImportedFamily.
+// Citation plan builder (v155-i): turns raw GEDCOM 7 records (GEDCStruct from
+// the vendor parser) into a list of event-level citation plan entries, ready
+// for the import plan builder without touching the
+// ImportedIndividual/ImportedFamily summary.
 //
-// Latar desain: summary ImportedIndividual menggabungkan citations BIRT dan
-// DEAT menjadi satu array tanpa penanda event (importIndividuals.ts baris
-// 130: [...citationsOf(birt), ...citationsOf(deat)]), sehingga konsumsi
-// summary itu akan mencampur sitasi kelahiran dan kematian. Builder ini
-// bekerja langsung di level record GEDCStruct dan membaca event BIRT/DEAT/
-// MARR/DIV secara terpisah, jadi tiap sitasi pasti terikat ke event benar.
+// Design background: the ImportedIndividual summary merges BIRT and DEAT
+// citations into a single array with no event marker (importIndividuals.ts
+// line 130: [...citationsOf(birt), ...citationsOf(deat)]), so consuming that
+// summary would mix birth and death citations. This builder works directly at
+// the GEDCStruct record level and reads the BIRT/DEAT/MARR/DIV events
+// separately, so every citation is bound to the correct event.
 //
-// Kontrak modul pure: tanpa prisma, tanpa IO, tanpa env, never throws.
-// Payload sourcePointer/page/quay/note diteruskan verbatim, disiplin yang
-// sama dengan citation.ts.
+// Pure module contract: no prisma, no IO, no env, never throws. The
+// sourcePointer/page/quay/note payloads are passed through verbatim, the same
+// discipline as citation.ts.
 
 import { GEDCStruct } from './vendor/gedcstruct.js'
 import { citationsOf } from './citation'
 
-/** Satu entry rencana sitasi, terikat event secara eksplisit. */
+/** One citation plan entry, explicitly bound to an event. */
 export interface CitationPlanEntry {
-  /** xref record INDI pemilik event, undefined bila entry dari FAM. */
+  /** xref of the INDI record owning the event, undefined when the entry comes from a FAM. */
   memberId: string | undefined
-  /** xref record FAM pemilik event, undefined bila entry dari INDI. */
+  /** xref of the FAM record owning the event, undefined when the entry comes from an INDI. */
   relationId: string | undefined
-  /** Jenis event pemilik sitasi. */
+  /** Kind of event owning the citation. */
   eventKind: 'BIRT' | 'DEAT' | 'MARR' | 'DIV'
-  /** Pointer SOUR verbatim, misal '@S1@'; non-pointer diteruskan apa adanya. */
+  /** SOUR pointer verbatim, e.g. '@S1@'; non-pointer payloads pass through as-is. */
   sourcePointer: string
-  /** Sub-struktur PAGE verbatim, undefined bila tidak ada. */
+  /** PAGE sub-structure verbatim, undefined when absent. */
   page?: string
-  /** Sub-struktur QUAY verbatim, undefined bila tidak ada. */
+  /** QUAY sub-structure verbatim, undefined when absent. */
   quay?: string
-  /** Payload NOTE di bawah SOUR verbatim, undefined bila tidak ada. */
+  /** NOTE payload verbatim under SOUR, undefined when absent. */
   note?: string
 }
 
-/** Sitasi event BIRT/DEAT dari satu record INDI, dengan memberId-nya. */
+/** BIRT/DEAT citations from one INDI record, together with its memberId. */
 function entriesFromIndi(
   record: GEDCStruct,
   memberId: string | undefined,
@@ -58,7 +58,7 @@ function entriesFromIndi(
   return out
 }
 
-/** Sitasi event MARR/DIV dari satu record FAM, dengan relationId-nya. */
+/** MARR/DIV citations from one FAM record, together with its relationId. */
 function entriesFromFam(
   record: GEDCStruct,
   relationId: string | undefined,
@@ -82,10 +82,10 @@ function entriesFromFam(
 }
 
 /**
- * Bangun rencana sitasi dari record mentah hasil parse vendor: tiap event
- * BIRT/DEAT di record INDI dan MARR/DIV di record FAM menghasilkan entry
- * per sitasi SOUR, urutan file dipertahankan. Event tanpa SOUR terlewat
- * otomatis karena citationsOf return kosong. Pure, never throws.
+ * Builds the citation plan from raw vendor-parsed records: each BIRT/DEAT
+ * event on an INDI record and each MARR/DIV event on a FAM record yields one
+ * entry per SOUR citation, in file order. Events without SOUR are skipped
+ * automatically because citationsOf returns an empty list. Pure, never throws.
  */
 export function buildCitationPlanFromRecords(
   indiRecords: GEDCStruct[],

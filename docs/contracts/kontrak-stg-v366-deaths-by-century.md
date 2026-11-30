@@ -1,21 +1,21 @@
-# Kontrak GOAL v366-STG-DEATHS-BY-CENTURY fase i
+# GOAL Contract v366-STG-DEATHS-BY-CENTURY Phase I
 
-- Project: Stemmagraph (T0d statistik). Prioritas #2. Base: origin/develop 182da2d.
-- Jangkar resmi: wt_statistic.php getDeathsByCentury() baris 430 sampai 433, delegasi EventRepository::eventsByCentury('DEAT'), distribusi kematian per abad (tab Life span). Rujukan pola: divorces-by-century v347 dan weddings-by-century v346 (centuryStart string, undated counter), semantik tanggal input mengikuti deaths-by-decade v365. Rujukan pola, bukan salinan kode.
-- Anti-dup: grep deaths-by-century NIHIL di src server docs GOAL_HISTORY (verifikasi PM wake-128). death-pyramid menyentuh deathsByCenturyAgeBandSex (piramida umur per kohort ABAD KELAHIRAN, beda substantif), survival-cohort-century kohort abad kelahiran, births-by-decade dan deaths-by-decade resolusi dekade. BERSIH.
-- Scope: TEPAT 2 berkas BARU di src/lib/stats/: deaths-by-century.ts + deaths-by-century.test.ts. Dilarang sentuh berkas lain, lockfile, server.
-- API modul (pure, deterministik, tanpa any):
+- Project: Stemmagraph (T0d statistics). Priority #2. Base: origin/develop 182da2d.
+- Official anchor: wt_statistic.php getDeathsByCentury() lines 430 to 433, delegating to EventRepository::eventsByCentury('DEAT'), death distribution per century (Life span tab). Pattern reference: divorces-by-century v347 and weddings-by-century v346 (centuryStart string, undated counter), the input date semantics follow deaths-by-decade v365. A pattern reference, not a code copy.
+- Anti-Duplicate Check: grep deaths-by-century returns NONE in src server docs GOAL_HISTORY (PM verification wake-128). death-pyramid touches deathsByCenturyAgeBandSex (an age pyramid per BIRTH century cohort, substantively different), survival-cohort-century is a birth century cohort, births-by-decade and deaths-by-decade resolve to decades. CLEAN.
+- Scope: EXACTLY 2 NEW files in src/lib/stats/: deaths-by-century.ts + deaths-by-century.test.ts. FORBIDDEN to touch other files, the lockfile, the server.
+- Module API (pure, deterministic, without any):
   - computeDeathsByCentury(records: unknown): DeathsByCenturyResult
-  - input: array entri SATU per orang { personId: string, deathDate: string | null }.
-  - deathDate null berarti orang tanpa tanggal kematian terverifikasi: SAH, masuk penghitung undated, bukan error.
-  - Abad = floor(tahun / 100) * 100, label string '1500', '1600', dst.
+  - input: an array of entries, ONE per person { personId: string, deathDate: string | null }.
+  - deathDate null means a person without a verified death date: VALID, goes into the undated counter, not an error.
+  - Century = floor(year / 100) * 100, string label '1500', '1600', etc.
   - DeathsByCenturyResult: { centuries: Array<{ century: string, count: number }>, total: number, undated: number }.
-  - centuries urut ASC numerik centuryStart, hanya abad dengan count >= 1 yang muncul (kohort nihil tidak masuk output pola v328).
-  - total = jumlah count semua abad; undated = jumlah deathDate null.
-  - Parsing strict ber-index pola v339/v346/v365 (prefiks pesan deaths-by-century:): records bukan array, entri bukan objek ber-index, personId bukan string, personId string kosong, deathDate tipe selain string dan null, format bukan YYYY-MM-DD, bulan di luar 1 sampai 12 (termasuk 00 dan 13), tanggal tidak valid kalender, atau 29 Feb non-kabisat DILEMPAR Error ber-prefiks. 29 Feb kabisat (2000-02-29) VALID. Validasi kalender deterministik UTC atau tabel hari-per-bulan.
-  - personId duplikat lintas entri TIDAK didedupe: semua entri tetap dihitung, konsisten v344 v346.
-  - Input kosong menghasilkan centuries kosong, total 0, undated 0, tanpa throw.
-  - Deterministik: akumulasi count per kunci abad di Map lalu urut ASC numerik; urutan input tidak memengaruhi output. Tanpa import server/, tanpa prisma, tanpa fetch, tanpa Date.now, tanpa random.
-- Test: vitest minimal 16 kasus: kosong, satu abad, multi abad ASC dari input acak, semua null, mixed dated undated, boundary 1699/1700 dan 1999/2000, duplikat personId dihitung, total = jumlah count, kohor nihil tak muncul, determinisme dua urutan input, parser throw per jenis (bukan array, entri bukan objek, personId bukan string, personId kosong, deathDate tipe salah, format abc dan 1700-1-1, bulan 00 dan 13 dan 31 Apr, 29 Feb non-kabisat throw, 2000-02-29 kabisat valid), undated null tidak kena parser.
-- Gates: npm ci, npx vitest run kedua berkas baru (lulus penuh), npm run build rc 0, npx tsc --noEmit rc 0, npx eslint kedua berkas rc 0, em dash 0 di diff, baseline genealogy 2106 test 158 file tidak boleh turun.
-- Proses: branch improve/stg-v366-deaths-by-century SUDAH DIBUAT PM dari develop, kontrak komit pertama. PUSH SETIAP KOMIT ke origin segera setelah commit (push per komit, WAJIB, pola v364). DILARANG merge sendiri ke develop. Dilarang sentuh main dan staging. Lapor: repo, berkas diubah, hasil gates, nama cabang, hash origin.
+  - centuries sorted ASC numeric on centuryStart, only centuries with count >= 1 appear (empty cohorts do not enter the output, pattern v328).
+  - total = the sum of count across all centuries; undated = the number of null deathDate.
+  - Strict parsing with index, pattern v339/v346/v365 (message prefix deaths-by-century:): records not an array, entry not an object with an index, personId not a string, personId empty string, deathDate of a type other than string and null, format not YYYY-MM-DD, month outside 1 to 12 (including 00 and 13), calendar-invalid date, or 29 Feb in a non-leap year THROW an Error with the prefix. 29 Feb in a leap year (2000-02-29) is VALID. Calendar validation is deterministic UTC or a days-per-month table.
+  - Duplicate personId across entries is NOT deduped: every entry is still counted, consistent with v344 v346.
+  - Empty input produces empty centuries, total 0, undated 0, without a throw.
+  - Deterministic: accumulate count per century key in a Map then sort ASC numeric; input order does not affect the output. Without importing server/, without prisma, without fetch, without Date.now, without random.
+- Test: vitest at least 16 cases: empty, one century, multiple centuries ASC from shuffled input, all null, mixed dated undated, boundary 1699/1700 and 1999/2000, duplicate personId counted, total = the sum of counts, empty cohorts do not appear, determinism across two input orders, parser throws per kind (not an array, entry not an object, personId not a string, empty personId, deathDate wrong type, format abc and 1700-1-1, month 00 and 13 and 31 Apr, 29 Feb non-leap throws, 2000-02-29 leap valid), null undated is not caught by the parser.
+- Gates: npm ci, npx vitest run on both new files (fully passes), npm run build rc 0, npx tsc --noEmit rc 0, npx eslint on both files rc 0, em dash 0 in the diff, the genealogy baseline of 2106 tests in 158 files must not drop.
+- Process: branch improve/stg-v366-deaths-by-century ALREADY CREATED by PM from develop, the contract is the first commit. PUSH EVERY COMMIT to origin immediately after committing (push per commit, MANDATORY, pattern v364). FORBIDDEN to merge into develop yourself. FORBIDDEN to touch main and staging. Report: repo, changed files, gates result, branch name, origin hash.

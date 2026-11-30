@@ -1,6 +1,6 @@
-// Test v178-ii: karakterisasi ekspansi alias query pada lema fase 3 dan kolektif
-// (kinship-aliases.ts rev notes 398 plus 416 plus 417). Melengkapi
-// search-filter.alias.test.ts (v169-iii) tanpa duplikasi kasus.
+// Test v178-ii: characterization of alias query expansion on phase-3 and collective
+// lemmas (kinship-aliases.ts rev notes 398 plus 416 plus 417). Complements
+// search-filter.alias.test.ts (v169-iii) without duplicating cases.
 import { describe, it, expect } from 'vitest';
 import {
   applySearchFilter,
@@ -37,101 +37,101 @@ const base: SearchMember[] = [
   member({ id: 'x1', name: 'Tanpa Nama Khusus' }),
 ];
 
-describe('expandAliasQuery fase ii: lema regional dan kolektif', () => {
-  it('query kosong dan whitespace kembali identitas tanpa ekspansi', () => {
+describe('expandAliasQuery phase ii: regional and collective lemmas', () => {
+  it('empty and whitespace query returns identity without expansion', () => {
     expect(expandAliasQuery('')).toEqual(['']);
     expect(expandAliasQuery('   ')).toEqual(['   ']);
   });
 
-  it('query bukan alias kembali satu kandidat', () => {
+  it('a non-alias query returns a single candidate', () => {
     expect(expandAliasQuery('gadungan-zz')).toEqual(['gadungan-zz']);
   });
 
-  it('label baku nasional sepupu tidak diekspansi', () => {
+  it('the national standard label sepupu is not expanded', () => {
     expect(expandAliasQuery('sepupu')).toEqual(['sepupu']);
   });
 
-  it('lema kolektif nenek moyang berlabel diri sehingga satu kandidat', () => {
+  it('the collective lemma nenek moyang is self-labeled so a single candidate', () => {
     expect(expandAliasQuery('nenek moyang')).toEqual(['nenek moyang']);
   });
 
-  it('aki Sunda: dua kandidat [asli, kakek nenek]', () => {
+  it('aki Sundanese: two candidates [original, kakek nenek]', () => {
     expect(expandAliasQuery('aki')).toEqual(['aki', 'kakek nenek']);
   });
 
-  it('eyang Jawa hormat: dua kandidat [asli, kakek nenek]', () => {
+  it('eyang Javanese honorific: two candidates [original, kakek nenek]', () => {
     expect(expandAliasQuery('eyang')).toEqual(['eyang', 'kakek nenek']);
   });
 
-  it('mbah Jawa: dua kandidat [asli, kakek nenek]', () => {
+  it('mbah Javanese: two candidates [original, kakek nenek]', () => {
     expect(expandAliasQuery('mbah')).toEqual(['mbah', 'kakek nenek']);
   });
 
-  it('nini multi region: dua kandidat [asli, kakek nenek]', () => {
+  it('nini multi-region: two candidates [original, kakek nenek]', () => {
     expect(expandAliasQuery('nini')).toEqual(['nini', 'kakek nenek']);
   });
 
-  it('misan Sunda: dua kandidat [asli, sepupu]', () => {
+  it('misan Sundanese: two candidates [original, sepupu]', () => {
     expect(expandAliasQuery('misan')).toEqual(['misan', 'sepupu']);
   });
 
-  it('poyang depth 4: label memuat kedalaman nenek moyang (4 generasi)', () => {
+  it('poyang depth 4: the label carries the ancestor depth (4 generations)', () => {
     expect(expandAliasQuery('poyang')).toEqual(['poyang', 'nenek moyang (4 generasi)']);
   });
 
-  it('karuhun kolektif tanpa metadata regional tetap ekspansi ke nenek moyang', () => {
+  it('collective karuhun without regional metadata still expands to nenek moyang', () => {
     expect(expandAliasQuery('karuhun')).toEqual(['karuhun', 'nenek moyang']);
   });
 
-  it('buyut karakterisasi jujur: dua arah KBBI dirender label turun depth 3', () => {
+  it('buyut honest characterization: the two-way KBBI renders as a descent label at depth 3', () => {
     expect(expandAliasQuery('buyut')).toEqual(['buyut', 'keturunan (3 generasi)']);
   });
 
-  it('case insensitive AKI: kandidat asli dipertahankan, label baku lowercase', () => {
+  it('case-insensitive AKI: the original candidate is kept, the standard label lowercase', () => {
     expect(expandAliasQuery('AKI')).toEqual(['AKI', 'kakek nenek']);
   });
 
-  it('normalisasi spasi: kandidat asli verbatim, label tetap dikenali', () => {
+  it('space normalization: the original candidate verbatim, the label still recognized', () => {
     expect(expandAliasQuery('  aki  ')).toEqual(['  aki  ', 'kakek nenek']);
   });
 
-  it('determinisme poyang: dua panggilan identik', () => {
+  it('poyang determinism: two identical calls', () => {
     const a = expandAliasQuery('poyang');
     const b = expandAliasQuery('poyang');
     expect(a).toEqual(b);
   });
 });
 
-describe('searchWithAliases fase ii: dedup first-seen dan kombinasi', () => {
-  it('aki menemukan nama lema lalu nama label, urutan kandidat dijaga', () => {
+describe('searchWithAliases phase ii: first-seen dedup and combination', () => {
+  it('aki finds lemma names then label names, candidate order preserved', () => {
     const result = searchWithAliases(base, 'aki');
     expect(result.map((m) => m.id)).toEqual(['a1', 'g1']);
   });
 
-  it('eyang dan mbah: match lema plus match label gabung urut kandidat', () => {
+  it('eyang and mbah: lemma match plus label match merged in candidate order', () => {
     expect(searchWithAliases(base, 'eyang').map((m) => m.id)).toEqual(['e1', 'g1']);
     expect(searchWithAliases(base, 'mbah').map((m) => m.id)).toEqual(['b1', 'g1']);
   });
 
-  it('nini: match lema plus match label gabung', () => {
+  it('nini: lemma match plus label match merged', () => {
     expect(searchWithAliases(base, 'nini').map((m) => m.id)).toEqual(['n1', 'g1']);
   });
 
-  it('misan menemukan Misan Uning', () => {
+  it('misan finds Misan Uning', () => {
     expect(searchWithAliases(base, 'misan').map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('karuhun menemukan Karuhun Urang dan Nenek moyang via label', () => {
+  it('karuhun finds Karuhun Urang and Nenek moyang via the label', () => {
     const members = [...base, member({ id: 'k2', name: 'Nenek moyang Punden' })];
     expect(searchWithAliases(members, 'karuhun').map((m) => m.id)).toEqual(['k1', 'k2']);
   });
 
-  it('buyut: label depth 3 hanya match nama memuat frasa label utuh', () => {
+  it('buyut: the depth-3 label only matches names containing the whole label phrase', () => {
     const members = [...base, member({ id: 'c2', name: 'Keturunan (3 generasi) Simanjuntak' })];
     expect(searchWithAliases(members, 'buyut').map((m) => m.id)).toEqual(['c2']);
   });
 
-  it('dedup first-seen: anggota match kedua kandidat muncul sekali di posisi awal', () => {
+  it('first-seen dedup: a member matching both candidates appears once at the earliest position', () => {
     const members = [
       member({ id: 'd1', name: 'Aki kakek nenek' }),
       member({ id: 'd2', name: 'Aki Lain' }),
@@ -141,7 +141,7 @@ describe('searchWithAliases fase ii: dedup first-seen dan kombinasi', () => {
     expect(new Set(result.map((m) => m.id)).size).toBe(result.length);
   });
 
-  it('kombinasi options.generation tetap berlaku pada tiap kandidat', () => {
+  it('combined options.generation still applies to each candidate', () => {
     const members = [
       member({ id: 'q1', name: 'Aki Muda', generation: 2 }),
       member({ id: 'q2', name: 'Aki Tua', generation: 1 }),
@@ -150,12 +150,12 @@ describe('searchWithAliases fase ii: dedup first-seen dan kombinasi', () => {
     expect(result.map((m) => m.id)).toEqual(['q2']);
   });
 
-  it('query bukan alias identik dengan applySearchFilter termasuk hasil kosong', () => {
+  it('a non-alias query is identical to applySearchFilter including empty results', () => {
     expect(searchWithAliases(base, 'gadungan-zz')).toEqual(applySearchFilter(base, 'gadungan-zz'));
     expect(searchWithAliases(base, 'gadungan-zz')).toHaveLength(0);
   });
 
-  it('urutan hasil deterministik antar panggilan identik', () => {
+  it('result order is deterministic across identical calls', () => {
     const a = searchWithAliases(base, 'aki');
     const b = searchWithAliases(base, 'aki');
     expect(a.map((m) => m.id)).toEqual(b.map((m) => m.id));

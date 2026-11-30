@@ -4,8 +4,8 @@ import {
   resolveSiblingAgeAxis,
 } from './kinship-age-axis'
 
-describe('resolveAgeCompositePhrase: enam sub-entri resmi halaman adik', () => {
-  it('adik bungsu: resmi, younger', () => {
+describe('resolveAgeCompositePhrase: six official sub-entries of the adik page', () => {
+  it('adik bungsu: official, younger', () => {
     expect(resolveAgeCompositePhrase('adik bungsu')).toEqual({
       base: 'adik',
       axis: 'younger',
@@ -13,7 +13,7 @@ describe('resolveAgeCompositePhrase: enam sub-entri resmi halaman adik', () => {
     })
   })
 
-  it('adik ipar: resmi, younger', () => {
+  it('adik ipar: official, younger', () => {
     expect(resolveAgeCompositePhrase('adik ipar')).toEqual({
       base: 'adik',
       axis: 'younger',
@@ -21,7 +21,7 @@ describe('resolveAgeCompositePhrase: enam sub-entri resmi halaman adik', () => {
     })
   })
 
-  it('adik seayah: resmi, younger', () => {
+  it('adik seayah: official, younger', () => {
     expect(resolveAgeCompositePhrase('adik seayah')).toEqual({
       base: 'adik',
       axis: 'younger',
@@ -29,7 +29,7 @@ describe('resolveAgeCompositePhrase: enam sub-entri resmi halaman adik', () => {
     })
   })
 
-  it('adik seibu: resmi, younger', () => {
+  it('adik seibu: official, younger', () => {
     expect(resolveAgeCompositePhrase('adik seibu')).toEqual({
       base: 'adik',
       axis: 'younger',
@@ -37,7 +37,7 @@ describe('resolveAgeCompositePhrase: enam sub-entri resmi halaman adik', () => {
     })
   })
 
-  it('adik seibu seayah: resmi, younger', () => {
+  it('adik seibu seayah: official, younger', () => {
     expect(resolveAgeCompositePhrase('adik seibu seayah')).toEqual({
       base: 'adik',
       axis: 'younger',
@@ -45,7 +45,7 @@ describe('resolveAgeCompositePhrase: enam sub-entri resmi halaman adik', () => {
     })
   })
 
-  it('adik sepupu: resmi, younger', () => {
+  it('adik sepupu: official, younger', () => {
     expect(resolveAgeCompositePhrase('adik sepupu')).toEqual({
       base: 'adik',
       axis: 'younger',
@@ -54,8 +54,8 @@ describe('resolveAgeCompositePhrase: enam sub-entri resmi halaman adik', () => {
   })
 })
 
-describe('resolveAgeCompositePhrase: kakak ipar dan frasa tak dikenali', () => {
-  it('kakak ipar: komposisi produktif, dictionaryRecorded false (notes 404)', () => {
+describe('resolveAgeCompositePhrase: kakak ipar and unrecognized phrases', () => {
+  it('kakak ipar: productive composition, dictionaryRecorded false (notes 404)', () => {
     expect(resolveAgeCompositePhrase('kakak ipar')).toEqual({
       base: 'kakak',
       axis: 'older',
@@ -63,12 +63,12 @@ describe('resolveAgeCompositePhrase: kakak ipar dan frasa tak dikenali', () => {
     })
   })
 
-  it('frasa tanpa pelengkap usia return null', () => {
+  it('a phrase without an age qualifier returns null', () => {
     expect(resolveAgeCompositePhrase('adik')).toBeNull()
     expect(resolveAgeCompositePhrase('kakak')).toBeNull()
   })
 
-  it('normalisasi input: trim, lowercase, rapat spasi', () => {
+  it('input normalization: trim, lowercase, collapse spaces', () => {
     expect(resolveAgeCompositePhrase('  ADIK   Seibu  ')).toEqual({
       base: 'adik',
       axis: 'younger',
@@ -78,46 +78,46 @@ describe('resolveAgeCompositePhrase: kakak ipar dan frasa tak dikenali', () => {
 })
 
 describe('resolveSiblingAgeAxis', () => {
-  it('A lahir lebih dulu: older', () => {
+  it('A born earlier: older', () => {
     expect(resolveSiblingAgeAxis('1990-01-01', '1995-06-15')).toBe('older')
   })
 
-  it('A lahir lebih belakangan: younger', () => {
+  it('A born later: younger', () => {
     expect(resolveSiblingAgeAxis('2000-03-10', '1995-06-15')).toBe('younger')
   })
 
-  it('salah satu tanggal nihil: unknown', () => {
+  it('one date missing: unknown', () => {
     expect(resolveSiblingAgeAxis(null, '1995-06-15')).toBe('unknown')
     expect(resolveSiblingAgeAxis('1990-01-01', undefined)).toBe('unknown')
   })
 
-  it('tanggal identik: unknown', () => {
+  it('identical dates: unknown', () => {
     expect(resolveSiblingAgeAxis('1995-06-15', '1995-06-15')).toBe('unknown')
   })
 
-  it('tanggal invalid: unknown tanpa throw', () => {
+  it('invalid date: unknown without throwing', () => {
     expect(resolveSiblingAgeAxis('bukan-tanggal', '1995-06-15')).toBe('unknown')
     expect(resolveSiblingAgeAxis(new Date('tidak valid'), '1995-06-15')).toBe(
       'unknown',
     )
   })
 
-  it('input Date object didukung', () => {
+  it('Date object input is supported', () => {
     expect(
       resolveSiblingAgeAxis(new Date('1990-01-01'), new Date('1995-06-15')),
     ).toBe('older')
   })
 })
 
-describe('integrasi axis dan frasa', () => {
-  it('frasa kakak ipar konsisten dengan axis dari tanggal lahir', () => {
+describe('axis and phrase integration', () => {
+  it('the kakak ipar phrase is consistent with the axis from birth dates', () => {
     const res = resolveAgeCompositePhrase('kakak ipar')
     expect(res).not.toBeNull()
     const axis = resolveSiblingAgeAxis('1985-02-03', '1990-07-07')
     expect(res?.axis).toBe(axis)
   })
 
-  it('frasa adik bungsu konsisten dengan axis younger', () => {
+  it('the adik bungsu phrase is consistent with the younger axis', () => {
     const res = resolveAgeCompositePhrase('adik bungsu')
     expect(res).not.toBeNull()
     const axis = resolveSiblingAgeAxis('2001-12-31', '1998-04-01')

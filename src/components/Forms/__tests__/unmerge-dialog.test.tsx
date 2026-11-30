@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test dialog un-merge v391 (AC7 minimal): tombol eksekusi mati sebelum
- * konfirmasi nama, eksekusi memanggil API unmerge lalu refresh members,
- * batal tidak memanggil API. Mock mengikuti pola unified-member-modal-
- * dedup.test.tsx; API merge di-mock di level adapters supaya RestAdapter
- * nyata tidak dipakai.
+ * Un-merge dialog test v391 (AC7 minimal): the execute button is dead before
+ * the name confirmation, execution calls the unmerge API then refreshes members,
+ * cancel does not call the API. The mock follows the unified-member-modal-
+ * dedup.test.tsx pattern; the merge API is mocked at the adapters level so the real
+ * RestAdapter is not used.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -67,7 +67,7 @@ describe('UnmergeMemberDialog v391', () => {
   });
   afterEach(cleanup);
 
-  it('tombol eksekusi mati sebelum nama dikonfirmasi, aktif setelah nama persis diketik', () => {
+  it('the execute button is dead before the name is confirmed, active after the exact name is typed', () => {
     render(<UnmergeMemberDialog isOpen onClose={vi.fn()} duplicateId="dup-1" />);
     const execute = screen.getByTestId('unmerge-execute') as HTMLButtonElement;
     expect(execute.disabled).toBe(true);
@@ -77,7 +77,7 @@ describe('UnmergeMemberDialog v391', () => {
     expect((screen.getByTestId('unmerge-execute') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('eksekusi memanggil API unmerge lalu refresh members dan tampilkan sukses', async () => {
+  it('execution calls the unmerge API then refreshes members and shows success', async () => {
     const onUnmerged = vi.fn();
     render(<UnmergeMemberDialog isOpen onClose={vi.fn()} duplicateId="dup-1" onUnmerged={onUnmerged} />);
     fireEvent.change(screen.getByTestId('unmerge-confirm-input'), { target: { value: 'Budi Santoso' } });
@@ -88,7 +88,7 @@ describe('UnmergeMemberDialog v391', () => {
     expect(onUnmerged).toHaveBeenCalled();
   });
 
-  it('batal tidak memanggil API dan menutup dialog', () => {
+  it('cancel does not call the API and closes the dialog', () => {
     const onClose = vi.fn();
     render(<UnmergeMemberDialog isOpen onClose={onClose} duplicateId="dup-1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Batal' }));

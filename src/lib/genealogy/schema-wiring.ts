@@ -1,14 +1,14 @@
 /**
- * Perekat antara tipe genealogis pure dan baris Prisma (v116-iii-b).
+ * Glue between the pure genealogical types and Prisma rows (v116-iii-b).
  *
- * Konvensi arah data:
- *   event/link (domain) -> row (untuk db.genealogyEvent.create /
- *   db.familyLink.create), dan sebaliknya row -> event/link.
+ * Data direction conventions:
+ *   event/link (domain) -> row (for db.genealogyEvent.create /
+ *   db.familyLink.create), and the reverse row -> event/link.
  *
- * Semua fungsi pure: tidak ada eksekusi query, tidak ada import dari
- * server/. Serialisasi dateGed memakai JSON GenealogicalDate
- * (genealogical-date.ts); pembacaan menerima JSON tersebut dan, untuk
- * nilai teks lama yang bukan JSON, jatuh ke parseGenealogicalDate.
+ * All functions are pure: no query execution, no imports from
+ * server/. dateGed serialization uses the GenealogicalDate JSON
+ * (genealogical-date.ts); reading accepts that JSON and, for old
+ * non-JSON text values, falls back to parseGenealogicalDate.
  */
 
 import type { GenealogicalDate } from './genealogical-date'
@@ -16,10 +16,10 @@ import { parseGenealogicalDate } from './genealogical-date'
 import { isEventType, type GenealogicalEvent } from './event-model'
 import { mapPediToRelationship, type RelationshipType } from './relationship'
 
-/** Daftar tipe RelationshipType; duplikat lokal agar file ini self-contained. */
+/** List of RelationshipType values; local duplicate so this file is self-contained. */
 const RELATIONSHIP_TYPES = ['BIRTH', 'ADOPTED', 'FOSTER', 'OTHER'] as const
 
-/** Bentuk baris siap insert untuk model GenealogyEvent. */
+/** Insert-ready row shape for the GenealogyEvent model. */
 export interface GenealogyEventRow {
   memberId: string
   type: string
@@ -28,8 +28,8 @@ export interface GenealogyEventRow {
 }
 
 /**
- * Susun objek siap db.genealogyEvent.create dari event domain.
- * Tidak mengeksekusi apa pun; pemanggil yang menjalankan create.
+ * Build an object ready for db.genealogyEvent.create from a domain event.
+ * Executes nothing; the caller performs the create.
  */
 export function eventToRow(
   event: GenealogicalEvent,
@@ -44,10 +44,10 @@ export function eventToRow(
 }
 
 /**
- * Baca dateGed: JSON GenealogicalDate bila bisa diparse sebagai objek
- * ber-modifier; selain itu teks tanggal (ABT 1900, 1900, frase bebas)
- * lewat parseGenealogicalDate. Bila keduanya gagal menghasilkan tanggal
- * bermakna, kembalikan null.
+ * Read dateGed: a GenealogicalDate JSON if it parses as an object with a
+ * modifier; otherwise the date text (ABT 1900, 1900, free phrase) goes
+ * through parseGenealogicalDate. If both fail to produce a meaningful date,
+ * return null.
  */
 function readDateGed(raw: string): GenealogicalDate | null {
   try {
@@ -61,15 +61,15 @@ function readDateGed(raw: string): GenealogicalDate | null {
       return parsed as GenealogicalDate
     }
   } catch {
-    // bukan JSON: lanjut ke parser teks di bawah
+    // not JSON: fall through to the text parser below
   }
   return parseGenealogicalDate(raw)
 }
 
 /**
- * Bangun kembali GenealogicalEvent dari baris database.
- * type di luar daftar (bukan BIRT/DEAT/MARR) menghasilkan null;
- * dateGed null tetap sah (event tanpa tanggal).
+ * Rebuild a GenealogicalEvent from a database row.
+ * A type outside the list (not BIRT/DEAT/MARR) yields null;
+ * a null dateGed is still valid (an event without a date).
  */
 export function rowToEvent(row: {
   type: string
@@ -82,15 +82,15 @@ export function rowToEvent(row: {
   return { type: row.type, date, place: row.place }
 }
 
-/** Tautan anak ke orang tua dalam bentuk domain, sebelum masuk baris. */
+/** Child-to-parent link in domain form, before becoming a row. */
 export interface GenealogicalLink {
   childId: string
   parentId: string
-  /** Nilai PEDI mentah dari sumber (GEDCOM/CSV), apa adanya. */
+  /** Raw PEDI value from the source (GEDCOM/CSV), as-is. */
   pedi: string
 }
 
-/** Bentuk baris siap insert untuk model FamilyLink. */
+/** Insert-ready row shape for the FamilyLink model. */
 export interface FamilyLinkRow {
   childId: string
   parentId: string
@@ -98,9 +98,9 @@ export interface FamilyLinkRow {
 }
 
 /**
- * Susun objek siap db.familyLink.create dari tautan domain.
- * type dihitung lewat mapPediToRelationship: nilai di luar
- * BIRTH/ADOPTED/FOSTER (termasuk sealed dan varian case) menjadi OTHER.
+ * Build an object ready for db.familyLink.create from a domain link.
+ * type is computed via mapPediToRelationship: values outside
+ * BIRTH/ADOPTED/FOSTER (including sealed and case variants) become OTHER.
  */
 export function linkToRow(link: GenealogicalLink): FamilyLinkRow {
   return {
@@ -111,8 +111,8 @@ export function linkToRow(link: GenealogicalLink): FamilyLinkRow {
 }
 
 /**
- * Bangun kembali tautan dari baris database.
- * type di luar daftar RelationshipType menghasilkan null.
+ * Rebuild a link from a database row.
+ * A type outside the RelationshipType list yields null.
  */
 export function rowToLink(row: {
   childId: string

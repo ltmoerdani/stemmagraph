@@ -5,6 +5,8 @@ import {
   parseFamilyUnions,
   type DivorceWidowhoodPayload,
   type FamilyUnionInput,
+  type FamilyUnionSpouse,
+  type StdDate,
 } from './divorce-widowhood'
 
 function exact(y: number, m: number, d: number) {
@@ -25,7 +27,11 @@ function union(partial: Partial<FamilyUnionInput>): FamilyUnionInput {
   }
 }
 
-function spouse(id: string, sex: 'M' | 'F', death: unknown = null) {
+function spouse(
+  id: string,
+  sex: FamilyUnionSpouse['sex'],
+  death: StdDate | null = null,
+): FamilyUnionSpouse {
   return { id, sex, deathDate: death }
 }
 
@@ -34,7 +40,7 @@ function fullPipe(raw: unknown): DivorceWidowhoodPayload {
 }
 
 describe('divorce cohort rate', () => {
-  it('satu dekade: 1 dari 4 union bercerai, ratePct 50', () => {
+  it('single decade: 1 of 4 unions divorced, ratePct 50', () => {
     const out = computeDivorceWidowhood([
       union({ unionId: 'a', marriageDate: exact(1952, 3, 10) }),
       union({ unionId: 'b', marriageDate: exact(1955, 7, 1), divorceDate: exact(1960, 1, 5) }),
@@ -49,7 +55,7 @@ describe('divorce cohort rate', () => {
     expect(out.totalUnions).toBe(4)
   })
 
-  it('multi dekade urut ascending hanya dekade berdenominator positif', () => {
+  it('multiple decades ascending, only decades with a positive denominator', () => {
     const out = computeDivorceWidowhood([
       union({ unionId: 'a', marriageDate: exact(1971, 5, 5), divorceDate: exact(1972, 5, 5) }),
       union({ unionId: 'b', marriageDate: exact(1969, 2, 2), divorceDate: exact(1970, 2, 2) }),
@@ -64,7 +70,7 @@ describe('divorce cohort rate', () => {
     expect(out.exactMarriages).toBe(3)
   })
 
-  it('union tanpa tanggal gugur tetap masuk denominator', () => {
+  it('union without a valid date still counts in the denominator', () => {
     const out = computeDivorceWidowhood([
       union({ unionId: 'a', marriageDate: exact(1943, 4, 4) }),
       union({ unionId: 'b', marriageDate: exact(1944, 5, 5) }),
@@ -74,23 +80,23 @@ describe('divorce cohort rate', () => {
     ])
   })
 
-  it('dateKind non-EXACT: hanya marriage EXACT yang masuk denominator', () => {
+  it('non-EXACT dateKind: only EXACT marriages enter the denominator', () => {
     const out = computeDivorceWidowhood([
       union({ unionId: 'a', marriageDate: nonExact(1951, 1, 1), divorceDate: exact(1952, 1, 1) }),
       union({ unionId: 'b', marriageDate: exact(1951, 1, 1), divorceDate: nonExact(1952, 1, 1) }),
       union({ unionId: 'c', marriageDate: nonExact(1951, 1, 1), divorceDate: nonExact(1951, 2, 2) }),
     ])
-    // Union b tetap masuk denominator (marriage EXACT), divorce non-EXACT tak dihitung.
+    // Union b still counts in the denominator (EXACT marriage), a non-EXACT divorce is not counted.
     expect(out.decades).toEqual([
       { decadeStart: 1950, label: '1950s', denominator: 1, divorces: 0, ratePct: 0 },
     ])
     expect(out.exactMarriages).toBe(1)
-    // Counter global divorces tetap menghitung divorce EXACT (union a)
-    // meski marriage-nya non-EXACT dan tak masuk cohort dekade.
+    // The global divorces counter still counts EXACT divorces (union a)
+    // even though its marriage is non-EXACT and never enters a decade cohort.
     expect(out.divorces).toBe(1)
   })
 
-  it('pembulatan ratePct 1 desimal: 1 dari 3 = 33,3', () => {
+  it('ratePct rounded to 1 decimal: 1 of 3 = 33,3', () => {
     const out = computeDivorceWidowhood([
       union({ unionId: 'a', marriageDate: exact(1961, 1, 1), divorceDate: exact(1962, 1, 1) }),
       union({ unionId: 'b', marriageDate: exact(1962, 2, 2) }),
@@ -101,44 +107,44 @@ describe('divorce cohort rate', () => {
 })
 
 describe('parser strict', () => {
-  it('payload bukan array: lempar', () => {
-    expect(() => parseFamilyUnions({})).toThrowError(/payload bukan array/)
+  it('payload not an array: throws', () => {
+    expect(() => parseFamilyUnions({})).toThrowError(/payload is not an array/)
   })
 
-  it('elemen union bukan objek: lempar dengan indeks', () => {
-    expect(() => parseFamilyUnions(['x'])).toThrowError(/unions\[0\]: bukan objek/)
+  it('non-object union element: throws with index', () => {
+    expect(() => parseFamilyUnions(['x'])).toThrowError(/unions\[0\]: not an object/)
   })
 
-  it('unionId bukan string: lempar', () => {
-    expect(() => parseFamilyUnions([{ unionId: 5, marriageDate: null, divorceDate: null, spouses: [] }])).toThrowError(/unionId: bukan string/)
+  it('unionId not a string: throws', () => {
+    expect(() => parseFamilyUnions([{ unionId: 5, marriageDate: null, divorceDate: null, spouses: [] }])).toThrowError(/unionId: not a string/)
   })
 
-  it('spouses bukan array: lempar', () => {
-    expect(() => parseFamilyUnions([{ unionId: 'u', marriageDate: null, divorceDate: null, spouses: 'no' }])).toThrowError(/spouses: bukan array/)
+  it('spouses not an array: throws', () => {
+    expect(() => parseFamilyUnions([{ unionId: 'u', marriageDate: null, divorceDate: null, spouses: 'no' }])).toThrowError(/spouses: not an array/)
   })
 
-  it('elemen spouses bukan objek dan id bukan string: lempar dengan indeks ganda', () => {
+  it('non-object spouses element and non-string id: throws with a double index', () => {
     expect(() =>
       parseFamilyUnions([{ unionId: 'u', marriageDate: null, divorceDate: null, spouses: [{ id: 's', sex: 'M', deathDate: null }, 42] }]),
-    ).toThrowError(/spouses\[1\]: bukan objek/)
+    ).toThrowError(/spouses\[1\]: not an object/)
     expect(() =>
       parseFamilyUnions([{ unionId: 'u', marriageDate: null, divorceDate: null, spouses: [{ id: 7, sex: 'M', deathDate: null }] }]),
-    ).toThrowError(/spouses\[0\].id: bukan string/)
+    ).toThrowError(/spouses\[0\].id: not a string/)
   })
 
-  it('sex bukan M atau F: lempar', () => {
+  it('sex other than M or F: throws', () => {
     expect(() =>
       parseFamilyUnions([{ unionId: 'u', marriageDate: null, divorceDate: null, spouses: [{ id: 's', sex: 'X', deathDate: null }] }]),
-    ).toThrowError(/sex: bukan M atau F/)
+    ).toThrowError(/sex: not M or F/)
   })
 
-  it('tanggal bukan objek atau null: lempar', () => {
+  it('date that is not an object or null: throws', () => {
     expect(() =>
       parseFamilyUnions([{ unionId: 'u', marriageDate: 20200101, divorceDate: null, spouses: [] }]),
-    ).toThrowError(/marriageDate: bukan objek atau null/)
+    ).toThrowError(/marriageDate: not an object or null/)
   })
 
-  it('field StdDate bukan number atau null: lempar', () => {
+  it('StdDate field that is not a number or null: throws', () => {
     expect(() =>
       parseFamilyUnions([
         {
@@ -148,12 +154,12 @@ describe('parser strict', () => {
           spouses: [],
         },
       ]),
-    ).toThrowError(/yearStart: bukan number atau null/)
+    ).toThrowError(/yearStart: must be a number or null/)
   })
 })
 
 describe('widowhood interval', () => {
-  it('survivor: suami mati dulu (earlier), interval milik suami', () => {
+  it('survivor: the husband dies first (earlier), the interval belongs to the husband', () => {
     const out = computeDivorceWidowhood([
       union({
         unionId: 'u1',
@@ -166,7 +172,7 @@ describe('widowhood interval', () => {
     expect(out.widowhoodPairs).toBe(1)
   })
 
-  it('survivor: istri mati dulu, interval milik F, anniversary belum tercapai kurangi 1', () => {
+  it('survivor: the wife dies first, the interval belongs to F, birthday not yet reached subtracts 1', () => {
     const out = computeDivorceWidowhood([
       union({
         unionId: 'u1',
@@ -178,7 +184,7 @@ describe('widowhood interval', () => {
     ])
   })
 
-  it('tanggal kematian sama persis: pasangan gugur', () => {
+  it('identical death dates: the couple is dropped', () => {
     const out = computeDivorceWidowhood([
       union({
         unionId: 'u1',
@@ -189,7 +195,7 @@ describe('widowhood interval', () => {
     expect(out.widowhoodPairs).toBe(0)
   })
 
-  it('kematian non-EXACT: pasangan gugur meski sex lengkap', () => {
+  it('non-EXACT death: the couple is dropped even with a complete sex', () => {
     const out = computeDivorceWidowhood([
       union({
         unionId: 'u1',
@@ -204,7 +210,7 @@ describe('widowhood interval', () => {
     expect(out.widowhoodPairs).toBe(0)
   })
 
-  it('bukan tepat 2 spouse: gugur', () => {
+  it('not exactly 2 spouses: dropped', () => {
     const out = computeDivorceWidowhood([
       union({ unionId: 'u1', spouses: [spouse('a', 'M', exact(1980, 1, 1))] }),
       union({
@@ -215,7 +221,7 @@ describe('widowhood interval', () => {
     expect(out.widowhood.survivors).toEqual([])
   })
 
-  it('median ganjil: 3 interval pilih tengah; sex M lalu F', () => {
+  it('odd median: 3 intervals pick the middle one; sex M then F', () => {
     const out = computeDivorceWidowhood([
       union({
         unionId: 'u1',
@@ -236,7 +242,7 @@ describe('widowhood interval', () => {
     expect(rowM?.medianYears).toBe(13)
   })
 
-  it('median genap: rata dua nilai tengah dibulatkan 1 desimal', () => {
+  it('even median: mean of the two middle values rounded to 1 decimal', () => {
     const out = computeDivorceWidowhood([
       union({
         unionId: 'u1',
@@ -262,8 +268,8 @@ describe('widowhood interval', () => {
   })
 })
 
-describe('determinisme dan payload', () => {
-  it('urutan input tidak mengubah output', () => {
+describe('determinism and payload', () => {
+  it('input order does not change the output', () => {
     const base = [
       union({ unionId: 'a', marriageDate: exact(1951, 1, 1), divorceDate: exact(1961, 1, 1) }),
       union({
@@ -279,7 +285,7 @@ describe('determinisme dan payload', () => {
     expect(forward.decades.map((d) => d.decadeStart)).toEqual([1940, 1950])
   })
 
-  it('input kosong: payload utuh tanpa throw', () => {
+  it('empty input: payload intact without throw', () => {
     const out = fullPipe([])
     expect(out).toEqual({
       decades: [],
@@ -291,7 +297,7 @@ describe('determinisme dan payload', () => {
     })
   })
 
-  it('pipeline dari raw: payload lengkap kunci utama', () => {
+  it('pipeline from raw: payload with all main keys', () => {
     const out = fullPipe([
       {
         unionId: 'u1',

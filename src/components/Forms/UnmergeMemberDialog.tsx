@@ -1,11 +1,11 @@
 /**
- * Dialog un-merge anggota (v391 Un-Merge via Jurnal Merge fase 1).
+ * Member un-merge dialog (v391 Un-Merge via Merge Journal phase 1).
  *
- * Muncul dari UnifiedMemberModal saat membuka anggota berstatus merged.
- * Kontrak AC5 GOAL v391: dialog konfirmasi menjelaskan konsekuensi
- * (relasi dan facts kembali ke record lama), wajib ketik nama anggota
- * merged untuk mengaktifkan tombol, tanpa undo satu-klik. Adapter tanpa
- * server (getMergeApi null): dialog tidak dirender.
+ * Appears from UnifiedMemberModal when opening a member with merged status.
+ * GOAL v391 AC5 contract: the confirmation dialog explains the consequences
+ * (relations and facts return to the old record), the merged member name must be
+ * typed to enable the button, no one-click undo. Adapter without a
+ * server (getMergeApi null): the dialog is not rendered.
  */
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,9 +16,9 @@ import { getMergeApi } from '../../lib/adapters';
 interface UnmergeMemberDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Anggota merged yang akan dibalikkan (baris duplikat). */
+  /** The merged member to be reverted (duplicate row). */
   duplicateId: string;
-  /** Dipanggil setelah un-merge sukses dan data di-refresh. */
+  /** Called after a successful un-merge and the data is refreshed. */
   onUnmerged?: () => void;
 }
 

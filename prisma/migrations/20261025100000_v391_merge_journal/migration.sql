@@ -1,7 +1,7 @@
--- Additive column merge journal (v391 Un-Merge via Jurnal Merge fase 1).
--- Snapshot reverse yang ditulis ATOMIK dalam transaksi merge yang sama:
--- daftar rewire per sisi asal, relasi terhapus dengan data penuh, id
--- genealogyEvent dan lifeEvent yang dipindah, id dan nama primary,
--- timestamp. NULL pada baris merged lama berarti merge pra-v391 dan
--- unmerge ditolak 422 NO_MERGE_JOURNAL. Safe on existing data.
+-- Additive merge journal column (v391 Un-Merge via Merge Journal phase 1).
+-- Reverse snapshot written ATOMICALLY inside the same merge transaction:
+-- per-side rewire list, deleted relations with full data, moved
+-- genealogyEvent and lifeEvent ids, primary id and name, timestamp.
+-- NULL on an old merged row means a pre-v391 merge and unmerge is
+-- rejected with 422 NO_MERGE_JOURNAL. Safe on existing data.
 ALTER TABLE "FamilyMember" ADD COLUMN "mergeJournal" JSON;

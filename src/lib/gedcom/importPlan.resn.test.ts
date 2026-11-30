@@ -3,7 +3,7 @@ import { buildImportPlan, type PlannedMember } from './importPlan'
 import type { ImportedIndividual } from './importIndividuals'
 import type { ImportedFamily } from './importFamilies'
 
-/** Individual minimal; resn opsional sesuai kontrak parser. */
+/** Minimal individual; resn optional per the parser contract. */
 function indiv(xref: string, resn?: string): ImportedIndividual {
   return {
     xref,
@@ -19,43 +19,54 @@ function indiv(xref: string, resn?: string): ImportedIndividual {
 
 const NO_FAMILIES: ImportedFamily[] = []
 
-/** Kasus utama notes/298: RESN multi-nilai resmi maximal70.ged. */
+/** Main case from notes/298: the official multi-value RESN in maximal70.ged. */
 const MULTI = 'CONFIDENTIAL, LOCKED'
 
 function privacyByXref(members: PlannedMember[]): Map<string, string | undefined> {
   return new Map(members.map((m) => [m.xref ?? '', m.privacyStatus]))
 }
 
-describe('v130-ii: pemetaan RESN ke PlannedMember.privacyStatus', () => {
-  it('kasus 1 notes/298: CONFIDENTIAL, LOCKED menghasilkan private', () => {
+describe('v130-ii: mapping RESN to PlannedMember.privacyStatus', () => {
+  it('case 1 notes/298: CONFIDENTIAL, LOCKED yields private', () => {
     const plan = buildImportPlan([indiv('I1', MULTI)], NO_FAMILIES)
     expect(plan.members[0]?.privacyStatus).toBe('private')
   })
 
-  it('RESN PRIVACY tunggal menghasilkan private', () => {
+  it('a single RESN PRIVACY yields private', () => {
     const plan = buildImportPlan([indiv('I1', 'PRIVACY')], NO_FAMILIES)
     expect(plan.members[0]?.privacyStatus).toBe('private')
   })
 
-  it('RESN absent menghasilkan privacyStatus undefined', () => {
+  it('absent RESN yields privacyStatus undefined', () => {
     const plan = buildImportPlan([indiv('I1')], NO_FAMILIES)
     expect(plan.members[0]?.privacyStatus).toBeUndefined()
   })
 
-  it('RESN tak dikenal menghasilkan privacyStatus undefined (tidak fabrikasi)', () => {
+  it('an unknown RESN yields privacyStatus undefined (no fabrication)', () => {
     const plan = buildImportPlan([indiv('I1', 'WEIRD, STUFF')], NO_FAMILIES)
     expect(plan.members[0]?.privacyStatus).toBeUndefined()
   })
 
-  it('RESN tanpa spasi tetap termap (ABNF listDelim)', () => {
+  it('RESN without spaces still maps (ABNF listDelim)', () => {
     const plan = buildImportPlan([indiv('I1', 'CONFIDENTIAL,LOCKED')], NO_FAMILIES)
     expect(plan.members[0]?.privacyStatus).toBe('private')
   })
 
-  it('campuran: member ber-RESN dan tanpa RESN dalam satu plan', () => {
+  it('mixed: members with and without RESN in one plan', () => {
     const plan = buildImportPlan([indiv('I1', MULTI), indiv('I2')], NO_FAMILIES)
     const by = privacyByXref(plan.members)
     expect(by.get('I1')).toBe('private')
     expect(by.get('I2')).toBeUndefined()
+  })
+
+  it('verbatim RESN is written as-is to PlannedMember.resnVerbatim', () => {
+    const plan = buildImportPlan([indiv('I1', MULTI)], NO_FAMILIES)
+    expect(plan.members[0]?.resnVerbatim).toBe(MULTI)
+  })
+
+  it('RESN absent: resnVerbatim is not present at all (old output shape)', () => {
+    const plan = buildImportPlan([indiv('I1')], NO_FAMILIES)
+    const m = plan.members[0]
+    expect(m !== undefined && 'resnVerbatim' in m).toBe(false)
   })
 })

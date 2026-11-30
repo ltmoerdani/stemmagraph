@@ -1,11 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
 /**
- * Host halaman perf canvas v177-ii (test-only, dilayani vite dev).
+ * Canvas perf page host v177-ii (test-only, served by vite dev).
  *
- * Dataset generatif via query param: ?nodes=241&perfVisibility=on
- * Query param perfVisibility dibaca override di visibility.ts sehingga
- * mode A/B on-off jalan tanpa edit kode. Default (tanpa param) memakai
- * keputusan threshold, perilaku app tidak berubah.
+ * Generative dataset via query param: ?nodes=241&perfVisibility=on
+ * The perfVisibility query param is read by the override in visibility.ts so
+ * A/B on-off mode works without editing code. The default (no param) uses the
+ * threshold decision, app behaviour unchanged.
  */
 import { createRoot } from 'react-dom/client';
 import { ReactFlowFamilyTree } from '/src/components/FamilyTree/ReactFlowFamilyTree';

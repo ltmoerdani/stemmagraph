@@ -1,14 +1,16 @@
 /**
- * Test dedikasi v408 AC4: route POST /api/v1/members/:memberId/consent/self.
+ * Dedicated v408 AC4 tests: route POST /api/v1/members/:memberId/consent/self.
  *
- * Cakupan: self grant 201 (ledger row + privacyStatus shared), self revoke
- * lalu regrant konsisten ledger, non-self 403 SELF_ONLY anti-enumerasi,
- * email kosong kedua sisi 403, member nihil 404, validasi body 400.
+ * Coverage: self grant 201 (ledger row + privacyStatus shared), self revoke
+ * then regrant with a consistent ledger, non-self 403 SELF_ONLY
+ * (anti-enumeration), empty email on either side 403, missing member 404,
+ * body validation 400.
  *
- * Pola persis src/server/calendar-ics-api.test.ts (v394) dan
- * haul-override-api.test.ts (v393): prisma di-mock penuh lewat vi.hoisted,
- * server express asli di port ephemeral, JWT dev secret, fetch native.
- * safeEmitConsentEvent di-mock agar emit terpantau tanpa infrastruktur.
+ * Mirrors src/server/calendar-ics-api.test.ts (v394) and
+ * haul-override-api.test.ts (v393): prisma is fully mocked via vi.hoisted,
+ * the real express server listens on an ephemeral port, with the dev JWT
+ * secret and native fetch. safeEmitConsentEvent is mocked so emission is
+ * observable without infrastructure.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -84,7 +86,7 @@ beforeAll(async () => {
   for (;;) {
     try { await fetch(`${BASE}/`); break; }
     catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -108,7 +110,7 @@ async function postSelf(body: unknown): Promise<SelfResponse> {
 }
 
 describe('POST /api/v1/members/:memberId/consent/self (v408)', () => {
-  it('self grant: 201, ledger row ditulis, privacyStatus shared, emit actorId subjek', async () => {
+  it('self grant: 201, ledger row written, privacyStatus shared, emit actorId is the subject', async () => {
     const r = await postSelf({ action: 'grant', scope: 'share' });
     expect(r.status).toBe(201);
     expect(r.json.granted).toBe(true);
@@ -119,7 +121,7 @@ describe('POST /api/v1/members/:memberId/consent/self (v408)', () => {
     expect(emitMock.mock.calls[0][0].treeId).toBe(TREE_ID);
   });
 
-  it('revoke setelah grant lalu regrant: transisi ledger konsisten reducer', async () => {
+  it('revoke after grant then regrant: ledger transitions consistent with the reducer', async () => {
     const first = await postSelf({ action: 'grant', scope: 'share' });
     expect(first.status).toBe(201);
     prismaMock.consentRecord.findMany.mockResolvedValue([
@@ -138,7 +140,7 @@ describe('POST /api/v1/members/:memberId/consent/self (v408)', () => {
     expect(regrant.json.granted).toBe(true);
   });
 
-  it('non-self: 403 SELF_ONLY tanpa membedakan alasan', async () => {
+  it('non-self: 403 SELF_ONLY without distinguishing reasons', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ email: 'orang-lain@keluarga.id' });
     const r = await postSelf({ action: 'grant', scope: 'share' });
     expect(r.status).toBe(403);
@@ -146,21 +148,21 @@ describe('POST /api/v1/members/:memberId/consent/self (v408)', () => {
     expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();
   });
 
-  it('email user kosong: 403 SELF_ONLY', async () => {
+  it('empty user email: 403 SELF_ONLY', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ email: null });
     const r = await postSelf({ action: 'grant', scope: 'share' });
     expect(r.status).toBe(403);
     expect(r.json.code).toBe('SELF_ONLY');
   });
 
-  it('email member nihil: 403 SELF_ONLY (bukan 500)', async () => {
+  it('missing member email: 403 SELF_ONLY (not 500)', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue({ ...MEMBER_SELF, email: null });
     const r = await postSelf({ action: 'grant', scope: 'share' });
     expect(r.status).toBe(403);
     expect(r.json.code).toBe('SELF_ONLY');
   });
 
-  it('member nihil: 404 NOT_FOUND', async () => {
+  it('missing member: 404 NOT_FOUND', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue(null);
     const r = await postSelf({ action: 'grant', scope: 'share' });
     expect(r.status).toBe(404);
@@ -168,7 +170,7 @@ describe('POST /api/v1/members/:memberId/consent/self (v408)', () => {
     expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();
   });
 
-  it('body tanpa action: 400 (parseConsentBody jalur owner sama)', async () => {
+  it('body without an action: 400 (same parseConsentBody owner path)', async () => {
     const r = await postSelf({ scope: 'share' });
     expect(r.status).toBe(400);
     expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();

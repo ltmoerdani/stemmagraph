@@ -33,7 +33,7 @@ interface AccCountry {
 
 export function computePlaceDistribution(entries: unknown): PlaceDistributionResult {
   if (!Array.isArray(entries)) {
-    throw new Error('place-distribution: input harus array');
+    throw new Error('place-distribution: input must be an array');
   }
 
   const byCountry = new Map<string, AccCountry>();

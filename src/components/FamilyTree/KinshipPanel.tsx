@@ -7,6 +7,17 @@ import { kinshipPhrase } from '../../lib/genealogy/kinship-phrase';
 import { aliasDisplay } from '../../lib/genealogy/kinship-alias-note';
 import { inlawDisplayForPhrase } from '../../lib/genealogy/kinship-inlaw-display';
 
+/**
+ * Locale-fixed translator resolved from the locale JSON. i18n stubs that
+ * expose only `language` (some test harnesses) fall back to the raw keys.
+ */
+function fixedTranslate(i18n: unknown, locale: string): (key: string) => string {
+  const getFixedT = (i18n as { getFixedT?: (lng: string, ns: string) => unknown } | undefined)
+    ?.getFixedT;
+  const fixed = typeof getFixedT === 'function' ? getFixedT.call(i18n, locale, 'common') : undefined;
+  return typeof fixed === 'function' ? (fixed as (key: string) => string) : (key: string) => key;
+}
+
 interface KinshipPanelProps {
   graph: KinshipGraph;
   fromId: string;
@@ -14,15 +25,15 @@ interface KinshipPanelProps {
 }
 
 /**
- * Panel daftar hubungan kekerabatan satu person dalam graph murni.
- * Hanya membaca listRelationships dan label i18n; tanpa store,
- * API, atau import dari sisi server.
+ * Panel listing the kinship relations of one person inside a pure graph.
+ * It only reads listRelationships and i18n labels; no store, no API, no
+ * imports from the server side.
  *
- * v180-ii: frasa yang dikenali aliasDisplay tampil sebagai label baku
- * plus satu span catatan alias (note, lalu region, lalu register).
- * Bila alias nihil, cek inlawDisplayForPhrase: label in-law plus span
- * catatan in-law. Sisanya frasa polos apa adanya. Pola prioritas tiga
- * lapis persis MemberDetailSidebarKinship.
+ * v180-ii: phrases recognised by aliasDisplay render as the standard label
+ * plus one alias note span (note, then region, then register). When the alias
+ * is empty, inlawDisplayForPhrase is checked: in-law label plus an in-law
+ * note span. Everything else stays a plain phrase as-is. The three-layer
+ * priority pattern is identical to MemberDetailSidebarKinship.
  */
 export const KinshipPanel: React.FC<KinshipPanelProps> = ({
   graph,
@@ -31,6 +42,7 @@ export const KinshipPanel: React.FC<KinshipPanelProps> = ({
 }) => {
   const { i18n } = useTranslation();
   const locale: 'id' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'id';
+  const t = fixedTranslate(i18n, locale);
 
   const related = listRelationships(graph, fromId).filter(
     (rel) => rel.kind !== 'unrelated',
@@ -39,9 +51,7 @@ export const KinshipPanel: React.FC<KinshipPanelProps> = ({
   if (related.length === 0) {
     return (
       <ul aria-label="kinship">
-        <li>
-          {locale === 'en' ? 'no other relationships' : 'tidak ada hubungan lain'}
-        </li>
+        <li>{t('kinship.noOther')}</li>
       </ul>
     );
   }

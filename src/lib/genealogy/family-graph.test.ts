@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { buildFamilyGraph, type IndiInput } from './family-graph';
 
 describe('buildFamilyGraph', () => {
-  it('mengembalikan graph kosong untuk input kosong', () => {
+  it('returns an empty graph for empty input', () => {
     const graph = buildFamilyGraph([]);
     expect(graph.personIds).toEqual([]);
     expect(graph.unions).toEqual([]);
     expect(graph.parentEdges).toEqual([]);
   });
 
-  it('remarriage: 2 FAMS pada satu INDI menghasilkan 2 node pernikahan tanpa data hilang', () => {
+  it('remarriage: 2 FAMS on one INDI yields 2 marriage nodes without data loss', () => {
     const indis: IndiInput[] = [
       { id: '@I1@', fams: ['@F1@', '@F2@'] },
       { id: '@I2@', fams: ['@F1@'] },
@@ -25,7 +25,7 @@ describe('buildFamilyGraph', () => {
     expect(f2?.spouses).toEqual(['@I1@', '@I3@']);
   });
 
-  it('MARR pada satu FAM tidak menimpa node pernikahan lain', () => {
+  it('MARR on one FAM does not overwrite another marriage node', () => {
     const indis: IndiInput[] = [
       {
         id: '@I1@',
@@ -43,7 +43,7 @@ describe('buildFamilyGraph', () => {
     expect(f2?.marr).toBeUndefined();
   });
 
-  it('2 FAMC pada satu INDI menghasilkan 2 edge ortu terpisah tanpa overwrite', () => {
+  it('2 FAMC on one INDI yields 2 separate parent edges without overwrite', () => {
     const indis: IndiInput[] = [
       { id: '@I1@', famc: [{ fam: '@F1@' }, { fam: '@F2@' }] },
       { id: '@I2@', fams: ['@F1@'] },
@@ -59,7 +59,7 @@ describe('buildFamilyGraph', () => {
     expect(e2?.parents).toEqual(['@I3@']);
   });
 
-  it('PEDI adopted dibawa verbatim ke metadata edge', () => {
+  it('PEDI adopted is carried verbatim into the edge metadata', () => {
     const indis: IndiInput[] = [
       { id: '@I1@', famc: [{ fam: '@F1@', pedi: 'adopted' }] },
       { id: '@I2@', fams: ['@F1@'] },
@@ -69,7 +69,7 @@ describe('buildFamilyGraph', () => {
     expect(graph.parentEdges[0]?.pedi).toBe('adopted');
   });
 
-  it('FAMC-STAT challenged, disproven, proven dibawa verbatim', () => {
+  it('FAMC-STAT challenged, disproven, proven are carried verbatim', () => {
     const indis: IndiInput[] = [
       {
         id: '@I1@',
@@ -87,7 +87,7 @@ describe('buildFamilyGraph', () => {
     expect(graph.parentEdges[2]?.famcStat).toBe('PROVEN');
   });
 
-  it('FAM tanpa ortu legal tetap jadi node pernikahan tanpa edge ortu', () => {
+  it('a FAM without legal parents still becomes a marriage node with no parent edge', () => {
     const indis: IndiInput[] = [
       { id: '@I1@', fams: ['@F1@'] },
       { id: '@I2@', fams: ['@F1@'] },
@@ -102,7 +102,7 @@ describe('buildFamilyGraph', () => {
     expect(graph.parentEdges[0]?.famcStat).toBeUndefined();
   });
 
-  it('kombinasi: remarriage plus anak dari pernikahan pertama', () => {
+  it('combination: remarriage plus a child from the first marriage', () => {
     const indis: IndiInput[] = [
       {
         id: '@I1@',
@@ -129,7 +129,7 @@ describe('buildFamilyGraph', () => {
     expect(e2?.pedi).toBe('adopted');
   });
 
-  it('deterministik: panggilan berulang dengan input sama menghasilkan output sama', () => {
+  it('deterministic: repeated calls with the same input yield the same output', () => {
     const indis: IndiInput[] = [
       { id: '@I1@', fams: ['@F2@', '@F1@'], famc: [{ fam: '@F3@' }] },
       { id: '@I2@', fams: ['@F1@', '@F2@'] },
@@ -140,7 +140,7 @@ describe('buildFamilyGraph', () => {
     expect(a.unions.map((u) => u.fam)).toEqual(['@F2@', '@F1@', '@F3@']);
   });
 
-  it('mengumpulkan pasangan dari kedua arah relasi FAMS', () => {
+  it('collects spouses from both directions of the FAMS relation', () => {
     const indis: IndiInput[] = [
       { id: '@I1@', fams: ['@F1@'] },
       { id: '@I2@', fams: ['@F1@'] },
@@ -151,7 +151,7 @@ describe('buildFamilyGraph', () => {
     expect(graph.unions[0]?.spouses).toEqual(['@I1@', '@I2@', '@I3@']);
   });
 
-  it('pointer FAMS berulang identik tidak menduplikasi node pernikahan', () => {
+  it('an identical repeated FAMS pointer does not duplicate the marriage node', () => {
     const indis: IndiInput[] = [
       { id: '@I1@', fams: ['@F1@', '@F1@'] },
       { id: '@I2@', fams: ['@F1@'] },
@@ -161,7 +161,7 @@ describe('buildFamilyGraph', () => {
     expect(graph.unions[0]?.spouses).toEqual(['@I1@', '@I2@']);
   });
 
-  it('pointer FAMC identik berulang tidak menduplikasi edge ortu', () => {
+  it('an identical repeated FAMC pointer does not duplicate the parent edge', () => {
     const indis: IndiInput[] = [
       {
         id: '@I1@',
@@ -175,7 +175,7 @@ describe('buildFamilyGraph', () => {
     expect(graph.parentEdges).toHaveLength(1);
   });
 
-  it('FAMC dengan metadata beda pada FAM sama tetap menghasilkan edge terpisah', () => {
+  it('FAMC with different metadata on the same FAM still yields separate edges', () => {
     const indis: IndiInput[] = [
       {
         id: '@I1@',
@@ -192,7 +192,7 @@ describe('buildFamilyGraph', () => {
     expect(graph.parentEdges[1]?.famcStat).toBe('CHALLENGED');
   });
 
-  it('edge ortu tetap dibuat walau ortu tidak diketahui', () => {
+  it('the parent edge is still created even when the parent is unknown', () => {
     const indis: IndiInput[] = [{ id: '@I1@', famc: [{ fam: '@F1@', pedi: 'birth' }] }];
     const graph = buildFamilyGraph(indis);
     expect(graph.parentEdges).toHaveLength(1);
@@ -201,7 +201,7 @@ describe('buildFamilyGraph', () => {
     expect(graph.unions[0]?.spouses).toEqual([]);
   });
 
-  it('personIds terisi urut kemunculan tanpa duplikat', () => {
+  it('personIds is filled in occurrence order without duplicates', () => {
     const indis: IndiInput[] = [
       { id: '@I1@', fams: ['@F1@'] },
       { id: '@I2@', fams: ['@F1@'] },

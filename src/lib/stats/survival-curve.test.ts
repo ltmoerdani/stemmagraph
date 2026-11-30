@@ -7,11 +7,11 @@ function member(birthDate: string, deathDate: string | null): SurvivalMember {
 }
 
 describe('computeSurvivalCurve', () => {
-  it('kasus 1: input kosong menghasilkan array kosong', () => {
+  it('case 1: empty input yields an empty array', () => {
     expect(computeSurvivalCurve([])).toEqual([])
   })
 
-  it('kasus 2: satu kohort dasar dengan campuran meninggal dan hidup', () => {
+  it('case 2: one basic cohort mixing deceased and living', () => {
     const members = [
       member('1970-05-10', '2000-05-10'), // umur 30
       member('1975-01-01', null), // hidup
@@ -28,7 +28,7 @@ describe('computeSurvivalCurve', () => {
     expect(result[0].survivorsAtAges[10]).toEqual({ age: 100, aliveCount: 1, survivalFraction: 0.33 })
   })
 
-  it('kasus 3: kelahiran lintas dekade masuk kohort dekade terpisah urut ASC', () => {
+  it('case 3: births across decades enter separate decade cohorts sorted ASC', () => {
     const members = [
       member('1963-08-09', null),
       member('1955-04-04', null),
@@ -39,7 +39,7 @@ describe('computeSurvivalCurve', () => {
     expect(result[1].cohortSize).toBe(1)
   })
 
-  it('kasus 4: meninggal muda selamat di umur 0 tapi tidak di umur tinggi', () => {
+  it('case 4: dying young survives at age 0 but not at high ages', () => {
     const result = computeSurvivalCurve([member('1980-01-01', '1985-06-15')])
     expect(result[0].survivorsAtAges[0].survivalFraction).toBe(1)
     expect(result[0].survivorsAtAges[1].survivalFraction).toBe(0)
@@ -47,7 +47,7 @@ describe('computeSurvivalCurve', () => {
     expect(result[0].survivorsAtAges[10].survivalFraction).toBe(0)
   })
 
-  it('kasus 5: anggota hidup dihitung selamat di semua titik (censored right)', () => {
+  it('case 5: living members counted as surviving at every point (right censored)', () => {
     const result = computeSurvivalCurve([member('1961-11-30', null)])
     for (const point of result[0].survivorsAtAges) {
       expect(point.aliveCount).toBe(1)
@@ -55,7 +55,7 @@ describe('computeSurvivalCurve', () => {
     }
   })
 
-  it('kasus 6: boundary ulang tahun, tepat hari ulang tahun naik, sehari sebelum tidak', () => {
+  it('case 6: birthday boundary, the exact day advances, a day before does not', () => {
     const onBirthday = computeSurvivalCurve([member('1960-07-20', '1970-07-20')])
     expect(onBirthday[0].survivorsAtAges[1]).toEqual({ age: 10, aliveCount: 1, survivalFraction: 1 })
     expect(onBirthday[0].survivorsAtAges[2]).toEqual({ age: 20, aliveCount: 0, survivalFraction: 0 })
@@ -64,7 +64,7 @@ describe('computeSurvivalCurve', () => {
     expect(dayBefore[0].survivorsAtAges[1]).toEqual({ age: 10, aliveCount: 0, survivalFraction: 0 })
   })
 
-  it('kasus 7: deathDate sebelum birthDate dibuang dari kohort', () => {
+  it('case 7: deathDate before birthDate discarded from the cohort', () => {
     const onlyInvalid = computeSurvivalCurve([member('1970-01-10', '1970-01-05')])
     expect(onlyInvalid).toEqual([])
 
@@ -76,18 +76,18 @@ describe('computeSurvivalCurve', () => {
     expect(mixed[0].cohortSize).toBe(1)
   })
 
-  it('kasus 8: tanggal kalender tidak valid dilempar Error', () => {
+  it('case 8: an invalid calendar date throws an Error', () => {
     expect(() => computeSurvivalCurve([member('1990-02-30', null)])).toThrow(Error)
     expect(() => computeSurvivalCurve([member('2001-04-31', null)])).toThrow(Error)
   })
 
-  it('kasus 9: format salah dilempar Error', () => {
+  it('case 9: a wrong format throws an Error', () => {
     expect(() => computeSurvivalCurve([member('20/03/1990', null)])).toThrow(Error)
     expect(() => computeSurvivalCurve([member('1990-3-5', null)])).toThrow(Error)
     expect(() => computeSurvivalCurve([member('1990-01-01', '2000.05.05')])).toThrow(Error)
   })
 
-  it('kasus 10: fraction umur 0 = 1 dan monoton tidak naik di seluruh grid', () => {
+  it('case 10: fraction at age 0 = 1 and non-increasing across the whole grid', () => {
     const result = computeSurvivalCurve([
       member('1940-01-01', '1945-06-01'), // umur 5
       member('1942-05-05', '1997-05-05'), // umur 55
@@ -100,7 +100,7 @@ describe('computeSurvivalCurve', () => {
     }
   })
 
-  it('kasus 11: dua pemanggilan dengan urutan input beda hasil identik (determinisme)', () => {
+  it('case 11: two calls with different input order yield identical results (determinism)', () => {
     const members = [
       member('1971-02-03', '1999-02-02'),
       member('1976-06-08', null),
@@ -112,7 +112,7 @@ describe('computeSurvivalCurve', () => {
     expect(first).toEqual(second)
   })
 
-  it('kasus 12: kohort tunggal satu anggota, hidup fraction 1 semua titik, meninggal 45 nol mulai 50', () => {
+  it('case 12: single cohort with one member, living fraction 1 at every point, deceased at 45 is zero from 50', () => {
     const alive = computeSurvivalCurve([member('1980-02-02', null)])
     expect(alive[0].cohortSize).toBe(1)
     expect(alive[0].survivorsAtAges.every(point => point.survivalFraction === 1)).toBe(true)
@@ -122,7 +122,7 @@ describe('computeSurvivalCurve', () => {
     expect(died45[0].survivorsAtAges[5].survivalFraction).toBe(0)
   })
 
-  it('kasus 13: opsi cohortDecade false menggabungkan semua dekade ke satu kohort all', () => {
+  it('case 13: cohortDecade false merges every decade into one all cohort', () => {
     const result = computeSurvivalCurve(
       [member('1955-04-04', null), member('1963-08-09', '2003-08-10')],
       { cohortDecade: false },
@@ -132,7 +132,7 @@ describe('computeSurvivalCurve', () => {
     expect(result[0].cohortSize).toBe(2)
   })
 
-  it('grid umur tetap 11 titik 0 sampai 100 step 10', () => {
+  it('age grid fixed at 11 points from 0 to 100 in steps of 10', () => {
     expect(SURVIVAL_AGES).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100])
   })
 })

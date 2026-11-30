@@ -1,13 +1,13 @@
 /**
- * Redaksi anggota berdasarkan visibilitas relasi (fase i wiring read path).
- * Modul PURE: tanpa import eksternal selain modul v260-i, tanpa efek samping.
+ * Member redaction based on relationship visibility (phase i read-path wiring).
+ * A PURE module: no imports other than the v260-i modules, no side effects.
  *
- * applyMemberVisibility memanggil resolveRelationshipVisibility dari
- * relationship-privacy.ts (v260-i) TANPA mengubahnya, lalu meredaksi
- * payload anggota sesuai hasil. redactMember murni bentuk-bentuk subset.
+ * applyMemberVisibility calls resolveRelationshipVisibility from
+ * relationship-privacy.ts (v260-i) WITHOUT changing it, then redacts the member
+ * payload according to the result. redactMember only shapes the subset.
  *
- * Kontrak v261-i: TIDAK ada perubahan pada relationship-privacy.ts,
- * exportPrivacyGate.ts, resn, schema, lockfile.
+ * v261-i contract: NO changes to relationship-privacy.ts, exportPrivacyGate.ts,
+ * resn, schema, or lockfile.
  */
 
 import {
@@ -15,7 +15,7 @@ import {
   type ViewerRelation,
 } from './relationship-privacy';
 
-/** Bentuk input anggota yang dibutuhkan redaksi (subset formatMember). */
+/** Member input shape needed for redaction (subset of formatMember). */
 export interface RedactableMember {
   id: string;
   treeId: string;
@@ -26,7 +26,7 @@ export interface RedactableMember {
   gender?: string | null;
 }
 
-/** Subset minimal name-only, bentuk eksak sesuai kontrak v261-i. */
+/** Minimal name-only subset, the exact shape per the v261-i contract. */
 export interface NameOnlyMember {
   id: string;
   treeId: string;
@@ -38,7 +38,10 @@ export interface NameOnlyMember {
 
 export type RedactedMember = NameOnlyMember | null;
 
-export function redactMember(member: RedactableMember, visibility: 'full' | 'name-only' | 'hidden'): NameOnlyMember | RedactableMember | null {
+export function redactMember<T extends RedactableMember>(
+  member: T,
+  visibility: 'full' | 'name-only' | 'hidden',
+): NameOnlyMember | T | null {
   if (visibility === 'hidden') return null;
   if (visibility === 'name-only') {
     return {
@@ -54,8 +57,8 @@ export function redactMember(member: RedactableMember, visibility: 'full' | 'nam
 }
 
 /**
- * Gabungan resolusi visibilitas (v260-i) dan redaksi payload.
- * privacyStatus dan isAlive diambil dari kolom anggota.
+ * Combined visibility resolution (v260-i) and payload redaction.
+ * privacyStatus and isAlive come from the member columns.
  */
 export function applyMemberVisibility<T extends RedactableMember>(
   member: T,

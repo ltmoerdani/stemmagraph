@@ -5,7 +5,7 @@ import {
 } from './living-privacy';
 
 describe('resolveInitialPrivacyStatus', () => {
-  it('privacyStatus eksplisit shared menang utuh', () => {
+  it('explicit privacyStatus shared wins and stays intact', () => {
     const input: LivingPrivacyInput = {
       privacyStatus: 'shared',
       livingSuggested: false,
@@ -13,7 +13,7 @@ describe('resolveInitialPrivacyStatus', () => {
     expect(resolveInitialPrivacyStatus(input)).toBe('shared');
   });
 
-  it('privacyStatus eksplisit private menang utuh', () => {
+  it('explicit privacyStatus private wins and stays intact', () => {
     const input: LivingPrivacyInput = {
       privacyStatus: 'private',
       livingSuggested: false,
@@ -21,7 +21,7 @@ describe('resolveInitialPrivacyStatus', () => {
     expect(resolveInitialPrivacyStatus(input)).toBe('private');
   });
 
-  it('konflik: explicit shared tetap menang meski livingSuggested true', () => {
+  it('conflict: explicit shared still wins even when livingSuggested is true', () => {
     const input: LivingPrivacyInput = {
       privacyStatus: 'shared',
       livingSuggested: true,
@@ -29,7 +29,7 @@ describe('resolveInitialPrivacyStatus', () => {
     expect(resolveInitialPrivacyStatus(input)).toBe('shared');
   });
 
-  it('konflik: explicit private tetap menang meski livingSuggested false', () => {
+  it('conflict: explicit private still wins even when livingSuggested is false', () => {
     const input: LivingPrivacyInput = {
       privacyStatus: 'private',
       livingSuggested: true,
@@ -37,24 +37,24 @@ describe('resolveInitialPrivacyStatus', () => {
     expect(resolveInitialPrivacyStatus(input)).toBe('private');
   });
 
-  it('privacyStatus kosong plus livingSuggested true menjadi private (safe default anggap-hidup)', () => {
+  it('empty privacyStatus plus livingSuggested true becomes private (living safe default)', () => {
     const input: LivingPrivacyInput = { livingSuggested: true };
     expect(resolveInitialPrivacyStatus(input)).toBe('private');
   });
 
-  it('privacyStatus kosong plus livingSuggested false menghasilkan undefined', () => {
+  it('empty privacyStatus plus livingSuggested false yields undefined', () => {
     const input: LivingPrivacyInput = { livingSuggested: false };
     expect(resolveInitialPrivacyStatus(input)).toBeUndefined();
   });
 
-  it('privacyStatus kosong plus livingSuggested kosong menghasilkan undefined', () => {
+  it('empty privacyStatus plus empty livingSuggested yields undefined', () => {
     const input: LivingPrivacyInput = {};
     expect(resolveInitialPrivacyStatus(input)).toBeUndefined();
   });
 
-  it('privacyStatus string kosong dari pemanggil runtime diperlakukan kosong, livingSuggested tetap bekerja', () => {
-    // Tipe LivingPrivacyInput tidak mengizinkan string kosong, tapi pemanggil
-    // JavaScript murni bisa saja mengirimnya. Perilaku runtime harus aman.
+  it('an empty privacyStatus string from a runtime caller counts as empty, livingSuggested still works', () => {
+    // The LivingPrivacyInput type does not allow an empty string, but a plain
+    // JavaScript caller may still send one. Runtime behaviour must be safe.
     const input = {
       privacyStatus: '',
       livingSuggested: true,
@@ -62,24 +62,24 @@ describe('resolveInitialPrivacyStatus', () => {
     expect(resolveInitialPrivacyStatus(input)).toBe('private');
   });
 
-  it('privacyStatus string kosong tanpa sinyal lain menghasilkan undefined', () => {
+  it('an empty privacyStatus string without other signals yields undefined', () => {
     const input = {
       privacyStatus: '',
     } as unknown as LivingPrivacyInput;
     expect(resolveInitialPrivacyStatus(input)).toBeUndefined();
   });
 
-  it('kasus nyata: GEDCOM tanpa tag DEAT, assessImportPrivacy menandai livingSuggested true, plan tanpa privacyStatus', () => {
+  it('real case: GEDCOM without a DEAT tag, assessImportPrivacy marks livingSuggested true, plan without privacyStatus', () => {
     const input: LivingPrivacyInput = { livingSuggested: true };
     expect(resolveInitialPrivacyStatus(input)).toBe('private');
   });
 
-  it('kasus nyata: individu dengan catatan kematian, livingSuggested false, biarkan NULL untuk export gate', () => {
+  it('real case: individual with a death record, livingSuggested false, leave NULL for the export gate', () => {
     const input: LivingPrivacyInput = { livingSuggested: false };
     expect(resolveInitialPrivacyStatus(input)).toBeUndefined();
   });
 
-  it('kasus nyata: plan import membawa privacyStatus private untuk anak yang dilindungi, nilai itu dipakai apa pun sinyal hidup', () => {
+  it('real case: the import plan carries privacyStatus private for a protected child, that value is used whatever the living signal', () => {
     const input: LivingPrivacyInput = {
       privacyStatus: 'private',
       livingSuggested: true,

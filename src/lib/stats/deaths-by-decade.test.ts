@@ -4,11 +4,11 @@ import { computeDeathsByDecade } from './deaths-by-decade'
 const entry = (deathDate: string) => ({ deathDate })
 
 describe('computeDeathsByDecade', () => {
-  it('input kosong menghasilkan series kosong tanpa throw', () => {
+  it('empty input yields an empty series without throw', () => {
     expect(computeDeathsByDecade([]).series).toEqual([])
   })
 
-  it('satu dekade: semua entri terkonsolidasi ke satu baris', () => {
+  it('single decade: all entries consolidated into one row', () => {
     const res = computeDeathsByDecade([
       entry('1952-03-10'),
       entry('1955-07-04'),
@@ -17,7 +17,7 @@ describe('computeDeathsByDecade', () => {
     expect(res.series).toEqual([{ decade: 1950, count: 3 }])
   })
 
-  it('dua dekade diurutkan ASC meski input acak', () => {
+  it('two decades sorted ASC despite shuffled input', () => {
     const res = computeDeathsByDecade([
       entry('1963-05-05'),
       entry('1951-01-01'),
@@ -29,7 +29,7 @@ describe('computeDeathsByDecade', () => {
     ])
   })
 
-  it('pemangkasan leading: depan rentang adalah dekade terdata pertama, inner zero tetap', () => {
+  it('leading trim: the range starts at the first recorded decade, inner zeros kept', () => {
     const res = computeDeathsByDecade([
       entry('1904-06-15'),
       entry('1950-08-09'),
@@ -44,7 +44,7 @@ describe('computeDeathsByDecade', () => {
     ])
   })
 
-  it('pemangkasan trailing: tidak ada dekade kosong di belakang rentang terdata', () => {
+  it('trailing trim: no empty decades behind the recorded range', () => {
     const res = computeDeathsByDecade([
       entry('1904-06-15'),
       entry('1950-08-09'),
@@ -54,7 +54,7 @@ describe('computeDeathsByDecade', () => {
     expect(last.count).toBeGreaterThan(0)
   })
 
-  it('dekade inner ber-count 0 dipertahankan agar gap historis terlihat', () => {
+  it('inner decades with count 0 preserved so the historical gap stays visible', () => {
     const res = computeDeathsByDecade([
       entry('1901-01-01'),
       entry('1902-02-02'),
@@ -69,7 +69,7 @@ describe('computeDeathsByDecade', () => {
     ])
   })
 
-  it('boundary 1899 jatuh dekade 1890 dan 1900 jatuh dekade 1900', () => {
+  it('boundary 1899 falls in decade 1890 and 1900 falls in decade 1900', () => {
     const res = computeDeathsByDecade([
       entry('1899-12-31'),
       entry('1900-01-01'),
@@ -80,7 +80,7 @@ describe('computeDeathsByDecade', () => {
     ])
   })
 
-  it('boundary 1999 jatuh dekade 1990 dan 2000 jatuh dekade 2000', () => {
+  it('boundary 1999 falls in decade 1990 and 2000 falls in decade 2000', () => {
     const res = computeDeathsByDecade([
       entry('1999-06-01'),
       entry('2000-06-01'),
@@ -91,14 +91,14 @@ describe('computeDeathsByDecade', () => {
     ])
   })
 
-  it('input bukan array melempar Error berprefiks', () => {
+  it('non-array input throws a prefixed Error', () => {
     expect(() => computeDeathsByDecade('bukan array')).toThrowError(
       /deaths-by-decade:/,
     )
     expect(() => computeDeathsByDecade(null)).toThrowError(/deaths-by-decade:/)
   })
 
-  it('entri bukan objek melempar Error berprefiks', () => {
+  it('non-object entry throws a prefixed Error', () => {
     expect(() => computeDeathsByDecade(['bukan objek'])).toThrowError(
       /deaths-by-decade:/,
     )
@@ -107,7 +107,7 @@ describe('computeDeathsByDecade', () => {
     )
   })
 
-  it('deathDate bukan string melempar Error berprefiks', () => {
+  it('a non-string deathDate throws a prefixed Error', () => {
     expect(() => computeDeathsByDecade([{ deathDate: 19500101 }])).toThrowError(
       /deaths-by-decade:/,
     )
@@ -116,7 +116,7 @@ describe('computeDeathsByDecade', () => {
     )
   })
 
-  it('format bukan YYYY-MM-DD melempar Error berprefiks', () => {
+  it('a format other than YYYY-MM-DD throws a prefixed Error', () => {
     expect(() => computeDeathsByDecade([entry('abc')])).toThrowError(
       /deaths-by-decade:/,
     )
@@ -128,13 +128,13 @@ describe('computeDeathsByDecade', () => {
     )
   })
 
-  it('tanggal kalender tidak valid melempar Error: 1900-02-29 non kabisat', () => {
+  it('invalid calendar date throws an Error: 1900-02-29 non leap', () => {
     expect(() => computeDeathsByDecade([entry('1900-02-29')])).toThrowError(
       /deaths-by-decade:/,
     )
   })
 
-  it('29 Februari kabisat valid: 2000-02-29 diterima, 1900-02-29 ditolak', () => {
+  it('29 February leap year valid: 2000-02-29 accepted, 1900-02-29 rejected', () => {
     const res = computeDeathsByDecade([entry('2000-02-29')])
     expect(res.series).toEqual([{ decade: 2000, count: 1 }])
     expect(() => computeDeathsByDecade([entry('1901-02-29')])).toThrowError(
@@ -142,7 +142,7 @@ describe('computeDeathsByDecade', () => {
     )
   })
 
-  it('bulan dan tanggal di luar rentang melempar Error', () => {
+  it('month and day out of range throw an Error', () => {
     expect(() => computeDeathsByDecade([entry('1950-13-01')])).toThrowError(
       /deaths-by-decade:/,
     )
@@ -154,7 +154,7 @@ describe('computeDeathsByDecade', () => {
     )
   })
 
-  it('determinisme: dua urutan input berbeda menghasilkan series identik', () => {
+  it('determinism: two different input orders yield identical series', () => {
     const a = computeDeathsByDecade([
       entry('1931-01-01'),
       entry('1945-02-02'),
@@ -168,7 +168,7 @@ describe('computeDeathsByDecade', () => {
     expect(a.series).toEqual(b.series)
   })
 
-  it('idempoten pangkas: series sudah terpangkas tidak berubah saat diproses ulang', () => {
+  it('idempotent trim: an already trimmed series is unchanged when processed again', () => {
     const first = computeDeathsByDecade([
       entry('1910-05-05'),
       entry('1940-05-05'),

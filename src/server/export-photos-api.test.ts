@@ -1,14 +1,15 @@
 /**
- * Test dedikasi route export foto ZIP v403 AC5
+ * Dedicated photo ZIP export route tests v403 AC5
  * (GET /api/v1/trees/:treeId/export/photos).
  *
- * Pola export-json-api.test.ts (v402): prisma di-mock penuh lewat
- * vi.hoisted, server express asli di-listen port ephemeral, fetch
- * native. Port 39500 + pid offset agar tidak bentrok test server lain.
+ * Mirrors export-json-api.test.ts (v402): prisma is fully mocked via
+ * vi.hoisted, the real express server listens on an ephemeral port, and
+ * requests go through native fetch. Port 39500 + pid offset so parallel
+ * server test files do not collide.
  *
- * Kasus: 401 tanpa auth, 404 tree nihil, 200 ZIP dengan magic bytes
- * PK, skip file hilang jujur di manifest, 422 agregat, full non-owner
- * 403.
+ * Cases: 401 without auth, 404 for an empty tree, 200 ZIP with the PK
+ * magic bytes, missing files skipped honestly in the manifest, 422 for
+ * an oversized aggregate, 403 for a full export by a non-owner.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -56,9 +57,9 @@ function memberRow(overrides: Record<string, unknown> = {}): Record<string, unkn
 }
 
 /**
- * m-1: hidup tanpa flag privacy (clean: direduksi), punya foto F1.
- * m-2: hidup private tanpa file (skip file_not_found di clean? tidak:
- *      direduksi dulu oleh gate). m-3: mendiang, foto F3 ada.
+ * m-1: living without the privacy flag (clean: reduced), has photo F1.
+ * m-2: living and private without a file (skipped as file_not_found in
+ *      clean? no: the gate reduces it first). m-3: deceased, photo F3 exists.
  */
 const MEMBERS = [
   memberRow({ photoUrl: `/api/v1/members/m-1/photo?f=${F1}.jpg` }),
@@ -110,8 +111,8 @@ async function get(path: string, headers: Record<string, string> = {}): Promise<
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Fresh uploads dir per test; PHOTO_UPLOADS_DIR dibaca saat request
-  // (bukan saat import), jadi mengubah env sebelum tiap kasus aman.
+  // Fresh uploads dir per test; PHOTO_UPLOADS_DIR is read at request time
+  // (not at import), so changing the env before each case is safe.
   uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stg-v403-'));
   process.env['PHOTO_UPLOADS_DIR'] = uploadsDir;
 });
@@ -133,7 +134,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -146,28 +147,28 @@ afterAll(async () => {
   });
 });
 
-/** Seed uploads dir: F1 jpg ada, foto m-2 hilang, F3 png ada. */
+/** Seed the uploads dir: F1 jpg exists, photo m-2 is missing, F3 png exists. */
 function seedPhotos(): void {
   fs.writeFileSync(path.join(uploadsDir, `${F1}.jpg`), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]));
   fs.writeFileSync(path.join(uploadsDir, `${F3}.png`), Buffer.from([0x89, 0x50, 0x4e, 0x47, 5, 6, 7, 8]));
 }
 
 describe('GET /api/v1/trees/:treeId/export/photos (v403)', () => {
-  it('401 tanpa Authorization header', async () => {
+  it('401 without an Authorization header', async () => {
     const r = await get(PATH);
     expect(r.status).toBe(401);
     const body = JSON.parse(r.text) as { code: string };
     expect(body.code).toBe('UNAUTHORIZED');
   });
 
-  it('404 ketika tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const r = await get(PATH, { authorization: authHeader('user-1') });
     expect(r.status).toBe(404);
   });
 
-  it('200 clean: application/zip attachment, magic bytes PK, hanya foto mendiang, header aman pola v402', async () => {
+  it('200 clean: application/zip attachment, PK magic bytes, only the deceased photo, safe headers per the v402 pattern', async () => {
     mockGuard('viewer');
     seedPhotos();
     const r = await get(PATH, { authorization: authHeader('user-1') });
@@ -185,7 +186,7 @@ describe('GET /api/v1/trees/:treeId/export/photos (v403)', () => {
     expect(r.body[3]).toBe(0x04);
   });
 
-  it('200 clean: skip file hilang jujur di manifest tanpa gagal total', async () => {
+  it('200 clean: a missing file is reported honestly in the manifest without failing the whole export', async () => {
     mockGuard('viewer');
     seedPhotos();
     const r = await get(PATH, { authorization: authHeader('user-1') });
@@ -204,15 +205,15 @@ describe('GET /api/v1/trees/:treeId/export/photos (v403)', () => {
     expect(manifest.schemaVersion).toBe('stemmagraph-photo-export/1');
     expect(manifest.privacy.mode).toBe('clean');
     expect(manifest.exported.map((e) => e.memberId)).toEqual(['m-3']);
-    // m-1 direduksi gate (hidup tanpa consent), m-2 juga (private);
-    // pointer m-2 hilang dari disk tidak menggagalkan export.
+    // m-1 is reduced by the gate (living without consent), so is m-2
+    // (private); m-2's pointer missing from disk does not fail the export.
     expect(manifest.skipped.every((s) => s.reason === 'redacted')).toBe(true);
     expect(manifest.skipped.map((s) => s.memberId).sort()).toEqual(['m-1', 'm-2']);
   });
 
-  it('200 mode full owner: semua foto terbaca, file hilang tercatat file_not_found', async () => {
+  it('200 full mode as owner: every photo reads, missing files are recorded as file_not_found', async () => {
     mockGuard('owner');
-    // F1 ada; foto m-2 dan F3 sengaja tidak di-seed (hilang dari disk).
+    // F1 exists; photos for m-2 and F3 are deliberately not seeded (missing from disk).
     fs.writeFileSync(path.join(uploadsDir, `${F1}.jpg`), Buffer.from([0xff, 0xd8, 1, 1]));
     const r = await get(`${PATH}?mode=full`, { authorization: authHeader('user-1') });
     expect(r.status).toBe(200);
@@ -247,12 +248,12 @@ describe('GET /api/v1/trees/:treeId/export/photos (v403)', () => {
     expect(body.code).toBe('INVALID_MODE');
   });
 
-  it('422 AGGREGATE_LIMIT ketika total foto melewati bound (diuji lewat modul pure dengan bound kecil)', async () => {
+  it('422 AGGREGATE_LIMIT when the photo total exceeds the bound (checked through the pure module with a small bound)', async () => {
     mockGuard('owner');
     seedPhotos();
-    // Route memakai bound default 200 MB; bound kecil tidak dapat
-    // diinjeksi lewat query. Verifikasi langsung modul pure untuk
-    // jalur guard; route sudah tercakup kasus 200.
+    // The route uses the default 200 MB bound; a small bound cannot be
+    // injected through the query. Verify the guard path directly on the
+    // pure module; the route itself is covered by the 200 cases.
     const { buildPhotoZipManifest } = await import('../lib/portability/photoZipExport');
     const result = buildPhotoZipManifest({
       members: [

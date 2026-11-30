@@ -10,8 +10,9 @@ import { PlaceDistributionMap } from './PlaceDistributionMap';
 import type { UpcomingAnniversaryDto } from '../../lib/adapters';
 import type { FamilyDistributionDto } from '../../lib/adapters';
 import type { FamilySizeStatsDto } from '../../lib/adapters';
+import type { OldestLivingEntryDto } from '../../lib/adapters';
 
-/** Format YYYY-MM-DD ke tanggal pendek locale via Intl UTC (bebas geser hari zona). */
+/** Format YYYY-MM-DD to the short locale date via Intl UTC (free of timezone day shifts). */
 function formatYmdLocale(ymd: string, locale: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)
   if (!match) return ymd
@@ -37,7 +38,7 @@ export const StatsSidebar: React.FC = () => {
     () =>
       computeLivingStats(
         members.map((member) => ({
-          birthDate: member.birthDate,
+          birthDate: member.birthDate ?? '',
           deathDate: member.deathDate ?? null,
           isAlive: member.isAlive,
           generation: member.generation,
@@ -50,7 +51,7 @@ export const StatsSidebar: React.FC = () => {
     () =>
       computeAgeGroupsPBB(
         members.map((member) => ({
-          birthDate: member.birthDate,
+          birthDate: member.birthDate ?? '',
           isAlive: member.isAlive,
         })),
       ),
@@ -65,7 +66,7 @@ export const StatsSidebar: React.FC = () => {
           .map((member) => ({
             personId: member.id,
             displayName: member.name,
-            birthDate: member.birthDate,
+            birthDate: member.birthDate ?? '',
           })),
         new Date(),
         30,
@@ -73,10 +74,10 @@ export const StatsSidebar: React.FC = () => {
     [members],
   );
 
-  // Upcoming Anniversaries (v277 fase ii): data hidup di server v275,
-  // bukan komputasi store klien. Adapter null (mock, supabase), treeId
-  // kosong, fetch berjalan, atau fetch gagal berarti section tidak
-  // dirender; tanpa mock data apa pun.
+  // Upcoming Anniversaries (v277 phase ii): the data lives on the server v275,
+  // not a client store computation. Null adapter (mock, supabase), empty treeId,
+  // a fetch in flight, or a failed fetch means the section does not
+  // render; without any mock data.
   useEffect(() => {
     const api = currentFamilyTreeId ? getStatsApi() : null;
     if (!currentFamilyTreeId || !api) return;
@@ -99,9 +100,9 @@ export const StatsSidebar: React.FC = () => {
     };
   }, [currentFamilyTreeId]);
 
-  // Generations count (v286): jumlah generasi hidup di server, sama pola
-  // anniversaries. Adapter null (mock, supabase), treeId kosong, fetch
-  // berjalan, atau fetch gagal berarti section tidak dirender.
+  // Generations count (v286): the generation count lives on the server, same pattern
+  // as anniversaries. Null adapter (mock, supabase), empty treeId, fetch
+  // in flight, or failed fetch means the section does not render.
   useEffect(() => {
     const api = currentFamilyTreeId ? getStatsApi() : null;
     if (!currentFamilyTreeId || !api) return;
@@ -124,10 +125,10 @@ export const StatsSidebar: React.FC = () => {
     };
   }, [currentFamilyTreeId]);
 
-  // Family size stats (v290 fase iii b): agregat ukuran keluarga di
-  // server v288, pola persis generations. Adapter null (mock, supabase),
-  // treeId kosong, fetch berjalan, atau fetch gagal berarti section
-  // tidak dirender.
+  // Family size stats (v290 phase iii b): family size aggregates on the
+  // server v288, exactly the generations pattern. Null adapter (mock, supabase),
+  // empty treeId, fetch in flight, or failed fetch means the section
+  // does not render.
   useEffect(() => {
     const api = currentFamilyTreeId ? getStatsApi() : null;
     if (!currentFamilyTreeId || !api) return;
@@ -150,10 +151,10 @@ export const StatsSidebar: React.FC = () => {
     };
   }, [currentFamilyTreeId]);
 
-  // Oldest living (v303 fase iii): peringkat anggota hidup tertua dari
-  // server v302, pola persis family-size v290. Adapter null (mock,
-  // supabase), treeId kosong, fetch berjalan, atau fetch gagal berarti
-  // section tidak dirender.
+  // Oldest living (v303 phase iii): ranking of the oldest living members from
+  // server v302, exactly the family-size v290 pattern. Null adapter (mock,
+  // supabase), empty treeId, fetch in flight, or failed fetch means the
+  // section does not render.
   useEffect(() => {
     const api = currentFamilyTreeId ? getStatsApi() : null;
     if (!currentFamilyTreeId || !api) return;
@@ -176,12 +177,12 @@ export const StatsSidebar: React.FC = () => {
     };
   }, [currentFamilyTreeId]);
 
-  // Family distribution (v413 fase 1): agregat sebaran negara dan
-  // wilayah dari server. Data dibawa bersama treeId asalnya (pola
-  // v399 loaded key guard): render hanya bila data sudah termuat DAN
-  // masih milik tree aktif. Adapter null (mock, supabase), treeId
-  // kosong, fetch berjalan, fetch gagal, atau semua negara tersupresi
-  // k-anonymity berarti section tidak dirender; tanpa mock data.
+  // Family distribution (v413 phase 1): country and region distribution
+  // aggregates from the server. The data is carried together with its origin treeId (v399
+  // loaded key guard pattern): render only when the data has loaded AND
+  // still belongs to the active tree. Null adapter (mock, supabase), empty treeId,
+  // a fetch in flight, a failed fetch, or every country suppressed
+  // by k-anonymity means the section does not render; no mock data.
   useEffect(() => {
     const api = currentFamilyTreeId ? getStatsApi() : null;
     if (!currentFamilyTreeId || !api) return;
@@ -284,7 +285,7 @@ export const StatsSidebar: React.FC = () => {
         </div>
       </div>
 
-      {/* Age Groups PBB (v270 fase ii) */}
+      {/* Age Groups PBB (v270 phase ii) */}
       <div className="mb-8">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('stats.ageGroups.title')}</h3>
         <div className="space-y-2">
@@ -297,7 +298,7 @@ export const StatsSidebar: React.FC = () => {
         </div>
       </div>
 
-      {/* Upcoming Birthdays (v276 fase ii) */}
+      {/* Upcoming Birthdays (v276 phase ii) */}
       {upcomingBirthdays.length > 0 && (
         <div className="mb-8">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('stats.upcomingBirthdays.title')}</h3>
@@ -324,7 +325,7 @@ export const StatsSidebar: React.FC = () => {
         </div>
       )}
 
-      {/* Upcoming Anniversaries (v277 fase ii, sumber endpoint server v275) */}
+      {/* Upcoming Anniversaries (v277 phase ii, served by the v275 server endpoint) */}
       {anniversariesLoaded && anniversaryEntries.length > 0 && (
         <div className="mb-8">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('stats.upcomingAnniversaries.title')}</h3>
@@ -351,7 +352,7 @@ export const StatsSidebar: React.FC = () => {
         </div>
       )}
 
-      {/* Generations (v286, sumber endpoint server via adapter) */}
+      {/* Generations (v286, served by the server endpoint via the adapter) */}
       {generationsLoaded && generationsCount !== null && (
         <div className="mb-8">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('stats.generations.title')}</h3>
@@ -359,7 +360,7 @@ export const StatsSidebar: React.FC = () => {
         </div>
       )}
 
-      {/* Family Size (v290 fase iii b, sumber endpoint server via adapter) */}
+      {/* Family Size (v290 phase iii b, served by the server endpoint via the adapter) */}
       {familySizeLoaded && familySizeStats && familySizeStats.average !== null && (
         <div className="mb-8">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('stats.familySize.title')}</h3>
@@ -400,7 +401,7 @@ export const StatsSidebar: React.FC = () => {
         </div>
       )}
 
-      {/* Oldest Living (v303 fase iii, sumber endpoint server via adapter) */}
+      {/* Oldest Living (v303 phase iii, served by the server endpoint via the adapter) */}
       {oldestLivingLoaded && oldestLiving && oldestLiving.length > 0 && (
         <div className="mb-8">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('stats.oldestLiving.title')}</h3>
@@ -415,14 +416,14 @@ export const StatsSidebar: React.FC = () => {
         </div>
       )}
 
-      {/* Family Distribution (v413 fase 1, sumber endpoint server via adapter) */}
+      {/* Family Distribution (v413 phase 1, served by the server endpoint via the adapter) */}
       {familyDistribution && familyDistribution.treeId === currentFamilyTreeId && familyDistribution.dto.countries.length > 0 && (
         <div className="mb-8" data-testid="family-distribution">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('stats.familyDistribution.title')}</h3>
           <div className="space-y-1">
             {familyDistribution.dto.countries.map((country) => (
               <details key={country.country} data-testid="family-distribution-country">
-                <summary className="flex min-h-[24px] cursor-pointer list-none items-center justify-between rounded px-1 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between rounded px-1 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <span className="text-sm text-gray-600">{country.country}</span>
                   <span className="font-semibold">{country.count}</span>
                 </summary>
@@ -448,7 +449,7 @@ export const StatsSidebar: React.FC = () => {
         </div>
       )}
 
-      {/* Place Distribution Map (v399, sumber endpoint server via adapter) */}
+      {/* Place Distribution Map (v399, served by the server endpoint via the adapter) */}
       <PlaceDistributionMap />
 
       {/* Age Distribution */}

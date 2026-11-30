@@ -1,17 +1,17 @@
-// Test wiring ASSO apply adapter (v466): createPrismaApplyAdapter menulis
-// associations hasil capture import ke kolom Json FamilyMember lewat
-// TransactionClient palsu in-memory, tanpa database nyata. Alurnya
-// mengikuti pemakaian nyata: teks GEDCOM di-parse importIndividuals,
-// direncanakan buildImportPlan, lalu diterapkan applyImportPlan dengan
-// io dari adapter. Nilai yang tertangkap dibandingkan utuh dan di-emit
-// ulang lewat exportGedcom70 untuk pembuktian dua arah.
+// ASSO apply adapter wiring test (v466): createPrismaApplyAdapter writes
+// the associations captured during import into the FamilyMember Json
+// column through a fake in-memory TransactionClient, with no real
+// database. The flow mirrors real usage: GEDCOM text is parsed by
+// importIndividuals, planned by buildImportPlan, then applied by
+// applyImportPlan with the io from the adapter. The captured values are
+// compared intact and re-emitted through exportGedcom70 to prove both
+// directions.
 //
-// Semantik kolom (schema FamilyMember.associations Json?, v405):
-// NULL untuk INDI tanpa ASSO sah, array ParsedAssociation verbatim
-// untuk INDI ber-ASSO ber-ROLE (xref null = @VOID@, role case-sensitive).
+// Column semantics (schema FamilyMember.associations Json?, v405):
+// NULL for INDI without a valid ASSO, verbatim ParsedAssociation array
+// for INDI with ASSO+ROLE (xref null = @VOID@, case-sensitive role).
 
 import { describe, expect, it } from 'vitest'
-import type { Prisma } from '../../generated/prisma/client'
 import { createPrismaApplyAdapter } from './applyAdapter'
 import { applyImportPlan } from './applyImportPlan'
 import type { ImportApplyReport } from './applyImportPlan'
@@ -22,6 +22,14 @@ import { resolveAssoRole } from './assoRole'
 import type { ParsedAssociation } from './assoRole'
 import type { FamilyMemberRecord } from '../adapters/types'
 
+/**
+ * The transaction client type is derived from the production adapter
+ * signature instead of being imported from generated/prisma/client (a
+ * Prisma generated artifact, outside the tsconfig.app program and often
+ * not yet present in a fresh checkout).
+ */
+type TransactionClient = Parameters<typeof createPrismaApplyAdapter>[0]
+
 const HEAD = ['0 HEAD', '1 GEDC', '2 VERS 7.0']
 const EXPORTED_AT = new Date('2026-11-26T00:00:00Z')
 
@@ -29,7 +37,7 @@ function gedcomOf(lines: string[]): string {
   return [...HEAD, ...lines].join('\n')
 }
 
-/** Data create member yang tertangkap mock, bentuk apa adanya. */
+/** Member create data captured by the mock, as-is shape. */
 interface CapturedMemberData {
   treeId: string
   associations: unknown
@@ -37,13 +45,13 @@ interface CapturedMemberData {
 }
 
 /**
- * TransactionClient palsu: create member dan relation hanya mencatat
- * argumen lalu mengembalikan id berurutan; tidak ada database nyata.
+ * Fake TransactionClient: create member and relation only record the
+ * arguments and return sequential ids; there is no real database.
  */
 function makeFakeTx(
   captured: CapturedMemberData[],
   relations: Record<string, string>[],
-): Prisma.TransactionClient {
+): TransactionClient {
   return {
     familyMember: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -57,12 +65,12 @@ function makeFakeTx(
         return { id: `rel-${relations.length}` }
       },
     },
-  } as unknown as Prisma.TransactionClient
+  } as unknown as TransactionClient
 }
 
 /**
- * Menjalankan alur import penuh sampai adapter Prisma; mengembalikan
- * data yang tertangkap beserta laporan applyImportPlan.
+ * Runs the full import flow down to the Prisma adapter; returns the
+ * captured data together with the applyImportPlan report.
  */
 async function applyGedcom(gedcom: string): Promise<{
   captured: CapturedMemberData[]
@@ -94,7 +102,7 @@ function makeMember(
 }
 
 describe('applyAdapter ASSO wiring (v466)', () => {
-  it('apply sukses menulis associations utuh ke data create', async () => {
+  it('successful apply writes associations intact into the create data', async () => {
     const gedcom = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME A',
@@ -138,7 +146,7 @@ describe('applyAdapter ASSO wiring (v466)', () => {
     expect(captured[0].associations).toEqual(expected)
   })
 
-  it('ASSO VOID + PHRASE round trip utuh lewat kolom associations', async () => {
+  it('ASSO VOID + PHRASE round-trips intact through the associations column', async () => {
     const gedcom = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME A',
@@ -157,8 +165,8 @@ describe('applyAdapter ASSO wiring (v466)', () => {
         phrase: 'Mr Stockdale',
       },
     ])
-    // Nilai kolom di-emit ulang: VOID tetap VOID, PHRASE tetap utuh,
-    // lalu masuk kembali identik saat re-import.
+    // The column value is re-emitted: VOID stays VOID, PHRASE stays
+    // intact, then comes back in identically on re-import.
     const exported = exportGedcom70({
       members: [
         makeMember({
@@ -177,16 +185,16 @@ describe('applyAdapter ASSO wiring (v466)', () => {
     expect(lines).toContain('2 ROLE OTHER')
     expect(lines).toContain('3 PHRASE Mr Stockdale')
     const reparsed = importIndividuals(exported)
-    // Eksporter hanya mencetak xref untuk record yang ditunjuk pointer
-    // (kardinalitas xref GEDCOM 7 {0:1}); kedua record di sini tak ditunjuk
-    // sehingga keduanya tanpa xref. Urutan dokumen tetap dipertahankan
-    // importIndividuals, jadi record pertama adalah m1.
+    // The exporter only prints an xref for records targeted by a pointer
+    // (GEDCOM 7 xref cardinality {0:1}); neither record here is targeted,
+    // so both end up without an xref. Document order is still preserved by
+    // importIndividuals, so the first record is m1.
     expect(reparsed[0]?.associations).toEqual(
       captured[0].associations,
     )
   })
 
-  it('ASSO level record setelah event tetap tercatat di INDI yang sama', async () => {
+  it('record-level ASSO after an event is still recorded on the same INDI', async () => {
     const gedcom = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME A',
@@ -203,7 +211,7 @@ describe('applyAdapter ASSO wiring (v466)', () => {
     ])
   })
 
-  it('ASSO subordinate ke event tidak terangkat ke kolom associations member', async () => {
+  it('ASSO subordinate to an event is not lifted into the member associations column', async () => {
     const gedcom = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME A',
@@ -215,12 +223,13 @@ describe('applyAdapter ASSO wiring (v466)', () => {
       '1 NAME B',
     ])
     const { captured } = await applyGedcom(gedcom)
-    // ASSO tingkat event bukan milik kolom record: ia tetap di event,
-    // kolom associations member tetap NULL (undefined di data create).
+    // Event-level ASSO does not belong to the record column: it stays on
+    // the event, and the member associations column remains NULL
+    // (undefined in the create data).
     expect(captured[0].associations).toBeUndefined()
   })
 
-  it('ASSO + ROLE enum dua arah: import lalu export identik', async () => {
+  it('ASSO + ROLE enum both ways: import then export is identical', async () => {
     const gedcom = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME A',
@@ -254,13 +263,13 @@ describe('applyAdapter ASSO wiring (v466)', () => {
     expect(lines).toContain('2 ROLE WITN')
     expect(lines).toContain('2 ROLE GODP')
     const reparsed = importIndividuals(exported)
-    // I1 tidak ditunjuk pointer mana pun sehingga eksporter sah
-    // menghilangkan @I1@ (xref GEDCOM 7 {0:1}); urutan dokumen
-    // dipertahankan, record pertama tetap m1.
+    // I1 is not targeted by any pointer, so the exporter legitimately
+    // omits @I1@ (GEDCOM 7 xref {0:1}); document order is preserved and
+    // the first record stays m1.
     expect(reparsed[0]?.associations).toEqual(asso)
   })
 
-  it('INDI tanpa ASSO: associations tetap NULL, sesama INDI ber-ASSO tetap tertulis', async () => {
+  it('INDI without ASSO: associations stays NULL while ASSO-bearing INDI is still written', async () => {
     const gedcom = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME A',
@@ -275,5 +284,45 @@ describe('applyAdapter ASSO wiring (v466)', () => {
     expect(captured[1].associations).toEqual([
       { xref: 'I1', role: 'FRIEND', roleResolved: resolveAssoRole('FRIEND') },
     ])
+  })
+})
+
+// BUG 2 & BUG 3: verbatim SEX and RESN must actually be written into the
+// FamilyMember columns (sexGed, resnVerbatim), not a hardcoded NULL.
+// Full flow: GEDCOM -> importIndividuals -> buildImportPlan ->
+// applyImportPlan -> createPrismaApplyAdapter (fake in-memory tx).
+describe('applyAdapter SEX + RESN verbatim wiring (BUG 2 & BUG 3)', () => {
+  it('SEX U is passed through verbatim to the sexGed column, not null', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Anak /U/', '1 SEX U'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBe('U')
+  })
+
+  it('SEX F is written verbatim', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Ibu', '1 SEX F'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBe('F')
+  })
+
+  it('record without SEX writes sexGed null (not a string)', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Tanpa Sex'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].sexGed).toBeNull()
+  })
+
+  it('multi-valued RESN is written verbatim to the resnVerbatim column', async () => {
+    const gedcom = gedcomOf([
+      '0 @I1@ INDI',
+      '1 NAME Rahasia',
+      '1 RESN CONFIDENTIAL, LOCKED',
+    ])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].resnVerbatim).toBe('CONFIDENTIAL, LOCKED')
+  })
+
+  it('record without RESN writes resnVerbatim null', async () => {
+    const gedcom = gedcomOf(['0 @I1@ INDI', '1 NAME Biasa'])
+    const { captured } = await applyGedcom(gedcom)
+    expect(captured[0].resnVerbatim).toBeNull()
   })
 })

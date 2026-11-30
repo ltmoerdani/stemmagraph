@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring CSV v386: ImportControls menampilkan panel CSV, preview
- * hasil validasi murni, konfirmasi memanggil adapter.createMember per
- * baris valid, dan ringkasan hasil jujur (sukses vs gagal).
- * Pola mock mengikuti ImportControls.undo-wiring.test.tsx; interaksi
- * file input memakai fireEvent (tanpa dependency tambahan).
+ * CSV wiring test v386: ImportControls shows the CSV panel, a preview
+ * of the pure validation results, confirmation calls adapter.createMember per
+ * valid row, and an honest result summary (success vs failure).
+ * The mock pattern follows ImportControls.undo-wiring.test.tsx; the file input
+ * interaction uses fireEvent (no extra dependency).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
@@ -94,8 +94,8 @@ describe('ImportControls CSV wiring (v386)', () => {
 
     const csv =
       HEADER +
-      '\nBudi Santoso,,,,,,,true,1,married' +
-      '\nAni Santoso,,Santoso,F,1998-08-03,,Bandung,true,2,single';
+      '\nJohn Smith,,,,,,,true,1,married' +
+      '\nMary Smith,,Smith,F,1998-08-03,,Bandung,true,2,single';
     chooseCsv(new File([csv], 'keluarga.csv', { type: 'text/csv' }));
 
     await waitFor(() => {
@@ -110,12 +110,12 @@ describe('ImportControls CSV wiring (v386)', () => {
     expect(mocks.adapter.createMember).toHaveBeenNthCalledWith(
       1,
       'tree-1',
-      expect.objectContaining({ name: 'Budi Santoso', gender: 'other' })
+      expect.objectContaining({ name: 'John Smith', gender: 'other' })
     );
     expect(mocks.adapter.createMember).toHaveBeenNthCalledWith(
       2,
       'tree-1',
-      expect.objectContaining({ name: 'Ani Santoso', gender: 'female' })
+      expect.objectContaining({ name: 'Mary Smith', gender: 'female' })
     );
     expect(mocks.fetchMembers).toHaveBeenCalledWith('tree-1');
     expect(screen.getByTestId('import-csv-summary')).toBeTruthy();
@@ -154,7 +154,7 @@ describe('ImportControls CSV wiring (v386)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('import-csv-summary')).toBeTruthy();
     });
-    // Dua create dipanggil meski satu gagal; ringkasan tampil jujur.
+    // Two creates are called even if one fails; the summary renders honestly.
     expect(mocks.adapter.createMember).toHaveBeenCalledTimes(2);
     expect(mocks.fetchMembers).toHaveBeenCalledWith('tree-1');
   });

@@ -1,30 +1,30 @@
-# KONTRAK v306-STG-CHILDREN-PER-FAMILY-API (fase ii, kukuh PM wake-60, 19 Okt 2026)
+# CONTRACT v306-STG-CHILDREN-PER-FAMILY-API (phase ii, LOCKED by PM wake-60, 19 Oct 2026)
 
-Sumber: fase ii dari modul pure v297 children-per-family (merged 435557f). Derivasi PM dari antre kandidat fase ii BOARD wake-59 (children-per-family ada di daftar modul pure tanpa route). Em dash 0.
+Source: phase ii of the v297 children-per-family pure module (merged 435557f). PM derivation from the phase ii candidate queue in BOARD wake-59 (children-per-family is on the list of pure modules without a route). Em dash 0.
 
-## Scope TEPAT 2 berkas
+## Scope EXACTLY 2 files
 
-1. `server/index.ts`: ADD-ONLY SATU route `GET /api/v1/trees/:treeId/stats/children-per-family` setelah route stats terakhir. DILARANG mengubah kode existing, termasuk `buildFamilyUnits` dan `requireAuthStatsLiving`.
-2. Testfile BARU `src/lib/stats/children-per-family-api.test.ts` min 10 kasus, pola `living-stats-api.test.ts`: mock prisma penuh via `vi.hoisted`, server express asli di port ephemeral, fetch native, tanpa dependency baru.
+1. `server/index.ts`: ADD-ONLY ONE route `GET /api/v1/trees/:treeId/stats/children-per-family` after the last stats route. Changing existing code is FORBIDDEN, including `buildFamilyUnits` and `requireAuthStatsLiving`.
+2. NEW test file `src/lib/stats/children-per-family-api.test.ts`, min 10 cases, pattern `living-stats-api.test.ts`: full prisma mock via `vi.hoisted`, a real express server on an ephemeral port, native fetch, no new dependency.
 
-## Kontrak route
+## Route contract
 
-- Guard: `requireAuthStatsLiving` (401 bawa challenge Bearer) + `guardTreeAction(req.userId, treeId, 'view_tree')` (403 non-anggota tanpa WWW-Authenticate, 404 tree nihil).
-- Data: `prisma.familyRelationship.findMany` select minimal `{ memberId, relatedId, type }` pola family-size; keluarga dibentuk lewat helper existing `buildFamilyUnits(rels)` TANPA diubah; hasil dikonsumsi `computeChildrenPerFamilyDistribution` dari `src/lib/stats/children-per-family.ts` (modul fase i, DILARANG diubah).
-- Output 200: payload distribusi penuh `{ distribution: [{ children, familyCount }], familyCount, average }` TANPA field PII (tidak ada id anggota, nama, tanggal). Tree kosong: `{ distribution: [], familyCount: 0, average: 0 }` dari modul.
-- Tanpa query param: endpoint tree-wide, tidak ada topN. Nilai bukan kasus 400 INVALID_* nihil untuk endpoint ini.
-- Cache: `Cache-Control: private, no-cache` + ETag strong sha256 body + `If-None-Match` cocok dijawab 304 eksplisit yang membawa ulang kedua header (pola persis family-size baris 2085 dan v288).
+- Guard: `requireAuthStatsLiving` (401 carrying a Bearer challenge) + `guardTreeAction(req.userId, treeId, 'view_tree')` (403 non-member without WWW-Authenticate, 404 no tree).
+- Data: `prisma.familyRelationship.findMany` with a minimal select `{ memberId, relatedId, type }` following family-size; families are formed by the existing helper `buildFamilyUnits(rels)` WITHOUT changes; the result feeds `computeChildrenPerFamilyDistribution` from `src/lib/stats/children-per-family.ts` (phase i module, change FORBIDDEN).
+- 200 output: full distribution payload `{ distribution: [{ children, familyCount }], familyCount, average }` WITHOUT PII fields (no member id, name, date). Empty tree: `{ distribution: [], familyCount: 0, average: 0 }` from the module.
+- No query param: tree-wide endpoint, no topN. Values are NOT 400 INVALID_* cases, NONE for this endpoint.
+- Cache: `Cache-Control: private, no-cache` + strong sha256 ETag over the body + a matching `If-None-Match` answered with an explicit 304 that re-emits both headers (pattern exactly as family-size line 2085 and v288).
 - Error: catch 500 `{ code: 'CHILDREN_PER_FAMILY_ERROR', message }`.
-- Komentar route add-only dalam Bahasa Indonesia, 0 em dash.
+- Add-only route comments written in Indonesian, 0 em dash.
 
-## Kasus uji wajib (min 10)
+## MANDATORY test cases (min 10)
 
-401 tanpa auth; 403 non-anggota; 404 tree nihil; 200 payload penuh tree berisi beberapa keluarga (nilai agregat eksak: bucket children asc, familyCount per bucket, average 1 desimal); tree tanpa relasi anak (family key B spouse childIds kosong, average 0); tree kosong; anak ganda relasi dobel tetap dedup (nilai bucket tidak menggembung); header ETag + If-None-Match menghasilkan 304 dengan Cache-Control terbawa; 500 saat prisma reject (code CHILDREN_PER_FAMILY_ERROR); tidak ada field PII di body (assertion bentuk kunci payload).
+401 without auth; 403 non-member; 404 no tree; 200 full payload on a tree holding several families (exact aggregate values: children buckets asc, familyCount per bucket, average 1 decimal); tree without child relations (family key B spouse childIds empty, average 0); empty tree; a duplicate child from a double relation is still deduped (bucket values do not inflate); the ETag + If-None-Match headers produce a 304 carrying Cache-Control; 500 when prisma rejects (code CHILDREN_PER_FAMILY_ERROR); no PII field in the body (key-shape assertion on the payload).
 
-## Larangan
+## Prohibitions
 
-Sentuh modul pure children-per-family.ts, buildFamilyUnits, modul stats existing, StatsSidebar, schema, storage adapter, lockfile. DILARANG merge sendiri.
+Do not touch the children-per-family.ts pure module, buildFamilyUnits, existing stats modules, StatsSidebar, schema, storage adapter, lockfile. Self-merge is FORBIDDEN.
 
 ## Gates
 
-`npm ci`; `npm run build` rc 0 SEBELUM vitest; dedikasi 10+; regresi `src/lib/genealogy` + `src/lib/stats` nihil fail substantif (baseline 2292 passed, 5 testfile stats flaky beban paralel dikonfirmasi serial rerun, pola preseden); tsc rc 0; eslint delta rc 0; em dash 0 di diff; scope TEPAT 2 berkas.
+`npm ci`; `npm run build` rc 0 BEFORE vitest; dedicated 10+; regression `src/lib/genealogy` + `src/lib/stats` with NO substantive failures (baseline 2292 passed, 5 stats test files flaky under parallel load, confirmed with a serial rerun, precedent pattern); tsc rc 0; eslint delta rc 0; em dash 0 in the diff; scope EXACTLY 2 files.

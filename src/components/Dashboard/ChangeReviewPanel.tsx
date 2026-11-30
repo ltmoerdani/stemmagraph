@@ -337,7 +337,7 @@ export const ChangeReviewPanel: React.FC<{
           {actionError !== null && (
             <div className="flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md p-3">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              <p className="break-words">{actionError}</p>
+              <p className="wrap-break-word">{actionError}</p>
             </div>
           )}
         </div>

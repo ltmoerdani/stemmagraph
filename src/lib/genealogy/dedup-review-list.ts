@@ -1,11 +1,11 @@
 /**
- * Zonasi kandidat duplikasi untuk halaman review.
- * Modul pure: tanpa import eksternal selain tipe dari ./dedup-detect.
+ * Duplicate candidate zoning for the review page.
+ * Pure module: no external imports other than types from ./dedup-detect.
  *
- * Zona:
- * - KUAT: skor >= 80 (kandidat layak merge langsung)
- * - REVIEW: skor 60 sampai 79 (perlu keputusan reviewer)
- * - Di bawah 60: diabaikan
+ * Zones:
+ * - STRONG: score >= 80 (candidate safe to merge directly)
+ * - REVIEW: score 60 to 79 (needs a reviewer decision)
+ * - Below 60: ignored
  */
 
 import type { DedupCandidate } from "./dedup-detect";
@@ -30,8 +30,8 @@ export interface ReviewerDecisionRecord {
 const VALID_DECISIONS: readonly ReviewerDecision[] = ["ACCEPT", "REJECT", "SKIP"];
 
 /**
- * Membagi kandidat ke zona kuat dan review.
- * Urutan dalam tiap zona mengikuti urutan input (stabil, deterministik).
+ * Split candidates into the strong and review zones.
+ * Order within each zone follows input order (stable, deterministic).
  */
 export function buildDedupReviewList(candidates: DedupCandidate[]): DedupReviewList {
   const strong: DedupCandidate[] = [];
@@ -43,29 +43,29 @@ export function buildDedupReviewList(candidates: DedupCandidate[]): DedupReviewL
     } else if (candidate.score >= REVIEW_MIN_SCORE) {
       review.push(candidate);
     }
-    // Di bawah 60 diabaikan.
+    // Below 60 is ignored.
   }
 
   return { strong, review };
 }
 
 /**
- * Mencatat keputusan reviewer atas satu pasangan duplikat.
- * Pure: mengembalikan record keputusan, tanpa efek samping.
- * ACCEPT berarti merge, REJECT berarti bukan duplikat, SKIP berarti tunda.
+ * Record a reviewer decision on one duplicate pair.
+ * Pure: returns the decision record, no side effects.
+ * ACCEPT means merge, REJECT means not a duplicate, SKIP means defer.
  */
 export function applyReviewerDecision(
   pairId: string,
   decision: ReviewerDecision,
 ): ReviewerDecisionRecord {
   if (!VALID_DECISIONS.includes(decision)) {
-    throw new Error(`Keputusan reviewer tidak valid: ${String(decision)}`);
+    throw new Error(`reviewer decision is not valid: ${String(decision)}`);
   }
   return { pairId, decision };
 }
 
 /**
- * Ringkasan antrean review, tanpa efek samping.
+ * Review queue summary, no side effects.
  */
 export function reviewQueueSummary(list: DedupReviewList): {
   strongCount: number;

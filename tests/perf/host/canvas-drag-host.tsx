@@ -1,11 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
 /**
- * Host halaman perf drag canvas v395 (test-only, dilayani vite dev).
+ * Canvas perf drag page host v395 (test-only, served by vite dev).
  *
- * Dataset generatif via query param: ?nodes=241. Pola sama dengan
- * canvas-ab-host.tsx v177-ii, tanpa query param visibility karena memo
- * edge tidak punya flag on-off (non-goal); kondisi yang diukur adalah
- * build kini. Default app tanpa param tidak berubah.
+ * Generative dataset via query param: ?nodes=241. Same pattern as
+ * canvas-ab-host.tsx v177-ii, without the visibility query param because edge
+ * memo has no on-off flag (non-goal); the measured condition is the current
+ * build. The default app without params is unchanged.
  */
 import { createRoot } from 'react-dom/client';
 import { ReactFlowFamilyTree } from '/src/components/FamilyTree/ReactFlowFamilyTree';

@@ -1,27 +1,27 @@
-# A/B Post-Memo Canvas v456 (Fase 3 v442)
+# Post-Memo Canvas A/B v456 (Phase 3 of v442)
 
-Tanggal: 14 Nov 2026. Branch: improve/stg-v456-canvas-ab-postmemo (base develop 9f6ccb8 + fix regresi f934bb1). Lingkup: re-run benchmark browser nyata pasca memo v446 (fase 1) dan v450 (fase 2), membandingkan dengan baseline pra-memo 12 Nov, plus fix regresi runtime yang ditemukan saat probe.
+Date: 14 Nov 2026. Branch: improve/stg-v456-canvas-ab-postmemo (base develop 9f6ccb8 + regression fix f934bb1). Scope: re-run the real browser benchmark after the v446 (phase 1) and v450 (phase 2) memo work, comparing with the 12 Nov pre-memo baseline, plus the runtime regression fix found during the probe.
 
-## Perbaikan Awal: Regresi Runtime v450
+## Initial Fix: Runtime Regression v450
 
-Probe manual host bench (playwright-core + chromium headless, nodes=100) menemukan halaman crash: ReferenceError: memo is not defined. Akar: v450 fase 2 mem-wrap memo() di FamilyTreeControls.tsx dan MemberCard.tsx TANPA menambahkan import memo. Gate vitest v450 (environment node, komponen tidak dimount di browser) tidak menangkap. Fix: import React, { memo } pada kedua file (komit f934bb1, 2 berkas 2 baris). Pasca fix, host READY 6 detik, nihil console error.
+A manual bench host probe (playwright-core + chromium headless, nodes=100) found the page crashing: ReferenceError: memo is not defined. Root cause: v450 phase 2 wrapped memo() in FamilyTreeControls.tsx and MemberCard.tsx WITHOUT adding the memo import. The v450 vitest gate (node environment, components not mounted in a browser) did not catch it. Fix: import React, { memo } in both files (commit f934bb1, 2 files 2 lines). After the fix, the host is READY in 6 seconds, no console errors.
 
-## Metodologi
+## Methodology
 
-Runner dan host identik dengan run 12 Nov: canvas-bench-v442.pwtest.ts, host vite dev port 5201, chromium headless (156.0.8078.4), fixture buildPerfFamily deterministik, 8 detik per skenario per run, 2 run, dataset 2000 dan 5000 node, sampling rAF (beginFrame CDP tidak tersedia), long task threshold 32 ms untuk drop, heap usedJSHeapSize pasca GC manual median 3 sampel. Perbedaan tunggal: HEAD develop kini memuat memo v446+v450 (ReactFlowFamilyTree, TreeCanvas) plus fix import.
+Runner and host identical to the 12 Nov run: canvas-bench-v442.pwtest.ts, host vite dev port 5201, chromium headless (156.0.8078.4), deterministic buildPerfFamily fixture, 8 seconds per scenario per run, 2 runs, 2000 and 5000 node datasets, rAF sampling (beginFrame CDP not available), 32 ms long task threshold for drops, usedJSHeapSize heap after manual GC as the median of 3 samples. The single difference: HEAD develop now carries the v446+v450 memo (ReactFlowFamilyTree, TreeCanvas) plus the import fix.
 
-## Hasil Run Pasca-Memo (run resmi, 14 Nov 2026, 10:1x WIB)
+## Post-Memo Run Results (official run, 14 Nov 2026, 10:1x WIB)
 
-### Initial load
+### Initial Load
 
 | Node | Load ms |
 |---|---|
 | 2000 | 1981.5 |
 | 5000 | 3087.4 |
 
-### Skenario rAF (2 run per skenario)
+### rAF Scenarios (2 runs per scenario)
 
-| Skenario | Node | FPS run 1 | FPS run 2 | p95 delta ms | Drop % run 1 | Drop % run 2 | Sampel per run |
+| Scenario | Node | FPS run 1 | FPS run 2 | p95 delta ms | Drop % run 1 | Drop % run 2 | Samples per run |
 |---|---|---|---|---|---|---|---|
 | hover-drag | 2000 | 44.96 | 46.19 | 50.0-50.1 | 18.6 | 19.5 | 360/370 |
 | drag | 2000 | 46.95 | 45.18 | 50.0 | 17.0 | 18.8 | 376/362 |
@@ -30,28 +30,28 @@ Runner dan host identik dengan run 12 Nov: canvas-bench-v442.pwtest.ts, host vit
 | drag | 5000 | 47.73 | 46.21 | 50.0 | 17.0 | 16.8 | 370/382 |
 | zoom | 5000 | 44.35 | 46.47 | 50.0-50.1 | 16.5 | 15.9 | 357/372 |
 
-Heap median 31.6 MB untuk kedua ukuran (identik pra-memo, menandakan memo tidak menambah jejak memori signifikan).
+Heap median 31.6 MB for both sizes (identical to pre-memo, indicating memo does not add a significant memory footprint).
 
-## Perbandingan vs Baseline Pra-Memo (12 Nov, dokumen v442 append 2026-11-12T19:53)
+## Comparison vs Pre-Memo Baseline (12 Nov, v442 document append 2026-11-12T19:53)
 
-| Skenario | Node | FPS pra-memo (2 run) | FPS pasca-memo (2 run) | Delta FPS | Drop % pra | Drop % pasca |
+| Scenario | Node | FPS pre-memo (2 runs) | FPS post-memo (2 runs) | Delta FPS | Drop % pre | Drop % post |
 |---|---|---|---|---|---|---|
-| hover-drag | 2000 | 29.57 / 35.69 | 44.96 / 46.19 | +12.9 rata-rata | 31.2 / 28.6 | 18.6 / 19.5 |
-| drag | 2000 | 33.49 / 33.46 | 46.95 / 45.18 | +12.6 rata-rata | 29.5 / 28.4 | 17.0 / 18.8 |
-| zoom | 2000 | 26.33 / 39.46 | 44.62 / 49.69 | +14.3 rata-rata | 28.9 / 24.7 | 13.4 / 12.3 |
-| hover-drag | 5000 | 28.95 / 32.12 | 47.00 / 48.11 | +17.0 rata-rata | 34.5 / 30.0 | 18.7 / 16.9 |
-| drag | 5000 | 35.61 / 33.49 | 47.73 / 46.21 | +12.4 rata-rata | 27.7 / 29.9 | 17.0 / 16.8 |
-| zoom | 5000 | 36.87 / 39.37 | 44.35 / 46.47 | +7.3 rata-rata | 25.1 / 24.8 | 16.5 / 15.9 |
+| hover-drag | 2000 | 29.57 / 35.69 | 44.96 / 46.19 | +12.9 average | 31.2 / 28.6 | 18.6 / 19.5 |
+| drag | 2000 | 33.49 / 33.46 | 46.95 / 45.18 | +12.6 average | 29.5 / 28.4 | 17.0 / 18.8 |
+| zoom | 2000 | 26.33 / 39.46 | 44.62 / 49.69 | +14.3 average | 28.9 / 24.7 | 13.4 / 12.3 |
+| hover-drag | 5000 | 28.95 / 32.12 | 47.00 / 48.11 | +17.0 average | 34.5 / 30.0 | 18.7 / 16.9 |
+| drag | 5000 | 35.61 / 33.49 | 47.73 / 46.21 | +12.4 average | 27.7 / 29.9 | 17.0 / 16.8 |
+| zoom | 5000 | 36.87 / 39.37 | 44.35 / 46.47 | +7.3 average | 25.1 / 24.8 | 16.5 / 15.9 |
 
-## Evaluasi vs Pilar 4 Vision (canvas React Flow mulus)
+## Evaluation vs Vision Pillar 4 (smooth React Flow canvas)
 
-1. Semua skenario kini 44-50 FPS, naik dari 26-40 FPS; target 60 FPS belum tercapai penuh tapi frame drop turun drastis dari 24-35% ke 12-19%.
-2. Kenaikan terbesar justru di 5000 node hover-drag (+17 FPS, drop 30-34% ke 16-19%): memo TreeCanvas + ReactFlowFamilyTree efektif memangkas re-render per frame interaksi.
-3. Initial load 2000 node membaik (3081 ke 1981 ms, di run beda hari; 5000 node setara 3417 vs 3087). Catatan: load run lintas hari dipengaruhi variasi server, angka interaksi lebih stabil.
-4. Rekomendasi ladder fase 4 (dari findings v442): onlyRenderVisibleElements A/B berikutnya, lalu node kustom ringan; memo fase 2 sudah membayar sebagian besar utang render.
-5. Regresi runtime v450 yang ditemukan memperkuat catatan metodologi: gate perf WAJIB menyertakan smoke mount browser (pwtest host ini cocok jadi smoke gate, bukan hanya vitest node).
+1. All scenarios are now 44-50 FPS, up from 26-40 FPS; the 60 FPS target is not fully reached but frame drop fell drastically from 24-35% to 12-19%.
+2. The largest increase is at 5000 node hover-drag (+17 FPS, drop 30-34% to 16-19%): the TreeCanvas + ReactFlowFamilyTree memo effectively cuts re-renders per interaction frame.
+3. 2000 node initial load improved (3081 to 1981 ms, across runs on different days; 5000 node comparable at 3417 vs 3087). Note: cross-day load runs are affected by server variation, interaction figures are more stable.
+4. Phase 4 ladder recommendation (from the v442 findings): an onlyRenderVisibleElements A/B next, then lightweight custom nodes; the phase 2 memo has already paid off most of the render debt.
+5. The v450 runtime regression found reinforces the methodology note: the perf gate is MANDATORY to include a browser smoke mount (this pwtest host is a good fit as a smoke gate, not just node vitest).
 
-## Cara Rerun
+## How to Re-run
 
 ```sh
 cd /home/zeroclaw/projects/stemmagraph
@@ -60,4 +60,4 @@ npx playwright test canvas-bench-v442
 ./node_modules/.bin/tsc -p tests/perf/tsconfig.json --noEmit
 ```
 
-Output pwtest append ke docs/perf/v442-canvas-bench.md; pindahkan blok append ke dokumen baru seperti pola wake ini.
+The pwtest output appends to docs/perf/v442-canvas-bench.md; move the appended block into a new document following this wake pattern.

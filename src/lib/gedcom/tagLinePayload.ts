@@ -1,53 +1,53 @@
 /**
- * Parser line-level GEDCOM untuk baris tag dengan payload opsional
+ * Line-level GEDCOM parser for tag lines with an optional payload
  * (STG v465 unit B).
  *
- * Kontrak: baris tag TANPA payload (mis. "1 SOUR") sah dengan payload
- * kosong; grammar GEDCOM 7 menjadikan payload opsional setelah delimiter
- * tag. Spasi ekor setelah tag (mis. "1 SOUR  ") diperlakukan sebagai
- * delimiter plus payload kosong, bukan payload berisi spasi. Spasi ganda
- * di antara level dan tag diterima lenient dan dicoalesce sebagai satu
- * delimiter, tanpa error.
+ * Contract: a tag line WITHOUT a payload (e.g. "1 SOUR") is valid with an
+ * empty payload; the GEDCOM 7 grammar makes the payload optional after the delimiter
+ * tag. Trailing spaces after the tag (e.g. "1 SOUR  ") are treated as a
+ * delimiter plus empty payload, not a payload containing spaces. Double spaces
+ * between level and tag are accepted leniently and coalesced as one
+ * delimiter, with no error.
  *
- * Konsisten dengan modul merged sebelumnya: lineValueUnescape (unescape
- * @@ pada payload saat import) dan placePayload (payload kosong pulang
- * undefined, whitespace berlebih di-collapse). Coalesce whitespace di
- * modul ini hanya menyentuh posisi delimiter antar token; spasi di
- * dalam payload dipertahankan apa adanya.
+ * Consistent with the earlier merged modules: lineValueUnescape (unescaping
+ * @@ in the payload on import) and placePayload (an empty payload returning
+ * undefined, excess whitespace collapsed). Whitespace coalescing in
+ * this module only touches the delimiter position between tokens; spaces inside
+ * the payload are kept as-is.
  *
- * Baris tak bisa di-parse (kosong, tanpa level, tanpa tag) pulang null
- * tanpa melempar error; validasi keabsahan dokumen tetap tugas
- * import-gate (fail-soft terdokumentasi, pola sama dengan
+ * A line that cannot be parsed (empty, no level, no tag) returns null
+ * without throwing an error; validating document validity stays the job of
+ * import-gate (documented fail-soft, same pattern as
  * lineContinuation).
  *
- * Modul PURE: tanpa import server/, store/, UI, tanpa filesystem.
+ * PURE module: no server/, store/, or UI imports, no filesystem.
  */
 
-/** Hasil parse satu baris tag GEDCOM. */
+/** Parse result of one GEDCOM tag line. */
 export interface ParsedTagLine {
-  /** Level angka di awal baris. */
+  /** Numeric level at the start of the line. */
   level: number;
-  /** Xref tanpa pembatas @, bila baris membawanya. */
+  /** Xref without the @ delimiters, when the line carries one. */
   xref: string | undefined;
-  /** Tag baris. */
+  /** Line tag. */
   tag: string;
-  /** Payload baris; undefined berarti kosong (tanpa payload). */
+  /** Line payload; undefined means empty (no payload). */
   payload: string | undefined;
 }
 
-/** Tag GEDCOM: huruf, angka, underscore (lemma TAG di spek 7.0). */
+/** GEDCOM tag: letters, digits, underscore (the TAG lemma in spec 7.0). */
 const TAG_RE = /^[A-Za-z0-9_]+/;
 
-/** Xref berbentuk @id@ tanpa @ di dalamnya. */
+/** Xref shaped @id@ with no @ inside. */
 const XREF_RE = /^@([^@]+)@/;
 
 /**
- * Parse satu baris tag GEDCOM menjadi struktur token.
+ * Parses one GEDCOM tag line into a token structure.
  *
- * Mengembalikan null bila baris kosong setelah trim, tidak berawalan
- * level angka, atau level saja tanpa tag (grammar mewajibkan tag).
- * Whitespace di awal dan akhir baris diabaikan; deret spasi di posisi
- * delimiter antar token dianggap satu delimiter (lenient).
+ * Returns null when the line is empty after trimming, does not start with a
+ * numeric level, or is a level only without a tag (the grammar requires a tag).
+ * Whitespace at the start and end of the line is ignored; runs of spaces at the
+ * delimiter position between tokens count as one delimiter (lenient).
  */
 export function parseTagLine(raw: string): ParsedTagLine | null {
   const s = raw.replace(/^\s+/, '').replace(/\s+$/, '');
@@ -58,7 +58,7 @@ export function parseTagLine(raw: string): ParsedTagLine | null {
   const level = Number.parseInt(levelMatch[1], 10);
   let rest = s.slice(levelMatch[1].length);
 
-  // Deret delimiter setelah level dicoalesce jadi satu (lenient).
+  // Delimiter runs after the level coalesce into one (lenient).
   rest = rest.replace(/^\s+/, '');
 
   let xref: string | undefined;
@@ -73,8 +73,8 @@ export function parseTagLine(raw: string): ParsedTagLine | null {
   const tag = tagMatch[0];
   rest = rest.slice(tagMatch[0].length);
 
-  // Sisa setelah tag: deret spasi di posisi delimiter coalesce jadi
-  // satu; payload kosong (termasuk spasi ekor murni) pulang undefined.
+  // Remainder after the tag: runs of spaces at the delimiter position coalesce into
+  // one; an empty payload (including trailing whitespace only) returns undefined.
   let payload: string | undefined;
   if (/^\s/.test(rest)) {
     const trimmed = rest.replace(/^\s+/, '');
@@ -85,11 +85,11 @@ export function parseTagLine(raw: string): ParsedTagLine | null {
 }
 
 /**
- * Format satu baris tag GEDCOM dari struktur token.
+ * Formats one GEDCOM tag line from the token structure.
  *
- * Payload kosong (undefined) menghasilkan baris tanpa delimiter ekor,
- * jadi baris tag tanpa payload export balik tanpa spasi tersisa dan
- * struktur tidak berubah saat roundtrip.
+ * An empty payload (undefined) yields a line without a trailing delimiter,
+ * so a tag line without a payload exports back with no leftover spaces and
+ * the structure is unchanged on round trip.
  */
 export function formatTagLine(parsed: ParsedTagLine): string {
   const xrefPart = parsed.xref === undefined ? '' : `@${parsed.xref}@ `;
@@ -98,9 +98,9 @@ export function formatTagLine(parsed: ParsedTagLine): string {
 }
 
 /**
- * Parse dokumen GEDCOM kecil: pecah baris (LF/CRLF/CR), parse tiap
- * baris tak kosong. Baris tak bisa di-parse dilewati fail-soft; untuk
- * roundtrip dokumen sah hasilnya identik dengan masukan kanonikal.
+ * Parses a small GEDCOM document: splits lines (LF/CRLF/CR), parses each
+ * non-empty line. Unparseable lines are skipped fail-soft; for a valid
+ * document round trip the result is identical to the canonical input.
  */
 export function parseGedcomDocument(text: string): ParsedTagLine[] {
   const out: ParsedTagLine[] = [];

@@ -1,54 +1,55 @@
-// Perencana backfill tanggal genealogi, murni tanpa DB (ADR 0011 fase 2,
-// S1F2-B, lanjutan S1F2-A parser).
+// Genealogy date backfill planner, pure with no DB (ADR 0011 phase 2,
+// S1F2-B, continuation of the S1F2-A parser).
 //
-// Skrip scripts/backfill-genealogy.ts membaca FamilyMember dan LifeEvent
-// lewat PrismaClient, lalu menyerahkan keputusan ke modul ini: member mana
-// yang butuh LifeEvent BIRTH/DEATH baru, apa hasil urai tanggalnya, dan
-// kolom PartialDate apa yang harus dibuat. Modul ini TIDAK mengakses
-// database, file, atau environment sehingga aman dijalankan ulang dan
-// mudah diuji (idempotensi penuh ada di skrip: add-only, skip yang sudah ada).
+// The script scripts/backfill-genealogy.ts reads FamilyMember and LifeEvent
+// through PrismaClient, then hands the decision to this module: which members
+// need a new BIRTH/DEATH LifeEvent, what their date parse result is, and
+// which PartialDate columns must be created. This module does NOT touch the
+// database, files, or the environment, so it is safe to re-run and easy to
+// test (full idempotency lives in the script: add-only, skip what exists).
 //
-// Aturan rencana per member, untuk slot BIRTH (sumber: birthDate) dan slot
-// DEATH (sumber: deathDate):
-//   1. Member sudah punya LifeEvent dengan eventType terkait -> skip
-//      'already-exists' (inilah kunci idempotensi antar-run).
-//   2. Teks sumber kosong/null/whitespace -> skip 'empty-source' (tidak ada
-//      yang bisa di-backfill; jangan mengarang tanggal).
-//   3. Selain itu -> satu aksi dengan hasil parseEventDate (S1F2-A);
-//      originalDateString dijamin verbatim, gagal urai tetap jadi aksi
-//      dengan dateKind ABOUT tanpa komponen (parser tidak melempar).
+// Planning rules per member, for the BIRTH slot (source: birthDate) and the
+// DEATH slot (source: deathDate):
+//   1. The member already has a LifeEvent with the relevant eventType -> skip
+//      'already-exists' (this is the idempotency key across runs).
+//   2. Source text empty/null/whitespace -> skip 'empty-source' (there is
+//      nothing to backfill; never invent a date).
+//   3. Otherwise -> one action with the parseEventDate result (S1F2-A);
+//      originalDateString is guaranteed verbatim, and a failed parse still
+//      yields an action with dateKind ABOUT and no components (the parser
+//      does not throw).
 
 import { parseEventDate, type ParsedEventDate } from './parseEventDate'
 
-/** eventType yang dibuat oleh backfill fase 2. */
+/** eventType created by phase 2 of the backfill. */
 export const BACKFILL_EVENT_TYPES = ['BIRTH', 'DEATH'] as const
 
 export type BackfillEventType = (typeof BACKFILL_EVENT_TYPES)[number]
 
-/** Data member minimum yang diperlukan perencana. */
+/** Minimum member data required by the planner. */
 export interface BackfillMemberInput {
   id: string
   treeId: string
   name: string
-  /** Teks tanggal lahir legacy; boleh string kosong. */
+  /** Legacy birth date text; an empty string is allowed. */
   birthDate: string
-  /** Teks tanggal wafat legacy; null bila tidak tercatat. */
+  /** Legacy death date text; null when not recorded. */
   deathDate: string | null
-  /** eventType yang sudah ada untuk member ini; dari tabel LifeEvent. */
+  /** eventTypes already present for this member; from the LifeEvent table. */
   existingEventTypes?: readonly string[]
 }
 
-/** Satu aksi penulisan: satu PartialDate + satu LifeEvent. */
+/** One write action: one PartialDate + one LifeEvent. */
 export interface BackfillAction {
   memberId: string
   treeId: string
   memberName: string
   eventType: BackfillEventType
-  /** Kolom PartialDate siap create Prisma; originalDateString verbatim. */
+  /** PartialDate columns ready for a Prisma create; originalDateString verbatim. */
   date: PartialDateColumns
 }
 
-/** Satu slot yang tidak jadi ditulis, beserta alasannya. */
+/** One slot that was not written, along with its reason. */
 export interface BackfillSkip {
   memberId: string
   memberName: string
@@ -56,13 +57,13 @@ export interface BackfillSkip {
   reason: 'already-exists' | 'empty-source'
 }
 
-/** Hasil perencanaan; actions ditulis skrip, skips hanya untuk laporan. */
+/** Planning result; the script writes actions, skips are for reporting only. */
 export interface BackfillPlan {
   actions: BackfillAction[]
   skips: BackfillSkip[]
 }
 
-/** Kolom PartialDate hasil konversi ParsedEventDate (input create Prisma). */
+/** PartialDate columns resulting from ParsedEventDate conversion (Prisma create input). */
 export interface PartialDateColumns {
   dateKind: string
   yearStart: number | null
@@ -87,10 +88,11 @@ function colsFromComponents(components: {
 }
 
 /**
- * Konversi hasil parseEventDate ke kolom PartialDate skema fase 2.
- * RANGE memakai from -> kolom *Start dan to -> kolom *End; kind lain hanya
- * mengisi kolom *Start (year wajib kecuali ABOUT tanpa komponen).
- * originalDateString diteruskan verbatim, tanpa potong atau rapikan.
+ * Converts a parseEventDate result into phase 2 PartialDate columns.
+ * RANGE maps from -> *Start columns and to -> *End columns; other kinds only
+ * fill the *Start columns (year is required except about ABOUT with no
+ * components). originalDateString is passed through verbatim, never trimmed
+ * or tidied.
  */
 export function toPartialDateColumns(date: ParsedEventDate): PartialDateColumns {
   const base: PartialDateColumns = {
@@ -114,13 +116,13 @@ export function toPartialDateColumns(date: ParsedEventDate): PartialDateColumns 
     }
   }
 
-  // EXACT/ABOUT/BEFORE/AFTER memakai komponen level atas.
+  // EXACT/ABOUT/BEFORE/AFTER use the top-level components.
   return { ...base, ...colsFromComponents(date) }
 }
 
 /**
- * Susun rencana backfill dari daftar member. Murni: tanpa DB, tanpa I/O,
- * hasil deterministik untuk input yang sama.
+ * Builds the backfill plan from a list of members. Pure: no DB, no I/O,
+ * deterministic for the same input.
  */
 export function buildBackfillPlan(members: readonly BackfillMemberInput[]): BackfillPlan {
   const actions: BackfillAction[] = []

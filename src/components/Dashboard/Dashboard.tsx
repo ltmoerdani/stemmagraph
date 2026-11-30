@@ -12,19 +12,37 @@ import { SelfConsentPanel } from './SelfConsentPanel';
 import { DedupReviewMount } from '../FamilyTree/DedupReviewMount';
 import { TemplatePicker } from '../Onboarding/TemplatePicker';
 import type { SeedTemplate } from '../../lib/onboarding/seedTemplates';
+import { applySeedTemplate, type SeedAdapter } from '../../lib/onboarding/applySeedTemplate';
 import { DigestSettingsPanel } from '../DigestSettingsPanel';
 import { RelationshipPrivacyPanel } from './RelationshipPrivacyPanel';
 import { useAuthStore } from '../../store/authStore';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { navigate } from '../../utils/routing';
 import { buildMergeProposal } from '../../lib/genealogy/build-merge-proposal';
-import { getMergeApi } from '../../lib/adapters';
+import { getAdapter, getMergeApi, type DataAdapter, type FamilyTreeRecord } from '../../lib/adapters';
 import { useTranslation } from 'react-i18next';
 import { formatDate as formatDateWithLocale } from '../../lib/i18n';
 
+/**
+ * Resolve the active adapter as a seed surface, or null when the adapter does
+ * not provide createMember/createRelationship/listMembers (null capability).
+ */
+function resolveSeedAdapter(): SeedAdapter | null {
+  const adapter = getAdapter() as Partial<DataAdapter> | null | undefined;
+  if (
+    !adapter ||
+    typeof adapter.listMembers !== 'function' ||
+    typeof adapter.createMember !== 'function' ||
+    typeof adapter.createRelationship !== 'function'
+  ) {
+    return null;
+  }
+  return adapter as SeedAdapter;
+}
+
 export const Dashboard: React.FC = () => {
   const { user } = useAuthStore();
-  const { familyTrees, viewMode, setViewMode, createFamilyTree } = useDashboardStore();
+  const { familyTrees, isStale, viewMode, setViewMode, createFamilyTree, fetchTrees } = useDashboardStore();
   const { t, i18n } = useTranslation();
   const [showCreateModal, setShowCreateModal] = useState(false);
   // Tree whose invitations/membership panel is open (P2-3 AC-6).
@@ -38,8 +56,8 @@ export const Dashboard: React.FC = () => {
   const [dedupOpen, setDedupOpen] = useState(false);
   // Dashboard section: family trees or the activity feed (P2-6 AC-4).
   const [activeTab, setActiveTab] = useState<'trees' | 'activity'>('trees');
-  // v392 AC6: jumlah approval merge PENDING per tree (owner/editor saja;
-  // fetch gagal atau adapter tanpa server menyisakan null = badge sembunyi).
+  // v392 AC6: number of PENDING merge approvals per tree (owner/editor only; a
+  // failed fetch or an adapter without a server leaves null = badge hidden).
   const [pendingApprovalCounts, setPendingApprovalCounts] = useState<Record<string, number> | null>(null);
   // Tree whose merge-approvals panel is open (v392 AC6).
   const [approvalsTreeId, setApprovalsTreeId] = useState<string | null>(null);
@@ -50,6 +68,10 @@ export const Dashboard: React.FC = () => {
   useEffect(() => {
     const mergeApi = getMergeApi();
     if (!mergeApi) return;
+    // A stale cache (offline fallback) must not trigger per-tree requests:
+    // the old list in localStorage used to make the dashboard fire
+    // merge-approvals for deleted trees (a flood of 404s).
+    if (isStale) return;
     let cancelled = false;
     (async () => {
       const decidable = familyTrees.filter((tree) => tree.role === 'owner' || tree.role === 'editor');
@@ -68,7 +90,7 @@ export const Dashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [familyTrees]);
+  }, [familyTrees, isStale]);
 
   const currentMemberCount = familyTrees.reduce((total, tree) => total + tree.memberCount, 0);
 
@@ -76,25 +98,73 @@ export const Dashboard: React.FC = () => {
     setShowCreateModal(true);
   };
 
-  // Onboarding seed wiring (v154-iii): pilih template di empty state lalu buat
-  // pohon dengan nama template. Data anggota seed belum dikonsumsi fase ini
-  // (design v154: konsumsi sample tree menyusul goal terpisah).
+  // Onboarding seed wiring (v154-iii follow-up): create the tree with the
+  // template name, then consume the seed member data through the adapter
+  // (applySeedTemplate) so the tree is not empty while the UI promises a
+  // sample of 4-9 people. Partial failures are reported as a banner only; a
+  // half-filled tree can still be opened by the user.
   const [seedPicking, setSeedPicking] = useState(false);
+  const [seedError, setSeedError] = useState<string | null>(null);
+
   const handleSelectSeedTemplate = async (template: SeedTemplate) => {
     if (seedPicking) return;
+    setSeedPicking(true);
+    setSeedError(null);
     try {
-      setSeedPicking(true);
-      await createFamilyTree(template.nama);
+      const tree = await createFamilyTree(template.nama);
+
+      const seedAdapter = resolveSeedAdapter();
+      if (!seedAdapter) {
+        setSeedError(
+          t('dashboard.seedTemplateUnavailable', {
+            defaultValue:
+              'Template data unavailable: this storage does not support seeding sample data.',
+          }),
+        );
+        await fetchTrees();
+        return;
+      }
+
+      const summary = await applySeedTemplate({
+        adapter: seedAdapter,
+        treeId: tree.id,
+        template,
+      });
+
+      if (summary.failures.length > 0) {
+        setSeedError(
+          t('dashboard.seedPartialFailure', {
+            count: summary.failures.length,
+            defaultValue:
+              'Some sample data could not be created ({{count}} problems); the rest of the tree is still usable.',
+          }),
+        );
+      }
+
+      // Refresh the list so the memberCount/generationCount produced by the
+      // seed show up as well.
+      await fetchTrees();
     } catch {
-      // Kegagalan seed tidak boleh crash Dashboard; pengguna tetap di empty state.
+      // A createTree failure must never crash the Dashboard; the user stays on
+      // the empty state and sees a short message in the banner.
+      setSeedError(
+        t('dashboard.seedFailed', {
+          defaultValue: 'Failed to create the tree from the template. Try again.',
+        }),
+      );
     } finally {
       setSeedPicking(false);
     }
   };
 
   const renderOnboardingPicker = () => (
-    <div className="text-left" data-testid="onboarding-template-picker">
+    <div className="text-left" data-testid="onboarding-template-picker" aria-busy={seedPicking}>
       <TemplatePicker onSelect={handleSelectSeedTemplate} />
+      {seedPicking && (
+        <p className="mt-3 text-sm text-gray-500" data-testid="onboarding-seed-busy">
+          {t('dashboard.seedPickBusy', { defaultValue: 'Preparing the sample genealogy...' })}
+        </p>
+      )}
     </div>
   );
 
@@ -107,12 +177,11 @@ export const Dashboard: React.FC = () => {
     return formatDateWithLocale(dateString, i18n.language);
   };
 
-  // Dedup decision log (v149-ii wiring, ADR 0009): ACCEPT membangun payload
-  // change proposal merge_person lewat buildMergeProposal (pure) lalu dicatat
-
-  // sebagai log terstruktur satu baris; tanpa eksekusi merge, tanpa mutasi
-  // store. REJECT dan SKIP tetap memakai jalur log lama. Pair tanpa
-  // separator '::' jatuh ke log lama tanpa throw.
+  // Dedup decision log (v149-ii wiring, ADR 0009): ACCEPT builds the merge_person
+  // change proposal payload through buildMergeProposal (pure) and then records
+  // it as a single structured log line; no merge execution, no store mutation.
+  // REJECT and SKIP still use the old log path. A pair without the '::'
+  // separator falls back to the old log without throwing.
   const handleDedupDecision = (pairId: string, decision: 'ACCEPT' | 'REJECT' | 'SKIP') => {
     if (decision !== 'ACCEPT' || !pairId.includes('::')) {
       console.info(JSON.stringify({ event: 'dedup-decision', pairId, decision, timestamp: new Date().toISOString() }));
@@ -123,14 +192,18 @@ export const Dashboard: React.FC = () => {
     const payload = buildMergeProposal({
       survivorId: idA,
       duplicateId: idB,
-      reason: `Merge duplikat hasil review: pasangan ${pairId} diterima reviewer (ACCEPT)`,
+      reason: t('dashboard.dedupMergeReason', {
+        pairId,
+        defaultValue:
+          'Duplicate merge from review: pair {{pairId}} accepted by the reviewer (ACCEPT)',
+      }),
       decisions,
     });
     console.info(JSON.stringify({ event: 'dedup-decision', pairId, decision, payload, timestamp: new Date().toISOString() }));
   };
 
-  // v392 AC6: badge antrian persetujuan merge berisiko untuk satu tree
-  // (hanya owner/editor; sembunyi bila jumlah nihil atau fetch gagal).
+  // v392 AC6: risky merge approval queue badge for one tree (owner/editor only;
+  // hidden when the count is zero or the fetch fails).
   const renderApprovalsBadge = (treeId: string) => {
     const count = pendingApprovalCounts?.[treeId] ?? 0;
     if (count === 0) return null;
@@ -249,6 +322,18 @@ export const Dashboard: React.FC = () => {
           <span className="text-blue-700">{t('dashboard.memberCount', { count: currentMemberCount })}</span>
         </div>
       </div>
+
+      {/* Seed template failure banner (v154-iii follow-up): pinned above the
+          content so it stays visible after the seeded tree shows up in the list. */}
+      {seedError && (
+        <div
+          className="px-6 py-3 border-b bg-red-50 border-red-200 text-sm text-red-800"
+          role="alert"
+          data-testid="onboarding-seed-error"
+        >
+          {seedError}
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="p-6">
@@ -512,11 +597,14 @@ export const Dashboard: React.FC = () => {
           {/* Weekly digest settings: opt-in switch plus last week preview (P2-7). */}
           <DigestSettingsPanel />
 
-          {/* v445 fase 2: pengaturan relasi-privasi per keluarga, hanya
-              render untuk tree dengan role owner/editor (guard juga di
-              dalam panel, test UI non-admin menguji bentuk ini). */}
+          {/* v445 phase 2: per-family relationship privacy settings, rendered
+              only for trees with the owner/editor role (the panel guards
+              internally too, and the non-admin UI test locks this shape). */}
           {familyTrees
-            .filter((tree) => tree.role === 'owner' || tree.role === 'editor')
+            .filter(
+              (tree): tree is FamilyTreeRecord & { role: 'owner' | 'editor' } =>
+                tree.role === 'owner' || tree.role === 'editor',
+            )
             .map((tree) => (
               <RelationshipPrivacyPanel key={tree.id} treeId={tree.id} treeRole={tree.role} />
             ))}
@@ -559,7 +647,7 @@ export const Dashboard: React.FC = () => {
       {/* Dedup review panel (v148-ii): decisions logged, no merge (ADR 0009) */}
       {dedupOpen && <DedupReviewMount onDecision={handleDedupDecision} />}
 
-      {/* Merge approvals panel (v392 AC6): antrian persetujuan merge berisiko */}
+      {/* Merge approvals panel (v392 AC6): risky merge approval queue */}
       {approvalsTreeId !== null && (
         <MergeApprovalsPanel
           treeId={approvalsTreeId}
@@ -568,7 +656,7 @@ export const Dashboard: React.FC = () => {
         />
       )}
 
-      {/* Calendar feed panel (v394 AC5): langganan ICS kalender keluarga */}
+      {/* Calendar feed panel (v394 AC5): family calendar ICS feed */}
       {calendarFeedTreeId !== null && (
         <CalendarFeedPanel
           treeId={calendarFeedTreeId}
@@ -577,7 +665,7 @@ export const Dashboard: React.FC = () => {
         />
       )}
 
-      {/* Self consent panel (v409 AC4/AC5): kelola persetujuan data diri sendiri */}
+      {/* Self consent panel (v409 AC4/AC5): manage consent for your own data */}
       {selfConsentOpen && <SelfConsentPanel onClose={() => setSelfConsentOpen(false)} />}
     </div>
   );

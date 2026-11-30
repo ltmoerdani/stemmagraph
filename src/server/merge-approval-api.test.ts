@@ -1,20 +1,20 @@
 /**
- * Test dedikasi route merge approval v392 AC8b
+ * Dedicated merge approval route tests v392 AC8b
  * (POST /api/v1/trees/:treeId/merge-approvals/:approvalId/approve|reject)
- * plus sisi 202/ALLOW pada route merge.
+ * plus the 202/ALLOW side of the merge route.
  *
- * Pola persis src/server/unmerge-api.test.ts (v391) dan
- * src/server/merge-api.test.ts (v390): prisma di-mock penuh lewat
- * vi.hoisted, server express asli dilisten di port ephemeral lalu
- * diakses via fetch native. Port digeser ke 38900 supaya tidak
- * berbenturan dengan dua file test server lain saat paralel.
+ * Mirrors src/server/unmerge-api.test.ts (v391) and
+ * src/server/merge-api.test.ts (v390): prisma is fully mocked via
+ * vi.hoisted, the real express server listens on an ephemeral port and is
+ * reached through native fetch. Port shifted to 38900 so two parallel
+ * server test files do not collide.
  *
- * Kasus: merge kecil ALLOW eksekusi langsung tanpa baris MergeApproval,
- * NEEDS_APPROVAL 202 + PENDING tanpa perubahan anggota, approve sukses
- * eksekusi merge + jurnal + EXECUTED + deciderId, self-approval 422,
- * viewer 403, approval tree lain 404, ALREADY_DECIDED 422, EXPIRED 422
- * dengan status berganti EXPIRED, PLAN_MISMATCH 422, reject REJECTED
- * tanpa eksekusi apa pun.
+ * Cases: a small ALLOW merge executes immediately with no MergeApproval
+ * row, NEEDS_APPROVAL 202 + PENDING with no member changes, a successful
+ * approve executes the merge + journal + EXECUTED + deciderId,
+ * self-approval 422, viewer 403, an approval from another tree 404,
+ * ALREADY_DECIDED 422, EXPIRED 422 with the row status flipped to
+ * EXPIRED, PLAN_MISMATCH 422, and reject REJECTED with no execution at all.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -54,7 +54,7 @@ const PRIMARY = {
 const EXPIRES_AHEAD = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 const EXPIRES_BEHIND = new Date(Date.now() - 60 * 1000);
 
-/** Baris approval PENDING dengan planStats yang cocok dengan fixture rels. */
+/** PENDING approval row whose planStats match the rels fixture. */
 function approvalBaru(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: 'apr-1',
@@ -73,7 +73,7 @@ function approvalBaru(overrides: Record<string, unknown> = {}): Record<string, u
   };
 }
 
-/** Fixture rels untuk approve: 1 rewire + 1 edge internal (delete). */
+/** Rels fixture for approve: 1 rewire + 1 internal edge (delete). */
 const RELS_APPROVAL = [
   { id: 'r-w', memberId: 'dup-1', relatedId: 'w-1', type: 'spouse' },
   { id: 'r-d', memberId: 'pri-1', relatedId: 'dup-1', type: 'spouse' },
@@ -123,14 +123,14 @@ async function post(path: string, body: unknown, headers: Record<string, string>
   };
 }
 
-/** Guard lolos: tree ada, caller pemilik keputusan ber-role editor. */
+/** Guard passes: the tree exists, the caller is the decision owner with the editor role. */
 function mockGuardDecider(): void {
   prismaMock.user.findUnique.mockResolvedValue(USER_2);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
   prismaMock.treeMember.findUnique.mockResolvedValue({ id: 'tm-2', userId: 'user-2', treeId: 'tree-1', role: 'editor' });
 }
 
-/** Guard lolos untuk pemohon merge (user-1, editor). */
+/** Passing guard for the merge requester (user-1, editor). */
 function mockGuardRequester(): void {
   prismaMock.user.findUnique.mockResolvedValue(USER_1);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
@@ -158,7 +158,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -171,13 +171,13 @@ afterAll(async () => {
   });
 });
 
-describe('route merge sisi approval (v392)', () => {
-  it('merge kecil ALLOW: 200 merged true tanpa baris MergeApproval', async () => {
+describe('merge approval-side routes (v392)', () => {
+  it('small ALLOW merge: 200 merged true with no MergeApproval row', async () => {
     mockGuardRequester();
     prismaMock.familyMember.findUnique
       .mockResolvedValueOnce(DUP)
       .mockResolvedValueOnce(PRIMARY);
-    // satu rewire saja, tanpa delete, tanpa facts, tanpa koneksi generasi.
+    // just one rewire, no delete, no facts, no generation connection.
     prismaMock.familyRelationship.findMany.mockResolvedValue([
       { id: 'r-w', memberId: 'dup-1', relatedId: 'w-1', type: 'spouse' },
     ]);
@@ -194,15 +194,15 @@ describe('route merge sisi approval (v392)', () => {
     expect(out.body['merged']).toBe(true);
     expect(prismaMock.mergeApproval.create).not.toHaveBeenCalled();
     const ops = prismaMock.$transaction.mock.calls[0][0] as unknown[];
-    expect(ops).toHaveLength(2); // 1 rewire + penandaan merged
+    expect(ops).toHaveLength(2); // 1 rewire + the merged flag
   });
 
-  it('NEEDS_APPROVAL: 202 PENDING dengan baris PENDING, nihil perubahan anggota', async () => {
+  it('NEEDS_APPROVAL: 202 PENDING with a PENDING row and no member changes', async () => {
     mockGuardRequester();
     prismaMock.familyMember.findUnique
       .mockResolvedValueOnce(DUP)
       .mockResolvedValueOnce(PRIMARY);
-    // edge internal primary<->duplicate: delete 1 >= threshold 1, berisiko.
+    // internal edge primary<->duplicate: delete 1 >= threshold 1, risky.
     prismaMock.familyRelationship.findMany.mockResolvedValue(RELS_APPROVAL);
     prismaMock.genealogyEvent.findMany.mockResolvedValue([]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
@@ -222,21 +222,21 @@ describe('route merge sisi approval (v392)', () => {
         expiresAt: expect.any(Date),
       }),
     });
-    // tidak ada eksekusi: anggota tidak ditandai merged, transaksi kosong.
+    // no execution: the member is not flagged merged, the transaction stays empty.
     expect(prismaMock.familyMember.update).not.toHaveBeenCalled();
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 });
 
-describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
-  it('401 tanpa kredensial dengan challenge Bearer', async () => {
+describe('POST merge-approvals/:id/approve and /reject (v392)', () => {
+  it('401 without credentials with a Bearer challenge', async () => {
     mockGuardDecider();
     const out = await post(APPROVE_PATH, {});
     expect(out.status).toBe(401);
     expect(out.wwwAuthenticate).toBe('Bearer');
   });
 
-  it('403 role viewer tidak bisa memutuskan', async () => {
+  it('403 for the viewer role: it cannot decide', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER_2);
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue({ id: 'tm-3', userId: 'user-2', treeId: 'tree-1', role: 'viewer' });
@@ -246,7 +246,7 @@ describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
     expect(prismaMock.mergeApproval.findUnique).not.toHaveBeenCalled();
   });
 
-  it('404 approval milik tree lain', async () => {
+  it('404 for an approval owned by another tree', async () => {
     mockGuardDecider();
     prismaMock.mergeApproval.findUnique.mockResolvedValue(approvalBaru({ treeId: 'tree-9' }));
     const out = await post(APPROVE_PATH, {}, { Authorization: authHeader('user-2') });
@@ -254,7 +254,7 @@ describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
     expect(out.body['code']).toBe('NOT_FOUND');
   });
 
-  it('422 CANNOT_APPROVE_OWN_REQUEST: requester memutuskan requestnya sendiri', async () => {
+  it('422 CANNOT_APPROVE_OWN_REQUEST: the requester decides their own request', async () => {
     mockGuardRequester();
     prismaMock.mergeApproval.findUnique.mockResolvedValue(approvalBaru());
     const out = await post(APPROVE_PATH, {}, { Authorization: authHeader('user-1') });
@@ -262,7 +262,7 @@ describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
     expect(out.body['code']).toBe('CANNOT_APPROVE_OWN_REQUEST');
   });
 
-  it('422 ALREADY_DECIDED untuk approval yang sudah diputuskan', async () => {
+  it('422 ALREADY_DECIDED for an approval that has already been decided', async () => {
     mockGuardDecider();
     prismaMock.mergeApproval.findUnique.mockResolvedValue(approvalBaru({ status: 'APPROVED', deciderId: 'user-3' }));
     const out = await post(APPROVE_PATH, {}, { Authorization: authHeader('user-2') });
@@ -270,7 +270,7 @@ describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
     expect(out.body['code']).toBe('ALREADY_DECIDED');
   });
 
-  it('422 EXPIRED dan status baris menjadi EXPIRED', async () => {
+  it('422 EXPIRED and the row status becomes EXPIRED', async () => {
     mockGuardDecider();
     prismaMock.mergeApproval.findUnique.mockResolvedValue(approvalBaru({ expiresAt: EXPIRES_BEHIND }));
     prismaMock.mergeApproval.update.mockResolvedValue({});
@@ -283,7 +283,7 @@ describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
     });
   });
 
-  it('422 PLAN_MISMATCH saat data bergeser dari planStats tersimpan', async () => {
+  it('422 PLAN_MISMATCH when the data drifts from the stored planStats', async () => {
     mockGuardDecider();
     prismaMock.mergeApproval.findUnique.mockResolvedValue(
       approvalBaru({ planStats: { rewireCount: 5, deleteCount: 1, factsCount: 0, generationsConnected: false } }),
@@ -295,7 +295,7 @@ describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 
-  it('approve sukses: merge tereksekusi, jurnal tertulis, status EXECUTED dengan deciderId', async () => {
+  it('successful approve: the merge executes, the journal is written, status EXECUTED with deciderId', async () => {
     mockGuardDecider();
     prismaMock.mergeApproval.findUnique.mockResolvedValue(approvalBaru());
     mockApproveBahan();
@@ -306,7 +306,7 @@ describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
     expect(out.body['primaryId']).toBe('pri-1');
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     const ops = prismaMock.$transaction.mock.calls[0][0] as unknown[];
-    // 1 rewire + 1 delete + 0 event + 0 lifeEvent + penandaan merged + status EXECUTED.
+    // 1 rewire + 1 delete + 0 event + 0 lifeEvent + merged flag + EXECUTED status.
     expect(ops).toHaveLength(4);
     expect(prismaMock.familyRelationship.update).toHaveBeenCalledWith({
       where: { id: 'r-w' },
@@ -334,7 +334,7 @@ describe('POST merge-approvals/:id/approve dan /reject (v392)', () => {
     });
   });
 
-  it('reject: status REJECTED dengan deciderId, nihil eksekusi', async () => {
+  it('reject: status REJECTED with deciderId, no execution', async () => {
     mockGuardDecider();
     prismaMock.mergeApproval.findUnique.mockResolvedValue(approvalBaru());
     prismaMock.mergeApproval.update.mockResolvedValue({ id: 'apr-1', status: 'REJECTED', deciderId: 'user-2', decidedAt: new Date() });

@@ -15,7 +15,7 @@ import {
 const KEY_ID = 'dek-2026-10';
 const dek = (): Buffer => randomBytes(DEK_LENGTH_BYTES);
 
-// Resolver sederhana: satu keyId dipetakan ke satu DEK tetap per test.
+// Simple resolver: one keyId maps to one fixed DEK per test.
 const resolverDari = (keyId: string, kunci: Buffer) => (dicari: string) =>
   dicari === keyId ? kunci : null;
 
@@ -33,7 +33,7 @@ const baris = (
 ): BackfillRow => ({ id, memberId, keyId, stored });
 
 describe('planBackfillBatch', () => {
-  it('1. v1 diubah ke v2 dengan AAD binding keyId+memberId, nextStored terverifikasi balik', () => {
+  it('1. v1 is upgraded to v2 with AAD binding keyId+memberId, nextStored verified by decrypting back', () => {
     const kunci = dek();
     const payload = { jenis: 'node.updated', nama: 'Silalahi' };
     const storedV1 = encryptEventPayload(kunci, KEY_ID, payload);
@@ -47,8 +47,8 @@ describe('planBackfillBatch', () => {
     expect(op.memberId).toBe('m-77');
     expect(op.keyId).toBe(KEY_ID);
     expect(op.nextStored.startsWith('v2:')).toBe(true);
-    // Dekripsi balik dengan AAD binding memberId menghasilkan payload asli
-    // dan penanda versi 2, membuktikan AAD benar-benar terikat.
+    // Decrypting back with the memberId-bound AAD yields the original payload
+    // and the version 2 marker, proving the AAD is really bound.
     const balik = decryptEventPayload(kunci, KEY_ID, op.nextStored, {
       memberId: 'm-77',
     });
@@ -57,7 +57,7 @@ describe('planBackfillBatch', () => {
     expect(balik.version).toBe(2);
   });
 
-  it('2. legacy JSON polos naik kelas ke v2', () => {
+  it('2. plain legacy JSON is upgraded to v2', () => {
     const kunci = dek();
     const payload = { jenis: 'legacy', catatan: 'data lama' };
     const storedLegacy = JSON.stringify(payload);
@@ -75,7 +75,7 @@ describe('planBackfillBatch', () => {
     expect(balik.version).toBe(2);
   });
 
-  it('3. baris v2 dijalankan ulang dua kali menghasilkan nihil op (idempoten)', () => {
+  it('3. a v2 row run twice yields no ops (idempotent)', () => {
     const kunci = dek();
     const payload = { jenis: 'sudah.v2' };
     const storedV2 = encryptEventPayloadV2(kunci, KEY_ID, 'm-9', payload);
@@ -88,7 +88,7 @@ describe('planBackfillBatch', () => {
     expect(pertama).toEqual(kedua);
   });
 
-  it('4. dek resolver null menghasilkan op error dek_missing tanpa throw', () => {
+  it('4. a null dek resolver yields a dek_missing error op without throwing', () => {
     const storedV1 = encryptEventPayload(dek(), KEY_ID, { jenis: 'x' });
     const ops = planBackfillBatch(
       [baris('e-4', 'm-1', KEY_ID, storedV1)],
@@ -102,7 +102,7 @@ describe('planBackfillBatch', () => {
     });
   });
 
-  it('5. legacy JSON rusak menghasilkan op error legacy_invalid_json tanpa throw', () => {
+  it('5. corrupt legacy JSON yields a legacy_invalid_json error op without throwing', () => {
     const kunci = dek();
     const ops = planBackfillBatch(
       [baris('e-5', 'm-2', KEY_ID, '{bukan json valid')],
@@ -116,10 +116,10 @@ describe('planBackfillBatch', () => {
     });
   });
 
-  it('6. envelope v1 ditamper menghasilkan op error envelope_corrupt tanpa throw', () => {
+  it('6. a tampered v1 envelope yields an envelope_corrupt error op without throwing', () => {
     const kunci = dek();
     const storedV1 = encryptEventPayload(kunci, KEY_ID, { jenis: 'x' });
-    // Tamper segmen ciphertext terakhir tanpa merusak struktur 5 segmen.
+    // Tamper the last ciphertext segment without breaking the 5-segment structure.
     const segmen = storedV1.split(':');
     const cipher = Buffer.from(segmen[4], 'base64');
     cipher[0] = cipher[0] ^ 0xff;
@@ -137,7 +137,7 @@ describe('planBackfillBatch', () => {
     });
   });
 
-  it('7. dua baris beda nasib dalam satu batch: satu encrypt, satu skip v2', () => {
+  it('7. two rows with different fates in one batch: one encrypt, one v2 skip', () => {
     const kunci = dek();
     const payload = { jenis: 'campuran' };
     const storedV1 = encryptEventPayload(kunci, KEY_ID, payload);
@@ -151,7 +151,7 @@ describe('planBackfillBatch', () => {
       ],
       resolverDari(KEY_ID, kunci),
     );
-    // Hanya baris v1 yang menghasilkan op, baris v2 senyap total.
+    // Only the v1 row produces an op; the v2 row is silent.
     expect(ops).toHaveLength(1);
     expect(errorOps(ops)).toHaveLength(0);
     const op = encryptOps(ops)[0];

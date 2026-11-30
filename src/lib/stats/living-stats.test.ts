@@ -1,7 +1,7 @@
 /**
- * Test dedikasi v267: computeLivingStats (src/lib/stats/living-stats.ts).
- * Test-only, pure: nihil DB, nihil jaringan. Semua kasus memakai now
- * terinjeksi (2026-06-15 UTC) agar hasil deterministik penuh.
+ * Dedicated test v267: computeLivingStats (src/lib/stats/living-stats.ts).
+ * Test-only, pure: no DB, no network. All cases use a fixed now
+ * injected (2026-06-15 UTC) so the result is fully deterministic.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -19,8 +19,8 @@ function deceased(birthDate: string, deathDate: string | null, generation = 3): 
 
 const stats = (members: LivingStatsMember[]) => computeLivingStats(members, NOW)
 
-describe('computeLivingStats (v267 fase i)', () => {
-  it('array kosong menghasilkan semua nol dan avgLifespanYears null', () => {
+describe('computeLivingStats (v267 phase i)', () => {
+  it('empty array yields all zeros and avgLifespanYears null', () => {
     expect(stats([])).toEqual({
       total: 0,
       living: 0,
@@ -32,7 +32,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     })
   })
 
-  it('satu living terhitung sebagai total dan living, deceased nol', () => {
+  it('one living person counted as total and living, deceased zero', () => {
     const r = stats([living('1980-01-01')])
     expect(r.total).toBe(1)
     expect(r.living).toBe(1)
@@ -40,7 +40,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.unknownBirthDate).toBe(0)
   })
 
-  it('kasus campur: living dan deceased terpisah benar', () => {
+  it('mixed case: living and deceased separated correctly', () => {
     const r = stats([
       living('1980-01-01'),
       deceased('1920-01-01', '2000-01-01'),
@@ -51,7 +51,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.deceased).toBe(2)
   })
 
-  it('unknownBirthDate akurat: living dan deceased tanpa lahir sah masuk hitungan', () => {
+  it('unknownBirthDate exact: living and deceased without a valid birth still counted', () => {
     const r = stats([
       living(''),
       living('lahir saat perang kemerdekaan'),
@@ -64,7 +64,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.avgLifespanYears).toBeNull()
   })
 
-  it('bentuk tanggal mustahil gagal parse tanpa melempar error', () => {
+  it('impossible date shapes fail to parse without throwing', () => {
     const r = stats([
       living('1945-13-01'),
       living('2023-02-29'),
@@ -76,7 +76,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.ageBuckets['0-17']).toBe(0)
   })
 
-  it('avgLifespanYears dua deceased terparse: rata-rata 1 desimal', () => {
+  it('avgLifespanYears with two parsed deceased records: mean to 1 decimal', () => {
     const r = stats([
       deceased('1920-01-01', '2000-01-01'),
       deceased('1930-05-20', '2010-01-10'),
@@ -84,7 +84,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.avgLifespanYears).toBe(79.5)
   })
 
-  it('avgLifespanYears pembulatan 1 desimal pada tiga sampel', () => {
+  it('avgLifespanYears rounded to 1 decimal on three samples', () => {
     const r = stats([
       deceased('1920-01-01', '2000-01-01'),
       deceased('1930-05-20', '2010-01-10'),
@@ -93,7 +93,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.avgLifespanYears).toBe(76.7)
   })
 
-  it('deceased tanpa deathDate atau deathDate rusak tidak masuk rata-rata', () => {
+  it('deceased without deathDate or with a malformed one never enter the mean', () => {
     const r = stats([
       deceased('1920-01-01', null),
       deceased('1921-01-01', ''),
@@ -104,7 +104,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.avgLifespanYears).toBe(80)
   })
 
-  it('ageBuckets fixture enam rentang umur terisi benar', () => {
+  it('ageBuckets fixture with six age ranges filled correctly', () => {
     const r = stats([
       living('2016-03-01'),
       living('2001-02-10'),
@@ -124,7 +124,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(Object.keys(r.ageBuckets)).toEqual([...AGE_BUCKETS])
   })
 
-  it('umur tepat batas bucket: 17 vs 18 dan 75 vs 76', () => {
+  it('exact bucket boundary ages: 17 vs 18 and 75 vs 76', () => {
     const r = stats([
       living('2008-06-16'),
       living('2008-06-15'),
@@ -137,13 +137,13 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.ageBuckets['76+']).toBe(1)
   })
 
-  it('deceased tidak masuk ageBuckets walau birthDate terparse', () => {
+  it('deceased never enter ageBuckets even with a parsed birthDate', () => {
     const r = stats([deceased('1930-01-01', '2000-01-01')])
     expect(r.ageBuckets['76+']).toBe(0)
     expect(r.unknownBirthDate).toBe(0)
   })
 
-  it('generations min dan max benar dari campuran generasi', () => {
+  it('min and max generations correct from a mixed set', () => {
     const r = stats([
       living('1980-01-01', 4),
       deceased('1920-01-01', '2000-01-01', 1),
@@ -153,7 +153,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(r.generations).toEqual({ min: 1, max: 5 })
   })
 
-  it('deterministik: urutan input diacak tidak mengubah hasil', () => {
+  it('deterministic: shuffled input order does not change the result', () => {
     const members = [
       living('2016-03-01', 4),
       deceased('1920-01-01', '2000-01-01', 1),
@@ -167,7 +167,7 @@ describe('computeLivingStats (v267 fase i)', () => {
     expect(stats(shuffled)).toEqual(first)
   })
 
-  it('umur living negatif (lahir di masa depan) tidak masuk bucket dan bukan unknown', () => {
+  it('negative living age (born in the future) enters no bucket and is not unknown', () => {
     const r = stats([living('2030-01-01')])
     expect(r.unknownBirthDate).toBe(0)
     expect(Object.values(r.ageBuckets).reduce((a, b) => a + b, 0)).toBe(0)

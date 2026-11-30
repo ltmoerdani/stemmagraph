@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring undo v377: ImportControls menampilkan tombol undo pasca
- * import sukses, mengeksekusi plan lewat executeUndoPlan dengan io
- * adapter, dan melaporkan hasilnya jujur. Semua modul lib di-mock penuh
- * (pola file test sitasi); asersi fungsional tanpa class layout.
+ * Undo wiring test v377: ImportControls shows the undo button after a
+ * successful import, executes the plan through executeUndoPlan with the io
+ * adapter, and reports the result honestly. All lib modules are fully mocked
+ * (citation test file pattern); functional assertions without layout classes.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -59,6 +59,11 @@ vi.mock('../../../store/familyStore', () => ({
 vi.mock('../../../lib/adapters', () => ({
   getAdapter: () => mocks.adapter,
   getCitationApi: () => null,
+  // ImportControls reads getGedcomImportApi() to choose the server flow;
+  // null = the local import flow tested here. AdapterError is also exported
+  // because the real module exports it and it is used on the server path.
+  getGedcomImportApi: () => null,
+  AdapterError: class AdapterError extends Error {},
 }));
 
 vi.mock('../../../lib/gedcom/importPipeline', () => ({
@@ -183,10 +188,10 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('ImportControls wiring undo v377', () => {
-  it('kasus 1: tombol undo tampil pasca import sukses dengan plan aman berkarya', async () => {
+describe('ImportControls undo wiring v377', () => {
+  it('case 1: the undo button renders after a successful import with a safe plan that has work', async () => {
     await importViaInput();
-    // Snapshot pra-import diambil sebelum applyImportPlan.
+    // The pre-import snapshot is taken before applyImportPlan.
     expect(mocks.adapter.listMembers).toHaveBeenCalledWith('tree-1');
     expect(mocks.buildUndoPlan).toHaveBeenCalledWith({
       report: await mocks.applyImportPlan.mock.results[0].value,
@@ -195,7 +200,7 @@ describe('ImportControls wiring undo v377', () => {
     expect(screen.getByTestId('import-undo-button')).toBeTruthy();
   });
 
-  it('kasus 2: klik undo memanggil executeUndoPlan dengan plan + io adapter, ringkasan done tampil, tree di-refresh', async () => {
+  it('case 2: clicking undo calls executeUndoPlan with the plan + io adapter, the done summary renders, the tree is refreshed', async () => {
     await importViaInput();
     fireEvent.click(screen.getByTestId('import-undo-button'));
     await waitFor(() => {
@@ -213,7 +218,7 @@ describe('ImportControls wiring undo v377', () => {
     ];
     expect(plan.memberIdsToDelete).toEqual(['db-1', 'db-2']);
     expect(treeId).toBe('tree-1');
-    // io tersuntik dari adapter nyata: verifikasi delegasi per fungsi.
+    // io is injected from the real adapter: verify the delegation per function.
     await io.listRelationships('tree-9');
     await io.deleteRelationship('rel-7');
     await io.deleteMember('mem-7');
@@ -224,11 +229,11 @@ describe('ImportControls wiring undo v377', () => {
       'import.undo.done:{"members":2,"relations":1}',
     );
     expect(mocks.fetchMembers).toHaveBeenCalledWith('tree-1');
-    // Plan dikosongkan setelah eksekusi: tombol tidak tampil lagi.
+    // The plan is cleared after execution: the button no longer renders.
     expect(screen.queryByTestId('import-undo-button')).toBeNull();
   });
 
-  it('kasus 3: klik ganda diblok saat undo berjalan, tombol disabled dan executor sekali', async () => {
+  it('case 3: a double click is blocked while undo runs, the button is disabled and the executor runs once', async () => {
     let resolveUndo!: (r: ReturnType<typeof okReport>) => void;
     mocks.executeUndoPlan.mockImplementationOnce(
       () =>
@@ -251,7 +256,7 @@ describe('ImportControls wiring undo v377', () => {
     });
   });
 
-  it('kasus 4: plan konflik existing-tree tanpa tombol, pesan unsafe dengan jumlah konflik', async () => {
+  it('case 4: an existing-tree conflict plan has no button, the unsafe message shows the conflict count', async () => {
     mocks.buildUndoPlan.mockImplementation(() => ({
       memberIdsToDelete: [],
       relationCountToReverse: 1,
@@ -268,7 +273,7 @@ describe('ImportControls wiring undo v377', () => {
     expect(mocks.executeUndoPlan).not.toHaveBeenCalled();
   });
 
-  it('kasus 5: import tanpa karya (plan kosong) tanpa tombol dan tanpa pesan unsafe', async () => {
+  it('case 5: an import without work (empty plan) has no button and no unsafe message', async () => {
     mocks.buildUndoPlan.mockImplementation(() => ({
       memberIdsToDelete: [],
       relationCountToReverse: 0,
@@ -278,14 +283,14 @@ describe('ImportControls wiring undo v377', () => {
     await importViaInput();
     expect(screen.queryByTestId('import-undo-button')).toBeNull();
     expect(screen.queryByTestId('import-undo-unsafe')).toBeNull();
-    // Summary import tetap tampil.
+    // The import summary still renders.
     expect(screen.getByTestId('import-summary')).toBeTruthy();
   });
 
-  it('kasus 6: import baru me-reset undo import sebelumnya', async () => {
+  it('case 6: a new import resets the previous import undo', async () => {
     await importViaInput();
     expect(screen.getByTestId('import-undo-button')).toBeTruthy();
-    // Import kedua: tanpa karya, plan baru kosong.
+    // Second import: no work, the new plan is empty.
     mocks.buildUndoPlan.mockImplementation(() => ({
       memberIdsToDelete: [],
       relationCountToReverse: 0,
@@ -304,7 +309,7 @@ describe('ImportControls wiring undo v377', () => {
     expect(mocks.executeUndoPlan).not.toHaveBeenCalled();
   });
 
-  it('kasus 7: undo dengan kegagalan per entri menampilkan pesan gagal jujur', async () => {
+  it('case 7: an undo with per-entry failures shows an honest failure message', async () => {
     mocks.executeUndoPlan.mockImplementation(async () => ({
       invalidInput: false,
       deletedMemberIds: ['db-1'],

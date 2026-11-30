@@ -1,4 +1,4 @@
-import React, { memo, useCallback } from 'react';
+import React, { memo, useCallback, useState } from 'react';
 import { ReactFlowFamilyTree } from './ReactFlowFamilyTree';
 import { UnifiedMemberModal } from '../Forms/UnifiedMemberModal';
 import { useFamilyStore } from '../../store/familyStore';
@@ -9,13 +9,11 @@ interface AddMemberContext {
   targetMemberId: string;
 }
 
-ReactFlowTreeView.displayName = 'ReactFlowTreeView';
-
 const ReactFlowTreeViewImpl: React.FC = () => {
   const { members, updateMember, deleteMember } = useFamilyStore();
   const [showAddModal, setShowAddModal] = useState(false);
   const [addContext, setAddContext] = useState<AddMemberContext | undefined>(undefined);
-  // S-14 U3: id anggota terakhir yang wajib terlihat pasca simpan.
+  // S-14 U3: the last member id that must be visible after saving.
   const [revealMemberId, setRevealMemberId] = useState<string | null>(null);
 
   const handleMemberUpdate = (updatedMember: FamilyMember) => {
@@ -68,8 +66,8 @@ const ReactFlowTreeViewImpl: React.FC = () => {
     </div>
   );
 };
-// v446 R-01: wrapper memo agar re-render parent tidak menjalankan render
-// penuh bila props stabil.
+// v446 R-01: memo wrapper so a parent re-render does not run a full render
+// when props are stable.
 const ReactFlowTreeViewMemo = memo(ReactFlowTreeViewImpl);
 ReactFlowTreeViewMemo.displayName = 'ReactFlowTreeView';
 export const ReactFlowTreeView = ReactFlowTreeViewMemo;

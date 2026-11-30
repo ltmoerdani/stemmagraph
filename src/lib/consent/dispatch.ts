@@ -1,8 +1,8 @@
 /**
- * Modul pure consent dispatch (S-06b-B).
- * Logika keputusan endpoint consent: parsing body, pemetaan action ke
- * privacyStatus target, dan replay ledger via reducer pure (applyRecord).
- * Tanpa import eksternal selain sesama modul consent.
+ * Pure consent dispatch module (S-06b-B).
+ * Consent endpoint decision logic: body parsing, action to target
+ * privacyStatus mapping, and ledger replay via the pure reducer (applyRecord).
+ * No external imports besides other consent modules.
  */
 
 import {
@@ -27,9 +27,9 @@ export type ConsentParseResult =
 const VALID_ACTIONS: readonly ConsentAction[] = ['grant', 'revoke', 'regrant'];
 
 /**
- * Parse body POST /members/:memberId/consent.
- * action wajib salah satu dari grant/revoke/regrant, scope wajib non-empty,
- * note optional (batas panjang divalidasi createRecord).
+ * Parse the POST /members/:memberId/consent body.
+ * action must be one of grant/revoke/regrant, scope must be non-empty,
+ * note is optional (its length limit is validated by createRecord).
  */
 export function parseConsentBody(input: ConsentBodyInput): ConsentParseResult {
   const action = input.action;
@@ -37,15 +37,15 @@ export function parseConsentBody(input: ConsentBodyInput): ConsentParseResult {
     return {
       ok: false,
       code: 'CONSENT_ACTION_INVALID',
-      message: `action wajib salah satu dari: ${VALID_ACTIONS.join(', ')}`,
+      message: `action must be one of: ${VALID_ACTIONS.join(', ')}`,
     };
   }
   const scope = input.scope;
   if (typeof scope !== 'string' || scope.trim().length === 0) {
-    return { ok: false, code: 'CONSENT_SCOPE_REQUIRED', message: 'scope wajib diisi' };
+    return { ok: false, code: 'CONSENT_SCOPE_REQUIRED', message: 'scope is required' };
   }
   if (input.note !== undefined && typeof input.note !== 'string') {
-    return { ok: false, code: 'CONSENT_NOTE_INVALID', message: 'note harus string' };
+    return { ok: false, code: 'CONSENT_NOTE_INVALID', message: 'note must be a string' };
   }
   const note = input.note as string | undefined;
   return note === undefined
@@ -54,28 +54,28 @@ export function parseConsentBody(input: ConsentBodyInput): ConsentParseResult {
 }
 
 /**
- * privacyStatus target FamilyMember untuk tiap action:
- * grant dan regrant membuat member shared, revoke membuat private.
+ * Target FamilyMember privacyStatus per action:
+ * grant and regrant make the member shared, revoke makes it private.
  */
 export function targetPrivacyStatus(action: ConsentAction): 'shared' | 'private' {
   return action === 'revoke' ? 'private' : 'shared';
 }
 
 /**
- * v424 fase 2a (ADR 0015): deteksi no-op revoke idempoten.
- * Bila action revoke datang untuk state yang TIDAK punya grant aktif
- * (belum ada grant sama sekali ATAU sudah revoked sebelumnya), server
- * adapter TIDAK boleh memetakan ConsentLedgerError ke 409. Penarikan
- * consent semudah pemberiannya (GDPR Art 7) dan idempoten semantik
- * (RFC 9110 9.2.2): revoke ulang atas state yang sama harus menghasilkan
- * respons semantik identik. Fungsi ini pure: hanya membaca state, tidak
- * pernah melempar, tidak pernah memutasi.
+ * v424 phase 2a (ADR 0015): idempotent no-op revoke detection.
+ * When a revoke action arrives for a state that has NO active grant
+ * (no grant at all yet OR already revoked before), the server
+ * adapter MUST NOT map ConsentLedgerError to 409. Withdrawing
+ * consent is as easy as giving it (GDPR Art 7) and semantically
+ * idempotent (RFC 9110 9.2.2): revoking again over the same state must yield
+ * a semantically identical response. This function is pure: it only reads state, never
+ * throws, and never mutates.
  */
 export function isIdempotentNoOpRevoke(action: ConsentAction, state: ConsentState): boolean {
   return action === 'revoke' && !state.granted;
 }
 
-/** Bentuk baris ConsentRecord dari database (chronological ascending). */
+/** ConsentRecord row shape from the database (chronological ascending). */
 export interface ConsentRowInput {
   id: string;
   memberId: string;
@@ -86,9 +86,9 @@ export interface ConsentRowInput {
 }
 
 /**
- * Replay baris ledger consent dari database menjadi ConsentState
- * memakai reducer pure initState + createRecord + applyRecord.
- * Ledger korup (transisi ilegal) melempar Error, endpoint balas 409.
+ * Replay consent ledger rows from the database into a ConsentState
+ * using the pure reducer initState + createRecord + applyRecord.
+ * A corrupt ledger (illegal transition) throws an Error and the endpoint replies 409.
  */
 export function replayConsentState(rows: readonly ConsentRowInput[]): ConsentState {
   let state = initState();

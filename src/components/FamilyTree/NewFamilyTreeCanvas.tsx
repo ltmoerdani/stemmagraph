@@ -1,4 +1,6 @@
-import React, { memo } from 'react';
+// BUG 2 fix: useState must be imported; previously only React & memo were, so
+// rendering this component threw a ReferenceError.
+import React, { memo, useState } from 'react';
 import { User, Plus } from 'lucide-react';
 import { Header } from '../Header/Header';
 import { Toolbar } from '../Toolbar/Toolbar';
@@ -17,7 +19,7 @@ const NewFamilyTreeCanvasImpl: React.FC<NewFamilyTreeCanvasProps> = ({
   familyTreeName,
   onBackToDashboard
 }) => {
-  // v446 NF-01: selector count granular, tidak subscribe seluruh store.
+  // v446 NF-01: granular count selector, does not subscribe to the whole store.
   const membersCount = useFamilyStore((s) => s.members.length);
   const [showAddFirstMemberModal, setShowAddFirstMemberModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -136,7 +138,7 @@ const NewFamilyTreeCanvasImpl: React.FC<NewFamilyTreeCanvasProps> = ({
     </div>
   );
 };
-// v446 NF-01: wrapper memo, props primitif stabil.
+// v446 NF-01: wrapper memo, primitive props keep it stable.
 const NewFamilyTreeCanvasMemo = memo(NewFamilyTreeCanvasImpl);
 NewFamilyTreeCanvasMemo.displayName = 'NewFamilyTreeCanvas';
 export const NewFamilyTreeCanvas = NewFamilyTreeCanvasMemo;

@@ -1,15 +1,15 @@
-// Test anti-regresi storage-level v380 (AC5): memakai SQLite in-memory
-// dengan skema produksi (prisma/schema.prisma -> sqlite3 .schema dump
-// dibangun dari migrasi). Skrip backfill keluarga dijalankan dua kali
-// melalui planner murni yang sama dengan skrip aslinya, jadi pola
-// idempotensinya teruji tanpa menyentuh dev.db.
+// Storage-level anti-regression test v380 (AC5): uses in-memory SQLite with
+// the production schema (prisma/schema.prisma -> sqlite3 .schema dump built
+// from the migrations). The family backfill script run is executed twice
+// through the same pure planner as the real script, so its idempotency
+// pattern is exercised without touching dev.db.
 //
-// Yang diuji:
-//   a) satu event dengan dua citation dari dua sumber terbaca keduanya
-//      (tabel join LifeEventCitation);
-//   b) backfill keluarga dijalankan dua kali tanpa duplikat;
-//   c) MARRIAGE satu pasangan via memberId + partnerMemberId tetap
-//      satu baris, A-B dan B-A dedup.
+// What is covered:
+//   a) one event with two citations from two sources reads both back
+//      (the LifeEventCitation join table);
+//   b) the family backfill runs twice with no duplicates;
+//   c) a single couple's MARRIAGE via memberId + partnerMemberId stays one
+//      row, with A-B and B-A deduplicated.
 
 import Database from 'better-sqlite3'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -48,7 +48,7 @@ function applyMigrations(): void {
 }
 
 function insertTree(id: string): void {
-  // FamilyTree butuh kolom wajib minimum; cek skema aktual dulu.
+  // FamilyTree requires a minimum set of mandatory columns; check the actual schema first.
   db.prepare(
     `INSERT INTO FamilyTree (id, name, description, createdAt, updatedAt)
      VALUES (?, 'Test Tree', 'v380 storage test', datetime('now'), datetime('now'))`,
@@ -91,7 +91,7 @@ function insertCitation(id: string, sourceId: string, qualifier: string = ''): v
 }
 
 
-/** Backfill keluarga satu putaran, pola persis skrip. */
+/** One round of family backfill, exactly following the script pattern. */
 function runFamilyBackfill(_treeId: string): number {
   const rels = db
     .prepare(`SELECT treeId, memberId, relatedId FROM FamilyRelationship WHERE type = 'spouse' ORDER BY memberId`)
@@ -134,8 +134,8 @@ beforeAll(() => {
   applyMigrations()
 })
 
-describe('AC5a: satu event dua citation dua sumber', () => {
-  it('kedua citation terbaca lewat tabel join', () => {
+describe('AC5a: one event, two citations, two sources', () => {
+  it('the second citation is read through the join table', () => {
     insertTree('t1')
     insertMember('m1', 't1', 'Kakek Susilo', 'single')
     insertLifeEvent('ev1', 't1', 'm1', null, 'BIRTH')
@@ -164,7 +164,7 @@ describe('AC5a: satu event dua citation dua sumber', () => {
     expect(rows[1]).toMatchObject({ id: 'cit2', title: 'Sumber uji v380', qualifier: 'akta no 88', order: 1 })
   })
 
-  it('kolom citationId tunggal di LifeEvent tetap utuh dan bisa terisi', () => {
+  it('the single citationId column on LifeEvent stays intact and can be filled', () => {
     insertTree('t2')
     insertMember('m2', 't2', 'Nenek Wati', 'single')
     insertSource('src3', 't2')
@@ -176,8 +176,8 @@ describe('AC5a: satu event dua citation dua sumber', () => {
   })
 })
 
-describe('AC5b + AC5c: backfill keluarga idempoten, satu baris per pasangan', () => {
-  it('dua putaran backfill: putaran kedua nol baris baru', () => {
+describe('AC5b + AC5c: family backfill is idempotent, one row per couple', () => {
+  it('two backfill rounds: the second round creates zero new rows', () => {
     insertTree('t3')
     insertMember('h1', 't3', 'Suami', 'married')
     insertMember('i1', 't3', 'Istri', 'married')
@@ -194,7 +194,7 @@ describe('AC5b + AC5c: backfill keluarga idempoten, satu baris per pasangan', ()
     expect(count.c).toBe(1)
   })
 
-  it('relasi ganda A-B dan B-A: satu MARRIAGE saja', () => {
+  it('duplicate relations A-B and B-A: only one MARRIAGE', () => {
     insertTree('t4')
     insertMember('j1', 't4', 'A', 'married')
     insertMember('j2', 't4', 'B', 'married')
@@ -210,7 +210,7 @@ describe('AC5b + AC5c: backfill keluarga idempoten, satu baris per pasangan', ()
     expect(rows[0]).toEqual({ memberId: 'j1', partnerMemberId: 'j2' })
   })
 
-  it('divorced: MARRIAGE dan DIVORCE masing-masing satu baris, idempoten', () => {
+  it('divorced: one MARRIAGE row and one DIVORCE row, idempotent', () => {
     insertTree('t5')
     insertMember('k1', 't5', 'Ex-suami', 'divorced')
     insertMember('k2', 't5', 'Ex-istri', 'divorced')
@@ -229,7 +229,7 @@ describe('AC5b + AC5c: backfill keluarga idempoten, satu baris per pasangan', ()
     ])
   })
 
-  it('pasangan single: tidak ada baris, tidak mengarang data', () => {
+  it('single couple: no rows, no invented data', () => {
     insertTree('t6')
     insertMember('l1', 't6', 'Single A', 'single')
     insertMember('l2', 't6', 'Single B', 'single')

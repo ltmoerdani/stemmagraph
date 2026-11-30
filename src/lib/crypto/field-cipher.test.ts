@@ -13,7 +13,7 @@ const KEY_ID = 'dek-2026-10';
 const dek = (): Uint8Array => new Uint8Array(randomBytes(DEK_LENGTH_BYTES));
 
 describe('field-cipher', () => {
-  it('(a) roundtrip encrypt lalu decrypt menghasilkan plaintext asli dan legacy false', () => {
+  it('(a) encrypt-then-decrypt roundtrip yields the original plaintext and legacy false', () => {
     const kunci = dek();
     const stored = encryptField(KEY_ID, kunci, 'teks rahasia: v1');
     const hasil = decryptField(KEY_ID, kunci, stored);
@@ -22,7 +22,7 @@ describe('field-cipher', () => {
     expect(stored.split(':')).toHaveLength(5);
   });
 
-  it('(b) tamper satu karakter di segmen tag ditolak FieldDecryptError', () => {
+  it('(b) tampering one character in the tag segment is rejected with FieldDecryptError', () => {
     const kunci = dek();
     const stored = encryptField(KEY_ID, kunci, 'integritas');
     const [v, kid, iv, tag, cipher] = stored.split(':');
@@ -36,18 +36,18 @@ describe('field-cipher', () => {
     }
   });
 
-  it('(c) DEK beda 32 byte ditolak saat encrypt', () => {
+  it('(c) a DEK other than 32 bytes is rejected on encrypt', () => {
     const kunciPendek = new Uint8Array(randomBytes(16));
     expect(() => encryptField(KEY_ID, kunciPendek, 'x')).toThrow(
       FieldDecryptError,
     );
   });
 
-  it('(d) DEK 31 byte ditolak WRONG_DEK_LENGTH', () => {
+  it('(d) a 31-byte DEK is rejected with WRONG_DEK_LENGTH', () => {
     const kunci = new Uint8Array(randomBytes(31));
     try {
       encryptField(KEY_ID, kunci, 'x');
-      expect.unreachable('harusnya throw');
+      expect.unreachable('should have thrown');
     } catch (e) {
       expect(e).toBeInstanceOf(FieldDecryptError);
       expect((e as FieldDecryptError).code).toBe(
@@ -56,7 +56,7 @@ describe('field-cipher', () => {
     }
   });
 
-  it('(e) passthrough legacy via onLegacy, flag legacy true', () => {
+  it('(e) legacy passthrough via onLegacy, legacy flag true', () => {
     const kunci = dek();
     const legacy = 'nilai lama tanpa envelope';
     let diterima = '';
@@ -69,14 +69,14 @@ describe('field-cipher', () => {
     expect(hasil).toEqual({ plaintext: legacy, legacy: true });
   });
 
-  it('(f) legacy tanpa handler ditolak BAD_FORMAT', () => {
+  it('(f) legacy without a handler is rejected with BAD_FORMAT', () => {
     const kunci = dek();
     expect(() => decryptField(KEY_ID, kunci, 'nilai lama')).toThrow(
       FieldDecryptError,
     );
   });
 
-  it('(g) passthrough legacy tulis ulang: decrypt, encrypt hasilnya, decrypt balik', () => {
+  it('(g) legacy passthrough rewrite: decrypt, encrypt the result, decrypt back', () => {
     const kunci = dek();
     const legacy = 'data migrasi 2025';
     const { plaintext, legacy: isLegacy } = decryptField(KEY_ID, kunci, legacy, {
@@ -89,7 +89,7 @@ describe('field-cipher', () => {
     expect(hasil.legacy).toBe(false);
   });
 
-  it('(h) keyId berisi titik dua atau kosong ditolak', () => {
+  it('(h) a keyId containing a colon or empty is rejected', () => {
     const kunci = dek();
     const tag = Buffer.from(randomBytes(16)).toString('base64');
     const iv = Buffer.from(randomBytes(12)).toString('base64');
@@ -101,14 +101,14 @@ describe('field-cipher', () => {
     const kosong = ['v1', '', iv, tag, cipher].join(':');
     try {
       decryptField('', kunci, kosong);
-      expect.unreachable('harusnya throw');
+      expect.unreachable('should have thrown');
     } catch (e) {
       expect(e).toBeInstanceOf(FieldDecryptError);
       expect((e as FieldDecryptError).code).toBe('FIELD_CIPHER_BAD_FORMAT');
     }
   });
 
-  it('(i) roundtrip dengan aad: encrypt dan decrypt pakai aad sama sukses', () => {
+  it('(i) roundtrip with aad: encrypt and decrypt with the same aad succeed', () => {
     const kunci = dek();
     const aad = Buffer.from('binding:member:42', 'utf8');
     const stored = encryptField(KEY_ID, kunci, 'data terikat', { aad });
@@ -117,32 +117,32 @@ describe('field-cipher', () => {
     expect(hasil.legacy).toBe(false);
   });
 
-  it('(j) aad berbeda saat decrypt ditolak AAD_MISMATCH, tanpa aad tetap TAG_MISMATCH', () => {
+  it('(j) a different aad on decrypt is rejected with AAD_MISMATCH, and without aad it stays TAG_MISMATCH', () => {
     const kunci = dek();
     const aad = Buffer.from('binding:member:42', 'utf8');
     const stored = encryptField(KEY_ID, kunci, 'data terikat', { aad });
     const aadBeda = Buffer.from('binding:member:43', 'utf8');
     try {
       decryptField(KEY_ID, kunci, stored, { aad: aadBeda });
-      expect.unreachable('harusnya throw');
+      expect.unreachable('should have thrown');
     } catch (e) {
       expect(e).toBeInstanceOf(FieldDecryptError);
       expect((e as FieldDecryptError).code).toBe('FIELD_CIPHER_AAD_MISMATCH');
     }
-    // Tanpa options.aad perilaku lama: tamper tag tetap TAG_MISMATCH.
+    // Without options.aad the old behavior applies: a tag tamper stays TAG_MISMATCH.
     const [v, kid, iv, tag, cipher] = stored.split(':');
     const tagTamper = (tag[0] === 'A' ? 'B' : 'A') + tag.slice(1);
     const rusak = [v, kid, iv, tagTamper, cipher].join(':');
     try {
       decryptField(KEY_ID, kunci, rusak);
-      expect.unreachable('harusnya throw');
+      expect.unreachable('should have thrown');
     } catch (e) {
       expect(e).toBeInstanceOf(FieldDecryptError);
       expect((e as FieldDecryptError).code).toBe('FIELD_CIPHER_TAG_MISMATCH');
     }
   });
 
-  it('(k) pure core guard: modul tanpa fs, path, process.env', () => {
+  it('(k) pure core guard: module without fs, path, process.env', () => {
     const isi = readFileSync(
       join(process.cwd(), 'src/lib/crypto/field-cipher.ts'),
       'utf8',

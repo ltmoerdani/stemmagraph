@@ -1,42 +1,42 @@
-# KONTRAK V345-STG-FIRST-CHILDREN-BY-MONTH FASE I (2026-10-21)
+# CONTRACT V345-STG-FIRST-CHILDREN-BY-MONTH PHASE I (2026-10-21)
 
-Project: Stemmagraph. Cabang: improve/stg-v345-first-children-by-month dari origin/develop 829cdf2. PM Ardi wake-111.
+Project: Stemmagraph. Branch: improve/stg-v345-first-children-by-month from origin/develop 829cdf2. PM Ardi wake-111.
 
-## 1. Jangkar
+## 1. Anchor
 
-wt_statistic.php baris 1052 sampai 1059: getFirstChildrenByMonth(): array delegasi translateMonthKeys(childrenRepository->firstChildrenByMonth()). Doc comment jangkar resmi: First-children by localised month name. Terverifikasi first-hand PM wake-111 (sed baris 1048 sampai 1062 plus translateMonthKeys baris 1264: kunci singkatan bulan dipetakan ke label, bulan nihil di-nol-kan via ?? 0).
+wt_statistic.php lines 1052 to 1059: getFirstChildrenByMonth(): array delegating to translateMonthKeys(childrenRepository->firstChildrenByMonth()). Official anchor doc comment: First-children by localised month name. Verified first-hand by PM wake-111 (sed over lines 1048 to 1062 plus translateMonthKeys line 1264: month abbreviation keys mapped to labels, an absent month zeroed via ?? 0).
 
 ## 2. Anti-dup
 
-git grep firstChildrenByMonth / first-children NIHIL di origin/develop src dan server (first-hand 21 Okt). git log --all -- '*first-children*' NIHIL commit pernah ada (pelajaran insiden v342 diterapkan). births-by-month v339 beda substansi (semua kelahiran, bukan anak pertama per keluarga); divorces-by-month v341 beda event; birth-heatmap beda dimensi. GOAL_HISTORY dan drafts nihil v345.
+git grep firstChildrenByMonth / first-children: NONE on origin/develop src and server (first-hand 21 Oct). git log --all -- '*first-children*': NO commit has ever existed (the v342 incident lesson applied). births-by-month v339 differs in substance (all births, NOT the first child per family); divorces-by-month v341 is a different event; birth-heatmap is a different dimension. GOAL_HISTORY and drafts: NO v345.
 
-## 3. Interface (modul src/lib/stats/first-children-by-month.ts)
+## 3. Interface (module src/lib/stats/first-children-by-month.ts)
 
 export interface FirstChildrenRecord { familyId: string; child: { id: string; birthDate: string } }
 export interface FirstChildrenByMonthResult { firstChildrenByMonth: number[]; total: number; peakMonth: number | null; peakCount: number; familiesCounted: number }
 export function computeFirstChildrenByMonth(records: unknown): FirstChildrenByMonthResult
 
-Input records: array entri, SATU entri per anak, dengan familyId keluarga asal; pemilih anak pertama dilakukan MODUL (bukan pemanggil): dalam tiap familyId, anak pertama = birthDate PALING AWAL (string ISO YYYY-MM-DD urut leksikografis valid untuk tanggal Gregorian tahun 4 digit); tie birthDate identik dalam satu keluarga: ambil entri pertama ditemui, sisanya diabaikan tanpa error.
+Input records: an array of entries, ONE entry per child, carrying the familyId of the family of origin; the first-child selection is done BY THE MODULE (not the caller): inside each familyId, the first child = the EARLIEST birthDate (an ISO YYYY-MM-DD string sorts lexicographically correctly for 4-digit-year Gregorian dates); on an identical birthDate tie inside one family: take the first entry encountered, the rest are ignored without an error.
 
-## 4. Semantik dan parser strict
+## 4. Semantics and strict parser
 
-- records harus array; tiap entri objek { familyId: string; child: objek { id: string; birthDate: string } }; pelanggaran throw Error pesan diawali 'first-children-by-month' dan menyebut index entri.
-- birthDate format wajib YYYY-MM-DD pola v339: bukan format, bulan 00 atau 13, hari tidak valid kalender, 29 Feb non-kabisat: throw ber-index.
-- firstChildrenByMonth: 12 angka indeks 0 = Januari sampai 11 = Desember, bulan tanpa anak pertama bernilai 0 (mirror translateMonthKeys ?? 0).
-- total: jumlah seluruh anak pertama terhitung = familiesCounted (satu per keluarga).
-- peakMonth: indeks bulan count tertinggi, tie pilih indeks terkecil, NULL saat total 0; peakCount count bulan itu, 0 saat total 0 (pola nullable v339).
-- familiesCounted: jumlah familyId unik yang menyumbang satu anak pertama.
-- Deterministik: hasil tidak bergantung urutan input records (pemilihan anak pertama per keluarga via pembanding tanggal, bukan urutan datang, KECUALI tie tanggal identik yang ambil entri pertama ditemui sehingga urutan hanya berpengaruh pada id anak mana yang terpilih, bukan pada distribusi bulan).
-- Tanpa I/O, tanpa Date.now, tanpa random.
+- records must be an array; each entry is an object { familyId: string; child: object { id: string; birthDate: string } }; a violation throws Error with a message starting 'first-children-by-month' naming the entry index.
+- birthDate format must be YYYY-MM-DD, v339 pattern: a wrong format, month 00 or 13, a calendar-invalid day, a non-leap 29 Feb: throw indexed.
+- firstChildrenByMonth: 12 numbers, index 0 = January to 11 = December, a month without a first child is 0 (mirroring translateMonthKeys ?? 0).
+- total: the number of all counted first children = familiesCounted (one per family).
+- peakMonth: the index of the month with the highest count, tie picks the smallest index, NULL when total is 0; peakCount is that month's count, 0 when total is 0 (v339 nullable pattern).
+- familiesCounted: the number of unique familyIds contributing one first child.
+- Deterministic: the result does not depend on the input order of records (the first child per family is chosen by a date comparator, NOT by arrival order, EXCEPT on an identical date tie which takes the first entry encountered, so order only affects which child id is selected, NOT the month distribution).
+- No I/O, no Date.now, no random.
 
-## 5. Test vitest (src/lib/stats/first-children-by-month.test.ts)
+## 5. Vitest (src/lib/stats/first-children-by-month.test.ts)
 
-Minimum 15 kasus, wajib mencakup: dasar satu keluarga satu anak pertama masuk bulan lahirnya; multi keluarga terakumulasi; anak kedua dan ketiga TIDAK terhitung (hanya yang paling awal); tie birthDate identik satu keluarga ambil entri pertama; bulan kosong bernilai 0 dan array 12 slot; total dan familiesCounted tepat; peakMonth tertinggi tie pilih indeks terkecil; input kosong: total 0, familiesCounted 0, peakMonth null, peakCount 0; urutan records diacak hasil distribusi identik; input bukan array throw; entri bukan objek throw; familyId bukan string throw; child bukan objek throw; id bukan string throw; birthDate bukan string throw; format salah throw; bulan 00 dan 13 throw; 29 Feb kabisat valid dan non-kabisat throw; prefiks pesan via regex /first-children-by-month/.
+Minimum 15 cases, MANDATORY to cover: the basic case of one family with one first child entering its birth month; multiple families accumulated; the second and third children are NOT counted (only the earliest); an identical birthDate tie in one family takes the first entry; an empty month is 0 and the array holds 12 slots; exact total and familiesCounted; the highest peakMonth with the smallest index on a tie; empty input: total 0, familiesCounted 0, peakMonth null, peakCount 0; shuffled records give an identical distribution; a non-array input throws; a non-object entry throws; a non-string familyId throws; a non-object child throws; a non-string id throws; a non-string birthDate throws; a wrong format throws; months 00 and 13 throw; a leap 29 Feb valid and a non-leap one throws; the message prefix via the regex /first-children-by-month/.
 
-## 6. Gate QA (identik v341 v343 v344)
+## 6. QA gate (identical to v341 v343 v344)
 
-npm ci rc 0; npx vitest run file test semua pass; npm run build rc 0; npx tsc --noEmit rc 0; eslint KEDUA file item rc 0 (JANGAN lint full repo); em dash 0; lockfile nihil berubah; scope TEPAT 2 berkas baru plus kontrak.
+npm ci rc 0; npx vitest run on the test file, all pass; npm run build rc 0; npx tsc --noEmit rc 0; eslint on BOTH item files rc 0 (do NOT lint the whole repo); em dash 0; lockfile NOT changed; scope EXACTLY 2 new files plus the contract.
 
-## 7. Batas
+## 7. Boundaries
 
-DILARANG merge ke develop/main/staging sendiri. Dilarang sentuh main atau staging. Pure core tanpa kode komersial. Branch kerja: improve/stg-v345-first-children-by-month.
+Merging into develop/main/staging yourself is FORBIDDEN. Forbidden to touch main or staging. Pure core without commercial code. Working branch: improve/stg-v345-first-children-by-month.

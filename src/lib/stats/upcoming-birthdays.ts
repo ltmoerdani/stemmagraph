@@ -1,30 +1,30 @@
 /**
- * Upcoming birthdays (v273 fase i, endpoint read-only): modul PURE untuk
- * daftar ulang tahun yang akan datang, pilar 2 VISION-stemmagraph.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan: murni
- * transformasi array input menjadi array terurut.
+ * Upcoming birthdays (v273 phase i, read-only endpoint): pure module for the
+ * list of upcoming birthdays, pillar 2 of VISION-stemmagraph. No server/
+ * imports, no prisma, no fetch, no network: a pure transformation of the
+ * input array into a sorted array.
  *
- * Kontrak: computeUpcomingBirthdays(members, now, days) menerima array
- * anggota { personId, displayName, birthDate }, now berupa Date atau
- * komponen { y, m, d } (injeksi waktu untuk determinisme test), dan
- * days sebagai lebar jendela. Output array
- * { personId, displayName, birthDate, nextBirthday, daysUntil, turningAge }
- * terurut naik daysUntil, tie-break displayName alfabetis.
+ * Contract: computeUpcomingBirthdays(members, now, days) accepts an array of
+ * members { personId, displayName, birthDate }, now as a Date or { y, m, d }
+ * components (time injection for test determinism), and days as the window
+ * width. Output array { personId, displayName, birthDate, nextBirthday,
+ * daysUntil, turningAge } sorted ascending by daysUntil, tie-break
+ * displayName alphabetically.
  *
- * Asumsi pemanggil: hanya anggota hidup (isAlive) yang dikirim; modul
- * tidak menerima isAlive. birthDate rusak DILEWATKAN (excluded) di
- * modul ini, parser strict YYYY-MM-DD pola src/lib/stats/living-stats.ts:
- * pola penuh 4-2-2 digit, validasi kalender Gregorian (kabisat benar),
- * tanpa fallback longgar.
+ * Caller assumption: only living (isAlive) members are sent; the module does
+ * not receive isAlive. A broken birthDate is SKIPPED (excluded) in this
+ * module, strict YYYY-MM-DD parser pattern from
+ * src/lib/stats/living-stats.ts: full 4-2-2 digit pattern, Gregorian calendar
+ * validation (leap years correct), no loose fallback.
  *
- * Semantik tanggal: ulang tahun tepat hari query = daysUntil 0 dan
- * tetap masuk hasil; nextBirthday dihitung murni kalender lewat Date.UTC
- * (tanpa getDate lokal, bebas offset zona waktu). Kelahiran 29 Feb pada
- * tahun query non-kabisat diperingati pada 1 Mar. Jendela inklusif
- * [0..days]; rentang bisnis 1 sampai 365 divalidasi di route.
+ * Date semantics: a birthday exactly on the query day = daysUntil 0 and it
+ * still enters the result; nextBirthday is computed on a pure calendar basis
+ * via Date.UTC (no local getDate, no timezone offset). A 29 Feb birth in a
+ * non-leap query year is observed on 1 Mar. The window is inclusive
+ * [0..days]; the business range 1 to 365 is validated in the route.
  *
- * Deterministik: nihil randomness, nihil jam tersembunyi di jalur data
- * (now eksplisit), urutan input tidak mengubah urutan output.
+ * Deterministic: no randomness, no hidden clock on the data path (now is
+ * explicit), input order does not change the output order.
  */
 
 export interface UpcomingBirthdayInput {
@@ -43,11 +43,11 @@ export interface UpcomingBirthdayEntry {
   personId: string
   displayName: string
   birthDate: string
-  /** Tanggal ulang tahun berikutnya, format YYYY-MM-DD (kalender murni). */
+  /** The next birthday date, YYYY-MM-DD format (pure calendar). */
   nextBirthday: string
-  /** Hari menuju ulang tahun berikutnya; 0 berarti tepat hari query. */
+  /** Days until the next birthday; 0 means exactly on the query day. */
   daysUntil: number
-  /** Umur yang dijangkau pada ulang tahun itu (tahun penuh). */
+  /** The age reached on that birthday (full years). */
   turningAge: number
 }
 
@@ -69,7 +69,7 @@ function daysInMonth(y: number, m: number): number {
   return lengths[m - 1]
 }
 
-/** Parser lokal strict: YYYY-MM-DD, tahun 4 digit, kalender Gregorian. */
+/** Strict local parser: YYYY-MM-DD, 4-digit year, Gregorian calendar. */
 export function parseBirthdayYmd(input: string | null | undefined): Ymd | null {
   if (input === null || input === undefined) return null
   const match = YMD_RE.exec(String(input).trim())
@@ -90,12 +90,12 @@ function formatYmd(v: Ymd): string {
   return `${String(v.y).padStart(4, '0')}-${pad2(v.m)}-${pad2(v.d)}`
 }
 
-/** Komponen kalender dari Date dalam UTC agar bebas offset zona waktu. */
+/** Calendar components from a Date in UTC so there is no timezone offset. */
 function utcYmd(date: Date): Ymd {
   return { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() }
 }
 
-/** Selisih hari penuh antara dua tanggal kalender via Date.UTC murni. */
+/** Full day difference between two calendar dates via pure Date.UTC. */
 function daysBetween(a: Ymd, b: Ymd): number {
   const msA = Date.UTC(a.y, a.m - 1, a.d)
   const msB = Date.UTC(b.y, b.m - 1, b.d)
@@ -114,9 +114,9 @@ export function computeUpcomingBirthdays(
     const birth = parseBirthdayYmd(member.birthDate)
     if (birth === null) continue
 
-    // Ulang tahun berikutnya: anniversary di tahun query; bila sudah lewat
-    // (atau 29 Feb tanpa 29 Feb di tahun query non-kabisat), geser ke tahun
-    // berikutnya dengan penyesuaian 1 Mar untuk kelahiran 29 Feb.
+    // The next birthday: the anniversary in the query year; when it has
+    // already passed (or 29 Feb with no 29 Feb in a non-leap query year),
+    // shift to the following year with a 1 Mar adjustment for a 29 Feb birth.
     let candidate = { y: ref.y, m: birth.m, d: birth.d }
     if (candidate.m === 2 && candidate.d === 29 && !isLeapYear(candidate.y)) {
       candidate = { y: candidate.y, m: 3, d: 1 }

@@ -1,12 +1,13 @@
 /**
- * Test wiring scheduler purge erasure (STG v123-ii).
- * Kontrak yang diuji: start otomatis interval default, timer.unref,
- * proteksi reentrant, error tick tertelan, stop membersihkan timer,
- * deps default dari prisma (listMemberIds, listEvents, executePurge
- * mendelegasikan executeErasurePurge dengan filter field PII), dan
- * runOnce meneruskan ringkasan scanErasurePurges.
- * Modul scheduler dan execute di-mock agar kontrak delegasi wiring
- * diuji terisolasi dari implementasi inti (sudah punya test sendiri).
+ * Erasure purge scheduler wiring tests (STG v123-ii).
+ * Contract under test: the default interval starts automatically, timer.unref,
+ * reentrancy protection, swallowed tick errors, stop() clears the timer, the
+ * default deps built from prisma (listMemberIds, listEvents, executePurge
+ * delegating to executeErasurePurge with PII field filtering), and runOnce
+ * forwarding the scanErasurePurges summary.
+ * The scheduler and execute modules are mocked so the wiring delegation
+ * contract is tested in isolation from the core implementation (which has
+ * its own tests).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -145,7 +146,7 @@ afterEach(() => {
 });
 
 describe('createErasurePurgeScheduler', () => {
-  it('kasus 1: memulai interval default saat diciptakan, isRunning true, scan jalan pada 3600000 ms', async () => {
+  it('case 1: starts the default interval on creation, isRunning true, scan runs at 3600000 ms', async () => {
     vi.useFakeTimers();
     mockScan.mockResolvedValue(RINGKASAN_KOSONG);
     const { prisma } = makePrisma();
@@ -162,7 +163,7 @@ describe('createErasurePurgeScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 2: timer.unref dipanggil sekali saat scheduler mulai', () => {
+  it('case 2: timer.unref is called once when the scheduler starts', () => {
     vi.useFakeTimers();
     const { prisma } = makePrisma();
     const unref = vi.fn();
@@ -183,7 +184,7 @@ describe('createErasurePurgeScheduler', () => {
     }
   });
 
-  it('kasus 3: proteksi reentrant, runOnce bersamaan hanya memindai satu kali', async () => {
+  it('case 3: reentrancy protection, concurrent runOnce calls scan only once', async () => {
     const { prisma } = makePrisma();
     let releaseScan: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
@@ -208,7 +209,7 @@ describe('createErasurePurgeScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 4: error tick ditelan, scheduler tetap hidup dan tick berikutnya tetap dicoba', async () => {
+  it('case 4: a tick error is swallowed, the scheduler stays alive and the next tick is still attempted', async () => {
     vi.useFakeTimers();
     mockScan.mockRejectedValue(new Error('db down'));
     const { prisma } = makePrisma();
@@ -230,7 +231,7 @@ describe('createErasurePurgeScheduler', () => {
     scheduler.stop();
   });
 
-  it('kasus 5: stop() membersihkan timer dan isRunning menjadi false', async () => {
+  it('case 5: stop() clears the timer and isRunning becomes false', async () => {
     vi.useFakeTimers();
     mockScan.mockResolvedValue(RINGKASAN_KOSONG);
     const { prisma } = makePrisma();
@@ -244,7 +245,7 @@ describe('createErasurePurgeScheduler', () => {
     expect(mockScan).not.toHaveBeenCalled();
   });
 
-  it('kasus 6: listMemberIds memetakan prisma.familyMember.findMany ke array id', async () => {
+  it('case 6: listMemberIds maps prisma.familyMember.findMany to an id array', async () => {
     const { prisma, env } = makePrisma({
       members: [makeMember('m-b'), makeMember('m-a')],
     });
@@ -256,7 +257,7 @@ describe('createErasurePurgeScheduler', () => {
     expect(env.familyMemberFindManyCalls).toHaveLength(1);
   });
 
-  it('kasus 7: listEvents query per-type tanpa contains, filter per member in-memory (legacy plaintext)', async () => {
+  it('case 7: listEvents queries per-type without contains and filters per member in memory (legacy plaintext)', async () => {
     const { prisma, env } = makePrisma({
       events: [
         requestedRow('m-1'),
@@ -281,7 +282,7 @@ describe('createErasurePurgeScheduler', () => {
     ]);
   });
 
-  it('kasus 8: executePurge mendelegasikan executeErasurePurge dan updateMember hanya mengirim field PII terdaftar', async () => {
+  it('case 8: executePurge delegates to executeErasurePurge and updateMember sends only whitelisted PII fields', async () => {
     const { prisma, env } = makePrisma({
       members: [makeMember('m-1')],
     });
@@ -295,13 +296,13 @@ describe('createErasurePurgeScheduler', () => {
 
     await executeDeps.updateMember('m-1', {
       id: 'm-1',
-      fullName: 'harus tidak ikut',
+      fullName: 'must not be included',
       email: null,
       phone: null,
       photoUrl: null,
       currentLocation: null,
       notes: null,
-      extraField: 'harus tidak ikut',
+      extraField: 'must not be included',
     } as never);
 
     expect(env.memberUpdateCalls).toHaveLength(1);
@@ -328,7 +329,7 @@ describe('createErasurePurgeScheduler', () => {
     expect(rows).toHaveLength(0);
   });
 
-  it('kasus 8b: appendEvent menulis plaintext legacy saat treeId null dan saat kunci tersedia menulis envelope v1:', async () => {
+  it('case 8b: appendEvent writes legacy plaintext when treeId is null and a v1: envelope when keys are available', async () => {
     const keyDir = mkdtempSync(join(tmpdir(), 'stmg-purge-wiring-'));
     const originalMaster = process.env.STMG_MASTER_KEY;
     process.env.STMG_KEY_DIR = keyDir;
@@ -341,14 +342,14 @@ describe('createErasurePurgeScheduler', () => {
       await deps.executePurge('m-1');
       const executeDeps = mockExec.mock.calls[0][1];
 
-      // Tanpa treeId terdaftar: plaintext apa adanya.
+      // With no registered treeId: plaintext as-is.
       await executeDeps.appendEvent({
         type: 'erasure.purged',
         payloadJson: JSON.stringify({ memberId: 'm-1', at: '2026-10-29T00:00:00.000Z' }),
       });
       expect(env.eventCreateCalls[0]?.payloadJson.startsWith('v1:')).toBe(false);
 
-      // Dengan treeId terdaftar dan master key tersedia: envelope terenkripsi.
+      // With a registered treeId and the master key available: encrypted envelope.
       process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
       const withKeys = makePrisma({
         members: [makeMember('m-1')],
@@ -373,14 +374,14 @@ describe('createErasurePurgeScheduler', () => {
     }
   });
 
-  it('kasus 8c: setelah rotateDek, listEvents dan executePurge.listEvents tetap membaca baris keyId generasi lama lewat resolver', async () => {
+  it('case 8c: after rotateDek, listEvents and executePurge.listEvents still read old-generation keyId rows through the resolver', async () => {
     const keyDir = mkdtempSync(join(tmpdir(), 'stmg-purge-rot-'));
     const originalMaster = process.env.STMG_MASTER_KEY;
     process.env.STMG_KEY_DIR = keyDir;
     try {
       process.env.STMG_MASTER_KEY = randomBytes(32).toString('hex');
 
-      // Baris ledger ditulis saat kunci aktif masih generasi pertama (k1).
+      // The ledger row is written while the active key is still the first generation (k1).
       const rowK1 = {
         type: 'erasure.requested',
         payloadJson: encryptEventForWrite('tree-purge-rot', {
@@ -390,7 +391,7 @@ describe('createErasurePurgeScheduler', () => {
       };
       expect(rowK1.payloadJson.startsWith('v1:k1:')).toBe(true);
 
-      // Rotasi kunci: k2 jadi aktif, baris lama masih envelope k1.
+      // Rotate keys: k2 becomes active, the old row is still a k1 envelope.
       rotateDek('tree-purge-rot');
 
       const { prisma } = makePrisma({
@@ -400,13 +401,13 @@ describe('createErasurePurgeScheduler', () => {
       });
       const deps = buildDefaultErasurePurgeSchedulerDeps(prisma);
 
-      // Jalur listEvents scheduler: baris k1 terbaca meski dek aktif k2.
+      // The scheduler's listEvents path: k1 rows still read even though the active dek is k2.
       const rows = await deps.listEvents('m-1');
       expect(rows.map((r) => r.type)).toEqual(['erasure.requested']);
       const parsed = JSON.parse(rows[0]?.payloadJson ?? '{}') as { memberId?: string };
       expect(parsed.memberId).toBe('m-1');
 
-      // Jalur executePurge.listEvents yang dipakai executeErasurePurge.
+      // The executePurge.listEvents path used by executeErasurePurge.
       await deps.executePurge('m-1');
       const executeDeps = mockExec.mock.calls[0][1];
       const rowsPurge = await executeDeps.listEvents('m-1');
@@ -424,7 +425,7 @@ describe('createErasurePurgeScheduler', () => {
     }
   });
 
-  it('kasus 9: runOnce mengembalikan ringkasan dari scanErasurePurges', async () => {
+  it('case 9: runOnce returns the summary from scanErasurePurges', async () => {
     const ringkasan = { candidates: ['m-1'], purged: [], skipped: ['m-2'] };
     mockScan.mockResolvedValue(ringkasan);
     const { prisma } = makePrisma();

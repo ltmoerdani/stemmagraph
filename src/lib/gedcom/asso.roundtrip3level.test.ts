@@ -1,24 +1,25 @@
-// Test AC5 v468: round-trip ASSO pada tiga level superstructure berbeda
-// (level event di bawah BIRT, level record INDI, level record FAM) plus
-// kasus ASSO tanpa ROLE. Niat dan daftar superstructures mengikuti
-// evidence wake-361 (addendum wake-361, halaman ASSO
-// https://gedcom.io/terms/v7/ASSO.html): ASSO sah menempel di event,
-// record-INDI, dan record-FAM.
+// AC5 v468 test: ASSO round-trip across three different superstructure
+// levels (event level under BIRT, INDI record level, FAM record level) plus
+// the case of ASSO without ROLE. The intent and the list of superstructures
+// follow evidence wake-361 (wake-361 addendum, ASSO page
+// https://gedcom.io/terms/v7/ASSO.html): a valid ASSO attaches to an event,
+// to a record-INDI, and to a record-FAM.
 //
-// Keputusan desain (terverifikasi dari kode v465/v466 sebelum asersi
-// ditulis, bukan asumsi): jalur importIndividuals + exportGedcom70 saat
-// ini hanya mendukung ASSO level record INDI dua arah. Importer hanya
-// membaca ASSO di anak langsung record INDI (associationsOf), exporter
-// hanya menulis ASSO di bawah INDI (addAssociations). Maka kasus level
-// event dan level FAM di bawah ini mendokumentasikan perilaku aktual:
-// ASSO pada posisi itu tidak ikut round-trip (diam tanpa throw), dan
-// asersinya menjaga batas model itu tetap terlihat. Kasus level record
-// INDI menguji kesetiaan penuh pointer target + ROLE + PHRASE.
+// Design decision (verified against the v465/v466 code before writing the
+// assertions, not assumed): the importIndividuals + exportGedcom70 path
+// currently supports only two-way ASSO at the INDI record level. The
+// importer only reads ASSO on direct children of the INDI record
+// (associationsOf), and the exporter only writes ASSO under INDI
+// (addAssociations). So the event-level and FAM-level cases below document
+// the actual behaviour: ASSO in those positions does not round-trip (quiet,
+// no throw), and the assertions keep that model boundary visible. The INDI
+// record-level case tests full fidelity of target pointer + ROLE + PHRASE.
 //
-// Kasus ASSO tanpa ROLE: importer skip dengan log jujur (bukan throw,
-// sesuai niat fragmen .ac5-a.txt), exporter skip senyap; hasil
-// re-import hanya memuat asosiasi ber-ROLE. Logger importIndividuals
-// berupa callback opsional, sehingga jalur ini senyap terhadap console.
+// ASSO without ROLE case: the importer skips with an honest log (not a
+// throw, matching the intent of fragment .ac5-a.txt), the exporter skips
+// silently; the re-import result only carries associations that have ROLE.
+// The importIndividuals logger is an optional callback, so this path stays
+// silent with respect to the console.
 
 import { describe, expect, it } from 'vitest'
 import { importIndividuals } from './importIndividuals'
@@ -49,8 +50,8 @@ function makeMember(
   }
 }
 
-describe('v468 AC5 round-trip ASSO tiga level superstructure', () => {
-  it('kasus a: ASSO di bawah event BIRT (1 BIRT + 2 ASSO) tidak ikut round-trip, jalur dua arah hanya level record', () => {
+describe('v468 AC5 ASSO round-trip across three superstructure levels', () => {
+  it('case a: ASSO under a BIRT event (1 BIRT + 2 ASSO) does not round-trip, the two-way path is record level only', () => {
     const doc = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME Budi /Santoso/',
@@ -68,8 +69,8 @@ describe('v468 AC5 round-trip ASSO tiga level superstructure', () => {
     expect(doc).toContain('2 ASSO @I2@')
     const first = importIndividuals(doc)
     expect(first).toHaveLength(3)
-    // Perilaku aktual v466: associationsOf hanya memindai anak langsung
-    // record INDI, jadi ASSO di bawah BIRT tidak masuk model.
+    // Actual v466 behaviour: associationsOf only scans direct children of
+    // the INDI record, so ASSO under BIRT never reaches the model.
     expect(first[0].associations).toBeUndefined()
     const res = exportGedcom70({
       members: [
@@ -80,14 +81,14 @@ describe('v468 AC5 round-trip ASSO tiga level superstructure', () => {
       relationships: [],
       exportedAt: EXPORTED_AT,
     })
-    // Exporter v466 tidak menerima ASSO event-level, jadi output nihil ASSO.
+    // Exporter v466 does not accept event-level ASSO, so the output has no ASSO.
     expect(res.gedcom).not.toContain('ASSO')
     const second = importIndividuals(res.gedcom)
     expect(second).toHaveLength(3)
     expect(second[0].associations).toBeUndefined()
   })
 
-  it('kasus b: ASSO level record INDI utuh keluar masuk, pointer target dan ROLE setara payload awal', () => {
+  it('case b: INDI record-level ASSO survives the trip intact, target pointer and ROLE equal the original payload', () => {
     const doc = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME Budi /Santoso/',
@@ -135,12 +136,12 @@ describe('v468 AC5 round-trip ASSO tiga level superstructure', () => {
 
     const second = importIndividuals(res.gedcom)
     expect(second).toHaveLength(3)
-    // Setara payload awal: pointer xref target + ROLE (+ PHRASE) utuh.
+    // Equal to the original payload: target xref pointer + ROLE (+ PHRASE) intact.
     expect(second[0].associations).toEqual(awal)
     expect(second[1].associations).toBeUndefined()
   })
 
-  it('kasus c: ASSO langsung di record FAM tidak ikut round-trip, FAM direkonstruksi tanpa ASSO', () => {
+  it('case c: ASSO directly on a FAM record does not round-trip, the FAM is rebuilt without ASSO', () => {
     const doc = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME Budi /Santoso/',
@@ -157,7 +158,7 @@ describe('v468 AC5 round-trip ASSO tiga level superstructure', () => {
     ])
     const first = importIndividuals(doc)
     expect(first).toHaveLength(3)
-    // Importer mengabaikan record FAM sepenuhnya, ASSO FAM tidak masuk model.
+    // The importer ignores FAM records entirely, so FAM ASSO never reaches the model.
     for (const indi of first) {
       expect(indi.associations).toBeUndefined()
     }
@@ -172,7 +173,7 @@ describe('v468 AC5 round-trip ASSO tiga level superstructure', () => {
       ],
       exportedAt: EXPORTED_AT,
     })
-    // FAM tetap direkonstruksi dari relationships, namun tanpa ASSO.
+    // The FAM is still rebuilt from relationships, yet without ASSO.
     expect(res.stats.families).toBe(1)
     expect(res.gedcom).toContain('1 HUSB @I1@')
     expect(res.gedcom).toContain('1 WIFE @I2@')
@@ -184,7 +185,7 @@ describe('v468 AC5 round-trip ASSO tiga level superstructure', () => {
     }
   })
 
-  it('kasus d: ASSO tanpa ROLE di-skip dengan log saat import, tidak ditulis ulang saat export, re-import bersih', () => {
+  it('case d: ASSO without ROLE is skipped with a log on import, not rewritten on export, and re-imports clean', () => {
     const doc = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME Budi /Santoso/',
@@ -198,9 +199,9 @@ describe('v468 AC5 round-trip ASSO tiga level superstructure', () => {
     ])
     const logs: string[] = []
     const first = importIndividuals(doc, (m) => logs.push(m))
-    // Tidak throw: ketiga INDI tetap terbaca utuh.
+    // No throw: all three INDI records are still read in full.
     expect(first).toHaveLength(3)
-    // Hanya asosiasi ber-ROLE yang tertangkap.
+    // Only associations that carry ROLE are captured.
     expect(first[0].associations).toHaveLength(1)
     expect(first[0].associations![0]).toMatchObject({ xref: 'I2', role: 'WITN' })
     expect(logs.join(' ')).toContain('ASSO without ROLE skipped')

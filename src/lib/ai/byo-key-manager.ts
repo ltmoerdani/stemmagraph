@@ -1,26 +1,26 @@
 /**
- * Manager API key BYO (STG v420 Pilar 5, micro-2, AC3 + AC4).
+ * BYO API key manager (STG v420 Pillar 5, micro-2, AC3 + AC4).
  *
- * Lapisan validasi dan rotasi di atas byo-key-store: format key
- * divalidasi sebelum menyimpan, key invalid ditolak dengan pesan
- * generik tanpa membocorkan isi key, dan rotasi dilakukan saat
- * runtime (menimpa slot) tanpa reload halaman.
+ * Validation and rotation layer on top of byo-key-store: the key format
+ * is validated before saving, invalid keys are rejected with a generic
+ * message that does not leak the key contents, and rotation happens at
+ * runtime (overwriting the slot) without a page reload.
  *
- * Kontrak BYO: key milik pengguna, self-host, tidak ada telemetri,
- * tidak ada pengiriman key ke luar aplikasi.
+ * BYO contract: the key belongs to the user, self-host, no telemetry,
+ * no key ever sent outside the application.
  */
 
 import {
-  ByoKeyError,
   apiKeyError,
 } from './byo-key-mask'
 import {
+  ByoKeyError,
   loadApiKey,
   removeApiKey,
   saveApiKey,
 } from './byo-key-store'
 
-/** Key valid: string minimal 8 karakter tanpa karakter spasi apa pun. */
+/** Valid key: a string of at least 8 characters without any whitespace character. */
 const MIN_KEY_LENGTH = 8
 
 function isValidKeyFormat(rawKey: unknown): rawKey is string {
@@ -34,14 +34,14 @@ function isValidKeyFormat(rawKey: unknown): rawKey is string {
 }
 
 /**
- * Validasi lalu simpan API key ke slot.
+ * Validate then save the API key into the slot.
  *
- * AC3: key invalid (bukan string, terlalu pendek, mengandung
- * whitespace) ditolak dengan ByoKeyError berpesan generik dari
- * apiKeyError, TANPA menyertakan isi key, suffix, atau panjang
- * pastinya.
+ * AC3: an invalid key (not a string, too short, contains whitespace)
+ * is rejected with a ByoKeyError carrying the generic message from
+ * apiKeyError, WITHOUT including the key contents, suffix, or exact
+ * length.
  *
- * @throws ByoKeyError bila format tidak valid.
+ * @throws ByoKeyError when the format is not valid.
  */
 export async function setApiKey(slot: string, rawKey: string): Promise<void> {
   if (!isValidKeyFormat(rawKey)) {
@@ -51,27 +51,27 @@ export async function setApiKey(slot: string, rawKey: string): Promise<void> {
 }
 
 /**
- * Baca API key dari slot (dekripsi runtime), null bila kosong.
+ * Read the API key from a slot (runtime decryption), null when empty.
  */
 export async function getApiKey(slot: string): Promise<string | null> {
   return loadApiKey(slot)
 }
 
 /**
- * Rotasi key: tulis key baru ke slot yang sama, menimpa lama.
+ * Rotate the key: write the new key to the same slot, overwriting the old one.
  *
- * AC4: berjalan penuh di runtime tanpa reload atau restart proses;
- * state terenkripsi lama ditimpa atomik lewat put() IDB, jadi bacaan
- * setelah rotasi selalu menghasilkan key baru.
+ * AC4: runs entirely at runtime without a reload or process restart;
+ * the old encrypted state is overwritten atomically through IDB put(),
+ * so a read after rotation always yields the new key.
  *
- * @throws ByoKeyError bila format key baru tidak valid.
+ * @throws ByoKeyError when the new key format is not valid.
  */
 export async function rotateApiKey(slot: string, newKey: string): Promise<void> {
   await setApiKey(slot, newKey)
 }
 
 /**
- * Cabut key: hapus slot dari storage.
+ * Revoke the key: remove the slot from storage.
  */
 export async function revokeApiKey(slot: string): Promise<void> {
   await removeApiKey(slot)

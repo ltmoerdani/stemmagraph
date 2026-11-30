@@ -2,6 +2,10 @@
   "app": {
     "brand": "FamilyTree"
   },
+  "common": {
+    "close": "Close",
+    "done": "Done"
+  },
   "offline": {
     "banner": "Loaded from this device because the connection is offline",
     "reconnect": {
@@ -200,6 +204,41 @@
       }
     },
     "gedcom": {
+      "title": "Import GEDCOM genealogy (.ged / .gdz)",
+      "dropTitle": "Drag and drop the GEDCOM file here",
+      "dropSubtitle": "Supports .ged files and compressed .gdz archives (max 15 MB)",
+      "fileInput": "Choose GEDCOM file",
+      "browse": "Choose from Computer",
+      "chooseAnother": "Choose Another File",
+      "applyButton": "Apply Import to Tree",
+      "cancel": "Cancel",
+      "successTitle": "Genealogy Import Succeeded!",
+      "successSubtitle": "The genealogy data has been written to the database of the active tree.",
+      "createdMembers": "Individuals created:",
+      "createdRelations": "Relationships created:",
+      "problemsTitle": "Line Structure Warnings",
+      "problemLine": "Line {{line}}",
+      "stats": {
+        "individuals": "Individuals",
+        "families": "Families",
+        "notes": "Notes",
+        "problems": "Problem lines"
+      },
+      "progress": {
+        "parsing": "Preparing the import plan...",
+        "writing": "Writing data into the tree database...",
+        "done": "Import finished successfully!"
+      },
+      "errors": {
+        "invalidExtension": "The file extension must be .ged or .gdz",
+        "tooLarge": "The file exceeds the 15 MB limit",
+        "archiveUnreadable": "Failed to read the GEDCOM/GEDZIP archive",
+        "parseFailed": "Failed to parse the GEDCOM file contents",
+        "readFailed": "Failed to read the file",
+        "empty": "No valid individuals were found in the GEDCOM file",
+        "applyFailed": "An error occurred while applying the import",
+        "problemLineStructure": "Incomplete line structure (level without a tag)"
+      },
       "server": {
         "apply": "Apply import to server",
         "applySummary": "{{members}} members and {{relations}} relations created, {{skipped}} relations skipped, {{failed}} members failed.",
@@ -291,7 +330,13 @@
     "created": "Created {{date}}",
     "emptyTitle": "No Family Tree Yet",
     "emptyDesc": "Start by creating your first family tree",
-    "createFirst": "Create First Family Tree"
+    "createFirst": "Create First Family Tree",
+    "seedTemplateUnavailable": "Template data unavailable: this storage does not support seeding sample data.",
+    "seedPartialFailure_one": "Some sample data could not be created ({{count}} problem); the rest of the tree is still usable",
+    "seedPartialFailure_other": "Some sample data could not be created ({{count}} problems); the rest of the tree is still usable",
+    "seedFailed": "Failed to create the tree from the template. Try again.",
+    "seedPickBusy": "Preparing the sample genealogy...",
+    "dedupMergeReason": "Duplicate merge from review: pair {{pairId}} accepted by the reviewer (ACCEPT)"
   },
   "createModal": {
     "title": "Create New Family Tree",
@@ -607,7 +652,30 @@
     "proposeFailed": "Failed to send the proposal."
   },
   "dedupReview": {
-    "open": "Check duplicates"
+    "open": "Check duplicates",
+    "score": "score",
+    "decision": {
+      "accept": "Accept",
+      "reject": "Not the same person",
+      "skip": "Unsure"
+    },
+    "reason": {
+      "sameFirstName": "same first name",
+      "sameLastName": "same last name",
+      "sameBirthYear": "same birth year"
+    },
+    "section": {
+      "strong": "Strong similarity",
+      "review": "Needs review"
+    },
+    "empty": {
+      "strong": "no strong similarity candidates",
+      "review": "no candidates need review"
+    },
+    "summary": {
+      "strong": "strong",
+      "review": "review"
+    }
   },
   "dedup": {
     "entry": {
@@ -738,7 +806,19 @@
   "memberEdit": {
     "privacyStatus": "Privacy Status",
     "privacyShared": "Shared, include in public tree exports",
-    "privacyPrivate": "Private, redact in public tree exports"
+    "privacyPrivate": "Private, redact in public tree exports",
+    "dedup": {
+      "title": "Possible duplicate record detected",
+      "closeAria": "Dismiss duplicate warning",
+      "score": "score",
+      "ack": "I have checked, this record is genuinely different",
+      "nonBlocking": "Saving can still proceed, with or without the checkbox above.",
+      "reason": {
+        "SAME_FIRST_NAME": "Same first name",
+        "SAME_LAST_NAME": "Same last name",
+        "SAME_BIRTH_YEAR": "Same birth year"
+      }
+    }
   },
   "consent": {
     "title": "Consent",
@@ -859,6 +939,9 @@
     "deleteConfirm": "Delete",
     "deleting": "Deleting",
     "deleteSukses": "Comment deleted."
+  },
+  "kinship": {
+    "noOther": "no other relationships"
   },
   "relationshipPrivacy": {
     "title": "Relationship privacy",

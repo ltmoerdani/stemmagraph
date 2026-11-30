@@ -1,7 +1,7 @@
 /**
- * Modul AC3-AC6 Consent Audit Trail & Export untuk Stemmagraph (v431).
- * Mengimplementasikan reconstruct pure log-only, ekspor JSON/CSV Art 15(3),
- * ADR 0016 retensi 24 bulan, dan tes unit komprehensif.
+ * AC3-AC6 Consent Audit Trail & Export module for Stemmagraph (v431).
+ * Implements pure log-only reconstruction, Art 15(3) JSON/CSV export,
+ * ADR 0016 24-month retention, and comprehensive unit tests.
  */
 
 import { type ConsentRowInput } from './dispatch';
@@ -19,11 +19,11 @@ export interface AuditEventRowInput {
 }
 
 /**
- * AC3: Reconstruct pure log-only state dari event audit.
- * Mengembalikan histori ledger ter-rekonstruksi secara deterministik.
- * Baris hasil memuat provenance audit lengkap (irisan AuditEventRowInput
- * dan ConsentRowInput) supaya jalur ekspor CSV bisa langsung memakai
- * exportAuditCsv(reconstructAuditLedger(rows)) tanpa pemetaan ulang.
+ * AC3: Pure log-only state reconstruction from audit events.
+ * Returns the replayed ledger history deterministically.
+ * Result rows carry the full audit provenance (intersection of AuditEventRowInput
+ * and ConsentRowInput) so the CSV export path can call
+ * exportAuditCsv(reconstructAuditLedger(rows)) directly without re-mapping.
  */
 export type LedgerRow = AuditEventRowInput & ConsentRowInput;
 
@@ -32,7 +32,7 @@ export function reconstructAuditLedger(rows: readonly AuditEventRowInput[]): Led
 }
 
 /**
- * AC4: Format ekspor Art 15(3) (JSON dan CSV dengan escape formula anti-injection OWASP).
+ * AC4: Art 15(3) export format (JSON and CSV with OWASP formula-injection escaping).
  */
 export function escapeCsvField(val: string): string {
   const needsQuotes = val.includes(',') || val.includes('"') || val.includes('\n') || val.startsWith('=') || val.startsWith('+') || val.startsWith('-') || val.startsWith('@');
@@ -41,9 +41,9 @@ export function escapeCsvField(val: string): string {
 }
 
 /**
- * AC4 OWASP log injection: field teks bebas CRLF sebelum masuk CSV agar
- * satu event selalu satu baris fisik di file ekspor; batas 128 karakter
- * menjaga tiap field tetap terbaca oleh aplikasi pembaca log.
+ * AC4 OWASP log injection: strip CRLF from free-text fields before they enter the CSV so
+ * one event is always one physical line in the export file; the 128-character limit
+ * keeps each field readable by log-reading applications.
  */
 function sanitizeField(v: string): string {
   const stripped = v.replace(/[\r\n]/g, '');

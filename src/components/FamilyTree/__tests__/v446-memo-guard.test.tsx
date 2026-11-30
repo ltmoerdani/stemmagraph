@@ -1,20 +1,20 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v446 fase 1 AC5: guard test memoisasi canvas (salvase PM).
+ * GOAL v446 phase 1 AC5: memoization guard test for the canvas (PM salvage).
  * Blueprint: notes/riset-wake307-evidence-v446-guard-test-2026-11-13.md
  * (react.dev memo Object.is, useCallback stability, xyflow testing).
  *
- * Tiga kelompok guard:
- * 1. Struktural: 10 komponen dibungkus React.memo (8 fase 1 v446 +
- *    ReactFlowFamilyTree + TreeCanvas fase 2 v450). Gagal bila memo dihapus.
- * 2. Perilaku: komponen memo skip re-render saat props identik (Object.is).
- * 3. Callback stability: handler useCallback referensi stabil antar render.
+ * Three guard groups:
+ * 1. Structural: 10 components are wrapped in React.memo (8 phase 1 v446 +
+ *    ReactFlowFamilyTree + TreeCanvas phase 2 v450). Fails if memo is removed.
+ * 2. Behavior: a memo component skips re-render when props are identical (Object.is).
+ * 3. Callback stability: useCallback handlers keep a stable reference across renders.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import React, { memo, useCallback } from 'react';
+import { memo, useCallback, type JSX } from 'react';
 import { render, cleanup } from '@testing-library/react';
 
 const DIR = join(__dirname, '..');
@@ -32,21 +32,21 @@ const MEMOIZED_FILES = [
   'TreeCanvas.tsx',
 ];
 
-// Catatan fase 2 v450: ReactFlowFamilyTree.tsx dan TreeCanvas.tsx sudah masuk
-// daftar guard (total 10 file). Wrap memo keduanya selesai di fase 2, test
-// struktural akan gagal bila memo dihapus kembali.
+// Phase 2 v450 note: ReactFlowFamilyTree.tsx and TreeCanvas.tsx are already in the
+// guard list (10 files total). Wrapping both in memo finished in phase 2, the structural
+// test will fail if the memo is removed again.
 
 afterEach(cleanup);
 
-// 1. Guard struktural: memo wajib ada di tiap file fase 1
+// 1. Structural guard: memo must exist in every phase 1 file
 for (const file of MEMOIZED_FILES) {
-  it(`struktural: ${file} dibungkus memo()`, () => {
+  it(`structural: ${file} is wrapped in memo()`, () => {
     const code = readFileSync(join(DIR, file), 'utf8');
     expect(code).toMatch(/memo\s*\(/);
   });
 }
 
-// 2. Guard perilaku: kontrak Object.is dari react.dev memo
+// 2. Behavior guard: the Object.is contract from react.dev memo
 const renderSpy = vi.fn();
 
 const GuardNode = memo(function GuardNode({ label }: { label: string }) {
@@ -54,17 +54,17 @@ const GuardNode = memo(function GuardNode({ label }: { label: string }) {
   return <div>{label}</div>;
 });
 
-// 3. Guard callback stability via komponen probe (handler dicatat tiap render)
-function CallbackProbe({ onRender }: { onRender: (h: () => void) => void }): JSX.Element {
+// 3. Callback stability guard via a probe component (handler recorded on every render)
+function CallbackProbe({ onRender }: { onRender: (h: () => void) => void }): JSX.Element | null {
   const handler = useCallback(() => {
-    /* stabil, dep kosong */
+    /* stable, empty deps */
   }, []);
   onRender(handler);
   return null;
 }
 
 describe('v446 memo guard', () => {
-  it('perilaku: memo skip re-render props identik, render ulang saat prop berubah', () => {
+  it('behavior: memo skips re-render for identical props, re-renders when a prop changes', () => {
     renderSpy.mockClear();
     const { rerender } = render(<GuardNode label="a" />);
     rerender(<GuardNode label="a" />);
@@ -73,7 +73,7 @@ describe('v446 memo guard', () => {
     expect(renderSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('callback: useCallback referensi stabil antar render (dep konstan)', () => {
+  it('callback: useCallback reference stays stable across renders (constant dep)', () => {
     const refs: Array<() => void> = [];
     const { rerender } = render(<CallbackProbe onRender={(h) => refs.push(h)} />);
     rerender(<CallbackProbe onRender={(h) => refs.push(h)} />);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { KINSHIP_ALIASES, aliasKinds, resolveAlias } from './kinship-aliases'
 
-describe('kinship-aliases grandparent regional fase ii (v231-i)', () => {
+describe('kinship-aliases grandparent regional phase ii (v231-i)', () => {
   it('embah resolve grandparent jw Jawa', () => {
     const r = resolveAlias('embah')
     expect(r).not.toBeNull()
@@ -18,7 +18,7 @@ describe('kinship-aliases grandparent regional fase ii (v231-i)', () => {
     expect(r?.region).toBe('Tionghoa')
   })
 
-  it('inyik resolve grandparent mk hormat', () => {
+  it('inyik resolve grandparent mk honorific', () => {
     const r = resolveAlias('inyik')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
@@ -26,34 +26,34 @@ describe('kinship-aliases grandparent regional fase ii (v231-i)', () => {
     expect(r?.register).toBe('hormat')
   })
 
-  it('embah muncul di map global', () => {
+  it('embah appears in global map', () => {
     expect(KINSHIP_ALIASES['embah']).toBeDefined()
   })
 
-  it('engkong muncul di map global', () => {
+  it('engkong appears in global map', () => {
     expect(KINSHIP_ALIASES['engkong']).toBeDefined()
   })
 
-  it('inyik muncul di map global', () => {
+  it('inyik appears in global map', () => {
     expect(KINSHIP_ALIASES['inyik']).toBeDefined()
   })
 
-  it('embah bukan polos tanpa jangkar (guard ada di kontrak, key tunggal)', () => {
+  it('embah not bare without anchor (guard exists in the contract, key single)', () => {
     const r = resolveAlias('embah embah')
     expect(r).toBeNull()
   })
 
-  it('engkong engkong nihil (key komposit nihil)', () => {
+  it('engkong engkong none (key compound none)', () => {
     const r = resolveAlias('engkong engkong')
     expect(r).toBeNull()
   })
 
-  it('inyik inyik nihil (key komposit nihil)', () => {
+  it('inyik inyik none (key compound none)', () => {
     const r = resolveAlias('inyik inyik')
     expect(r).toBeNull()
   })
 
-  it('regresi: eyang tetap grandparent jw hormat Jawa', () => {
+  it('regression: eyang remains grandparent jw honorific Jawa', () => {
     const r = resolveAlias('eyang')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
@@ -61,7 +61,7 @@ describe('kinship-aliases grandparent regional fase ii (v231-i)', () => {
     expect(r?.register).toBe('hormat')
   })
 
-  it('regresi: opa tetap grandparent cak Betawi', () => {
+  it('regression: opa remains grandparent cak Betawi', () => {
     const r = resolveAlias('opa')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
@@ -69,7 +69,7 @@ describe('kinship-aliases grandparent regional fase ii (v231-i)', () => {
     expect(r?.region).toBe('Betawi')
   })
 
-  it('regresi: aki tetap grandparent Sunda, nini tetap grandparent', () => {
+  it('regression: aki remains grandparent Sunda, nini remains grandparent', () => {
     const rAki = resolveAlias('aki')
     expect(rAki?.kind).toBe('grandparent')
     expect(rAki?.region).toBe('Sunda')
@@ -77,30 +77,30 @@ describe('kinship-aliases grandparent regional fase ii (v231-i)', () => {
     expect(rNini?.kind).toBe('grandparent')
   })
 
-  it('regresi rantai naik: buyut tetap descendant depth 3', () => {
+  it('regression chain up: buyut remains descendant depth 3', () => {
     const r = resolveAlias('buyut')
     expect(r?.kind).toBe('descendant')
     expect(r?.depth).toBe(3)
   })
 
-  it('regresi rantai naik: poyang tetap ancestor depth 4', () => {
+  it('regression chain up: poyang remains ancestor depth 4', () => {
     const r = resolveAlias('poyang')
     expect(r?.kind).toBe('ancestor')
     expect(r?.depth).toBe(4)
   })
 
-  it('regresi rantai naik: moyang tetap ancestor, nenek tetap grandparent', () => {
+  it('regression chain up: moyang remains ancestor, nenek remains grandparent', () => {
     const rMoyang = resolveAlias('moyang')
     expect(rMoyang?.kind).toBe('ancestor')
     const rNenek = resolveAlias('nenek')
     expect(rNenek?.kind).toBe('grandparent')
   })
 
-  it('guard: jumlah key alias naik persis 3 (73 jadi 76)', () => {
+  it('guard: count key alias up exactly 3 (73 becomes 76)', () => {
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('guard homonim: engkong KBBI tunggal makna kakek, nihil homonim invasif', () => {
+  it('guard homonym: engkong has a single KBBI sense (kakek) and no invasive homonym', () => {
     const e = KINSHIP_ALIASES['engkong']
     expect(e?.note).toBeUndefined()
   })

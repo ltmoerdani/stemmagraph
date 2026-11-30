@@ -1,26 +1,41 @@
-import type { CalendarDate, CalendarSystem } from './calendar-system'
+import type { CalendarSystem } from './calendar-system'
+import type { GenealogicalDate } from './genealogical-date'
 
 /**
- * Tipe event genealogis inti, mengikuti kode GEDCOM 5.5.1/7:
- * BIRT (kelahiran), DEAT (kematian), MARR (pernikahan).
+ * Core genealogical event types, following GEDCOM 5.5.1/7 codes:
+ * BIRT (birth), DEAT (death), MARR (marriage).
  */
 export const EVENT_TYPES = ['BIRT', 'DEAT', 'MARR'] as const
 
 export type EventType = (typeof EVENT_TYPES)[number]
 
-/** Event genealogis tunggal dengan full calendar support GEDCOM 7. */
+/**
+ * A single genealogical event with full GEDCOM 7 calendar support.
+ *
+ * @deprecated This is the older shape (structured CalendarDate `date`,
+ * `calendar` property). The canonical module is now
+ * src/lib/genealogy/genealogical-event.ts (verbatim string date,
+ * calendarSystem property, id + kind required) and that is what
+ * src/types/family.ts and grounding-context.ts use. The definition here
+ * is kept only while schema-wiring.ts/kinship.ts still use it.
+ */
 export interface GenealogicalEvent {
   type: EventType
-  /** Tanggal dengan sistem kalender yang diasosiasikan. */
-  date: CalendarDate | null
-  /** Tempat kejadian apa adanya, TIDAK dipecah kota/provinsi/negara.
-   * Simpan verbatim untuk round-trip GEDCOM yang tidak kehilangan data.
+  /** Structured date from the text parser (modifier/quality/year/phrase). */
+  date: GenealogicalDate | null
+  /** Event place as-is, NOT split into city/province/country.
+   * Keep it verbatim for a lossless GEDCOM round-trip.
    */
   place: string | null
-  /** Sistem kalender yang digunakan (GREGORIAN, JULIAN, FRENCH_R, HEBREW, DUAL). */
-  calendar: CalendarSystem
-  /** Tanggal ganda untuk dating ganda (seperti Julian/Gregori dual). */
-  dualDate?: CalendarDate | null
+  /**
+   * Calendar system (GREGORIAN, JULIAN, FRENCH_R, HEBREW, DUAL).
+   * Optional: neither builder in this module (makeEvent, rowToEvent)
+   * sets it, and no consumer reads it; the standard value
+   * lives in the canonical module genealogical-event.ts (calendarSystem).
+   */
+  calendar?: CalendarSystem
+  /** Dual date for double dating (such as Julian/Gregorian dual). */
+  dualDate?: GenealogicalDate | null
 }
 
 export function isEventType(value: unknown): value is EventType {
@@ -31,16 +46,16 @@ export function isEventType(value: unknown): value is EventType {
 }
 
 /**
- * Builder GenealogicalEvent dengan validasi type.
+ * GenealogicalEvent builder with type validation.
  *
- * Keputusan penanganan error: melempar Error bila type di luar EVENT_TYPES
- * (bukan mengembalikan union error). Alasannya: type salah berarti bug di
- * call site, bukan kondisi data yang wajar; gagal cepat lebih jelas daripada
- * memaksa setiap pemanggil menangani hasil error.
+ * Error-handling decision: throw an Error when type is outside EVENT_TYPES
+ * (rather than returning an error union). The reason: a wrong type means a
+ * call-site bug, not an ordinary data condition; failing fast is clearer than
+ * forcing every caller to handle an error result.
  *
- * @param type  kode event, harus salah satu dari EVENT_TYPES (case-sensitive)
- * @param date  tanggal hasil parseGenealogicalDate; null/undefined diizinkan
- * @param place teks tempat verbatim; null/undefined diizinkan
+ * @param type  event code, must be one of EVENT_TYPES (case-sensitive)
+ * @param date  date from parseGenealogicalDate; null/undefined allowed
+ * @param place verbatim place text; null/undefined allowed
  */
 export function makeEvent(
   type: string,
@@ -49,7 +64,7 @@ export function makeEvent(
 ): GenealogicalEvent {
   if (!isEventType(type)) {
     throw new Error(
-      `Tipe event tidak dikenal: "${type}". Gunakan salah satu dari: ${EVENT_TYPES.join(', ')}`,
+      `unknown event type: "${type}". Use one of: ${EVENT_TYPES.join(', ')}`,
     )
   }
   return { type, date, place }

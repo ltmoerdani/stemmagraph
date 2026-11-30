@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v141-ii: wiring KinshipPanelMount ke FamilyTreeView.
- * useFamilyStore dan semua child component di-mock sehingga FamilyTreeView
- * diuji sebagai pure wiring: kondisional viewMode tetap, KinshipPanelMount
- * ter-mount di akhir container pada semua view mode. Pola mock store
- * mengikuti KinshipPanelMount.test.tsx (vi.hoisted + vi.mock).
+ * GOAL v141-ii: wiring KinshipPanelMount into FamilyTreeView.
+ * useFamilyStore and every child component are mocked so FamilyTreeView
+ * is tested as pure wiring: the viewMode conditional stays, KinshipPanelMount
+ * mounts at the end of the container in every view mode. The store mock pattern
+ * follows KinshipPanelMount.test.tsx (vi.hoisted + vi.mock).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -68,28 +68,28 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('FamilyTreeView wiring KinshipPanelMount', () => {
-  it('viewMode tree: ReactFlowTreeView tampil dan KinshipPanelMount ter-mount tanpa crash', () => {
+  it('viewMode tree: ReactFlowTreeView renders and KinshipPanelMount mounts without crashing', () => {
     setState('tree', null);
     render(<FamilyTreeView />);
     expect(screen.getByTestId('tree-view')).toBeTruthy();
     expect(screen.getByTestId('kinship-mount')).toBeTruthy();
   });
 
-  it('viewMode card: CardView tampil dan KinshipPanelMount ter-mount tanpa crash', () => {
+  it('viewMode card: CardView renders and KinshipPanelMount mounts without crashing', () => {
     setState('card', null);
     render(<FamilyTreeView />);
     expect(screen.getByTestId('card-view')).toBeTruthy();
     expect(screen.getByTestId('kinship-mount')).toBeTruthy();
   });
 
-  it('viewMode list: ListView tampil dan KinshipPanelMount ter-mount tanpa crash', () => {
+  it('viewMode list: ListView renders and KinshipPanelMount mounts without crashing', () => {
     setState('list', null);
     render(<FamilyTreeView />);
     expect(screen.getByTestId('list-view')).toBeTruthy();
     expect(screen.getByTestId('kinship-mount')).toBeTruthy();
   });
 
-  it('KinshipPanelMount ada di dokumen pada semua view mode', () => {
+  it('KinshipPanelMount is present in the document in every view mode', () => {
     for (const mode of ['tree', 'card', 'list']) {
       setState(mode, null);
       const { unmount } = render(<FamilyTreeView />);
@@ -98,7 +98,7 @@ describe('FamilyTreeView wiring KinshipPanelMount', () => {
     }
   });
 
-  it('regression: kondisional viewMode tetap, ReactFlowTreeView terpanggil saat tree', () => {
+  it('regression: the viewMode conditional stays, ReactFlowTreeView is called for tree mode', () => {
     setState('tree', null);
     render(<FamilyTreeView />);
     expect(treeSpy).toHaveBeenCalledTimes(1);
@@ -106,7 +106,7 @@ describe('FamilyTreeView wiring KinshipPanelMount', () => {
     expect(screen.queryByTestId('list-view')).toBeNull();
   });
 
-  it('render ulang dengan selectedMember berubah tidak crash', () => {
+  it('re-render with a changed selectedMember does not crash', () => {
     setState('tree', null);
     const { rerender } = render(<FamilyTreeView />);
     setState('tree', member('A', 'Andi'));

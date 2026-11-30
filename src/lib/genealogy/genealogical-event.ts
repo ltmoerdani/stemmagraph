@@ -1,39 +1,39 @@
 import type { CalendarSystem } from './calendar-system'
 
 /**
- * Entitas GenealogicalEvent bentuk v419 fase 2 (AC1).
+ * GenealogicalEvent entity, v419 phase 2 shape (AC1).
  *
- * Catatan pemisahan modul: nama GenealogicalEvent dan makeEvent sudah
- * terpakai di src/lib/genealogy/event-model.ts dengan bentuk lama
- * (signature positional, date CalendarDate terstruktur) dan masih dipakai
- * schema-wiring.ts serta kinship.ts. Modul ini berdiri sendiri agar
- * pemakaian existing tidak berubah.
+ * Module split note: the names GenealogicalEvent and makeEvent are already
+ * taken in src/lib/genealogy/event-model.ts with the older shape
+ * (positional signature, structured CalendarDate date) and are still used by
+ * schema-wiring.ts and kinship.ts. This module stands on its own so existing
+ * usage does not change.
  *
- * AC2 fallback: union CalendarSystem sudah terdefinisi di calendar-system.ts
- * (GREGORIAN, JULIAN, FRENCH_R, HEBREW, DUAL). FRENCH_R adalah kalender
- * Prancis Revolusioner, jadi cakupan minimum AC2 terpenuhi. Definisi tidak
- * diduplikasi, cukup di-re-export.
+ * AC2 fallback: the CalendarSystem union is already defined in calendar-system.ts
+ * (GREGORIAN, JULIAN, FRENCH_R, HEBREW, DUAL). FRENCH_R is the French Revolutionary
+ * calendar, so the minimum AC2 coverage is met. The definition is not
+ * duplicated, only re-exported.
  */
 export type { CalendarSystem } from './calendar-system'
 
-/** Kode jenis event GEDCOM yang didukung entitas v419. */
+/** Supported GEDCOM event-kind codes for the v419 entity. */
 export const EVENT_KINDS = ['BIRT', 'DEAT', 'MARR'] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]
 
-/** Entitas event genealogis: id wajib, date verbatim, calendarSystem wajib. */
+/** Genealogical event entity: id required, verbatim date, calendarSystem required. */
 export interface GenealogicalEvent {
-  /** Identitas unik event, wajib. */
+  /** Unique event identity, required. */
   id: string
-  /** Jenis event: BIRT (kelahiran), DEAT (kematian), MARR (pernikahan). */
+  /** Event kind: BIRT (birth), DEAT (death), MARR (marriage). */
   kind: EventKind
-  /** Tanggal apa adanya sesuai sumber, tidak dinormalisasi. */
+  /** Date as given by the source, not normalized. */
   date: string
-  /** Tempat kejadian verbatim, tidak dipecah kota/provinsi/negara. */
+  /** Verbatim event place, not split into city/province/country. */
   place?: string
-  /** Sistem kalender tanggal ini. */
+  /** Calendar system of this date. */
   calendarSystem: CalendarSystem
-  /** Tanggal ganda format genealogi (mis. Julian vs Gregorian), optional. */
+  /** Genealogical dual date format (e.g. Julian vs Gregorian), optional. */
   dualDate?: string
 }
 
@@ -44,7 +44,7 @@ export function isEventKind(value: unknown): value is EventKind {
   )
 }
 
-/** Masukan builder makeEvent; calendarSystem ikut default GREGORIAN bila kosong. */
+/** makeEvent builder input; calendarSystem defaults to GREGORIAN when empty. */
 export interface MakeEventInput {
   id: string
   kind: string
@@ -55,32 +55,32 @@ export interface MakeEventInput {
 }
 
 /**
- * Builder GenealogicalEvent dengan validasi fail-fast (AC3).
+ * GenealogicalEvent builder with fail-fast validation (AC3).
  *
- * Keputusan penanganan error: melempar Error dengan pesan jelas bila id,
- * kind, atau date tidak memenuhi syarat. Data event yang rusak sebaiknya
- * gagal di titik pembuatan, bukan dibiarkan mengalir ke penyimpanan.
+ * Error-handling decision: throw an Error with a clear message when id,
+ * kind, or date does not qualify. Corrupt event data should fail at the
+ * creation point rather than be allowed to flow into storage.
  *
- * @throws Error bila id kosong/whitespace, kind kosong atau di luar
- * EVENT_KINDS (case-sensitive), atau date kosong/whitespace.
+ * @throws Error when id is empty/whitespace, kind is empty or outside
+ * EVENT_KINDS (case-sensitive), or date is empty/whitespace.
  */
 export function makeEvent(input: MakeEventInput): GenealogicalEvent {
   const id = input.id?.trim() ?? ''
   if (id === '') {
-    throw new Error('id event wajib diisi dan tidak boleh kosong.')
+    throw new Error('event id is required and must not be empty.')
   }
 
   const kind = input.kind?.trim() ?? ''
   if (kind === '') {
-    throw new Error('kind event wajib diisi. Gunakan salah satu dari: ' + EVENT_KINDS.join(', ') + '.')
+    throw new Error('event kind is required. Use one of: ' + EVENT_KINDS.join(', ') + '.')
   }
   if (!isEventKind(kind)) {
-    throw new Error('kind event tidak dikenal: "' + input.kind + '". Gunakan salah satu dari: ' + EVENT_KINDS.join(', ') + '.')
+    throw new Error('unknown event kind: "' + input.kind + '". Use one of: ' + EVENT_KINDS.join(', ') + '.')
   }
 
   const date = input.date?.trim() ?? ''
   if (date === '') {
-    throw new Error('date event wajib diisi (string verbatim, tidak boleh kosong).')
+    throw new Error('event date is required (verbatim string, must not be empty).')
   }
 
   return {

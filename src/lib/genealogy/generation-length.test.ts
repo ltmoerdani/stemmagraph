@@ -1,11 +1,11 @@
 /**
- * Dedikasi testfile GOAL v295 fase i. Pola mirror tree-health.test.ts
- * (v292): vitest, import langsung modul pure, tanpa mock server.
- * Kasus mengikuti kontrak v295: happy path dua generasi, rantai tiga
- * generasi, dua ortu satu anak, ortu tanpa tahun (skipped), semua
- * gugur, graph kosong, anak lebih tua (negativeCount), min max
- * distribusi lebar, pembulatan 1 desimal, determinisme shuffle, dan
- * tahun lahir negatif (sebelum Masehi).
+ * Dedicated testfile GOAL v295 phase i. Mirrors the tree-health.test.ts
+ * (v292) pattern: vitest, direct import of the pure module, no server mock.
+ * Cases follow the v295 contract: two-generation happy path, three-generation
+ * chain, two parents one child, parent without a year (skipped), all
+ * dropped, empty graph, older child (negativeCount), wide min max
+ * distribution, 1-decimal rounding, shuffle determinism, and
+ * negative birth year (before the Common Era).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ function yearsMap(entries: Record<string, number | null | undefined>) {
 }
 
 describe('computeAverageGenerationLength', () => {
-  it('t1: dasar satu anak dua ortu, dua kontribusi', () => {
+  it('t1: base case one child two parents, two contributions', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -42,7 +42,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.averageYears).toBe(24);
   });
 
-  it('t2: happy path dua generasi GF1 ke F ke C', () => {
+  it('t2: happy path two generations GF1 to F to C', () => {
     const indis: IndiInput[] = [
       { id: 'GF1', fams: ['F1'] },
       { id: 'GM1', fams: ['F1'] },
@@ -56,13 +56,13 @@ describe('computeAverageGenerationLength', () => {
       yearsMap({ GF1: 1920, GM1: 1922, F: 1948, M: 1950, C: 1975 }),
     );
     expect(result.pairCount).toBe(4);
-    // Kontribusi 28, 26, 27, 25: total 106 dari 4 pasangan.
+    // Contributions 28, 26, 27, 25: total 106 from 4 pairs.
     expect(result.averageYears).toBe(26.5);
     expect(result.negativeCount).toBe(0);
     expect(result.skippedMissing).toBe(0);
   });
 
-  it('t3: rantai tiga generasi berantai rata merata', () => {
+  it('t3: three-generation chained evenly', () => {
     const indis: IndiInput[] = [
       { id: 'A', fams: ['F1'] },
       { id: 'B', fams: ['F2'], famc: [{ fam: 'F1' }] },
@@ -80,7 +80,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.averageYears).toBe(30);
   });
 
-  it('t4: anak dua ortu dihitung dua edge terpisah', () => {
+  it('t4: a child of two parents counts as two separate edges', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -91,14 +91,14 @@ describe('computeAverageGenerationLength', () => {
       graph,
       yearsMap({ P1: 1950, P2: 1970, C: 1995 }),
     );
-    // Dua ortu satu anak: dua kontribusi, 45 dan 25.
+    // Two parents one child: two contributions, 45 and 25.
     expect(result.pairCount).toBe(2);
     expect(result.minYears).toBe(25);
     expect(result.maxYears).toBe(45);
     expect(result.averageYears).toBe(35);
   });
 
-  it('t5: satu ortu tanpa tahun gugur, average dari edge valid', () => {
+  it('t5: one parent without a year dropped, average from valid edges', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -114,7 +114,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.averageYears).toBe(25);
   });
 
-  it('t6: anak tanpa tahun, dua ortu, dua guguran', () => {
+  it('t6: child without a year, two parents, two drops', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -133,7 +133,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.maxYears).toBeNull();
   });
 
-  it('t7: semua edge gugur karena seluruh tahun null', () => {
+  it('t7: all edges dropped because every year is null', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -150,7 +150,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.averageYears).toBeNull();
   });
 
-  it('t8: graph kosong tanpa edge menghasilkan null semua', () => {
+  it('t8: empty graph without edges yields all null', () => {
     const graph = buildFamilyGraph([{ id: 'A' }]);
     const result = computeAverageGenerationLength(
       graph,
@@ -164,7 +164,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.maxYears).toBeNull();
   });
 
-  it('t9: anak lebih tua, length negatif masuk rata-rata', () => {
+  it('t9: older child, negative length enters the average', () => {
     const indis: IndiInput[] = [
       { id: 'P', fams: ['F1'] },
       { id: 'C', famc: [{ fam: 'F1' }] },
@@ -181,7 +181,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.averageYears).toBe(-5);
   });
 
-  it('t10: distribusi lebar, min dan max nilai mentah benar', () => {
+  it('t10: wide distribution, min and max raw values correct', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -198,7 +198,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.averageYears).toBe(65);
   });
 
-  it('t11: pembulatan 1 desimal pada rata-rata berulang desimal', () => {
+  it('t11: 1-decimal rounding on an average with repeating decimal', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -207,8 +207,8 @@ describe('computeAverageGenerationLength', () => {
       { id: 'C2', famc: [{ fam: 'F2' }] },
     ];
     const graph = buildFamilyGraph(indis);
-    // Kontribusi 25, 26, 26: total 77 dari 3 pasangan, 25.666
-    // dibulatkan 25.7.
+    // Contributions 25, 26, 26: total 77 from 3 pairs, 25.666
+    // rounded to 25.7.
     const result = computeAverageGenerationLength(
       graph,
       yearsMap({ P1: 1965, P2: 1964, C1: 1990, P3: 1964, C2: 1990 }),
@@ -219,7 +219,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.maxYears).toBe(26);
   });
 
-  it('t12: determinisme, shuffle urutan input hasil identik', () => {
+  it('t12: determinism, shuffling input order yields an identical result', () => {
     const indisA: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },
@@ -241,7 +241,7 @@ describe('computeAverageGenerationLength', () => {
     expect(resultA.pairCount).toBe(4);
   });
 
-  it('t13: tahun lahir negatif sebelum Masehi tetap terhitung', () => {
+  it('t13: negative birth year before the Common Era is still counted', () => {
     const indis: IndiInput[] = [
       { id: 'P', fams: ['F1'] },
       { id: 'C', famc: [{ fam: 'F1' }] },
@@ -256,7 +256,7 @@ describe('computeAverageGenerationLength', () => {
     expect(result.negativeCount).toBe(0);
   });
 
-  it('t14: NaN digugurkan ke skippedMissing tanpa ke avg', () => {
+  it('t14: NaN is dropped into skippedMissing, not the average', () => {
     const indis: IndiInput[] = [
       { id: 'P1', fams: ['F1'] },
       { id: 'P2', fams: ['F1'] },

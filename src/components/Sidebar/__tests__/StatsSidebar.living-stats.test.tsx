@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * v267 fase iii: wiring Living Stats ke StatsSidebar.
- * Store family di-mock (pola Dashboard.dedup.test.tsx) supaya komponen
- * memanggil computeLivingStats dari members sungguhan di store.
- * Jam sistem dipatok 2026-06-15 via vi.setSystemTime agar umur dan
- * bucket deterministik tanpa injeksi parameter now ke komponen.
+ * v267 phase iii: wiring Living Stats into StatsSidebar.
+ * The family store is mocked (Dashboard.dedup.test.tsx pattern) so the component
+ * calls computeLivingStats on the real members in the store.
+ * The system clock is pinned to 2026-06-15 via vi.setSystemTime so ages and
+ * buckets are deterministic without injecting a now parameter into the component.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, cleanup } from '@testing-library/react';
@@ -53,10 +53,10 @@ function renderSidebar(members: FamilyMember[]): void {
   render(<StatsSidebar />);
 }
 
-/** Nilai gabungan teks pada baris label + angka (div flex terdekat di atas label). */
+/** Combined text value on the label + number row (nearest flex div above the label). */
 function rowValue(label: string): string {
   const row = screen.getByText(label).closest('div');
-  if (!row) throw new Error(`baris ${label} tidak ditemukan`);
+  if (!row) throw new Error(`row ${label} not found`);
   return row.textContent ?? '';
 }
 
@@ -84,7 +84,7 @@ const CAMPURAN: FamilyMember[] = [
 ];
 
 describe('StatsSidebar Living Stats wiring v267-iii', () => {
-  it('merender section Living Stats setelah Gender Distribution', () => {
+  it('renders the Living Stats section after Gender Distribution', () => {
     renderSidebar(CAMPURAN);
     const gender = screen.getByText('Gender Distribution');
     const living = screen.getByText('Living Stats');
@@ -92,21 +92,21 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     expect(following).toBeTruthy();
   });
 
-  it('menampilkan jumlah living dari fixture campuran', () => {
+  it('shows the living count from the mixed fixture', () => {
     renderSidebar(CAMPURAN);
     const card = screen.getByText('Living').parentElement;
     expect(card).toBeTruthy();
     expect(within(card as HTMLElement).getByText('4')).toBeTruthy();
   });
 
-  it('menampilkan jumlah deceased dari fixture campuran', () => {
+  it('shows the deceased count from the mixed fixture', () => {
     renderSidebar(CAMPURAN);
     const card = screen.getByText('Deceased').parentElement;
     expect(card).toBeTruthy();
     expect(within(card as HTMLElement).getByText('1')).toBeTruthy();
   });
 
-  it('menampilkan N/A saat avgLifespan null (seluruh member living)', () => {
+  it('shows N/A when avgLifespan is null (all members living)', () => {
     renderSidebar([
       member({ id: 'a1', name: 'Hidup Satu', birthDate: '1990-01-01' }),
       member({ id: 'a2', name: 'Hidup Dua', birthDate: '2000-01-01' }),
@@ -114,7 +114,7 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     expect(screen.getByText('N/A')).toBeTruthy();
   });
 
-  it('menampilkan avg lifespan 1 desimal dari deceased terparse dua arah', () => {
+  it('shows the average lifespan with 1 decimal from deceased members parsed both ways', () => {
     renderSidebar([
       member({
         id: 'd1',
@@ -127,14 +127,14 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     expect(screen.getByText('70 years')).toBeTruthy();
   });
 
-  it('tetap N/A saat deceased tidak punya deathDate terparse', () => {
+  it('stays N/A when a deceased member has no parseable deathDate', () => {
     renderSidebar([
       member({ id: 'd2', name: 'Tanpa Meninggal', birthDate: '1950-01-01', isAlive: false }),
     ]);
     expect(screen.getByText('N/A')).toBeTruthy();
   });
 
-  it('member tanpa birthDate masuk Unknown Birth Date dan keluar bucket', () => {
+  it('a member without birthDate goes to Unknown Birth Date and leaves the buckets', () => {
     renderSidebar(CAMPURAN);
     expect(rowValue('Unknown Birth Date')).toContain('1');
     const expected = { '0-17': '1', '18-30': '0', '31-45': '1', '46-60': '1', '61-75': '0', '76+': '0' };
@@ -143,7 +143,7 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     }
   });
 
-  it('merender enam bucket umur sesuai AGE_BUCKETS', () => {
+  it('renders six age buckets matching AGE_BUCKETS', () => {
     renderSidebar(CAMPURAN);
     for (const bucket of AGE_BUCKETS) {
       expect(screen.getByText(`${bucket} years`)).toBeTruthy();
@@ -151,7 +151,7 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     expect(AGE_BUCKETS).toHaveLength(6);
   });
 
-  it('boundary 17 masuk 0-17 dan 18 masuk 18-30', () => {
+  it('boundary 17 goes to 0-17 and 18 goes to 18-30', () => {
     renderSidebar([
       member({ id: 'b17', name: 'Umur Tujuh Belas', birthDate: '2008-06-16' }),
       member({ id: 'b18', name: 'Umur Delapan Belas', birthDate: '2008-06-15' }),
@@ -160,7 +160,7 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     expect(rowValue('18-30 years')).toContain('1');
   });
 
-  it('boundary 75 masuk 61-75 dan 76 masuk 76+', () => {
+  it('boundary 75 goes to 61-75 and 76 goes to 76+', () => {
     renderSidebar([
       member({ id: 'b75', name: 'Umur Tujuh Lima', birthDate: '1950-06-16' }),
       member({ id: 'b76', name: 'Umur Tujuh Enam', birthDate: '1950-06-15' }),
@@ -169,7 +169,7 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     expect(rowValue('76+ years')).toContain('1');
   });
 
-  it('deceased tidak dihitung ke bucket umur living', () => {
+  it('deceased members are not counted in the living age buckets', () => {
     renderSidebar([
       member({
         id: 'd3',
@@ -184,7 +184,7 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     }
   });
 
-  it('anti-regresi: Gender Distribution tetap dirender dengan hitungan', () => {
+  it('anti-regression: Gender Distribution still renders with counts', () => {
     renderSidebar(CAMPURAN);
     expect(screen.getByText('Gender Distribution')).toBeTruthy();
     const maleCard = screen.getByText('Male').parentElement;
@@ -193,7 +193,7 @@ describe('StatsSidebar Living Stats wiring v267-iii', () => {
     expect(within(femaleCard as HTMLElement).getByText('1')).toBeTruthy();
   });
 
-  it('anti-regresi: Age Distribution dan Locations tetap dirender dengan isinya', () => {
+  it('anti-regression: Age Distribution and Locations still render with their content', () => {
     renderSidebar(CAMPURAN);
     expect(screen.getByText('Age Distribution')).toBeTruthy();
     expect(rowValue('0-18 years')).toContain('2');

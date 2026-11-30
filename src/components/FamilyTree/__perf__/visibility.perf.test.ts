@@ -1,10 +1,10 @@
 /**
- * Perf harness v177-i fase prep (test-only).
+ * Perf harness v177-i prep phase (test-only).
  *
- * Mengukur biaya pemanggilan shouldOnlyRenderVisibleElements pada
- * ukuran graf 15 / 255 / 241 / 5000 sebagai baseline. Pengukuran
- * render React Flow yang sesungguhnya menyusul di v177-ii lewat
- * runner browser.
+ * Measures the cost of calling shouldOnlyRenderVisibleElements on
+ * graph sizes 15 / 255 / 241 / 5000 as a baseline. The actual
+ * React Flow render measurement follows in v177-ii via the browser
+ * runner.
  */
 import { describe, expect, it } from 'vitest';
 import { shouldOnlyRenderVisibleElements } from '../generations/visibility';
@@ -28,8 +28,8 @@ const measureFrame = (count: number) => {
   return performance.getEntriesByName(`v177:${count}`).pop()?.duration ?? 0;
 };
 
-describe('FamilyTree perf harness (v177-i fase prep) [perf]', () => {
-  it('kontrak tiga harness sesuai spesifikasi v177-i', () => {
+describe('FamilyTree perf harness (v177-i prep phase) [perf]', () => {
+  it('three-harness contract per the v177-i specification', () => {
     expect(HARNESS_ALIASES.nodes).toHaveLength(15);
     expect(HARNESS_ALIASES.edges).toHaveLength(14);
     expect(HARNESS_BINARY.nodes).toHaveLength(255);
@@ -44,7 +44,7 @@ describe('FamilyTree perf harness (v177-i fase prep) [perf]', () => {
     expect(shouldOnlyRenderVisibleElements(0)).toBe(false);
   });
 
-  it('baseline pengukuran empat ukuran graf terkumpul', () => {
+  it('measurement baseline for four graph sizes is collected', () => {
     const samples: number[] = [];
     for (const size of PERF_SIZES) {
       samples.push(measureFrame(size));
@@ -53,7 +53,7 @@ describe('FamilyTree perf harness (v177-i fase prep) [perf]', () => {
     expect(samples.every((sample) => typeof sample === 'number' && sample >= 0)).toBe(true);
   });
 
-  it('laporan keputusan baseline tercetak dan terbaca', () => {
+  it('baseline decision report is printed and readable', () => {
     const samples: number[] = PERF_SIZES.map((size) => measureFrame(size));
     const report = samples.map(
       (duration, i) => `harness ${['15', '255', '241', '5000'][i]}: ${duration.toFixed(4)} ms`
@@ -62,11 +62,11 @@ describe('FamilyTree perf harness (v177-i fase prep) [perf]', () => {
     expect(report.join('\n')).toContain('harness 15');
   });
 
-  it('kasus eksperimen on-off 241 node untuk desain A/B v177-ii', () => {
-    // Eksperimen A/B live vs simulasi ekor disusul di v177-ii: 241 node
-    // masih di bawah threshold 500 sehingga culling off, sementara ekor
-    // 5000 node hipotesis menyalakannya. Bandingkan hasil render live
-    // dengan simulasi cabang ekor ini sebelum mengubah threshold.
+  it('on/off experiment case with 241 nodes for the A/B design v177-ii', () => {
+    // The A/B experiment live vs tail simulation follows in v177-ii: 241 nodes
+    // is still below the 500 threshold so culling is off, while the hypothetical
+    // 5000-node tail turns it on. Compare the live render result
+    // with this tail-branch simulation before changing the threshold.
     expect(shouldOnlyRenderVisibleElements(241)).toBe(false);
     expect(shouldOnlyRenderVisibleElements(5000)).toBe(true);
   });

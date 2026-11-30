@@ -1,39 +1,40 @@
-# ADR 0014: Kebijakan enforcement tiga level RESN (v423 AC2d)
+# ADR 0014: Three-level RESN enforcement policy (v423 AC2d)
 
-Tanggal: 2026-11-06. Status: diterima. Mengimplementasikan GOAL v423 AC2.
+Date: 2026-11-06. Status: accepted. Implements GOAL v423 AC2.
 
-## Konteks
+## Context
 
-GEDCOM 7 mendefinisikan RESN sebagai List of Enum dengan tiga nilai:
-CONFIDENTIAL, PRIVACY, LOCKED. Field verbatim disimpan apa adanya di kolom
-`FamilyMember.resnVerbatim` (migrasi 20261106030000, additive nullable)
-agar round-trip export tidak kehilangan bentuk asli (Pilar 1 portabilitas).
+GEDCOM 7 defines RESN as a List of Enum with three values:
+CONFIDENTIAL, PRIVACY, LOCKED. The verbatim field is stored as-is in the
+`FamilyMember.resnVerbatim` column (migration 20261106030000, additive nullable)
+so a round-trip export does not lose the original form (Pillar 1 portability).
 
-## Keputusan
+## Decision
 
-1. CONFIDENTIAL: axis baca. Member tidak muncul di path baca normal
-   (list dan GET by id balas 404 bentuk identik member nihil, anti-enumerasi).
-   Implementasi: `isResnHidden` di `src/lib/privacy/resn-enforcement.ts`.
-2. LOCKED: axis mutasi. Edit (PUT) dan delete (DELETE) ditolak 403
-   `MEMBER_LOCKED` sebelum guard role, konsisten pola error server existing.
-   Implementasi: `isResnLocked`.
-3. PRIVACY: tanpa logika baru. Tetap lewat gerbang ekspor existing
+1. CONFIDENTIAL: read axis. The member does not appear on the normal read path
+   (list and GET by id answer 404 with a shape identical to an absent member, anti-enumeration).
+   Implementation: `isResnHidden` in `src/lib/privacy/resn-enforcement.ts`.
+2. LOCKED: mutation axis. Edit (PUT) and delete (DELETE) are rejected with 403
+   `MEMBER_LOCKED` before the role guard, consistent with the existing server error pattern.
+   Implementation: `isResnLocked`.
+3. PRIVACY: no new logic. Still goes through the existing export gate
    (`exportPrivacyGate`, `public-tree`, `member-redaction`).
-4. Fail-closed: verbatim kosong atau whitespace = baseline utuh (bukan
-   nilai tak dikenal), perilaku data lama tidak berubah. Kombinasi multi
-   nilai di-resolve merge OR paling membatasi lewat resolver komposit AC1
-   (`resolveResnComposite`). Token yang tidak dikenal dari enumset
-   diperlakukan paling membatasi: hidden dan locked sekaligus; data
-   malformed tidak pernah melebarkan akses.
-5. LOCKED meliputi axis hidden (hidden true), sesuai semantik komposit
-   AC1: LOCKED OR PRIVACY = LOCKED.
+4. Fail-closed: empty or whitespace verbatim = intact baseline (not an
+   unknown value), so legacy data behaviour does not change. Multi-value
+   combinations are resolved as the most restrictive OR merge through the AC1 composite
+   resolver (`resolveResnComposite`). Tokens unknown to the enum set
+   are treated as most restrictive: hidden and locked at once; malformed
+   data never widens access.
+5. LOCKED covers the hidden axis (hidden true), per the AC1 composite
+   semantics: LOCKED OR PRIVACY = LOCKED.
 
-## Konsekuensi
+## Consequences
 
-- Data lama tanpa RESN tidak terdampak sama sekali (kolom nullable,
-  null = baseline utuh).
-- Export GEDCOM tetap menghasilkan berkas parse valid; enforcement hanya
-  menyentuh path baca dan mutasi API, tidak menyentuh serialisasi export.
-- PENGA-edit harus menghapus atau mengubah RESN lewat jalur administrasi
-  (record LOCKED tidak bisa diedit lewat API normal), sesuai semantik
-  GEDCOM 7 restriction sebagai kontrol editorial.
+- Legacy data without RESN is not affected at all (nullable column,
+  null = intact baseline).
+- GEDCOM export still produces a valid parseable file; enforcement only
+  touches the API read and mutation paths, and does not touch export
+  serialisation.
+- An editor MUST remove or change RESN through the administration
+  path (a LOCKED record cannot be edited through the normal API), per GEDCOM 7
+  restriction semantics as an editorial control.

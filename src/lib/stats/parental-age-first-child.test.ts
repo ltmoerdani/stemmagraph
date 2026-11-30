@@ -5,7 +5,7 @@ import {
   type FirstChildRecord,
 } from './parental-age-first-child'
 
-/** Tanggal EXACT lengkap dari tiga komponen. */
+/* A fully EXACT date from three components. */
 function d(y: number, m: number, dd: number) {
   return { dateKind: 'EXACT', yearStart: y, monthStart: m, dayStart: dd }
 }
@@ -17,12 +17,12 @@ interface Ortu {
   d: number
 }
 
-/** Ortu dengan tanggal EXACT lengkap. */
+/* A parent with a fully EXACT date. */
 function ortu(o: Ortu) {
   return { id: o.id, birthDate: d(o.y, o.m, o.d) }
 }
 
-/** Record anak ringkas: child null berarti birthDate null. */
+/** Compact child record: a null child means a null birthDate. */
 function rec(
   childId: string,
   child: { y: number; m: number; d: number } | null,
@@ -37,14 +37,14 @@ function rec(
   }
 }
 
-describe('parental age at first child distribution (v329 fase i)', () => {
-  it('kasus 1: input kosong, kedua seri kosong', () => {
+describe('parental age at first child distribution (v329 phase i)', () => {
+  it('case 1: empty input, both series empty', () => {
     const out = computeParentalAgeFirstChildDistribution([])
     expect(out.father).toEqual({ bands: [], count: 0 })
     expect(out.mother).toEqual({ bands: [], count: 0 })
   })
 
-  it('kasus 2: satu anak dengan father dan mother, band sesuai usia', () => {
+  it('case 2: one child with a father and a mother, band per age', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 1990, m: 6, d: 15 }, { id: 'f1', y: 1965, m: 3, d: 10 }, { id: 'm1', y: 1968, m: 9, d: 20 }),
     ])
@@ -54,7 +54,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     expect(out.mother.bands).toEqual([{ label: '20-24', count: 1 }])
   })
 
-  it('kasus 3: first child bukan urutan input pertama (anak lebih awal di posisi kedua)', () => {
+  it('case 3: the first child is not the first input row (the earlier child sits second)', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 1995, m: 1, d: 1 }, { id: 'f1', y: 1970, m: 1, d: 1 }, null),
       rec('c0', { y: 1990, m: 1, d: 1 }, { id: 'f1', y: 1970, m: 1, d: 1 }, null),
@@ -63,7 +63,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     expect(out.father.bands).toEqual([{ label: '20-24', count: 1 }])
   })
 
-  it('kasus 4: tanggal lahir sama, tie-break childId ascending', () => {
+  it('case 4: same birth date, tie-break by ascending childId', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('cz', { y: 1990, m: 5, d: 5 }, { id: 'f1', y: 1960, m: 1, d: 1 }, null),
       rec('ca', { y: 1990, m: 5, d: 5 }, { id: 'f1', y: 1955, m: 1, d: 1 }, null),
@@ -72,7 +72,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     expect(out.father.bands).toEqual([{ label: '35-39', count: 1 }])
   })
 
-  it('kasus 5: father null di semua record, seri father kosong seri mother terisi', () => {
+  it('case 5: father null in every record, father series empty and mother series filled', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 1990, m: 1, d: 1 }, null, { id: 'm1', y: 1965, m: 1, d: 1 }),
     ])
@@ -80,7 +80,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     expect(out.mother.count).toBe(1)
   })
 
-  it('kasus 6: birthDate anak dateKind bukan EXACT diabaikan dari seri', () => {
+  it('case 6: child birthDate with a dateKind other than EXACT ignored by the series', () => {
     const record: FirstChildRecord = {
       childId: 'c1',
       birthDate: { dateKind: 'ABOUT', yearStart: 1990, monthStart: 1, dayStart: 1 },
@@ -91,7 +91,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     expect(out.father).toEqual({ bands: [], count: 0 })
   })
 
-  it('kasus 7: komponen tanggal parsial (monthStart null) diabaikan', () => {
+  it('case 7: partial date components (monthStart null) ignored', () => {
     const record: FirstChildRecord = {
       childId: 'c1',
       birthDate: { dateKind: 'EXACT', yearStart: 1990, monthStart: null, dayStart: 1 },
@@ -102,14 +102,14 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     expect(out.mother).toEqual({ bands: [], count: 0 })
   })
 
-  it('kasus 8: usia negatif (ortu lahir setelah anak) dibuang', () => {
+  it('case 8: negative age (parent born after the child) discarded', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 1960, m: 1, d: 1 }, { id: 'f1', y: 1980, m: 1, d: 1 }, null),
     ])
     expect(out.father).toEqual({ bands: [], count: 0 })
   })
 
-  it('kasus 9: band 5 tahun tepat untuk beberapa usia', () => {
+  it('case 9: exact 5 year bands for several ages', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 1990, m: 6, d: 1 }, { id: 'f1', y: 1990, m: 5, d: 1 }, null),
       rec('c2', { y: 1990, m: 6, d: 1 }, { id: 'f2', y: 1985, m: 6, d: 1 }, null),
@@ -128,7 +128,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     expect(out.father.count).toBe(4)
   })
 
-  it('kasus 10: leading band nol terpangkas', () => {
+  it('case 10: leading zero bands trimmed', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 2000, m: 1, d: 1 }, { id: 'f1', y: 1950, m: 1, d: 1 }, null),
       rec('c2', { y: 2000, m: 1, d: 1 }, { id: 'f2', y: 1975, m: 1, d: 1 }, null),
@@ -143,7 +143,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     ])
   })
 
-  it('kasus 11: trailing band nol terpangkas', () => {
+  it('case 11: trailing zero bands trimmed', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 2000, m: 1, d: 1 }, { id: 'f1', y: 1999, m: 1, d: 1 }, null),
       rec('c2', { y: 2000, m: 1, d: 1 }, { id: 'f2', y: 1970, m: 1, d: 2 }, null),
@@ -158,7 +158,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     ])
   })
 
-  it('kasus 12: band interior nol dipertahankan', () => {
+  it('case 12: interior zero bands preserved', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 2000, m: 1, d: 1 }, { id: 'f1', y: 1998, m: 1, d: 1 }, null),
       rec('c2', { y: 2000, m: 1, d: 1 }, { id: 'f2', y: 1950, m: 1, d: 1 }, null),
@@ -178,7 +178,7 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     ])
   })
 
-  it('kasus 13: dua seri independen penuh', () => {
+  it('case 13: two independent full series', () => {
     const out = computeParentalAgeFirstChildDistribution([
       rec('c1', { y: 1990, m: 1, d: 1 }, { id: 'f1', y: 1950, m: 1, d: 1 }, { id: 'm1', y: 1988, m: 1, d: 1 }),
       rec('c2', { y: 1992, m: 1, d: 1 }, null, { id: 'm2', y: 1940, m: 1, d: 1 }),
@@ -201,20 +201,20 @@ describe('parental age at first child distribution (v329 fase i)', () => {
     expect(out.mother.count).toBe(2)
   })
 
-  it('kasus 14: parser throw saat input bukan array', () => {
+  it('case 14: parser throws when input is not an array', () => {
     expect(() => parseFirstChildRecords({})).toThrow(/parental-age-first-child/)
-    expect(() => parseFirstChildRecords(42)).toThrow(/payload bukan array/)
+    expect(() => parseFirstChildRecords(42)).toThrow(/payload is not an array/)
   })
 
-  it('kasus 15: parser throw saat elemen bukan objek, pesan ber-index', () => {
+  it('case 15: parser throws when an element is not an object, the message carries the index', () => {
     expect(() => parseFirstChildRecords([{ childId: 'c1' }, 42])).toThrow(
       /parental-age-first-child record\[1\]/,
     )
   })
 
-  it('kasus 16: parser throw saat childId hilang', () => {
+  it('case 16: parser throws when childId is missing', () => {
     expect(() => parseFirstChildRecords([{ father: null, mother: null }])).toThrow(
-      /record\[0\].childId: hilang atau bukan string/,
+      /record\[0\].childId: missing or not a string/,
     )
   })
 })

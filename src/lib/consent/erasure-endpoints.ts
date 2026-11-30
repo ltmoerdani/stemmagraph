@@ -1,8 +1,8 @@
 /**
- * Modul PURE endpoint erasure untuk Stemmagraph (S-09b-vi-i).
- * Tanpa IO: tanpa database, tanpa Express, tanpa import server.
- * Menyediakan fungsi parse action, plan request, summarize state,
- * dan decision cancel dengan pemetaan error yang konsisten.
+ * PURE erasure endpoint module for Stemmagraph (S-09b-vi-i).
+ * No IO: no database, no Express, no server imports.
+ * Provides the action parser, request planner, state summarizer,
+ * and cancel decision with consistent error mapping.
  */
 
 import {
@@ -33,8 +33,8 @@ export type ErasureCancelDecision =
   | { kind: 'not-found'; response: ErasureRouteNotFoundResponse };
 
 /**
- * Parse body request POST erasure untuk mendeteksi aksi cancel.
- * Mengembalikan { action: 'cancel' } jika valid, atau null.
+ * Parse the POST erasure request body to detect the cancel action.
+ * Returns { action: 'cancel' } when valid, or null.
  */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -51,7 +51,7 @@ export function parseErasureAction(body: unknown): { action: 'cancel' } | null {
 }
 
 /**
- * Buat rencana request erasure baru beserta event ledger pembungkusnya.
+ * Build a new erasure request plan together with its wrapping ledger event.
  */
 export function planErasureRequest(memberId: string, nowIso: string): { event: ErasureRouteRow } {
   const baseEvent = buildErasureRequestEvent(memberId, nowIso);
@@ -64,8 +64,8 @@ export function planErasureRequest(memberId: string, nowIso: string): { event: E
 }
 
 /**
- * Rekonstruksi ringkasan status erasure dari barisan event ledger.
- * Menghasilkan state (none, requested, completed, cancelled) dan dueAt.
+ * Reconstruct the erasure status summary from a series of ledger events.
+ * Produces the state (none, requested, completed, cancelled) and dueAt.
  */
 export function summarizeErasure(rows: readonly ErasureRouteRow[]):
   ErasureSummaryResult {
@@ -81,9 +81,9 @@ export function summarizeErasure(rows: readonly ErasureRouteRow[]):
 }
 
 /**
- * Ambil keputusan dan bangun event cancel bila sah, atau kembalikan
- * respons error terpetakan (conflict / not-found) menggunakan
- * erasureWriteOutcome dan mapErasureError.
+ * Take the cancel decision and build the cancel event when valid, or return
+ * the mapped error response (conflict / not-found) using
+ * erasureWriteOutcome and mapErasureError.
  */
 export function decideErasureCancel(
   rows: readonly ErasureRouteRow[],
@@ -103,7 +103,7 @@ export function decideErasureCancel(
         response: {
           status: 409,
           code: 'ERASURE_CONFLICT',
-          message: `cancel ditolak: permintaan sudah ${state.status}`,
+          message: `cancel rejected: request is already ${state.status}`,
         },
       };
     }

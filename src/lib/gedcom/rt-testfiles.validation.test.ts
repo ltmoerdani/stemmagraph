@@ -1,14 +1,14 @@
-// Test validasi round-trip atas testfile resmi GEDCOM 7 (STG v118-c).
+// Round-trip validation test over the official GEDCOM 7 testfiles (STG v118-c).
 //
-// Sumber data: testfile publik gedcom.io (minimal70, same-sex-marriage,
-// remarriage2), diunduh saat test lewat fetch dengan mirror fallback
-// GitHub. Kegagalan jaringan pada kedua sumber memicu skip dengan pesan
-// jelas, bukan fail; kegagalan parse tetap fail.
+// Data source: public gedcom.io testfiles (minimal70, same-sex-marriage,
+// remarriage2), downloaded during the test via fetch with a GitHub mirror fallback.
+// Network failure on both sources triggers a skip with a clear
+// message, not a fail; a parse failure still fails.
 //
-// Alur tiap kasus: fetch (fallback mirror), strip BOM UTF-8 bila ada,
-// import INDI + FAM, bentuk members + relationships, export ulang lewat
-// exportGedcom70 dengan exportedAt tetap, import balik, lalu asersi
-// invariant jumlah record dan checklist round-trip.
+// Flow per case: fetch (mirror fallback), strip the UTF-8 BOM when present,
+// import INDI + FAM, shape members + relationships, re-export through
+// exportGedcom70 with a fixed exportedAt, import back, then assert
+// record count invariants and the round-trip checklist.
 
 import { describe, expect, it } from 'vitest'
 import { importIndividuals, type ImportedIndividual } from './importIndividuals'
@@ -40,7 +40,7 @@ const SUMBER_TESTFILE = [
 
 type SumberTestfile = (typeof SUMBER_TESTFILE)[number]
 
-/** Mengambil satu testfile: URL utama dulu, mirror fallback bila gagal. */
+/** Fetches one testfile: primary URL first, then a mirror fallback on failure. */
 async function ambilTestfile(sumber: SumberTestfile): Promise<string> {
   let pesanGagal = ''
   for (const url of [sumber.url, sumber.mirror]) {
@@ -55,10 +55,10 @@ async function ambilTestfile(sumber: SumberTestfile): Promise<string> {
       pesanGagal += `${url}: ${String(err)}; `
     }
   }
-  throw new Error(`gagal jaringan ambil ${sumber.id} dari semua sumber (${pesanGagal})`)
+  throw new Error(`network failure fetching ${sumber.id} from all sources (${pesanGagal})`)
 }
 
-/** Strip BOM UTF-8 bila tiga byte pertama EF BB BF. */
+/** Strips the UTF-8 BOM when the first three bytes are EF BB BF. */
 function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
 }
@@ -74,8 +74,8 @@ function jenisKelamin(sex: string | undefined): FamilyMemberRecord['gender'] {
 }
 
 /**
- * Menyusun FamilyMemberRecord[] dari hasil importIndividuals.
- * id memakai xref, bila xref undefined memakai 'I'+index.
+ * Builds FamilyMemberRecord[] from the importIndividuals result.
+ * id uses the xref, or 'I'+index when the xref is undefined.
  */
 function bentukMembers(indis: readonly ImportedIndividual[]): FamilyMemberRecord[] {
   return indis.map((indi, index) => ({
@@ -92,9 +92,9 @@ function bentukMembers(indis: readonly ImportedIndividual[]): FamilyMemberRecord
 }
 
 /**
- * Menyusun MemberRelationship[] dari hasil importFamilies: tiap pasangan
- * HUSB/WIFE mendapat relasi spouse dua arah dengan id sintetis unik, tiap
- * CHIL mendapat relasi child ke tiap orang tua yang ada di FAM.
+ * Builds MemberRelationship[] from the importFamilies result: every HUSB/WIFE
+ * couple gets a two-way spouse relation with a unique synthetic id, and every
+ * CHIL gets a child relation to every parent present in the FAM.
  */
 function bentukRelationships(fams: readonly ImportedFamily[]): MemberRelationship[] {
   const out: MemberRelationship[] = []
@@ -118,7 +118,7 @@ function bentukRelationships(fams: readonly ImportedFamily[]): MemberRelationshi
   return out
 }
 
-/** Tandai pasangan dari FAM sebagai married pada members terkait. */
+/** Marks the couple from the FAM as married on the related members. */
 function tandaiMarried(
   members: FamilyMemberRecord[],
   fams: readonly ImportedFamily[],
@@ -140,7 +140,7 @@ interface PipelineHasil {
   relationships: MemberRelationship[]
 }
 
-/** Pipeline penuh satu arah: teks GEDCOM menjadi members + relationships. */
+/** Full one-way pipeline: GEDCOM text becomes members + relationships. */
 function jalankanPipeline(text: string): PipelineHasil {
   const indis = importIndividuals(text)
   const fams = importFamilies(text)
@@ -149,7 +149,7 @@ function jalankanPipeline(text: string): PipelineHasil {
   return { indis, fams, members, relationships }
 }
 
-/** Entri checklist yang dapat dievaluasi dari hasil pipeline. */
+/** Checklist entries that can be evaluated from the pipeline result. */
 function entriChecklist(hasil: PipelineHasil): ChecklistResultInput[] {
   const semuaTanggalEksakAda =
     hasil.indis.every(
@@ -172,7 +172,7 @@ function entriChecklist(hasil: PipelineHasil): ChecklistResultInput[] {
   const strukturInti = hasil.indis.length > 0 || hasil.fams.length > 0
   const idDapatEvaluasi = new Set(['RT-01', 'RT-07', 'RT-10'])
   const catatan = (id: string): string | undefined =>
-    idDapatEvaluasi.has(id) ? undefined : 'tidak dievaluasi pada testfile ini (kasus tidak ada di data)'
+    idDapatEvaluasi.has(id) ? undefined : 'not evaluated on this testfile (the case is absent from the data)'
   const nilai: Record<string, boolean> = {
     'RT-01': semuaTanggalEksakAda,
     'RT-07': tanpaConc,
@@ -186,8 +186,8 @@ function entriChecklist(hasil: PipelineHasil): ChecklistResultInput[] {
 }
 
 /**
- * Round-trip penuh satu testfile: pipeline maju, export ulang, import balik.
- * Mengembalikan hasil import kedua untuk asersi invariant.
+ * Full round trip of one testfile: forward pipeline, re-export, import back.
+ * Returns the second import result for the invariant assertions.
  */
 function roundTrip(text: string): { awal: PipelineHasil; akhir: PipelineHasil } {
   const awal = jalankanPipeline(text)
@@ -218,11 +218,11 @@ async function denganTestfile(
   uji(stripBom(text))
 }
 
-describe('testfile resmi GEDCOM 7: minimal70', () => {
-  it('round-trip pipeline mempertahankan struktur', async () => {
+describe('official GEDCOM 7 testfile: minimal70', () => {
+  it('round-trip pipeline preserves structure', async () => {
     await denganTestfile(SUMBER_TESTFILE[0], (text) => {
       const { awal, akhir } = roundTrip(text)
-      // minimal70 hanya berisi HEAD + TRLR: nol INDI dan nol FAM.
+      // minimal70 only contains HEAD + TRLR: zero INDI and zero FAM.
       expect(awal.indis).toHaveLength(0)
       expect(awal.fams).toHaveLength(0)
       expect(akhir.indis).toHaveLength(awal.indis.length)
@@ -231,8 +231,8 @@ describe('testfile resmi GEDCOM 7: minimal70', () => {
   })
 })
 
-describe('testfile resmi GEDCOM 7: same-sex-marriage', () => {
-  it('hasil parse memuat 2 INDI dan 1 FAM', async () => {
+describe('official GEDCOM 7 testfile: same-sex-marriage', () => {
+  it('the parse result contains 2 INDI and 1 FAM', async () => {
     await denganTestfile(SUMBER_TESTFILE[1], (text) => {
       const hasil = jalankanPipeline(text)
       expect(hasil.indis.length).toBeGreaterThan(0)
@@ -242,7 +242,7 @@ describe('testfile resmi GEDCOM 7: same-sex-marriage', () => {
     })
   })
 
-  it('bentuk members dan relationships sesuai kontrak adapter', async () => {
+  it('members and relationships shapes match the adapter contract', async () => {
     await denganTestfile(SUMBER_TESTFILE[1], (text) => {
       const hasil = jalankanPipeline(text)
       expect(hasil.members.map((m) => m.id).sort()).toEqual(['I1', 'I2'])
@@ -259,18 +259,18 @@ describe('testfile resmi GEDCOM 7: same-sex-marriage', () => {
     })
   })
 
-  it('round-trip: jumlah INDI dan FAM invariant sebelum dan sesudah export', async () => {
+  it('round trip: INDI and FAM counts invariant before and after export', async () => {
     await denganTestfile(SUMBER_TESTFILE[1], (text) => {
       const { awal, akhir } = roundTrip(text)
       expect(akhir.indis).toHaveLength(awal.indis.length)
       expect(akhir.fams).toHaveLength(awal.fams.length)
-      // Pasangan tetap satu FAM dengan dua anggota sama.
+      // The couple stays one FAM with the same two members.
       expect(akhir.fams[0]?.husband).toBe(awal.fams[0]?.husband)
       expect(akhir.fams[0]?.wife).toBe(awal.fams[0]?.wife)
     })
   })
 
-  it('checklist round-trip lulus untuk item yang dievaluasi', async () => {
+  it('round-trip checklist passes for the evaluated items', async () => {
     await denganTestfile(SUMBER_TESTFILE[1], (text) => {
       const hasil = jalankanPipeline(text)
       const ringkasan = runChecklist(entriChecklist(hasil))
@@ -279,8 +279,8 @@ describe('testfile resmi GEDCOM 7: same-sex-marriage', () => {
   })
 })
 
-describe('testfile resmi GEDCOM 7: remarriage2', () => {
-  it('hasil parse memuat minimal 2 FAM sesuai isi berkas', async () => {
+describe('official GEDCOM 7 testfile: remarriage2', () => {
+  it('the parse result contains at least 2 FAMs per the file contents', async () => {
     await denganTestfile(SUMBER_TESTFILE[2], (text) => {
       const hasil = jalankanPipeline(text)
       expect(hasil.indis.length).toBeGreaterThan(0)
@@ -288,13 +288,13 @@ describe('testfile resmi GEDCOM 7: remarriage2', () => {
     })
   })
 
-  it('pasangan yang sama muncul di dua FAM berbeda (regresi v121-i)', async () => {
+  it('the same couple appears in two different FAMs (v121-i regression)', async () => {
     await denganTestfile(SUMBER_TESTFILE[2], (text) => {
       const hasil = jalankanPipeline(text)
       const berpasangan = hasil.fams.map((fam) =>
         [fam.husband, fam.wife].filter((v): v is string => typeof v === 'string').sort().join('+'),
       )
-      // I1 dan I2 menikah di @F1@, cerai, lalu menikah lagi di @F3@.
+      // I1 and I2 marry in @F1@, divorce, then marry again in @F3@.
       const hitung = new Map<string, number>()
       for (const key of berpasangan) {
         hitung.set(key, (hitung.get(key) ?? 0) + 1)
@@ -305,14 +305,14 @@ describe('testfile resmi GEDCOM 7: remarriage2', () => {
     })
   })
 
-  it('round-trip: jumlah FAM dan anggota pasangan tetap terjaga', async () => {
+  it('round trip: FAM count and couple membership stay preserved', async () => {
     await denganTestfile(SUMBER_TESTFILE[2], (text) => {
       const { awal, akhir } = roundTrip(text)
       expect(akhir.indis).toHaveLength(awal.indis.length)
-      // Exporter mendedup pasangan lewat coupleKey: dua pernikahan pasangan
-      // sama (F1 dan F3) diekspor satu FAM. Invariant yang dipegang: jumlah
-      // FAM hasil export sama dengan jumlah pasangan unik sebelum export,
-      // dan setiap pasangan unik tetap terwakili.
+      // The exporter dedupes couples through coupleKey: two marriages of the same
+      // couple (F1 and F3) export as one FAM. The invariant kept: the exported
+      // FAM count equals the unique couple count before export,
+      // and every unique couple is still represented.
       const pasanganUnik = new Set(
         awal.fams.map((fam) =>
           [fam.husband, fam.wife].filter((v): v is string => typeof v === 'string').sort().join('+'),
@@ -330,12 +330,12 @@ describe('testfile resmi GEDCOM 7: remarriage2', () => {
     })
   })
 
-  it('checklist round-trip lulus untuk item yang dievaluasi', async () => {
+  it('round-trip checklist passes for the evaluated items', async () => {
     await denganTestfile(SUMBER_TESTFILE[2], (text) => {
       const hasil = jalankanPipeline(text)
       const ringkasan = runChecklist(entriChecklist(hasil))
-      // minimal ada satu item dievaluasi nyata (RT-07 tanpa CONC, RT-10
-      // struktur inti); item di luar itu bernilai true dengan note N/A.
+      // There is at least one genuinely evaluated item (RT-07 without CONC, RT-10
+      // core structure); items beyond that are true with an N/A note.
       const dievaluasi = ringkasan.areas.flatMap((a) => a.passed)
       expect(dievaluasi.length).toBeGreaterThan(0)
       expect(ringkasan.allPassed).toBe(true)

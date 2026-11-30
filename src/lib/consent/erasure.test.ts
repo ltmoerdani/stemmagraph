@@ -12,7 +12,7 @@ import {
 } from './erasure';
 
 const T0 = '2026-09-16T00:00:00.000Z';
-const DUE = '2026-10-16T00:00:00.000Z'; // T0 + 30 hari
+const DUE = '2026-10-16T00:00:00.000Z'; // T0 + 30 days
 const T1 = '2026-09-20T00:00:00.000Z';
 const T2 = '2026-10-01T00:00:00.000Z';
 
@@ -21,7 +21,7 @@ function requested(): ErasureRequest {
 }
 
 describe('createErasureRequest', () => {
-  it('happy path: status REQUESTED dan dueAt tepat 30 hari', () => {
+  it('happy path: status REQUESTED and dueAt exactly 30 days', () => {
     const req = requested();
     expect(req.status).toBe('REQUESTED');
     expect(req.memberId).toBe('m1');
@@ -31,62 +31,62 @@ describe('createErasureRequest', () => {
     expect(req.cancelledAt).toBeUndefined();
   });
 
-  it('konstanta tenggat 30 hari sesuai regulasi', () => {
+  it('the 30-day deadline constant matches the regulation', () => {
     expect(ERASURE_DEADLINE_DAYS).toBe(30);
   });
 
-  it('memberId kosong ditolak', () => {
+  it('an empty memberId is rejected', () => {
     expect(() => createErasureRequest('', T0)).toThrow(/memberId/);
     expect(() => createErasureRequest('   ', T0)).toThrow(/memberId/);
   });
 
-  it('requestedAt bukan ISO 8601 ditolak', () => {
+  it('requestedAt that is not ISO 8601 is rejected', () => {
     expect(() => createErasureRequest('m1', 'bukan-tanggal')).toThrow(/requestedAt/);
   });
 
-  it('boundary tepat 30 hari diterima, 30 hari plus 1 ms ditolak', () => {
+  it('the exact 30-day boundary is accepted, 30 days plus 1 ms is rejected', () => {
     expect(() => assertErasureDeadline(T0, DUE)).not.toThrow();
     const late = new Date(Date.parse(DUE) + 1).toISOString();
     expect(() => assertErasureDeadline(T0, late)).toThrow(ErasureError);
   });
 });
 
-describe('transisi state machine', () => {
-  it('complete dari REQUESTED menghasilkan COMPLETED dengan completedAt', () => {
+describe('state machine transitions', () => {
+  it('complete from REQUESTED yields COMPLETED with completedAt', () => {
     const done = completeErasureRequest(requested(), T1);
     expect(done.status).toBe('COMPLETED');
     expect(done.completedAt).toBe(T1);
     expect(done.cancelledAt).toBeUndefined();
   });
 
-  it('cancel dari REQUESTED menghasilkan CANCELLED dengan cancelledAt', () => {
+  it('cancel from REQUESTED yields CANCELLED with cancelledAt', () => {
     const cancelled = cancelErasureRequest(requested(), T1);
     expect(cancelled.status).toBe('CANCELLED');
     expect(cancelled.cancelledAt).toBe(T1);
   });
 
-  it('complete setelah complete ditolak (transisi ilegal)', () => {
+  it('complete after complete is rejected (illegal transition)', () => {
     const done = completeErasureRequest(requested(), T1);
     expect(() => completeErasureRequest(done, T2)).toThrow(ErasureError);
   });
 
-  it('cancel setelah complete gagal dengan ErasureError', () => {
+  it('cancel after complete fails with ErasureError', () => {
     const done = completeErasureRequest(requested(), T1);
     expect(() => cancelErasureRequest(done, T2)).toThrow(ErasureError);
   });
 
-  it('complete setelah cancel ditolak (status final)', () => {
+  it('complete after cancel is rejected (final status)', () => {
     const cancelled = cancelErasureRequest(requested(), T1);
     expect(() => completeErasureRequest(cancelled, T2)).toThrow(ErasureError);
   });
 
-  it('completedAt lebih awal dari requestedAt ditolak', () => {
+  it('completedAt earlier than requestedAt is rejected', () => {
     expect(() => completeErasureRequest(requested(), '2026-09-15T00:00:00.000Z')).toThrow(
       /completedAt/,
     );
   });
 
-  it('request immutable: original tidak berubah setelah complete', () => {
+  it('immutable request: the original does not change after complete', () => {
     const original = requested();
     completeErasureRequest(original, T1);
     expect(original.status).toBe('REQUESTED');
@@ -94,20 +94,20 @@ describe('transisi state machine', () => {
 });
 
 describe('isErasureDue', () => {
-  it('belum due sebelum tenggat', () => {
+  it('not due before the deadline', () => {
     expect(isErasureDue(requested(), T1)).toBe(false);
   });
 
-  it('tepat dueAt masih dalam tenggat (boundary)', () => {
+  it('exactly at dueAt is still within the deadline (boundary)', () => {
     expect(isErasureDue(requested(), DUE)).toBe(false);
   });
 
-  it('lewat dueAt jadi due', () => {
+  it('past dueAt it becomes due', () => {
     const after = new Date(Date.parse(DUE) + 1).toISOString();
     expect(isErasureDue(requested(), after)).toBe(true);
   });
 
-  it('permintaan COMPLETED atau CANCELLED tidak pernah due', () => {
+  it('COMPLETED or CANCELLED requests are never due', () => {
     const after = new Date(Date.parse(DUE) + 1).toISOString();
     const done = completeErasureRequest(requested(), T1);
     const cancelled = cancelErasureRequest(requested(), T1);
@@ -116,8 +116,8 @@ describe('isErasureDue', () => {
   });
 });
 
-describe('replay beberapa request', () => {
-  it('urutan panjang: request, cancel, request ulang, complete', () => {
+describe('replay of several requests', () => {
+  it('long sequence: request, cancel, re-request, complete', () => {
     const first = createErasureRequest('m1', T0);
     const cancelled = cancelErasureRequest(first, T1);
     expect(cancelled.status).toBe('CANCELLED');
@@ -127,12 +127,12 @@ describe('replay beberapa request', () => {
     const done = completeErasureRequest(second, DUE);
     expect(done.status).toBe('COMPLETED');
     expect(done.completedAt).toBe(DUE);
-    // request pertama tetap CANCELLED, tidak terkontaminasi
+    // the first request stays CANCELLED and is not contaminated
     expect(cancelled.status).toBe('CANCELLED');
     expect(done.requestedAt).toBe(T2);
   });
 
-  it('replay dua member berbeda saling independen', () => {
+  it('replays of two different members are independent of each other', () => {
     const a = createErasureRequest('a', T0);
     const b = createErasureRequest('b', T1);
     const bDone = completeErasureRequest(b, T2);
@@ -143,7 +143,7 @@ describe('replay beberapa request', () => {
 });
 
 describe('computeErasurePlan', () => {
-  it('plan lengkap: nama dan tanggal diredaksi, foto dihapus, relasi anonim', () => {
+  it('full plan: name and date redacted, photo deleted, relations anonymous', () => {
     const plan = computeErasurePlan('m1', {
       hasName: true,
       hasPhoto: true,
@@ -159,12 +159,12 @@ describe('computeErasurePlan', () => {
     expect(byField.get('relations')).toBe('anonymize');
   });
 
-  it('tanpa facts, plan konservatif mencakup semua field', () => {
+  it('without facts, the conservative plan covers all fields', () => {
     const plan = computeErasurePlan('m1');
     expect(plan.items).toHaveLength(4);
   });
 
-  it('facts kosong eksplisit menghapus item dari plan', () => {
+  it('explicitly empty facts remove items from the plan', () => {
     const plan = computeErasurePlan('m1', {
       hasName: false,
       hasPhoto: false,
@@ -174,7 +174,7 @@ describe('computeErasurePlan', () => {
     expect(plan.items).toHaveLength(0);
   });
 
-  it('memberId kosong ditolak', () => {
+  it('an empty memberId is rejected', () => {
     expect(() => computeErasurePlan('')).toThrow(/memberId/);
   });
 });

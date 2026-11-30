@@ -1,20 +1,20 @@
 /**
- * Tipe relasi anak ke orang tua, superset dari pedi GEDCOM.
- * BIRTH/ADOPTED/FOSTER berasal langsung dari PEDI;
- * OTHER menampung nilai lain (sealed, varian huruf besar kecil, dll).
+ * Child-to-parent relation type, a superset of GEDCOM pedi.
+ * BIRTH/ADOPTED/FOSTER come directly from PEDI;
+ * OTHER holds other values (sealed, case variants, etc).
  */
 export type RelationshipType = 'BIRTH' | 'ADOPTED' | 'FOSTER' | 'OTHER'
 
 /**
- * Pemetaan nilai PEDI GEDCOM ke RelationshipType.
+ * Mapping of GEDCOM PEDI values to RelationshipType.
  *
- * Aturan: BIRTH/ADOPTED/FOSTER dipetakan ke dirinya sendiri, NILAI LAIN
- * SEMUA (termasuk 'sealed' dan varian huruf besar kecil) dipetakan ke
- * OTHER. Properti raw menyimpan nilai asli apa adanya agar round-trip
- * tidak kehilangan data; konversi case adalah urusan pembaca, bukan
- * pemetaan.
+ * Rule: BIRTH/ADOPTED/FOSTER map to themselves, EVERY OTHER VALUE
+ * (including 'sealed' and case variants) maps to
+ * OTHER. The raw property stores the original value as-is so the round-trip
+ * loses no data; case conversion is the reader's concern, not the
+ * mapping's.
  *
- * @param pedi nilai PEDI mentah dari sumber (GEDCOM/CSV)
+ * @param pedi raw PEDI value from the source (GEDCOM/CSV)
  */
 export function mapPediToRelationship(pedi: string): {
   type: RelationshipType
@@ -31,12 +31,12 @@ export function mapPediToRelationship(pedi: string): {
 }
 
 /**
- * Relasi pasangan sederhana antara dua person.
+ * Simple partner relation between two persons.
  *
- * Struktur ini sengaja TIDAK mencegah satu person muncul di banyak
- * relasi (tanpa asumsi monogami): tidak ada uniqueness check di level
- * struktur, satu person boleh menjadi partners pada relasi berbeda.
- * personA dan personB adalah identifier string (mis. id internal).
+ * This structure deliberately does NOT prevent one person from appearing in many
+ * relations (no monogamy assumption): there is no uniqueness check at the
+ * structure level, and one person may be a partner in different relations.
+ * personA and personB are string identifiers (e.g. internal ids).
  */
 export interface PartnerRelation {
   partners: [string, string]

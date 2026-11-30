@@ -1,4 +1,4 @@
-// Backend API server for Stemmagraph — Family Tree Platform
+// Backend API server for Stemmagraph: Family Tree Platform
 // Stack: Express 5 + Prisma ORM + SQLite + JWT auth + bcryptjs
 // Run: npx tsx server/index.ts
 
@@ -9,7 +9,10 @@ import path from 'node:path';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import type { ChangeProposal, FamilyTree, FamilyMember, FamilyRelationship, User, Notification, Event, Invitation, TreeMember, Prisma } from '../generated/prisma/client';
+import type { ChangeProposal, FamilyTree, FamilyMember, FamilyRelationship, User, Notification, Event, Invitation, TreeMember } from '../generated/prisma/client';
+// Prisma is needed as a VALUE (Prisma.DbNull for Json columns) beside the
+// type namespace (Prisma.InputJsonValue), so it is imported separately.
+import { Prisma } from '../generated/prisma/client';
 import { prisma } from './db';
 import {
   bootstrapAccountState,
@@ -68,7 +71,6 @@ import { applyMemberVisibility, redactMember } from '../src/lib/privacy/member-r
 import { resolveVisibilityWithSettings } from '../src/lib/privacy/relationship-visibility-settings';
 import {
   calculateRelationshipDistance,
-  DEFAULT_RELATIONSHIP_DISTANCE_LIMIT,
 } from '../src/lib/privacy/relationship-privacy';
 import {
   defaultFamilyPrivacySettings,
@@ -112,17 +114,17 @@ import {
   computeDeathsByCenturyFromEvents,
   computeDivorcesByCenturyFromEvents,
   computeWeddingsByCenturyFromEvents,
-  type EntityEventInput,
 } from '../src/lib/stats/event-entity-reads';
 import { computeBirthsByCentury } from '../src/lib/stats/births-by-century';
 import { computeDeathsByCentury } from '../src/lib/stats/deaths-by-century';
 import { computeWeddingsByCentury } from '../src/lib/stats/weddings-by-century';
 import { computeDivorcesByCentury } from '../src/lib/stats/divorces-by-century';
-import { isoDateFromPartial } from '../src/lib/stats/event-entity-parity';
+import { isoDateFromPartial, type EntityEventInput } from '../src/lib/stats/event-entity-parity';
 import { resolveReadSource } from '../src/lib/stats/read-source';
 import { computeChildrenPerFamilyDistribution } from '../src/lib/stats/children-per-family';
 import { computeGenerationDepth, computePedigreeCompleteness } from '../src/lib/genealogy/tree-health';
 import type { FamilyGraph, ParentEdge } from '../src/lib/genealogy/family-graph';
+import type { FamilyMemberRecord } from '../src/lib/adapters/types';
 import { createErasureExpressAdapter } from '../src/server/consent/erasure-express-adapter';
 import { createWithdrawalExpressAdapter } from '../src/server/consent/withdrawal-express-adapter';
 import { createErasurePurgeScheduler } from '../src/server/consent/erasure-purge-scheduler-wiring';
@@ -149,7 +151,7 @@ import { resolveBackupDir, runBackup } from '../src/server/backup/backupRunner';
 import { mailerDisabled } from '../src/lib/digest/mailer';
 import { weeklyWindow } from '../src/lib/digest/window';
 import { isPrevTokenWithinGrace } from '../src/lib/calendar/tokenLifecycle';
-// v417 fase 1: preview import GEDCOM dry-run (tanpa penulisan DB).
+// v417 phase 1: GEDCOM import preview dry-run (no DB writes).
 import { detectUploadKind, extractGedcom } from '../src/lib/gedcom/importPipeline';
 import { importIndividuals } from '../src/lib/gedcom/importIndividuals';
 import { importFamilies } from '../src/lib/gedcom/importFamilies';
@@ -172,7 +174,7 @@ import { buildUndoPayload, parseRegistryFile, isExpired } from '../src/lib/gedco
 
 const app = express();
 
-// v394: label kind reminder di SUMMARY feed ICS (deterministik, satu sumber).
+// v394: reminder kind label in the ICS SUMMARY feed (deterministic, single source).
 const ICS_LABELS: Record<string, string> = {
   birthday: 'Ulang tahun',
   wedding: 'Anniversary nikah',
@@ -210,7 +212,52 @@ interface PublicUser {
 // ─── Auth Helpers ────────────────────────────────────────
 
 function signToken(userId: string): string {
-  return jwt.sign({ sub: userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  // jti is used by logout to revoke a token without a session table (see
+  // revokedTokenIds). exp stays at 7 days as before.
+  return jwt.sign({ sub: userId, jti: randomUUID() }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+}
+
+/**
+ * In-memory token revocation list (P2). A stateless JWT cannot be revoked
+ * without storing something; for a single-process deployment this suffices:
+ * logout records the jti until its original exp, and requireAuth rejects any
+ * recorded jti. A process restart empties the list, just like losing any cache.
+ */
+const revokedTokenIds = new Map<string, number>();
+const REVOKED_SWEEP_THRESHOLD = 512;
+
+function pruneRevokedTokens(nowMs: number): void {
+  if (revokedTokenIds.size < REVOKED_SWEEP_THRESHOLD) return;
+  for (const [jti, expMs] of revokedTokenIds) {
+    if (expMs <= nowMs) revokedTokenIds.delete(jti);
+  }
+}
+
+function isTokenRevoked(jti: string | undefined, nowMs: number): boolean {
+  if (jti === undefined) return false;
+  const expMs = revokedTokenIds.get(jti);
+  if (expMs === undefined) return false;
+  if (expMs <= nowMs) {
+    revokedTokenIds.delete(jti);
+    return false;
+  }
+  return true;
+}
+
+// ─── Auth rate limiting (P2) ─────────────────────────────
+// Login is locked per (IP, email): a shared IP does not exhaust another
+// account's quota, while password guessing against one account stays limited.
+// Register is locked per IP because there is no other identity before an account exists.
+const loginLimiter = new FixedWindowRateLimiter({ limit: 20, windowMs: 5 * 60_000 });
+const registerLimiter = new FixedWindowRateLimiter({ limit: 10, windowMs: 60 * 60_000 });
+
+function authRateKey(req: express.Request, purpose: string, subject?: string): string {
+  return `${req.ip ?? 'unknown'}|${purpose}|${(subject ?? '').trim().toLowerCase()}`;
+}
+
+function sendAuthRateLimited(res: express.Response, retryAfterSeconds: number): express.Response {
+  res.set('Retry-After', String(retryAfterSeconds));
+  return res.status(429).json({ code: 'AUTH_RATE_LIMITED', message: 'Too many attempts; retry later' });
 }
 
 function toPublicUser(user: User): PublicUser {
@@ -226,8 +273,68 @@ function toPublicUser(user: User): PublicUser {
   };
 }
 
+// ─── Prisma row -> domain mapping ────────────────────────
+//
+// Pure modules (stats, dedup, portability, share) receive dates as strings,
+// not Date: the canonical `FamilyMemberRecord` shape uses
+// 'YYYY-MM-DD' (see src/lib/adapters/prisma.adapter.ts). Therefore the
+// conversion happens ONCE at the server boundary, instead of widening the
+// pure module signature.
+//
+// Defensive against a double test that injects a raw string (the
+// `m.createdAt?.toISOString?.()` pattern in formatMember): src/server tests
+// use mock prisma rows whose birthDate is a string.
+
+/** Prisma birthDate (DateTime) or a double-test string -> 'YYYY-MM-DD'. */
+function isoDateOnly(value: Date | string): string {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+}
+
 /**
- * Express middleware — verifies JWT from Authorization header.
+ * Prisma `FamilyMember` row -> `FamilyMemberRecord` (src/lib/adapters/types).
+ * Mapping equivalent to prisma.adapter.ts: NULL becomes undefined, birthDate
+ * DateTime becomes 'YYYY-MM-DD', and free-form column values (gender,
+ * maritalStatus, privacyStatus, associations) are normalized to the contract
+ * union. The narrow cast applies only to the three columns that are free
+ * string/Json in Prisma, not a domain union.
+ */
+function toFamilyMemberRecord(m: FamilyMember): FamilyMemberRecord {
+  return {
+    id: m.id,
+    treeId: m.treeId,
+    name: m.name,
+    nickname: m.nickname ?? undefined,
+    marga: m.marga ?? undefined,
+    birthDate: isoDateOnly(m.birthDate),
+    deathDate: m.deathDate ?? undefined,
+    birthDateGed: m.birthDateGed ?? undefined,
+    deathDateGed: m.deathDateGed ?? undefined,
+    birthPlace: m.birthPlace ?? undefined,
+    currentLocation: m.currentLocation ?? undefined,
+    profession: m.profession ?? undefined,
+    education: m.education ?? undefined,
+    // Values outside the three usual genders fall back to 'other' (the export
+    // route behavior before type tightening, preserved as is).
+    gender: (['male', 'female', 'other'].includes(m.gender ?? '') ? m.gender : 'other') as FamilyMemberRecord['gender'],
+    sexGed: m.sexGed ?? undefined,
+    associations: (m.associations ?? undefined) as unknown[] | undefined,
+    photoUrl: m.photoUrl ?? undefined,
+    email: m.email ?? undefined,
+    phone: m.phone ?? undefined,
+    isAlive: m.isAlive,
+    privacyStatus: (m.privacyStatus ?? undefined) as FamilyMemberRecord['privacyStatus'],
+    generation: m.generation,
+    maritalStatus: (
+      ['single', 'married', 'divorced', 'widowed'].includes(m.maritalStatus) ? m.maritalStatus : 'single'
+    ) as FamilyMemberRecord['maritalStatus'],
+    notes: m.notes ?? undefined,
+    createdAt: m.createdAt?.toISOString?.(),
+    updatedAt: m.updatedAt?.toISOString?.(),
+  };
+}
+
+/**
+ * Express middleware that verifies JWT from Authorization header.
  * Attaches `userId` to request on success.
  *
  * Per-request account state check (P2-1): JWTs are stateless with 7 day
@@ -238,14 +345,14 @@ function toPublicUser(user: User): PublicUser {
  *     on its next request)
  *   - pending  -> 403 ACCOUNT_PENDING
  */
-// ─── Member photo (v398 fase 1 lokal) ───────────────────
+// ─── Member photo (v398 phase 1 local) ───────────────────
 //
-// File disimpan di direktori uploads LUAR webroot publik dengan nama
-// internal UUID yang selalu di-generate server (bukan input klien, nihil
-// path traversal). photoUrl menyimpan endpoint GET + penanda file
-// (?f=<uuid>.<ext>), sehingga render komponen eksisting hidup tanpa
-// tabel mapping baru. Direktori bisa dialihkan via PHOTO_UPLOADS_DIR
-// untuk pengujian.
+// Files are stored in an uploads directory OUTSIDE the public webroot with
+// an internal UUID name that the server always generates (never client
+// input, no path traversal). photoUrl stores the GET endpoint plus a file
+// marker (?f=<uuid>.<ext>), so existing component rendering keeps working
+// without a new mapping table. The directory can be redirected via
+// PHOTO_UPLOADS_DIR for testing.
 const PHOTO_EXT: Record<PhotoMime, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -256,7 +363,7 @@ function photoUploadsDir(): string {
   return process.env['PHOTO_UPLOADS_DIR'] || path.join(process.cwd(), 'data', 'uploads');
 }
 
-/** Nama file yang sah persis pola UUID.ext hasil generate server. */
+/** Valid file name, exactly the server-generated UUID.ext pattern. */
 function safePhotoFileName(photoUrl: string | null | undefined): string | null {
   if (!photoUrl) return null;
   const m = /[?&]f=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp))$/.exec(photoUrl);
@@ -285,6 +392,10 @@ async function requireAuth(req: AuthenticatedRequest, res: express.Response, nex
       res.status(401).json({ code: 'UNAUTHORIZED', message: 'Invalid token payload' });
       return;
     }
+    if (isTokenRevoked(typeof payload.jti === 'string' ? payload.jti : undefined, Date.now())) {
+      res.status(401).json({ code: 'UNAUTHORIZED', message: 'Token has been revoked (logged out)' });
+      return;
+    }
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user) {
       res.status(401).json({ code: 'UNAUTHORIZED', message: 'Account no longer exists' });
@@ -305,10 +416,10 @@ async function requireAuth(req: AuthenticatedRequest, res: express.Response, nex
   }
 }
 
-// ─── v445 fase 2: pengaturan relasi-privasi per keluarga ─────────
-// Baca pengaturan aktif keluarga. Tanpa baris = default (fungsi pure).
-// Selalu query langsung per request: TIDAK ada cache tingkat aplikasi,
-// perubahan N atau mode berlaku pada request berikutnya tanpa deploy.
+// ─── v445 phase 2: per-family relationship-privacy settings ─────────
+// Read the active family settings. No row means the default (pure function).
+// Always query directly per request: there is NO application-level cache, so
+// a change to N or the mode applies on the next request without a deploy.
 async function getActiveFamilyPrivacySettings(treeId: string): Promise<FamilyPrivacySettingsValue> {
   const row = await prisma.familyPrivacySettings.findUnique({ where: { treeId } });
   if (!row) return defaultFamilyPrivacySettings();
@@ -317,13 +428,16 @@ async function getActiveFamilyPrivacySettings(treeId: string): Promise<FamilyPri
     relationshipMode: row.relationshipMode,
     posthumousYears: row.posthumousYears,
   });
-  // Baris DB rusak (nilai di luar rentang, mis. dari import manual):
-  // field invalid jatuh ke default per field, sisanya tetap dipakai.
+  // Broken DB row (value out of range, for example from a manual import):
+  // each invalid field falls back to its per-field default, the rest is kept.
+  // `value` is declared optional in the pure module even though its
+  // implementation always fills it, so an empty object fallback keeps the type honest.
+  const normalized = norm.value ?? {};
   const def = defaultFamilyPrivacySettings();
   return {
-    relationshipSteps: norm.value.relationshipSteps ?? def.relationshipSteps,
-    relationshipMode: norm.value.relationshipMode ?? def.relationshipMode,
-    posthumousYears: norm.value.posthumousYears ?? def.posthumousYears,
+    relationshipSteps: normalized.relationshipSteps ?? def.relationshipSteps,
+    relationshipMode: normalized.relationshipMode ?? def.relationshipMode,
+    posthumousYears: normalized.posthumousYears ?? def.posthumousYears,
   };
 }
 
@@ -348,6 +462,9 @@ async function requireOwner(req: AuthenticatedRequest, res: express.Response, ne
 
 app.post('/api/v1/auth/register', async (req, res) => {
   try {
+    const registerLimit = registerLimiter.check(authRateKey(req, 'register'));
+    if (!registerLimit.allowed) return sendAuthRateLimited(res, registerLimit.retryAfterSeconds);
+
     const { email, password, name, familyName } = req.body;
     const invitationToken =
       typeof req.body?.invitationToken === 'string' && req.body.invitationToken !== ''
@@ -490,6 +607,11 @@ app.post('/api/v1/auth/login', async (req, res) => {
       return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'email and password are required' });
     }
 
+    // Limiter per (IP, email): a hit is only recorded after a valid body so
+    // a broken request does not exhaust a legitimate account's quota.
+    const loginLimit = loginLimiter.check(authRateKey(req, 'login', typeof email === 'string' ? email : ''));
+    if (!loginLimit.allowed) return sendAuthRateLimited(res, loginLimit.retryAfterSeconds);
+
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       return res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
@@ -526,7 +648,26 @@ app.get('/api/v1/auth/session', requireAuth, async (req: AuthenticatedRequest, r
   }
 });
 
-app.post('/api/v1/auth/logout', (_req, res) => res.status(204).send());
+app.post('/api/v1/auth/logout', (req, res) => {
+  // P2: stateless JWT, so the only revocation without a session table is to
+  // block the jti until its original exp. A broken/expired token still gets 204:
+  // logout must not fail just because the token is no longer valid.
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    try {
+      const payload = jwt.verify(authHeader.slice(7), JWT_SECRET) as jwt.JwtPayload;
+      const jti = typeof payload.jti === 'string' ? payload.jti : null;
+      if (jti !== null) {
+        const expMs = typeof payload.exp === 'number' ? payload.exp * 1000 : Date.now() + 7 * 86_400_000;
+        revokedTokenIds.set(jti, expMs);
+        pruneRevokedTokens(Date.now());
+      }
+    } catch {
+      // Invalid token: nothing to revoke.
+    }
+  }
+  return res.status(204).send();
+});
 
 // ─── Admin: Account Management (P2-1) ────────────────────
 // All routes require an active owner. The state machine and the
@@ -545,7 +686,7 @@ function formatAccount(user: User) {
   };
 }
 
-// v406: daftar file backup SQLite (khusus owner).
+// v406: SQLite backup file listing (owner only).
 app.get('/api/v1/backups', requireAuth, requireOwner, async (_req: AuthenticatedRequest, res) => {
   try {
     const dir = resolveBackupDir();
@@ -569,7 +710,7 @@ app.get('/api/v1/backups', requireAuth, requireOwner, async (_req: Authenticated
   }
 });
 
-// v406: trigger backup manual (khusus owner).
+// v406: trigger a manual backup (owner only).
 app.post('/api/v1/backups', requireAuth, requireOwner, async (_req: AuthenticatedRequest, res) => {
   try {
     const result = await runBackup();
@@ -1689,13 +1830,13 @@ app.get('/api/v1/trees', requireAuth, async (_req: AuthenticatedRequest, res) =>
     const roleByTree = new Map(memberships.map((m) => [m.treeId, m.role as TreeRole]));
     const fallback: TreeRole | null = user !== null && user.role === 'owner' ? 'owner' : null;
     if (user !== null && user.role === 'owner') {
-      const trees = await prisma.familyTree.findMany({ orderBy: { createdAt: 'desc' } });
+      const trees = await withComputedTreeCounts(await prisma.familyTree.findMany({ orderBy: { createdAt: 'desc' } }));
       return res.json(trees.map((t) => formatTree(t, roleByTree.get(t.id) ?? fallback)));
     }
-    const trees = await prisma.familyTree.findMany({
+    const trees = await withComputedTreeCounts(await prisma.familyTree.findMany({
       where: { id: { in: memberships.map((m) => m.treeId) } },
       orderBy: { createdAt: 'desc' },
-    });
+    }));
     res.json(trees.map((t) => formatTree(t, roleByTree.get(t.id) ?? fallback)));
   } catch (e) {
     res.status(500).json({ code: 'TREE_ERROR', message: (e as Error).message });
@@ -1708,7 +1849,8 @@ app.get('/api/v1/trees/:id', requireAuth, async (req: AuthenticatedRequest<{ id:
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
     const t = await prisma.familyTree.findUnique({ where: { id: req.params.id } });
     if (!t) return res.status(404).json({ code: 'NOT_FOUND', message: 'Tree not found' });
-    res.json(formatTree(t, guard.role));
+    const [counted] = await withComputedTreeCounts([t]);
+    res.json(formatTree(counted, guard.role));
   } catch (e) {
     res.status(500).json({ code: 'TREE_ERROR', message: (e as Error).message });
   }
@@ -1885,10 +2027,10 @@ app.get('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedR
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    // v401: pencarian dan filter anggota sisi server. Semua query param
-    // opsional; tanpa parameter perilaku respons identik sebelum v401
-    // (backward compatible). Nilai param tidak valid ditolak 422 mengikuti
-    // pola route duplicates v388.
+    // v401: server-side member search and filters. All query params are
+    // optional; without params the response behavior is identical to before
+    // v401 (backward compatible). An invalid param value is rejected with 422
+    // following the duplicates v388 route pattern.
     const qRaw = req.query['q'];
     const livingRaw = req.query['living'];
     const margaRaw = req.query['marga'];
@@ -1905,30 +2047,30 @@ app.get('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedR
     if (sortRaw !== undefined && sortRaw !== 'name') {
       return res.status(422).json({ code: 'INVALID_SORT', message: 'sort only supports name' });
     }
-    // Filter di level database (where findMany), bukan in-memory. q adalah
-    // substring atas nama depan maupun belakang: kolom name tunggal memuat
-    // nama lengkap, contains memetakan ke LIKE SQLite yang case-insensitive
-    // ASCII sehingga token mana pun tercakup. marga exact match kolom marga.
-    // living konsisten definisi umur eksisting (isAlive boolean, kandidat
-    // hidup = isAlive true, pola oldest-living v301).
+    // Filter at the database level (where findMany), not in memory. q is a
+    // substring over first and last name: the single name column holds the
+    // full name, and contains maps to SQLite's case-insensitive ASCII LIKE
+    // so any token is covered. marga is an exact match on the marga column.
+    // living follows the existing age definition (isAlive boolean, living
+    // candidate = isAlive true, oldest-living v301 pattern).
     const q = typeof qRaw === 'string' ? qRaw.trim() : undefined;
     const where: Prisma.FamilyMemberWhereInput = { treeId: req.params.treeId };
     if (q !== undefined && q.length > 0) where.name = { contains: q };
     if (livingRaw !== undefined) where.isAlive = livingRaw === 'true';
     if (typeof margaRaw === 'string') where.marga = { equals: margaRaw };
-    // Privacy read wiring v261-i: redaksi berbasis relasi viewer (gap 3).
-    // Viewer diidentifikasi lewat email User vs FamilyMember.email;
-    // relasi viewer-target dari tabel FamilyRelationship.
+    // Privacy read wiring v261-i: viewer-relationship-based redaction (gap 3).
+    // The viewer is identified by comparing User.email against
+    // FamilyMember.email; the viewer-target relation comes from FamilyRelationship.
     const [members, relationships, viewer] = await Promise.all([
       prisma.familyMember.findMany({ where, orderBy: { generation: 'asc' } }),
       prisma.familyRelationship.findMany({ where: { treeId: req.params.treeId } }),
       prisma.user.findUnique({ where: { id: req.userId! }, select: { email: true } }),
     ]);
-    // v401 AC sort=name: urutan deterministik locale-aware sederhana,
-    // localeCompare id dengan tie-break id leksikograf. Diurutkan di memori
-    // setelah query karena SQLite tidak menyediakan collation locale id;
-    // filter tetap sepenuhnya di level database. Tanpa sort, urutan hasil
-    // tetap orderBy generation asc seperti sebelum v401.
+    // v401 AC sort=name: simple deterministic locale-aware order,
+    // localeCompare id with a lexicographic id tie-break. Sorted in memory
+    // after the query because SQLite provides no locale-id collation; the
+    // filter stays fully at the database level. Without sort, the result order
+    // stays orderBy generation asc as before v401.
     if (sortRaw === 'name') {
       members.sort((a, b) => {
         const byName = a.name.localeCompare(b.name, 'id');
@@ -1941,11 +2083,18 @@ app.get('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedR
       members: members.map((m) => ({ id: m.id, email: m.email })),
       relationships: relationships.map((r) => ({ memberId: r.memberId, relatedId: r.relatedId, type: r.type })),
     };
+    // Relationship-based redaction applies only to the viewer role. Owner/editor
+    // manage the tree so they must see the full list (ADR 0002); previously they
+    // were filtered too, so a tree with members lacking privacyStatus (for
+    // example from onboarding templates) looked empty to its own owner.
+    const privileged = guard.role === 'owner' || guard.role === 'editor';
     const visible = members
       .map((m) => {
-        // v423-ac2a: RESN read enforcement fail-closed (CONFIDENTIAL dan
-        // LOCKED serta token tak dikenal tidak muncul di list).
+        // v423-ac2a: RESN read enforcement fail-closed (CONFIDENTIAL and
+        // LOCKED plus unknown tokens do not appear in the list), which
+        // applies to all roles, including owner.
         if (isResnHidden({ resnVerbatim: m.resnVerbatim })) return null;
+        if (privileged) return formatMember(m);
         const relation = resolveViewerRelation({ ...viewerRelationInput, targetMemberId: m.id });
         const minimal = {
           id: m.id,
@@ -1958,8 +2107,8 @@ app.get('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedR
         };
         const decision = applyMemberVisibility(minimal, relation);
         if (decision === null) return null;
-        // 'full' mengembalikan objek input apa adanya (referensi sama):
-        // respons utuh memakai formatMember penuh sesuai kontrak.
+        // 'full' returns the input object as is (same reference): the full
+        // response uses the complete formatMember per the contract.
         return decision === minimal ? formatMember(m) : decision;
       })
       .filter((m) => m !== null);
@@ -1971,12 +2120,12 @@ app.get('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedR
 
 // ─── Duplicate candidates on member entry (v388, read-only) ─
 //
-// GET /api/v1/trees/:treeId/members/duplicates membandingkan satu calon
-// anggota (query name wajib; birthDate dan marga opsional) dengan anggota
-// existing tree lewat modul pure src/lib/dedup/duplicateDetector.ts.
-// Pola persis route reminders/upcoming v387: guardTreeAction untuk 403
-// non-anggota (tanpa WWW-Authenticate), requireAuthStatsLiving supaya 401
-// jalur ini membawa challenge Bearer. Respons { candidates }.
+// GET /api/v1/trees/:treeId/members/duplicates compares one candidate
+// member (required name query; optional birthDate and marga) against the
+// existing tree members through the pure module src/lib/dedup/duplicateDetector.ts.
+// Exactly the reminders/upcoming v387 route pattern: guardTreeAction for 403
+// non-members (without WWW-Authenticate), requireAuthStatsLiving so the 401 on
+// this path carries a Bearer challenge. Response { candidates }.
 app.get('/api/v1/trees/:treeId/members/duplicates', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -1999,7 +2148,16 @@ app.get('/api/v1/trees/:treeId/members/duplicates', requireAuthStatsLiving, asyn
     });
     const candidates = findDuplicateCandidates(
       { name: rawName, birthDate: rawBirthDate ?? null, marga: rawMarga ?? null },
-      members,
+      members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        nickname: m.nickname,
+        marga: m.marga,
+        // Prisma DateTime -> 'YYYY-MM-DD'; the dedup module uses
+        // birthDate.match(), so a raw Date would throw.
+        birthDate: isoDateOnly(m.birthDate),
+        gender: m.gender,
+      })),
     );
     res.json({ candidates });
   } catch (e) {
@@ -2007,17 +2165,17 @@ app.get('/api/v1/trees/:treeId/members/duplicates', requireAuthStatsLiving, asyn
   }
 });
 
-// ─── Guided member merge (v390 fase 1) ───────────────────
+// ─── Guided member merge (v390 phase 1) ───────────────────
 //
-// POST /api/v1/trees/:treeId/members/:memberId/merge menggabungkan anggota
-// duplikat (`memberId`) ke anggota primary (`body.targetId`) dalam satu
-// transaksi: relasi di-rewire dengan dedup kanonik, facts pindah assign
-// tanpa menimpa, duplikat ditandai mergedIntoId + mergedAt tanpa hapus
-// baris (jejak audit). Guard pola v275: 401 challenge Bearer via
-// requireAuthStatsLiving, 403 FORBIDDEN_TREE via guardTreeAction
-// 'manage_tree' setara edit (owner/editor). 422 { code, message } per
-// kasus; 404 tree atau member. confirmName wajib cocok nama primary
-// (pengunci salah klik).
+// POST /api/v1/trees/:treeId/members/:memberId/merge merges a duplicate
+// member (`memberId`) into the primary member (`body.targetId`) in one
+// transaction: relationships are rewired with canonical dedup, facts are
+// reassigned without overwriting, the duplicate is marked mergedIntoId +
+// mergedAt without deleting the row (audit trail). Guard pattern v275: 401
+// Bearer challenge via requireAuthStatsLiving, 403 FORBIDDEN_TREE via
+// guardTreeAction 'manage_tree' equivalent to edit (owner/editor). 422
+// { code, message } per case; 404 tree or member. confirmName must match
+// the primary name (misclick lock).
 app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string; memberId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'edit_member');
@@ -2053,7 +2211,9 @@ app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving
     }
     const rels = await prisma.familyRelationship.findMany({
       where: { treeId: req.params.treeId },
-      select: { id: true, memberId: true, relatedId: true, type: true },
+      // treeId is selected too because the merge journal stores a snapshot of
+      // the complete relationship row (v391) to recreate on un-merge.
+      select: { id: true, memberId: true, relatedId: true, type: true, treeId: true },
     });
     if (isParentChildConnected(primary.id, duplicate.id, rels)) {
       return res.status(422).json({ code: 'MERGE_CYCLE', message: 'Merge would create a parent-child cycle' });
@@ -2064,16 +2224,16 @@ app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving
       select: { id: true, memberId: true, type: true },
     });
     const eventIds = planEventReassign(dupEvents);
-    // LifeEvent (v380 entity) milik duplikat ikut pindah assign: tanpa
-    // menimpa nilai existing, event dengan type sama tetap dua-duanya
-    // hidup di sisi primary (kontrak GOAL v390).
+    // LifeEvent (v380 entity) rows of the duplicate are reassigned too: without
+    // overwriting existing values, events of the same type both stay
+    // alive on the primary side (GOAL v390 contract).
     const dupLifeEvents = await prisma.lifeEvent.findMany({
       where: { memberId: duplicate.id },
       select: { id: true },
     });
-    // v392: penilaian risiko merge dari hitungan plan. Merge kecil
-    // (ALLOW) jalan seperti sebelumnya; merge berisiko TIDAK dieksekusi
-    // dan masuk antrian persetujuan owner/editor lain (baris PENDING).
+    // v392: merge risk assessment from the plan counts. A small merge
+    // (ALLOW) runs as before; a risky merge is NOT executed and enters the
+    // approval queue of another owner/editor (PENDING row).
     const risk = assessMergeRisk({
       rewireCount: plan.rewire.length,
       deleteCount: plan.delete.length,
@@ -2107,12 +2267,12 @@ app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving
       });
     }
     const now = new Date();
-    // peta id relasi ke baris aslinya untuk menentukan sisi update.
+    // map relation ids to their original rows to decide which side to update.
     const relById = new Map(rels.map((r) => [r.id, r]));
-    // v391: snapshot reverse disusun dari keputusan merge SEBELUM eksekusi,
-    // ditulis ATOMIK di transaksi yang sama (AC2). Entri rewire memakai isi
-    // baris PASCA update (sisi duplikat diarahkan ke primary) sehingga
-    // un-merge bisa memverifikasi state sebelum membalik.
+    // v391: the reverse snapshot is built from the merge decision BEFORE
+    // execution and written ATOMICALLY in the same transaction (AC2). Rewire
+    // entries use the POST-update row contents (the duplicate side points to
+    // the primary) so un-merge can verify state before reversing.
     const journalRewire = plan.rewire.map((id) => {
       const r = relById.get(id);
       if (!r) throw new Error(`relation ${id} missing during merge rewire`);
@@ -2121,7 +2281,7 @@ app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving
         rel: {
           id: r.id,
           treeId: r.treeId,
-          // snapshot PASCA update: sisi duplikat menunjuk primary.
+          // POST-update snapshot: the duplicate side points to the primary.
           memberId: side === 'memberId' ? primary.id : r.memberId,
           relatedId: side === 'relatedId' ? primary.id : r.relatedId,
           type: r.type,
@@ -2143,7 +2303,7 @@ app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving
       movedLifeEventIds: dupLifeEvents.map((e) => e.id),
     });
     await prisma.$transaction([
-      // rewire: sisi yang menunjuk duplikat diarahkan ke primary.
+      // rewire: the side pointing to the duplicate is redirected to the primary.
       ...plan.rewire.map((id) => {
         const r = relById.get(id);
         if (!r) throw new Error(`relation ${id} missing during merge rewire`);
@@ -2152,17 +2312,17 @@ app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving
           : { relatedId: primary.id };
         return prisma.familyRelationship.update({ where: { id }, data });
       }),
-      // baris ganda dan edge internal merge dihapus.
+      // duplicate rows and internal merge edges are deleted.
       ...plan.delete.map((id) => prisma.familyRelationship.delete({ where: { id } })),
-      // facts GED dan LifeEvent duplikat pindah assign ke primary.
+      // GED facts and duplicate LifeEvents are reassigned to the primary.
       ...eventIds.map((id) =>
         prisma.genealogyEvent.update({ where: { id }, data: { memberId: primary.id } }),
       ),
       ...dupLifeEvents.map((e) =>
         prisma.lifeEvent.update({ where: { id: e.id }, data: { memberId: primary.id } }),
       ),
-      // jejak audit: duplikat ditandai, baris tetap hidup. v391: jurnal
-      // merge ikut di sini sehingga merge dan jurnal atomik (AC2).
+      // audit trail: the duplicate is marked, the row stays alive. v391: the merge
+      // journal participates here so the merge and journal are atomic (AC2).
       prisma.familyMember.update({
         where: { id: duplicate.id },
         data: { mergedIntoId: primary.id, mergedAt: now, mergeJournal: journal as unknown as Prisma.InputJsonValue },
@@ -2174,13 +2334,13 @@ app.post('/api/v1/trees/:treeId/members/:memberId/merge', requireAuthStatsLiving
   }
 });
 
-// POST /api/v1/trees/:treeId/members/:memberId/unmerge membalikan merge
-// dari jurnal (v391 Un-Merge via Jurnal Merge fase 1). Un-merge membalik
-// PERSIS isi jurnal: rewire kembali ke sisi asal, relasi terhapus
-// di-recreate dengan data asli, facts pindah balik ke duplikat, kolom
-// audit dibersihkan. Semua dalam satu transaksi, rollback penuh bila
-// ada langkah gagal. Merge pra-v391 tanpa jurnal ditolak dengan pesan
-// jelas (AC4): undo akurat mustahil tanpa snapshot reverse.
+// POST /api/v1/trees/:treeId/members/:memberId/unmerge reverses a merge
+// from the journal (v391 Un-Merge via Merge Journal phase 1). Un-merge reverses
+// the journal EXACTLY: rewire back to the original side, deleted relations
+// are recreated with the original data, facts move back to the duplicate, and
+// the audit columns are cleared. All in one transaction with a full rollback
+// if any step fails. A pre-v391 merge without a journal is rejected with a
+// clear message (AC4): accurate undo is impossible without a reverse snapshot.
 app.post('/api/v1/trees/:treeId/members/:memberId/unmerge', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string; memberId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'edit_member');
@@ -2252,7 +2412,10 @@ app.post('/api/v1/trees/:treeId/members/:memberId/unmerge', requireAuthStatsLivi
         }
         return prisma.familyMember.update({
           where: { id: op.duplicateId },
-          data: { mergedIntoId: null, mergedAt: null, mergeJournal: null },
+          // Nullable Json column: JS null is not a valid JSON value for
+          // Prisma, so use DbNull (SQL NULL) so the row returns to the
+          // pre-merge state and the NO_MERGE_JOURNAL check stays correct.
+          data: { mergedIntoId: null, mergedAt: null, mergeJournal: Prisma.DbNull },
         });
       }),
     ]);
@@ -2262,19 +2425,19 @@ app.post('/api/v1/trees/:treeId/members/:memberId/unmerge', requireAuthStatsLivi
   }
 });
 
-// ─── Merge approval decision (v392 fase 1) ───────────────
+// ─── Merge approval decision (v392 phase 1) ───────────────
 //
-// POST .../merge-approvals/:approvalId/approve dan /reject: pemilik
-// keputusan adalah role owner/editor LAIN dari requester (guard
-// self-approval 422). Approve menghitung ulang plan dari data current;
-// data yang bergeser sejak request ditolak 422 PLAN_MISMATCH supaya
-// persetujuan atas kondisi lama tidak dieksekusi atas kondisi baru.
-// Eksekusi merge + jurnal + status EXECUTED berada dalam SATU
-// transaksi (atomik, pola route merge v390/v391).
+// POST .../merge-approvals/:approvalId/approve and /reject: the decision
+// owner is an owner/editor role DIFFERENT from the requester (self-approval
+// guard 422). Approve recomputes the plan from current data; data that
+// shifted since the request is rejected with 422 PLAN_MISMATCH so an
+// approval of the old condition is never executed against the new one.
+// Merge execution + journal + EXECUTED status live in ONE transaction
+// (atomic, merge route v390/v391 pattern).
 
 /**
- * Muat approval + validasi kepemilikan tree. 404 bila approval bukan
- * milik tree ini; guard tree dicek penelepon sebelum fungsi ini.
+ * Load an approval and validate tree ownership. 404 when the approval does
+ * not belong to this tree; the caller checks the tree guard before this function.
  */
 async function loadTreeApproval(treeId: string, approvalId: string) {
   const approval = await prisma.mergeApproval.findUnique({ where: { id: approvalId } });
@@ -2283,9 +2446,9 @@ async function loadTreeApproval(treeId: string, approvalId: string) {
 }
 
 /**
- * Susun ulang plan merge dari data current (satu sumber dengan route
- * merge): relasi tree, events GED + LifeEvent duplikat. Return null
- * bila anggota sudah tidak merge-able (hilang atau sudah merged).
+ * Rebuild the merge plan from current data (single source with the merge
+ * route): tree relationships, GED events + duplicate LifeEvents. Return null
+ * when the member is no longer merge-able (missing or already merged).
  */
 async function buildCurrentMergePlan(treeId: string, duplicateId: string, primaryId: string) {
   const [duplicate, primary] = await Promise.all([
@@ -2312,7 +2475,7 @@ async function buildCurrentMergePlan(treeId: string, duplicateId: string, primar
   return { duplicate, primary, rels, plan, eventIds, dupLifeEvents };
 }
 
-/** Bandingkan plan current dengan planStats tersimpan (angka + boolean). */
+/** Compare the current plan against the stored planStats (numbers + booleans). */
 function planMatchesStats(
   stats: { rewireCount: number; deleteCount: number; factsCount: number; generationsConnected: boolean },
   plan: { rewire: string[]; delete: string[] },
@@ -2363,8 +2526,8 @@ for (const action of ['approve', 'reject'] as const) {
           decidedAt: updated.decidedAt,
         });
       }
-      // approve: re-hitung plan dari data current, cocokkan dengan
-      // planStats tersimpan sebelum eksekusi apa pun.
+      // approve: recompute the plan from current data, match it against the
+      // stored planStats before any execution.
       const current = await buildCurrentMergePlan(req.params.treeId, approval.duplicateId, approval.primaryId);
       if (!current) {
         return res.status(422).json({ code: 'PLAN_MISMATCH', message: 'Current data no longer matches the approved plan; merge the members again' });
@@ -2388,8 +2551,8 @@ for (const action of ['approve', 'reject'] as const) {
       if (!matches) {
         return res.status(422).json({ code: 'PLAN_MISMATCH', message: 'Current data no longer matches the approved plan; merge the members again' });
       }
-      // Susun jurnal merge persis pola route merge v391, lalu eksekusi
-      // merge + tulis jurnal + set status EXECUTED dalam SATU transaksi.
+      // Build the merge journal exactly like the v391 merge route, then execute
+      // merge + write journal + set EXECUTED status in ONE transaction.
       const duplicate = current.duplicate;
       const primary = current.primary;
       const relById = new Map(current.rels.map((r) => [r.id, r]));
@@ -2461,9 +2624,9 @@ for (const action of ['approve', 'reject'] as const) {
   });
 }
 
-// GET daftar approval tree untuk panel Dashboard (AC6): disaring status
-// via query (?status=PENDING); guard edit_member supaya viewer tidak
-// melihat antrian persetujuan.
+// GET the tree approval list for the Dashboard panel (AC6): status filtered
+// via query (?status=PENDING); guard edit_member so a viewer cannot
+// see the approval queue.
 app.get('/api/v1/trees/:treeId/merge-approvals', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'edit_member');
@@ -2497,7 +2660,7 @@ app.get('/api/v1/trees/:treeId/merge-approvals', requireAuthStatsLiving, async (
   }
 });
 
-// ─── Living stats (v268 fase ii, read-only aggregate) ─────
+// ─── Living stats (v268 phase ii, read-only aggregate) ─────
 //
 // GET /api/v1/trees/:treeId/stats/living returns ONLY aggregate numbers
 // computed by the pure module src/lib/stats/living-stats.ts (v267 fase i).
@@ -2505,11 +2668,11 @@ app.get('/api/v1/trees/:treeId/merge-approvals', requireAuthStatsLiving, async (
 // this implements gap 3 privacy for the stats surface. Read-only: no
 // writes, no schema change, no new dependency.
 
-// v272 fase i (stats hardening): challenge header khusus route ini.
-// RFC 9110 mewajibkan 401 membawa WWW-Authenticate. requireAuth global
-// sengaja tidak diubah supaya semua route lain tetap baseline; wrapper
-// lokal ini hanya memantau res.status(401) pada jalur stats/living dan
-// menambah header, body { code, message } pola repo tetap utuh.
+// v272 phase i (stats hardening): a dedicated challenge header for this route.
+// RFC 9110 requires a 401 to carry WWW-Authenticate. The global requireAuth
+// is intentionally left unchanged so every other route stays baseline; this
+// local wrapper only watches res.status(401) on the stats/living path and
+// adds the header, keeping the repo { code, message } body intact.
 function requireAuthStatsLiving(req: express.Request, res: express.Response, next: express.NextFunction): void {
   const originalStatus = res.status.bind(res);
   res.status = function statusWithChallenge(code: number) {
@@ -2519,25 +2682,25 @@ function requireAuthStatsLiving(req: express.Request, res: express.Response, nex
   requireAuth(req as AuthenticatedRequest, res, next);
 }
 
-// ─── Portability JSON export (v402, VISION 2.8 fase 1) ─────
+// ─── Portability JSON export (v402, VISION 2.8 phase 1) ─────
 //
-// GET /api/v1/trees/:treeId/export/json menghasilkan dokumen JSON
-// ber-schema (stemmagraph-tree-export/1) lewat modul pure
-// src/lib/portability/treeJsonExport.ts. Privacy gate sama dengan
-// jalur GEDCOM: mode clean (default) mereduksi anggota hidup tanpa
-// consent shared; mode full hanya untuk owner tree (setara keluarga
-// aksi manage_*), selaras checkbox konfirmasi full archive di UI.
-// Respons attachment dengan header aman: nosniff, no-store,
-// no-referrer, filename disanitasi (regex membuang semua karakter
-// di luar A-Za-z0-9-_ sehingga CRLF dan karakter terlarang Windows
-// tidak mungkin lolos; pola Evidence wake-165 MDN/OWASP).
+// GET /api/v1/trees/:treeId/export/json produces a schema'd JSON document
+// (stemmagraph-tree-export/1) via the pure module
+// src/lib/portability/treeJsonExport.ts. Privacy gate is the same as the
+// GEDCOM path: clean mode (default) reduces living members without shared
+// consent; full mode is owner-only (equivalent to family manage_* actions),
+// matching the full archive confirmation checkbox in the UI.
+// Attachment response with safe headers: nosniff, no-store, no-referrer,
+// sanitized filename (a regex strips every character outside A-Za-z0-9-_
+// so CRLF and Windows forbidden characters can never slip through; Evidence
+// wake-165 MDN/OWASP pattern).
 app.get('/api/v1/trees/:treeId/export/json', requireAuth, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    // Query param mode opsional: 'clean' (default) atau 'full'. Nilai
-    // lain ditolak 422 pola route members v401. Mode full melebarkan
-    // isi export, jadi dibatasi owner (aksi kelola tree).
+    // Optional mode query param: 'clean' (default) or 'full'. Any other
+    // value is rejected with 422, the members v401 route pattern. Full mode
+    // widens the export contents, so it is owner-only (tree management action).
     const modeRaw = req.query['mode'];
     if (modeRaw !== undefined && modeRaw !== 'clean' && modeRaw !== 'full') {
       return res.status(422).json({ code: 'INVALID_MODE', message: 'mode only supports clean or full' });
@@ -2559,31 +2722,11 @@ app.get('/api/v1/trees/:treeId/export/json', requireAuth, async (req: Authentica
     ]);
     if (!tree) return res.status(404).json({ code: 'NOT_FOUND', message: 'Tree not found' });
     const doc = buildTreeJsonExport({
-      members: members.map((m) => ({
-        ...m,
-        privacyStatus: m.privacyStatus ?? undefined,
-        gender: (['male', 'female', 'other'].includes(m.gender) ? m.gender : 'other') as 'male' | 'female' | 'other',
-        maritalStatus: (['single', 'married', 'divorced', 'widowed'].includes(m.maritalStatus)
-          ? m.maritalStatus
-          : 'single') as 'single' | 'married' | 'divorced' | 'widowed',
-        birthDateGed: m.birthDateGed ?? undefined,
-        deathDateGed: m.deathDateGed ?? undefined,
-        nickname: m.nickname ?? undefined,
-        marga: m.marga ?? undefined,
-        deathDate: m.deathDate ?? undefined,
-        haulOverrideDate: m.haulOverrideDate ?? undefined,
-        birthPlace: m.birthPlace ?? undefined,
-        currentLocation: m.currentLocation ?? undefined,
-        profession: m.profession ?? undefined,
-        education: m.education ?? undefined,
-        sexGed: m.sexGed ?? undefined,
-        photoUrl: m.photoUrl ?? undefined,
-        email: m.email ?? undefined,
-        phone: m.phone ?? undefined,
-        notes: m.notes ?? undefined,
-        createdAt: m.createdAt?.toISOString?.() ?? undefined,
-        updatedAt: m.updatedAt?.toISOString?.() ?? undefined,
-      })),
+      // Prisma rows are spread as is (extra columns still flow into the
+      // document as before), then overwritten by the canonical
+      // FamilyMemberRecord mapping so birthDate becomes 'YYYY-MM-DD' and
+      // nullable columns become undefined per the adapters/types contract.
+      members: members.map((m) => Object.assign({}, m, toFamilyMemberRecord(m))),
       relationships: relationships.map((r) => ({
         id: r.id,
         treeId: r.treeId,
@@ -2615,19 +2758,19 @@ app.get('/api/v1/trees/:treeId/export/json', requireAuth, async (req: Authentica
   }
 });
 
-// ─── Portability Photo ZIP export (v403, fase 2) ─────────
+// ─── Portability Photo ZIP export (v403, phase 2) ─────────
 //
-// GET /api/v1/trees/:treeId/export/photos mengemas foto anggota ke
-// dalam satu arsip ZIP lewat modul pure
-// src/lib/portability/photoZipExport.ts. Privacy gate sama dengan
-// jalur GEDCOM/GEDZIP/JSON: mode clean (default) hanya menyertakan
-// foto mendiang dan anggota hidup ber-consent shared; mode full hanya
-// untuk owner tree. Manifest stemmagraph-photo-export/1 turut disertakan
-// sebagai manifest.json di akar arsip, mencatat foto yang dikirim dan
-// yang di-skip secara jujur (file hilang bukan kegagalan total).
-// Header aman pola v402: nosniff, no-store, no-referrer, filename
-// disanitasi regex. Tanpa SSRF: foto dibaca dari PHOTO_UPLOADS_DIR
-// lokal, tidak ada fetch URL eksternal.
+// GET /api/v1/trees/:treeId/export/photos packs member photos into
+// a single ZIP archive through the pure module
+// src/lib/portability/photoZipExport.ts. Privacy gate is the same as the
+// GEDCOM/GEDZIP/JSON path: clean mode (default) includes only
+// photos of the deceased and living members with shared consent; full mode is
+// owner-only. The stemmagraph-photo-export/1 manifest is included
+// as manifest.json at the archive root, recording the photos sent and
+// those skipped honestly (a missing file is not a total failure).
+// Safe headers per the v402 pattern: nosniff, no-store, no-referrer, filename
+// sanitized by regex. No SSRF: photos are read from the local
+// PHOTO_UPLOADS_DIR, with no external URL fetch.
 app.get('/api/v1/trees/:treeId/export/photos', requireAuth, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -2659,12 +2802,9 @@ app.get('/api/v1/trees/:treeId/export/photos', requireAuth, async (req: Authenti
     // archive. Missing files are skipped here and recorded honestly in
     // the manifest as file_not_found entries.
     const photos = new Map<string, Uint8Array>();
-    const memberAdapterRows = members.map((m) => ({
-      ...m,
-      privacyStatus: m.privacyStatus ?? undefined,
-      deathDate: m.deathDate ?? undefined,
-      photoUrl: m.photoUrl ?? undefined,
-    }));
+    // The portability module uses FamilyMemberRecord: birthDate 'YYYY-MM-DD'
+    // and nullable columns become undefined, not raw prisma rows.
+    const memberAdapterRows = members.map(toFamilyMemberRecord);
     for (const m of memberAdapterRows) {
       const filePath = photoFilePath(m);
       if (filePath === null) continue;
@@ -2719,20 +2859,25 @@ app.get('/api/v1/trees/:treeId/stats/living', requireAuthStatsLiving, async (req
       select: { birthDate: true, deathDate: true, isAlive: true, generation: true },
     });
     const stats = computeLivingStats(
-      members.map((m) => ({ birthDate: m.birthDate, deathDate: m.deathDate, isAlive: m.isAlive, generation: m.generation })),
+      members.map((m) => ({
+        birthDate: isoDateOnly(m.birthDate),
+        deathDate: m.deathDate,
+        isAlive: m.isAlive,
+        generation: m.generation,
+      })),
     );
     const rawLang = req.query['lang'];
     const lang = (typeof rawLang === 'string' && rawLang.length > 0 ? rawLang : (req.headers['accept-language'] ?? '')).toLowerCase();
     const avgLifespanLabel = lang.startsWith('en') ? 'Average age at death' : 'Rata-rata umur saat meninggal';
-    // v272 fase i: agregat non-PII, cache private dengan revalidasi 304.
-    // no-cache memaksa revalidasi tiap request; tanpa public, tanpa
-    // s-maxage, tanpa max-age positif.
+    // v272 phase i: non-PII aggregate, private cache with 304 revalidation.
+    // no-cache forces revalidation on every request; no public, no
+    // s-maxage, no positive max-age.
     res.set('Cache-Control', 'private, no-cache');
-    // v272 fase i: ETag strong dari hash payload (node:crypto, bawaan Node).
-    // Express 5.2.1 pada repo ini terbukti tidak mengonversi If-None-Match
-    // menjadi 304 (verifikasi empiris tmp_debug_304), jadi perbandingan
-    // dilakukan eksplisit di sini: payload sama dijawab 304 tanpa body,
-    // sesuai RFC 9110 dan AC kontrak v272.
+    // v272 phase i: strong ETag from the payload hash (node:crypto, built into Node).
+    // Express 5.2.1 in this repo was proven not to convert If-None-Match
+    // into a 304 (empirical check tmp_debug_304), so the comparison is
+    // done explicitly here: an identical payload is answered with 304 and no
+    // body, per RFC 9110 and the v272 contract AC.
     const body = JSON.stringify({ ...stats, avgLifespanLabel });
     const etag = `"${createHash('sha256').update(body).digest('hex')}"`;
     res.set('ETag', etag);
@@ -2747,14 +2892,14 @@ app.get('/api/v1/trees/:treeId/stats/living', requireAuthStatsLiving, async (req
   }
 });
 
-// ─── Place distribution (v413 fase 1, read-only aggregate) ─────
+// ─── Place distribution (v413 phase 1, read-only aggregate) ─────
 //
-// GET /api/v1/trees/:treeId/stats/distribution mengembalikan hanya
-// angka agregat dari modul pure src/lib/stats/place-distribution.ts.
-// K-anonymity k = 3: negara dengan count di bawah 3 dibuang, region
-// per negara dengan count di bawah 3 dibuang. Anggota hidup dengan
-// privacyStatus private dikeluarkan dari agregasi. Body tanpa field
-// per-anggota; pola auth persis route stats/living di atas.
+// GET /api/v1/trees/:treeId/stats/distribution returns only
+// aggregate numbers from the pure module src/lib/stats/place-distribution.ts.
+// K-anonymity k = 3: countries with a count below 3 are dropped, and regions
+// per country with a count below 3 are dropped. Living members with
+// privacyStatus private are excluded from the aggregation. The body has no
+// per-member fields; the auth pattern is exactly the stats/living route above.
 app.get('/api/v1/trees/:treeId/stats/distribution', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -2778,15 +2923,15 @@ app.get('/api/v1/trees/:treeId/stats/distribution', requireAuthStatsLiving, asyn
   }
 });
 
-// ─── Upcoming birthdays (v273 fase i, read-only) ─────────
+// ─── Upcoming birthdays (v273 phase i, read-only) ─────────
 //
 // GET /api/v1/trees/:treeId/stats/birthdays/upcoming returns the next
 // birthdays among living members, computed by the pure module
-// src/lib/stats/upcoming-birthdays.ts. Pola persis route stats/living:
-// guardTreeAction untuk 403 non-anggota (tanpa WWW-Authenticate),
-// requireAuthStatsLiving supaya 401 jalur ini membawa challenge Bearer.
-// Query days opsional default 30, rentang sah 1 sampai 365 inklusif;
-// di luar rentang atau non-integer dijawab 422 body { code, message }.
+// src/lib/stats/upcoming-birthdays.ts. Exactly the stats/living route pattern:
+// guardTreeAction for 403 non-members (without WWW-Authenticate),
+// requireAuthStatsLiving so the 401 on this path carries a Bearer challenge.
+// Optional days query defaults to 30, valid range 1 to 365 inclusive;
+// out of range or non-integer is answered 422 with body { code, message }.
 app.get('/api/v1/trees/:treeId/stats/birthdays/upcoming', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -2801,13 +2946,13 @@ app.get('/api/v1/trees/:treeId/stats/birthdays/upcoming', requireAuthStatsLiving
       select: { id: true, name: true, birthDate: true },
     });
     const entries = computeUpcomingBirthdays(
-      members.map((m) => ({ personId: m.id, displayName: m.name, birthDate: m.birthDate })),
+      members.map((m) => ({ personId: m.id, displayName: m.name, birthDate: isoDateOnly(m.birthDate) })),
       new Date(),
       days,
     );
-    // v273 fase i: cache private dengan revalidasi 304, ETag weak dari
-    // hash payload, If-None-Match cocok (dengan atau tanpa prefix W/,
-    // perbandingan weak) dijawab 304 tanpa body sesuai RFC 9110.
+    // v273 phase i: private cache with 304 revalidation, weak ETag from the
+    // payload hash, a matching If-None-Match (with or without the W/ prefix,
+    // weak comparison) is answered with 304 and no body per RFC 9110.
     const body = JSON.stringify(entries);
     const etag = `W/"${createHash('sha256').update(body).digest('hex')}"`;
     res.set('Cache-Control', 'private, no-cache');
@@ -2826,18 +2971,18 @@ app.get('/api/v1/trees/:treeId/stats/birthdays/upcoming', requireAuthStatsLiving
   }
 });
 
-// ─── Upcoming wedding anniversaries (v275 fase i, read-only) ─────────
+// ─── Upcoming wedding anniversaries (v275 phase i, read-only) ─────────
 //
 // GET /api/v1/trees/:treeId/stats/anniversaries/upcoming returns the next
 // wedding anniversaries among living couples, computed by the pure module
-// src/lib/stats/upcoming-anniversaries.ts. Pola persis route birthdays:
-// guardTreeAction untuk 403 non-anggota (tanpa WWW-Authenticate),
-// requireAuthStatsLiving supaya 401 jalur ini membawa challenge Bearer.
-// Query days opsional default 30, rentang sah 1 sampai 365 inklusif;
-// di luar rentang atau non-integer dijawab 422 body { code, message }.
-// Sumber data LifeEvent MARRIAGE (LifeEvent belum punya relasi member di
-// schema): dua query terpisah, events dengan include date lalu
-// familyMember by ids; tanpa relasi prisma baru.
+// src/lib/stats/upcoming-anniversaries.ts. Exactly the birthdays route pattern:
+// guardTreeAction for 403 non-members (without WWW-Authenticate),
+// requireAuthStatsLiving so the 401 on this path carries a Bearer challenge.
+// Optional days query defaults to 30, valid range 1 to 365 inclusive;
+// out of range or non-integer is answered 422 with body { code, message }.
+// Data source is LifeEvent MARRIAGE (LifeEvent has no member relation in the
+// schema yet): two separate queries, first events with include date, then
+// familyMember by ids; no new prisma relation.
 app.get('/api/v1/trees/:treeId/stats/anniversaries/upcoming', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -2875,9 +3020,9 @@ app.get('/api/v1/trees/:treeId/stats/anniversaries/upcoming', requireAuthStatsLi
       if (!pairs.has(pairId)) pairs.set(pairId, { pairId, partnerNames, marriageDate });
     }
     const entries = computeUpcomingAnniversaries(Array.from(pairs.values()), new Date(), days);
-    // v275 fase i: cache private dengan revalidasi 304, ETag weak dari
-    // hash payload, If-None-Match cocok (dengan atau tanpa prefix W/,
-    // perbandingan weak) dijawab 304 tanpa body sesuai RFC 9110.
+    // v275 phase i: private cache with 304 revalidation, weak ETag from the
+    // payload hash, a matching If-None-Match (with or without the W/ prefix,
+    // weak comparison) is answered with 304 and no body per RFC 9110.
     const body = JSON.stringify(entries);
     const etag = `W/"${createHash('sha256').update(body).digest('hex')}"`;
     res.set('Cache-Control', 'private, no-cache');
@@ -2903,12 +3048,12 @@ app.get('/api/v1/trees/:treeId/stats/anniversaries/upcoming', requireAuthStatsLi
 // wedding anniversaries of living couples, and haul (death) anniversaries
 // of deceased members with an effective haul date (family-set
 // haulOverrideDate falling back to deathDate, v393), computed by the pure module
-// src/lib/anniversaries/nextAnniversaries.ts. Pola persis route
-// anniversaries v275: guardTreeAction untuk 403 non-anggota (tanpa
-// WWW-Authenticate), requireAuthStatsLiving supaya 401 jalur ini
-// membawa challenge Bearer. Query days opsional default 30, rentang sah
-// 1 sampai 365 inklusif; di luar rentang atau non-integer dijawab 422
-// body { code, message }.
+// src/lib/anniversaries/nextAnniversaries.ts. Exactly the anniversaries
+// v275 route pattern: guardTreeAction for 403 non-members (without
+// WWW-Authenticate), requireAuthStatsLiving so the 401 on this path
+// carries a Bearer challenge. Optional days query defaults to 30, valid
+// range 1 to 365 inclusive; out of range or non-integer is answered 422
+// with body { code, message }.
 app.get('/api/v1/trees/:treeId/reminders/upcoming', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -2918,12 +3063,14 @@ app.get('/api/v1/trees/:treeId/reminders/upcoming', requireAuthStatsLiving, asyn
     if (!Number.isInteger(days) || days < 1 || days > 365) {
       return res.status(422).json({ code: 'INVALID_DAYS', message: 'days must be an integer between 1 and 365' });
     }
+    // birthDate is a non-nullable DateTime: the old string filter (`not: ''`)
+    // made Prisma throw a 500, so that filter was removed.
     const members = await prisma.familyMember.findMany({
-      where: { treeId: req.params.treeId, isAlive: true, birthDate: { not: '' } },
+      where: { treeId: req.params.treeId, isAlive: true },
       select: { id: true, name: true, birthDate: true },
     });
-    // v393: anggota wafat dengan tanggal haul efektif (haulOverrideDate
-    // bila terisi, selain itu deathDate) ikut masuk antrean reminder.
+    // v393: deceased members with an effective haul date (haulOverrideDate
+    // when set, otherwise deathDate) also enter the reminder queue.
     const deceased = await prisma.familyMember.findMany({
       where: {
         treeId: req.params.treeId,
@@ -2947,10 +3094,10 @@ app.get('/api/v1/trees/:treeId/reminders/upcoming', requireAuthStatsLiving, asyn
     const byId = new Map(involved.map((m) => [m.id, m]));
     const items: Parameters<typeof computeNextAnniversaries>[0] = [];
     for (const m of members) {
-      items.push({ kind: 'birthday' as const, refId: m.id, displayName: m.name, date: m.birthDate });
+      items.push({ kind: 'birthday' as const, refId: m.id, displayName: m.name, date: isoDateOnly(m.birthDate) });
     }
     for (const m of deceased) {
-      // v393: tanggal haul efektif = override keluarga bila terisi, fallback deathDate.
+      // v393: effective haul date = family override when set, falling back to deathDate.
       const haulDate = m.haulOverrideDate && m.haulOverrideDate !== '' ? m.haulOverrideDate : m.deathDate;
       if (!haulDate) continue;
       items.push({ kind: 'haul' as const, refId: m.id, displayName: m.name, date: haulDate });
@@ -2990,25 +3137,25 @@ app.get('/api/v1/trees/:treeId/reminders/upcoming', requireAuthStatsLiving, asyn
   }
 });
 
-// ─── ICS feed kalender keluarga (v394, fase 1) ───────────
+// ─── Family calendar ICS feed (v394, phase 1) ───────────
 //
-// GET /api/v1/trees/:treeId/calendar.ics mengembalikan langganan kalender
-// (RFC 5545) satu tree: ulang tahun anggota hidup, hari jadi pernikahan
-// pasangan hidup, dan haul anggota wafat (tanggal efektif
-// haulOverrideDate fallback deathDate), horizon dua tahun penuh lewat
-// computeNextAnniversaries days=730 lalu dirangkai buildIcsFeed.
+// GET /api/v1/trees/:treeId/calendar.ics returns the calendar feed
+// (RFC 5545) of one tree: birthdays of living members, wedding anniversaries
+// of living couples, and haul (death) anniversaries of deceased members
+// (effective date: haulOverrideDate falling back to deathDate), a full
+// two-year horizon via computeNextAnniversaries days=730 then assembled by buildIcsFeed.
 //
-// Auth TANPA JWT: klien kalender (Google, Apple) tidak bisa login.
-// Autentikasi lewat query ?token= dicocokkan ke FamilyTree.icsFeedToken
-// (unique). Sejak v400 token lama hasil rotasi masih hidup sebentar
-// sebagai icsFeedTokenPrev selama grace 7 hari sejak icsFeedRotatedAt
-// (transisi subscriber kalender), sesudahnya mati. Token salah, kosong,
-// prev lewat grace, atau kolom null dijawab 404, bukan 401, agar
-// keberadaan tree tidak bisa ditebak dari perbedaan respons.
-// Isi feed dianggap privat: guard kontrak token memang milik tree ini
-// (query by treeId + token, bukan hanya by token global).
-// Cache-Control private, no-cache seperti preseden reminders/upcoming,
-// dengan ETag weak dari hash payload untuk revalidasi 304.
+// Auth WITHOUT JWT: calendar clients (Google, Apple) cannot log in.
+// Authentication is via a ?token= query matched against FamilyTree.icsFeedToken
+// (unique). Since v400 an old token from rotation stays alive briefly
+// as icsFeedTokenPrev for a 7 day grace since icsFeedRotatedAt
+// (calendar subscriber transition), then dies. A wrong, empty, prev-past-grace,
+// or null-column token is answered 404, not 401, so tree existence
+// cannot be guessed from the response difference.
+// Feed contents are considered private: the token contract guard ensures it
+// belongs to this tree (query by treeId + token, not by global token only).
+// Cache-Control private, no-cache like the reminders/upcoming precedent,
+// with a weak ETag from the payload hash for 304 revalidation.
 app.get('/api/v1/trees/:treeId/calendar.ics', async (req: express.Request<{ treeId: string }>, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   try {
@@ -3016,9 +3163,9 @@ app.get('/api/v1/trees/:treeId/calendar.ics', async (req: express.Request<{ tree
     if (typeof rawToken !== 'string' || rawToken.length === 0) {
       return res.status(404).type('text/plain').send('Not Found');
     }
-    // Kontrak token milik tree: satu query treeId + token; token benar
-    // tapi milik tree lain tetap tidak cocok di sini. Coba token aktif
-    // dulu, lalu token prev (v400) yang masih dalam grace 7 hari.
+    // Token contract for this tree: one query by treeId + token; a correct token
+    // that belongs to another tree still does not match here. Try the active token
+    // first, then the prev token (v400) still within the 7 day grace.
     let tree = await prisma.familyTree.findFirst({
       where: { id: req.params.treeId, icsFeedToken: rawToken },
       select: { id: true, name: true },
@@ -3035,8 +3182,10 @@ app.get('/api/v1/trees/:treeId/calendar.ics', async (req: express.Request<{ tree
     if (!tree) {
       return res.status(404).type('text/plain').send('Not Found');
     }
+    // birthDate is a non-nullable DateTime: the old string filter (`not: ''`)
+    // made the ICS feed always fail, so it was removed.
     const members = await prisma.familyMember.findMany({
-      where: { treeId: tree.id, isAlive: true, birthDate: { not: '' } },
+      where: { treeId: tree.id, isAlive: true },
       select: { id: true, name: true, birthDate: true },
     });
     const deceased = await prisma.familyMember.findMany({
@@ -3062,7 +3211,7 @@ app.get('/api/v1/trees/:treeId/calendar.ics', async (req: express.Request<{ tree
     const byId = new Map(involved.map((m) => [m.id, m]));
     const items: Parameters<typeof computeNextAnniversaries>[0] = [];
     for (const m of members) {
-      items.push({ kind: 'birthday' as const, refId: m.id, displayName: m.name, date: m.birthDate });
+      items.push({ kind: 'birthday' as const, refId: m.id, displayName: m.name, date: isoDateOnly(m.birthDate) });
     }
     for (const m of deceased) {
       const haulDate = effectiveHaulDate(m.deathDate, m.haulOverrideDate);
@@ -3104,19 +3253,19 @@ app.get('/api/v1/trees/:treeId/calendar.ics', async (req: express.Request<{ tree
   }
 });
 
-// ─── ICS feed token management (v394, fase 1) ────────────
+// ─── ICS feed token management (v394, phase 1) ────────────
 //
-// POST /api/v1/trees/:treeId/calendar-token/rotate: token baru CSPRNG
-// (pola generateInvitationToken ADR 0004). Sejak v400 token aktif lama
-// turun ke icsFeedTokenPrev beserta icsFeedRotatedAt = now sehingga URL
-// langganan lama masih hidup selama grace 7 hari (lihat handler feed),
-// lalu mati sendiri tanpa intervensi. Rotasi otomatis scheduler 90 hari
-// memakai mekanisme yang persis sama.
-// DELETE /api/v1/trees/:treeId/calendar-token: revoke membersihkan token
-// aktif DAN token prev sekaligus sehingga feed mati total. Keduanya
-// hanya owner/editor sesuai kontrak GOAL v394 AC4 (lebih ketat dari
-// matrix umum: viewer bukan pengelola token feed). Token penuh
-// ditampilkan tepat satu kali di respons rotate, preseden invitation:
+// POST /api/v1/trees/:treeId/calendar-token/rotate: a new CSPRNG token
+// (the generateInvitationToken pattern, ADR 0004). Since v400 the previous
+// active token drops to icsFeedTokenPrev with icsFeedRotatedAt = now so the old
+// feed URL stays alive during the 7 day grace (see the feed handler),
+// then dies on its own without intervention. The 90 day automatic rotation
+// scheduler uses exactly the same mechanism.
+// DELETE /api/v1/trees/:treeId/calendar-token: revoke clears the active token
+// AND the prev token at once so the feed dies completely. Both are
+// owner/editor only per the GOAL v394 AC4 contract (stricter than the
+// general matrix: a viewer is not a feed token manager). The full token is
+// shown exactly once in the rotate response, the invitation precedent:
 // "The full token is returned exactly once".
 
 const isFeedTokenManager = (role: TreeRole): boolean => role === 'owner' || role === 'editor';
@@ -3135,7 +3284,7 @@ app.post('/api/v1/trees/:treeId/calendar-token/rotate', requireAuth, async (req:
       where: { id: req.params.treeId },
       data: {
         icsFeedToken: token,
-        // v400: token lama (bila ada) tinggal di prev sampai grace habis.
+        // v400: the old token (if any) stays in prev until the grace expires.
         icsFeedTokenPrev: tree.icsFeedToken ?? null,
         icsFeedRotatedAt: new Date(),
       },
@@ -3162,19 +3311,19 @@ app.delete('/api/v1/trees/:treeId/calendar-token', requireAuth, async (req: Auth
   }
 });
 
-// ─── Citation coverage (v281 fase ii, read-only aggregate) ───────────
+// ─── Citation coverage (v281 phase ii, read-only aggregate) ───────────
 //
 // GET /api/v1/trees/:treeId/stats/citation-coverage returns the percentage
 // of individuals covered by a citation, computed by the pure module
-// src/lib/stats/citation-coverage.ts (v279). Pola persis route anniversaries:
-// guardTreeAction untuk 403 non-anggota (tanpa WWW-Authenticate),
-// requireAuthStatsLiving supaya 401 jalur ini membawa challenge Bearer.
-// Sumber data dua query select minimal: familyMember (id saja) dan lifeEvent
-// (memberId, citationId saja), tanpa relasi prisma baru, tanpa kolom baru.
-// Cache private dengan revalidasi 304, ETag weak dari hash payload.
-// Addendum v281: respons 304 menyertakan ulang header ETag dan Cache-Control
-// (header setara 200 per RFC 9111); pencocokan If-None-Match pada nilai hex,
-// prefix W/ dari klien diabaikan.
+// src/lib/stats/citation-coverage.ts (v279). Exactly the anniversaries route pattern:
+// guardTreeAction for 403 non-members (without WWW-Authenticate),
+// requireAuthStatsLiving so the 401 on this path carries a Bearer challenge.
+// Data source is two minimal-select queries: familyMember (id only) and lifeEvent
+// (memberId, citationId only), no new prisma relation, no new column.
+// Private cache with 304 revalidation, weak ETag from the payload hash.
+// v281 addendum: a 304 response re-sends the ETag and Cache-Control headers
+// (headers equivalent to 200 per RFC 9111); If-None-Match is matched on the hex
+// value, and a client W/ prefix is ignored.
 app.get('/api/v1/trees/:treeId/stats/citation-coverage', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3198,8 +3347,8 @@ app.get('/api/v1/trees/:treeId/stats/citation-coverage', requireAuthStatsLiving,
       const candidateHex = (candidate.startsWith('W/') ? candidate.slice(2) : candidate).replaceAll('"', '');
       return candidateHex === etagHex;
     })) {
-      // Header ETag dan Cache-Control sudah diset sebelum cabang ini sehingga
-      // 304 membawa ulang keduanya, setara 200 per RFC 9111.
+      // ETag and Cache-Control headers are set before this branch so the
+      // 304 re-sends both, equivalent to 200 per RFC 9111.
       return res.status(304).end();
     }
     res.set('Content-Type', 'application/json; charset=utf-8');
@@ -3209,20 +3358,20 @@ app.get('/api/v1/trees/:treeId/stats/citation-coverage', requireAuthStatsLiving,
   }
 });
 
-// ─── Generations (v284 fase ii, read-only aggregate) ──────────────────────
+// ─── Generations (v284 phase ii, read-only aggregate) ──────────────────────
 //
 // GET /api/v1/trees/:treeId/stats/generations returns the number of
 // generations, computed by the pure module src/lib/stats/generations.ts
-// (v282). Pola persis route citation-coverage (v281): guardTreeAction
-// untuk 403 non-anggota (tanpa WWW-Authenticate), requireAuthStatsLiving
-// supaya 401 jalur ini membawa challenge Bearer. Sumber data satu query
-// select minimal: familyRelationship (memberId, relatedId, type saja).
-// Semantik relasi (kontrak v284): type 'parent' berarti memberId orang
-// tua dari relatedId (edge childId relatedId, parentId memberId), type
-// 'child' kebalikannya, type lain diabaikan. Respons agregat non-PII
-// hanya { generationCount }, tanpa depthByMember atau field per anggota.
-// Cache private dengan revalidasi 304, ETag STRONG dari hash body.
-// Addendum RFC 9111: 304 mengulang header ETag dan Cache-Control.
+// (v282). Exactly the citation-coverage v281 route pattern: guardTreeAction
+// for 403 non-members (without WWW-Authenticate), requireAuthStatsLiving
+// so the 401 on this path carries a Bearer challenge. Data source is one minimal-
+// select query: familyRelationship (memberId, relatedId, type only).
+// Relation semantics (v284 contract): type 'parent' means memberId is the parent
+// of relatedId (edge childId relatedId, parentId memberId), type 'child' is
+// the reverse, and any other type is ignored. Non-PII aggregate response
+// is only { generationCount }, no depthByMember or per-member field.
+// Private cache with 304 revalidation, STRONG ETag from the body hash.
+// RFC 9111 addendum: the 304 repeats the ETag and Cache-Control headers.
 app.get('/api/v1/trees/:treeId/stats/generations', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3250,8 +3399,8 @@ app.get('/api/v1/trees/:treeId/stats/generations', requireAuthStatsLiving, async
       const candidateHex = (candidate.startsWith('W/') ? candidate.slice(2) : candidate).replaceAll('"', '');
       return candidateHex === etagHex;
     })) {
-      // Header ETag dan Cache-Control sudah diset sebelum cabang ini sehingga
-      // 304 membawa ulang keduanya, setara 200 per RFC 9111.
+      // ETag and Cache-Control headers are set before this branch so the
+      // 304 re-sends both, equivalent to 200 per RFC 9111.
       return res.status(304).end();
     }
     res.set('Content-Type', 'application/json; charset=utf-8');
@@ -3261,30 +3410,32 @@ app.get('/api/v1/trees/:treeId/stats/generations', requireAuthStatsLiving, async
   }
 });
 
-// ─── Family Size (v288 fase ii, read-only aggregate) ──────────────────────
+// ─── Family Size (v288 phase ii, read-only aggregate) ──────────────────────
 //
-// GET /api/v1/trees/:treeId/stats/family-size mengembalikan agregat
-// ukuran keluarga dari modul pure src/lib/stats/family-size-stats.ts
-// (v287). Pola persis route generations (v284): guardTreeAction untuk
-// 403 non-anggota (tanpa WWW-Authenticate), requireAuthStatsLiving
-// supaya 401 jalur ini membawa challenge Bearer. Sumber data satu query
-// select minimal: familyRelationship (memberId, relatedId, type saja).
-// Semantik pembentukan keluarga (kontrak kukuh v288): type 'parent'
-// berarti memberId orang tua dari relatedId, type 'child' kebalikannya,
-// keduanya mengisi childToParents (anak ke set ortu ternormalisasi
-// sorted), type lain diabaikan. Family key A: tiap set ortu unik satu
-// keluarga, childIds diisi anak yang berbagi set itu. Family key B:
-// tiap pasangan spouse sorted pair yang tidak muncul sebagai key A
-// manapun jadi keluarga tanpa anak (childIds kosong). Unit keluarga
-// dikirim ke computeFamilySizeStats; null modul (nihil keluarga)
-// direpresentasikan familyCount 0, average dan median null, max 0,
-// distribution nol semua (keputusan PM v288). Respons agregat non-PII
-// tanpa field individu. Cache private dengan revalidasi 304, ETag
-// STRONG dari hash body, 304 mengulang ETag dan Cache-Control per
-// addendum RFC 9111 (pola v281 v284).
-function buildFamilyUnits(rels: { memberId: string; relatedId: string; type: string }[]): { childIds: string[] }[] {
-  // childToParents: anak ke set ortu ternormalisasi (dedupe, lalu sorted
-  // saat membentuk key).
+// GET /api/v1/trees/:treeId/stats/family-size returns the family-sized
+// aggregate from the pure module src/lib/stats/family-size-stats.ts
+// (v287). Exactly the generations v284 route pattern: guardTreeAction for
+// 403 non-members (without WWW-Authenticate), requireAuthStatsLiving
+// so the 401 on this path carries a Bearer challenge. Data source is one
+// minimal-select query: familyRelationship (memberId, relatedId, type only).
+// Family formation semantics (firm v288 contract): type 'parent'
+// means memberId is the parent of relatedId, type 'child' is the reverse,
+// both fill childToParents (child to a normalized, sorted parent set),
+// any other type is ignored. Family key A: each unique parent set is one
+// family, childIds holds the children sharing that set. Family key B:
+// each spouse sorted pair that does not appear as any key A
+// becomes a childless family (empty childIds). The family units are
+// passed to computeFamilySizeStats; a null module result (no families)
+// is represented as familyCount 0, average and median null, max 0,
+// an all-zero distribution (PM v288 decision). Non-PII aggregate response
+// with no individual fields. Private cache with 304 revalidation, STRONG
+// ETag from the body hash, and the 304 repeats ETag and Cache-Control per the
+// RFC 9111 addendum (v281 v284 pattern).
+function buildFamilyUnits(
+  rels: { memberId: string; relatedId: string; type: string }[],
+): { familyId: string; childIds: string[] }[] {
+  // childToParents: child to a normalized parent set (dedupe, then sorted
+  // when the key is formed).
   const childToParents = new Map<string, Set<string>>();
   for (const r of rels) {
     if (r.type === 'parent') {
@@ -3297,8 +3448,8 @@ function buildFamilyUnits(rels: { memberId: string; relatedId: string; type: str
       childToParents.set(r.memberId, set);
     }
   }
-  // Family key A: tiap set ortu unik satu keluarga, childIds = anak
-  // yang berbagi set ortu itu.
+  // Family key A: each unique parent set is one family, childIds = the children
+  // sharing that parent set.
   const familyA = new Map<string, string[]>();
   for (const [childId, parents] of childToParents) {
     const key = [...parents].sort().join('|');
@@ -3306,17 +3457,21 @@ function buildFamilyUnits(rels: { memberId: string; relatedId: string; type: str
     if (bucket) bucket.push(childId);
     else familyA.set(key, [childId]);
   }
-  const units: { childIds: string[] }[] = [...familyA.values()].map((childIds) => ({ childIds }));
-  // Family key B: pasangan spouse sorted pair yang tidak sama dengan
-  // key A manapun, childIds kosong. Key yang sudah dipakai (A maupun B)
-  // dicatat supaya baris spouse ganda tidak menciptakan unit kembar.
+  // familyId = the family key already used for grouping, so each unit has a
+  // stable identity without inventing an index order. This field is not read
+  // by computeFamilySizeStats; computeChildrenPerFamily*Distribution requires
+  // it in the input type.
+  const units: { familyId: string; childIds: string[] }[] = [...familyA.entries()].map(([familyId, childIds]) => ({ familyId, childIds }));
+  // Family key B: a spouse sorted pair that differs from every key A,
+  // with empty childIds. Keys already used (A or B) are recorded so duplicate
+  // spouse rows do not create twin units.
   const seenKeys = new Set(familyA.keys());
   for (const r of rels) {
     if (r.type !== 'spouse') continue;
     const pair = [r.memberId, r.relatedId].sort().join('|');
     if (!seenKeys.has(pair)) {
       seenKeys.add(pair);
-      units.push({ childIds: [] });
+      units.push({ familyId: pair, childIds: [] });
     }
   }
   return units;
@@ -3349,8 +3504,8 @@ app.get('/api/v1/trees/:treeId/stats/family-size', requireAuthStatsLiving, async
       const candidateHex = (candidate.startsWith('W/') ? candidate.slice(2) : candidate).replaceAll('"', '');
       return candidateHex === etagHex;
     })) {
-      // Header ETag dan Cache-Control sudah diset sebelum cabang ini sehingga
-      // 304 membawa ulang keduanya, setara 200 per RFC 9111.
+      // ETag and Cache-Control headers are set before this branch so the
+      // 304 re-sends both, equivalent to 200 per RFC 9111.
       return res.status(304).end();
     }
     res.set('Content-Type', 'application/json; charset=utf-8');
@@ -3360,24 +3515,24 @@ app.get('/api/v1/trees/:treeId/stats/family-size', requireAuthStatsLiving, async
   }
 });
 
-// ─── Oldest living (v302 fase ii, read-only ranked list) ─────────────
+// ─── Oldest living (v302 phase ii, read-only ranked list) ─────────────
 //
-// GET /api/v1/trees/:treeId/stats/oldest-living mengembalikan peringkat
-// anggota hidup tertua dari modul pure src/lib/stats/oldest-living.ts
-// (v301 fase i, TIDAK diubah). Pola persis route stats/living dan
-// family-size: guardTreeAction 'view_tree' untuk 403 non-anggota (tanpa
-// WWW-Authenticate), requireAuthStatsLiving supaya 401 jalur ini
-// membawa challenge Bearer. Select minimal: id, birthDate, isAlive,
-// privacyStatus, tanpa relasi. Filter server sebelum modul: isAlive
-// true DAN privacyStatus tidak sama dengan 'private' (gap 3, konsisten
-// src/lib/privacy/exportPrivacyGate.ts: private = redact), sehingga
-// anggota privat tidak bocor meski paling tua. Query topN integer 1
-// sampai 50, default 10; non-integer atau di luar rentang dijawab 400
+// GET /api/v1/trees/:treeId/stats/oldest-living returns the ranking of
+// the oldest living members from the pure module src/lib/stats/oldest-living.ts
+// (v301 phase i, UNCHANGED). Exactly the stats/living and
+// family-size route pattern: guardTreeAction 'view_tree' for 403 non-members (without
+// WWW-Authenticate), requireAuthStatsLiving so the 401 on this path
+// carries a Bearer challenge. Minimal select: id, birthDate, isAlive,
+// privacyStatus, no relations. Server filter before the module: isAlive
+// true AND privacyStatus not equal to 'private' (gap 3, consistent with
+// src/lib/privacy/exportPrivacyGate.ts: private = redact), so a private
+// member never leaks even when the oldest. topN query is an integer 1
+// to 50, default 10; non-integer or out of range is answered 400
 // { code: 'INVALID_TOP_N' }. Output { results: [{ id, ageYears }] }
-// tanpa name, birthDate, atau field PII lain; id eksplisit diizinkan
-// untuk join sisi klien yang berotorisasi (keputusan kontrak v302).
-// Cache private no-cache, ETag strong sha256 body, If-None-Match cocok
-// dijawab 304 eksplisit (pola v288).
+// with no name, birthDate, or other PII field; an explicit id is allowed
+// for authorized client-side joins (v302 contract decision).
+// Private no-cache, strong sha256 body ETag, a matching If-None-Match is
+// answered 304 explicitly (v288 pattern).
 app.get('/api/v1/trees/:treeId/stats/oldest-living', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3393,7 +3548,7 @@ app.get('/api/v1/trees/:treeId/stats/oldest-living', requireAuthStatsLiving, asy
     });
     const kandidat = members
       .filter((m) => m.isAlive && m.privacyStatus !== 'private')
-      .map((m) => ({ id: m.id, birthDate: m.birthDate, isAlive: m.isAlive }));
+      .map((m) => ({ id: m.id, birthDate: isoDateOnly(m.birthDate), isAlive: m.isAlive }));
     const results = computeOldestLiving(kandidat, topN);
     const body = JSON.stringify({ results });
     const etagHex = createHash('sha256').update(body).digest('hex');
@@ -3405,8 +3560,8 @@ app.get('/api/v1/trees/:treeId/stats/oldest-living', requireAuthStatsLiving, asy
       const candidateHex = (candidate.startsWith('W/') ? candidate.slice(2) : candidate).replaceAll('"', '');
       return candidateHex === etagHex;
     })) {
-      // ETag dan Cache-Control sudah diset sebelum cabang ini sehingga
-      // 304 membawa ulang keduanya, setara 200 per RFC 9111.
+      // ETag and Cache-Control headers are set before this branch so the
+      // 304 re-sends both, equivalent to 200 per RFC 9111.
       return res.status(304).end();
     }
     res.set('Content-Type', 'application/json; charset=utf-8');
@@ -3418,15 +3573,15 @@ app.get('/api/v1/trees/:treeId/stats/oldest-living', requireAuthStatsLiving, asy
 
 // ─── Place distribution map (v399, read-only aggregate) ──────────
 //
-// GET /api/v1/trees/:treeId/places/distribution mengembalikan titik
-// agregat {lat,lng,count} dari modul pure
-// src/lib/places/distribution/placeDistribution.ts (v399). Payload
-// murni angka: tanpa nama place, tanpa identitas anggota. Pembulatan
-// 2 desimal menyatukan koordinat yang jatuh di sel yang sama. Pola
-// persis route stats: requireAuthStatsLiving supaya 401 membawa
-// challenge Bearer, guardTreeAction 'view_tree' sehingga semua role
-// anggota tree (owner, editor, viewer) boleh melihat, 404 tree nihil,
-// 403 non-anggota. Cache-Control private tanpa max-age positif.
+// GET /api/v1/trees/:treeId/places/distribution returns the aggregate
+// points {lat,lng,count} from the pure module
+// src/lib/places/distribution/placeDistribution.ts (v399). A payload of
+// pure numbers: no place name, no member identity. Rounding to
+// 2 decimals merges coordinates that fall in the same cell. Exactly the
+// stats route pattern: requireAuthStatsLiving so a 401 carries a
+// Bearer challenge, guardTreeAction 'view_tree' so every member role of the
+// tree (owner, editor, viewer) may view, 404 for a missing tree,
+// 403 for a non-member. Cache-Control private without a positive max-age.
 app.get('/api/v1/trees/:treeId/places/distribution', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3453,29 +3608,29 @@ app.get('/api/v1/trees/:treeId/places/distribution', requireAuthStatsLiving, asy
   }
 });
 
-// ─── Stats By-Century dari LifeEvent (v383, read-only aggregate) ──────────
+// ─── Stats By-Century from LifeEvent (v383, read-only aggregate) ──────────
 //
 // GET /api/v1/trees/:treeId/stats/births-by-century, deaths-by-century,
-// weddings-by-century, divorces-by-century: empat agregasi abad kini
-// dilayani dari baris LifeEvent via modul pure event-entity-reads
-// (v381 v382, TIDAK diubah), memotong sumber kebenaran API ke entity
-// sesuai fase wiring GAP 0.6 ADR 0011. Pola persis route marriage-months
-// (v291): requireAuthStatsLiving supaya 401 membawa challenge Bearer,
-// guardTreeAction view_tree untuk 403 non-anggota (tanpa
-// WWW-Authenticate). Sumber data satu query lifeEvent per eventType
-// (BIRTH DEATH MARRIAGE DIVORCE) include date, pemetaan EntityEventInput
-// tanpa N+1 dan tanpa relasi prisma baru. Respons agregat non-PII dari
-// compute*ByCenturyFromEvents. Cache private dengan revalidasi 304, ETag
-// STRONG dari hash body, 304 mengulang ETag dan Cache-Control per RFC 9111.
+// weddings-by-century, divorces-by-century: the four century aggregations are
+// now served from LifeEvent rows via the pure event-entity-reads module
+// (v381 v382, UNCHANGED), cutting the API source of truth over to the entity
+// per the GAP 0.6 ADR 0011 wiring phase. Exactly the marriage-months route
+// pattern (v291): requireAuthStatsLiving so a 401 carries a Bearer challenge,
+// guardTreeAction view_tree for 403 non-members (without
+// WWW-Authenticate). Data source is one lifeEvent query per eventType
+// (BIRTH DEATH MARRIAGE DIVORCE) with include date, EntityEventInput mapping
+// with no N+1 and no new prisma relation. Non-PII aggregate response from
+// compute*ByCenturyFromEvents. Private cache with 304 revalidation, STRONG
+// ETag from the body hash, and the 304 repeats ETag and Cache-Control per RFC 9111.
 //
-// v384 cutover: env STATS_READ_SOURCE (entity | legacy, default entity)
-// memilih jalur agregasi. legacy menjalankan compute legacy existing
-// atas rekaman yang dipetakan dari baris LifeEvent yang sama
-// (isoDateFromPartial hanya EXACT lengkap, familyId pola parity),
-// menjadi jalur rollback instan tanpa redeploy (restart cukup).
-// Path dan kontrak respons tidak berubah di kedua jalur.
+// v384 cutover: the STATS_READ_SOURCE env var (entity | legacy, default entity)
+// selects the aggregation path. legacy runs the existing legacy compute
+// over records mapped from the same LifeEvent rows
+// (isoDateFromPartial only for a complete EXACT, familyId parity pattern),
+// giving an instant rollback path without a redeploy (a restart suffices).
+// Paths and response contracts do not change on either path.
 
-// GET /api/v1/trees/:treeId/stats/births-by-century dari LifeEvent BIRTH.
+// GET /api/v1/trees/:treeId/stats/births-by-century from LifeEvent BIRTH.
 app.get('/api/v1/trees/:treeId/stats/births-by-century', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3517,7 +3672,7 @@ app.get('/api/v1/trees/:treeId/stats/births-by-century', requireAuthStatsLiving,
   }
 });
 
-// GET /api/v1/trees/:treeId/stats/deaths-by-century dari LifeEvent DEATH.
+// GET /api/v1/trees/:treeId/stats/deaths-by-century from LifeEvent DEATH.
 app.get('/api/v1/trees/:treeId/stats/deaths-by-century', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3559,8 +3714,8 @@ app.get('/api/v1/trees/:treeId/stats/deaths-by-century', requireAuthStatsLiving,
   }
 });
 
-// GET /api/v1/trees/:treeId/stats/weddings-by-century dari LifeEvent MARRIAGE
-// berpasangan (partnerMemberId not null, pola anniversaries v275).
+// GET /api/v1/trees/:treeId/stats/weddings-by-century from LifeEvent MARRIAGE
+// pairs (partnerMemberId not null, the v275 anniversaries pattern).
 app.get('/api/v1/trees/:treeId/stats/weddings-by-century', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3602,8 +3757,8 @@ app.get('/api/v1/trees/:treeId/stats/weddings-by-century', requireAuthStatsLivin
   }
 });
 
-// GET /api/v1/trees/:treeId/stats/divorces-by-century dari LifeEvent DIVORCE
-// berpasangan (partnerMemberId not null).
+// GET /api/v1/trees/:treeId/stats/divorces-by-century from LifeEvent DIVORCE
+// pairs (partnerMemberId not null).
 app.get('/api/v1/trees/:treeId/stats/divorces-by-century', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3645,22 +3800,22 @@ app.get('/api/v1/trees/:treeId/stats/divorces-by-century', requireAuthStatsLivin
   }
 });
 
-// ─── Marriage Months (v291 fase ii, read-only aggregate) ───────────────────
+// ─── Marriage Months (v291 phase ii, read-only aggregate) ───────────────────
 //
-// GET /api/v1/trees/:treeId/stats/marriage-months mengembalikan distribusi
-// bulan pernikahan pertama per orang dari modul pure
-// src/lib/stats/marriage-months.ts (v283, TIDAK diubah). Pola persis route
-// family-size (v288): guardTreeAction untuk 403 non-anggota (tanpa
-// WWW-Authenticate), requireAuthStatsLiving supaya 401 jalur ini membawa
-// challenge Bearer. Sumber data satu query lifeEvent MARRIAGE berpasangan
-// (pola route anniversaries v275): partnerMemberId not null, include date.
-// Pemetaan per event ke MarriagePairInput TANPA filter dateKind di server
-// (modul yang memfilter monthStart): pairId spouse sorted pair, dateKind dan
-// yearStart monthStart dayStart dari PartialDate, boleh null. Respons JSON:
-// countsByMonth (12 key GEDCOM JAN..DEC), marriageCount, excludedCount.
-// Agregat non-PII tanpa field individu. Cache private dengan revalidasi
-// 304, ETag STRONG dari hash body, 304 mengulang ETag dan Cache-Control
-// per addendum RFC 9111 (pola v288 v281 v284).
+// GET /api/v1/trees/:treeId/stats/marriage-months returns the first-marriage
+// month distribution per person from the pure module
+// src/lib/stats/marriage-months.ts (v283, UNCHANGED). Exactly the family-size
+// route pattern (v288): guardTreeAction for 403 non-members (without
+// WWW-Authenticate), requireAuthStatsLiving so the 401 on this path carries a
+// Bearer challenge. Data source is one paired MARRIAGE lifeEvent query
+// (the v275 anniversaries route pattern): partnerMemberId not null, include date.
+// Per-event mapping to MarriagePairInput WITHOUT a dateKind filter on the server
+// (the module filters monthStart): pairId is the sorted spouse pair, dateKind and
+// yearStart monthStart dayStart from PartialDate, may be null. JSON response:
+// countsByMonth (12 GEDCOM keys JAN..DEC), marriageCount, excludedCount.
+// Non-PII aggregate with no individual fields. Private cache with 304
+// revalidation, STRONG ETag from the body hash, and the 304 repeats ETag and
+// Cache-Control per the RFC 9111 addendum (v288 v281 v284 pattern).
 app.get('/api/v1/trees/:treeId/stats/marriage-months', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3692,8 +3847,8 @@ app.get('/api/v1/trees/:treeId/stats/marriage-months', requireAuthStatsLiving, a
       const candidateHex = (candidate.startsWith('W/') ? candidate.slice(2) : candidate).replaceAll('"', '');
       return candidateHex === etagHex;
     })) {
-      // Header ETag dan Cache-Control sudah diset sebelum cabang ini sehingga
-      // 304 membawa ulang keduanya, setara 200 per RFC 9111.
+      // ETag and Cache-Control headers are set before this branch so the
+      // 304 re-sends both, equivalent to 200 per RFC 9111.
       return res.status(304).end();
     }
     res.set('Content-Type', 'application/json; charset=utf-8');
@@ -3703,37 +3858,37 @@ app.get('/api/v1/trees/:treeId/stats/marriage-months', requireAuthStatsLiving, a
   }
 });
 
-// ─── Tree Health (v293 fase ii, read-only aggregate) ───────────────────────
+// ─── Tree Health (v293 phase ii, read-only aggregate) ───────────────────────
 //
-// GET /api/v1/trees/:treeId/stats/tree-health mengembalikan kedalaman
-// generasi dan kelengkapan pedigree dari modul pure
-// src/lib/genealogy/tree-health.ts (v292, TIDAK diubah). Pola persis
-// route marriage-months (v291): requireAuthStatsLiving supaya 401
-// jalur ini membawa challenge Bearer, guardTreeAction view_tree untuk
-// 403 non-anggota (tanpa WWW-Authenticate). Data dua query: familyMember
-// select id dan familyRelationship select memberId relatedId type, keduanya
-// difilter treeId. Pemetaan graph server-side inline: baris type 'parent'
-// dikelompokkan per anak (relatedId = child, memberId daftar parents),
-// baris spouse diabaikan karena kedua fungsi health hanya membaca
-// parentEdges; unions kosong dan personIds dari daftar member id.
-// Respons agregat { rootId, maxGenerations, generationDepth,
-// pedigreeCompleteness } tanpa field individu. Cache private dengan
-// revalidasi 304, ETag STRONG dari hash body, 304 mengulang ETag dan
-// Cache-Control per RFC 9111 (pola v288 v291).
+// GET /api/v1/trees/:treeId/stats/tree-health returns the generation depth
+// and pedigree completeness from the pure module
+// src/lib/genealogy/tree-health.ts (v292, UNCHANGED). Exactly the
+// marriage-months route pattern (v291): requireAuthStatsLiving so the 401 on
+// this path carries a Bearer challenge, guardTreeAction view_tree for
+// 403 non-members (without WWW-Authenticate). Two data queries: familyMember
+// select id and familyRelationship select memberId relatedId type, both
+// filtered by treeId. Inline server-side graph mapping: type 'parent' rows
+// are grouped per child (relatedId = child, memberId is the parents list),
+// spouse rows are ignored because both health functions only read
+// parentEdges; unions empty and personIds from the member id list.
+// Aggregate response { rootId, maxGenerations, generationDepth,
+// pedigreeCompleteness } with no individual fields. Private cache with
+// 304 revalidation, STRONG ETag from the body hash, and the 304 repeats ETag
+// and Cache-Control per RFC 9111 (v288 v291 pattern).
 app.get('/api/v1/trees/:treeId/stats/tree-health', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
     const rootId = req.query['rootId'];
     if (typeof rootId !== 'string' || rootId.length === 0) {
-      return res.status(400).json({ code: 'TREE_HEALTH_ROOT_REQUIRED', message: 'Query param rootId wajib diisi' });
+      return res.status(400).json({ code: 'TREE_HEALTH_ROOT_REQUIRED', message: 'Query param rootId is required' });
     }
     let maxGenerations = 8;
     const rawMaxGen = req.query['maxGenerations'];
     if (rawMaxGen !== undefined) {
       const parsed = Number(rawMaxGen);
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
-        return res.status(400).json({ code: 'TREE_HEALTH_MAXGEN_INVALID', message: 'maxGenerations harus integer 1 sampai 20' });
+        return res.status(400).json({ code: 'TREE_HEALTH_MAXGEN_INVALID', message: 'maxGenerations must be an integer between 1 and 20' });
       }
       maxGenerations = parsed;
     }
@@ -3746,7 +3901,7 @@ app.get('/api/v1/trees/:treeId/stats/tree-health', requireAuthStatsLiving, async
     ]);
     const personIds = members.map((m) => m.id);
     if (!personIds.includes(rootId)) {
-      return res.status(404).json({ code: 'ROOT_NOT_FOUND', message: 'Root tidak ditemukan di tree ini' });
+      return res.status(404).json({ code: 'ROOT_NOT_FOUND', message: 'Root not found in this tree' });
     }
     const parentEdges: ParentEdge[] = [];
     const parentsByChild = new Map<string, string[]>();
@@ -3776,8 +3931,8 @@ app.get('/api/v1/trees/:treeId/stats/tree-health', requireAuthStatsLiving, async
       const candidateHex = (candidate.startsWith('W/') ? candidate.slice(2) : candidate).replaceAll('"', '');
       return candidateHex === etagHex;
     })) {
-      // Header ETag dan Cache-Control sudah diset sebelum cabang ini sehingga
-      // 304 membawa ulang keduanya, setara 200 per RFC 9111.
+      // ETag and Cache-Control headers are set before this branch so the
+      // 304 re-sends both, equivalent to 200 per RFC 9111.
       return res.status(304).end();
     }
     res.set('Content-Type', 'application/json; charset=utf-8');
@@ -3787,19 +3942,19 @@ app.get('/api/v1/trees/:treeId/stats/tree-health', requireAuthStatsLiving, async
   }
 });
 
-// Children per family (v306 fase ii, distribusi agregat).
+// Children per family (v306 phase ii, aggregate distribution).
 //
-// GET /api/v1/trees/:treeId/stats/children-per-family mengembalikan
-// distribusi jumlah anak per keluarga dari modul pure
-// src/lib/stats/children-per-family.ts (v297 fase i, TIDAK diubah).
-// Keluarga dibentuk lewat helper existing buildFamilyUnits (TIDAK
-// diubah), select minimal pola family-size. Output
+// GET /api/v1/trees/:treeId/stats/children-per-family returns the
+// number-of-children-per-family distribution from the pure module
+// src/lib/stats/children-per-family.ts (v297 phase i, UNCHANGED).
+// Families are formed via the existing buildFamilyUnits helper (UNCHANGED),
+// minimal select per the family-size pattern. Output
 // { distribution: [{ children, familyCount }], familyCount, average }
-// tanpa field PII apa pun (tidak ada id anggota, nama, tanggal).
-// Tree kosong menghasilkan payload nol langsung dari modul. Endpoint
-// tree-wide tanpa query param sehingga tidak ada kasus 400.
-// Cache private no-cache, ETag strong sha256 body, If-None-Match cocok
-// dijawab 304 eksplisit (pola family-size dan v288).
+// with no PII field at all (no member id, name, or date).
+// An empty tree yields a zero payload straight from the module. The endpoint
+// is tree-wide with no query param so there is no 400 case.
+// Private no-cache, strong sha256 body ETag, a matching If-None-Match is
+// answered 304 explicitly (the family-size and v288 pattern).
 app.get('/api/v1/trees/:treeId/stats/children-per-family', requireAuthStatsLiving, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3819,8 +3974,8 @@ app.get('/api/v1/trees/:treeId/stats/children-per-family', requireAuthStatsLivin
       const candidateHex = (candidate.startsWith('W/') ? candidate.slice(2) : candidate).replaceAll('"', '');
       return candidateHex === etagHex;
     })) {
-      // Header ETag dan Cache-Control sudah diset sebelum cabang ini sehingga
-      // 304 membawa ulang keduanya, setara 200 per RFC 9111.
+      // ETag and Cache-Control headers are set before this branch so the
+      // 304 re-sends both, equivalent to 200 per RFC 9111.
       return res.status(304).end();
     }
     res.set('Content-Type', 'application/json; charset=utf-8');
@@ -3834,18 +3989,23 @@ app.get('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
   try {
     const m = await prisma.familyMember.findUnique({ where: { id: req.params.id } });
     if (!m) return res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found' });
-    // v423-ac2a: RESN read enforcement fail-closed. CONFIDENTIAL (dan
-    // LOCKED yang meliputi axis hidden) serta token verbatim tak dikenal
-    // disembunyikan dengan 404 bentuk identik member nihil (anti-enumerasi),
-    // konsisten pola privacy read wiring v261-i di bawah.
+    // v423-ac2a: RESN read enforcement fail-closed. CONFIDENTIAL (and
+    // LOCKED, which covers the hidden axis) plus unknown verbatim tokens
+    // are hidden with a 404 identical to a missing member (anti-enumeration),
+    // consistent with the v261-i privacy read wiring pattern below.
     if (isResnHidden({ resnVerbatim: m.resnVerbatim })) {
       return res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found' });
     }
     const guard = await guardTreeAction(req.userId!, m.treeId, 'view_tree');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    // Privacy read wiring v261-i: hidden direspons 404 bentuk identik
-    // dengan member nihil (anti-enumerasi); self dan deceased lolos penuh
-    // lewat urutan aturan v260-i.
+    // Owner/editor manage the tree: full detail with no relationship redaction
+    // (ADR 0002). RESN LOCKED/CONFIDENTIAL still 404 above for every role.
+    if (guard.role === 'owner' || guard.role === 'editor') {
+      return res.json(formatMember(m));
+    }
+    // Privacy read wiring v261-i: hidden is answered with a 404 identical
+    // to a missing member (anti-enumeration); self and deceased pass fully
+    // through the v260-i rule order.
     const [viewer, relationships, settings] = await Promise.all([
       prisma.user.findUnique({ where: { id: req.userId! }, select: { email: true } }),
       prisma.familyRelationship.findMany({ where: { treeId: m.treeId } }),
@@ -3861,12 +4021,12 @@ app.get('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
       relationships: relationships.map((r) => ({ memberId: r.memberId, relatedId: r.relatedId, type: r.type })),
       targetMemberId: m.id,
     });
-    // v441 fase 1: jarak kekerabatan viewer terhadap member target.
-    // Viewer dicocokkan lewat email (pola viewer-relation): tepat satu
-    // anggota dengan email sama = viewerId; selain itu dianggap tak
-    // terhubung. Di luar N (termasuk non-connected) respons 200 body
-    // minimal nama-saja, struktur identik untuk semua kasus di luar
-    // batas (anti-enumerasi, tanpa faktor diskriminasi OWASP).
+    // v441 phase 1: kinship distance from the viewer to the target member.
+    // The viewer is matched by email (viewer-relation pattern): exactly one
+    // member with the same email = viewerId; otherwise the viewer is treated
+    // as unconnected. Outside N (including non-connected) the 200 response has a
+    // name-only minimal body, structurally identical for every case outside the
+    // bound (anti-enumeration, no OWASP discrimination factor).
     const viewerEmailNorm = (viewer?.email ?? '').trim().toLowerCase();
     let viewerMemberId: string | null = null;
     if (viewerEmailNorm) {
@@ -3881,15 +4041,15 @@ app.get('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
       m.id,
       settings.relationshipSteps,
     );
-    // v445 fase 2: pasca-kematian. Meninggal lewat N tahun sejak deathDate
-    // terbaca penuh apa pun jarak relasi (privacyStatus tidak menahan).
+    // v445 phase 2: post-death. Deceased for N years or more since deathDate
+    // is read in full regardless of kinship distance (privacyStatus does not hold).
     if (isPosthumouslyPublic(m.deathDate, settings.posthumousYears, new Date())) {
       return res.json(formatMember(m));
     }
     if (kinshipDistance === null || kinshipDistance > settings.relationshipSteps) {
-      // Mode keluarga menentukan payload di luar jangkauan: name-only
-      // membuang detail, redact-full membuang semuanya kecuali bentuk
-      // minimal fase 1 (nama tetap terlihat di situ).
+      // The family mode determines the out-of-range payload: name-only
+      // drops details, redact-full drops everything except the phase 1
+      // minimal shape (the name stays visible there).
       if (settings.relationshipMode === 'name-only') {
         return res.json({
           id: m.id,
@@ -3918,8 +4078,8 @@ app.get('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
       generation: m.generation,
       gender: m.gender,
     };
-    // v445 fase 2: keputusan visibilitas membaca pengaturan keluarga
-    // (pasca-kematian; N langkah dan mode ditangani di atas).
+    // v445 phase 2: the visibility decision reads the family settings
+    // (post-death; the N steps and mode are handled above).
     const visibilityDecision = resolveVisibilityWithSettings(
       {
         viewerRelation: relation,
@@ -3932,18 +4092,18 @@ app.get('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
     );
     const decision = redactMember(minimal, visibilityDecision);
     if (decision === null) return res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found' });
-    // 'full' mengembalikan objek input apa adanya (referensi sama):
-    // respons utuh memakai formatMember penuh sesuai kontrak.
+    // 'full' returns the input object as is (same reference): the full
+    // response uses the complete formatMember per the contract.
     res.json(decision === minimal ? formatMember(m) : decision);
   } catch (e) {
     res.status(500).json({ code: 'MEMBER_ERROR', message: (e as Error).message });
   }
 });
 
-// ─── v445 fase 2: pengaturan relasi-privasi per keluarga (API) ───
+// ─── v445 phase 2: per-family relationship-privacy settings (API) ───
 
-// GET: seluruh anggota keluarga boleh membaca pengaturan efektif
-// (transparan; nilai sama yang diterapkan pada respons mereka sendiri).
+// GET: every family member may read the effective settings
+// (transparent; the same values applied to their own responses).
 app.get('/api/v1/trees/:treeId/privacy-settings', requireAuth, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
@@ -3955,15 +4115,19 @@ app.get('/api/v1/trees/:treeId/privacy-settings', requireAuth, async (req: Authe
   }
 });
 
-// PUT: hanya pemilik/admin keluarga (owner/editor, pola role check
-// relationships v412). Validasi di modul pure; nilai di luar rentang
-// ditolak 422 dengan kode error yang dipetakan i18n di UI. Upsert 1:1.
-// Tanpa cache: PUT berikutnya langsung terlihat oleh GET dan enforcement.
+// PUT: family owner/admin only (owner/editor, the relationships v412 role
+// check pattern). Validation is in the pure module; a value out of range is
+// rejected with 422 and an error code mapped to i18n in the UI. 1:1 upsert.
+// No cache: the next PUT is immediately visible to GET and enforcement.
 app.put('/api/v1/trees/:treeId/privacy-settings', requireAuth, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'edit_member');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    const { value, errors } = normalizeFamilyPrivacySettings(req.body);
+    const normalized = normalizeFamilyPrivacySettings(req.body);
+    const { errors } = normalized;
+    // `value` is optional in the pure module result type; the implementation
+    // always returns an object, so an empty fallback does not change behavior.
+    const value = normalized.value ?? {};
     if (errors.length > 0) {
       return res.status(422).json({ code: 'INVALID_PRIVACY_SETTINGS', errors });
     }
@@ -3989,27 +4153,102 @@ app.put('/api/v1/trees/:treeId/privacy-settings', requireAuth, async (req: Authe
   }
 });
 
+// ─── Mass-assignment guard (P2) ─────────────────────────
+// The member request body is NO longer spread raw into Prisma. Without an
+// allowlist, a client could smuggle protected columns (another treeId,
+// privacyStatus without a consent record, mergedIntoId, resnVerbatim,
+// photoUrl). The list below is the only legitimate write surface; other
+// keys are ignored silently, not passed through.
+const MEMBER_WRITABLE_FIELDS = [
+  'name',
+  'nickname',
+  'marga',
+  'gender',
+  'sexGed',
+  'birthDate',
+  'birthDateGed',
+  'deathDate',
+  'deathDateGed',
+  'birthPlace',
+  'currentLocation',
+  'profession',
+  'education',
+  'isAlive',
+  'generation',
+  'maritalStatus',
+  'notes',
+  'email',
+  'phone',
+  'associations',
+  'haulOverrideDate',
+] as const;
+
+const RELATIONSHIP_WRITABLE_FIELDS = ['memberId', 'relatedId', 'type'] as const;
+const RELATIONSHIP_TYPES = ['spouse', 'parent', 'child', 'sibling'] as const;
+
+/** Take only allowed keys whose value is not undefined. */
+function pickWritable<T extends string>(body: unknown, allowed: readonly T[]): Partial<Record<T, unknown>> {
+  const source = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const out: Partial<Record<T, unknown>> = {};
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined) {
+      out[key] = source[key];
+    }
+  }
+  return out;
+}
+
+/**
+ * birthDate is a required DateTime (default now()). Old clients/seed may
+ * send an empty string or a date only ("1940-01-01"); Prisma rejects
+ * both ("premature end of input. Expected ISO-8601 DateTime") so the
+ * route responds 500. An empty key is dropped (create uses the default, update
+ * leaves the column untouched), and a date only is normalized to an ISO datetime in UTC.
+ */
+function normalizeBirthDateField(fields: Partial<Record<string, unknown>>): void {
+  const value = fields['birthDate'];
+  if (value === '' || value === null) {
+    delete fields['birthDate'];
+    return;
+  }
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [y, m, d] = value.split('-').map(Number);
+    const parsed = new Date(Date.UTC(y, m - 1, d));
+    if (!Number.isNaN(parsed.getTime())) fields['birthDate'] = parsed.toISOString();
+  }
+}
+
 app.post('/api/v1/trees/:treeId/members', requireAuth, async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'create_member');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    const m = await prisma.familyMember.create({
-      data: { ...req.body, treeId: req.params.treeId, sexGed: req.body?.sexGed ?? null },
-    });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (name.length === 0) {
+      return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'name is required' });
+    }
+    const writable = pickWritable(req.body, MEMBER_WRITABLE_FIELDS);
+    normalizeBirthDateField(writable);
+    const data = {
+      ...(writable as Record<string, unknown>),
+      name,
+      treeId: req.params.treeId,
+      sexGed: typeof req.body?.sexGed === 'string' ? req.body.sexGed : null,
+    } as unknown as Prisma.FamilyMemberUncheckedCreateInput;
+    const m = await prisma.familyMember.create({ data });
     res.status(201).json(formatMember(m));
   } catch (e) {
     res.status(500).json({ code: 'MEMBER_ERROR', message: (e as Error).message });
   }
 });
 
-// POST /api/v1/members/:id/photo (v398): unggah foto anggota. Menerima
-// multipart/form-data (file field `photo`) atau JSON { photoBase64 }.
-// Guard pola v275: 401 via requireAuth, 403 FORBIDDEN_TREE role
-// owner/editor (edit_member) via guardTreeAction, 404 member/tree.
-// Validasi ukuran 10 MB + magic bytes allowlist JPEG/PNG/WebP di satu
-// pintu validatePhotoUpload; filename UUID di-generate server dan
-// disimpan di direktori uploads luar webroot; nihil eksekusi file.
-// 422 jujur per kode: EMPTY_FILE, TOO_LARGE, NOT_AN_IMAGE, NO_PAYLOAD.
+// POST /api/v1/members/:id/photo (v398): upload a member photo. Accepts
+// multipart/form-data (file field `photo`) or JSON { photoBase64 }.
+// v275 guard pattern: 401 via requireAuth, 403 FORBIDDEN_TREE for the
+// owner/editor role (edit_member) via guardTreeAction, 404 member/tree.
+// Size validation 10 MB + magic bytes allowlist JPEG/PNG/WebP at a single
+// gate validatePhotoUpload; the UUID filename is generated by the server and
+// stored in an uploads directory outside the webroot; no file execution.
+// Honest 422 per code: EMPTY_FILE, TOO_LARGE, NOT_AN_IMAGE, NO_PAYLOAD.
 app.post('/api/v1/members/:id/photo', requireAuth, express.raw({ type: () => true, limit: '12mb' }), async (req: AuthenticatedRequest<{ id: string }>, res) => {
   try {
     const existing = await prisma.familyMember.findUnique({ where: { id: req.params.id } });
@@ -4017,8 +4256,8 @@ app.post('/api/v1/members/:id/photo', requireAuth, express.raw({ type: () => tru
     const guard = await guardTreeAction(req.userId!, existing.treeId, 'edit_member');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
 
-    // express.raw hanya aktif untuk multipart; JSON sudah diparse
-    // express.json() global. Ambil raw body multipart dari req.body.
+    // express.raw is only active for multipart; JSON has already been parsed
+    // by the global express.json(). Take the raw multipart body from req.body.
     const contentType = req.headers['content-type'];
     const isMultipart = typeof contentType === 'string' && contentType.toLowerCase().includes('multipart/form-data');
     const rawBody = isMultipart && Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : null;
@@ -4039,13 +4278,13 @@ app.post('/api/v1/members/:id/photo', requireAuth, express.raw({ type: () => tru
     const photoUrl = photoEndpointUrl(existing.id, fileName);
     const m = await prisma.familyMember.update({ where: { id: existing.id }, data: { photoUrl } });
 
-    // Bersihkan file lama supaya tidak jadi yatim saat ganti foto.
+    // Clean up the old file so it does not become orphaned when replacing the photo.
     const oldPath = photoFilePath(existing);
     if (oldPath !== null && fs.existsSync(oldPath)) {
       try {
         fs.unlinkSync(oldPath);
       } catch {
-        // Gagal hapus file lama tidak menggagalkan unggahan baru.
+        // Failing to delete the old file does not fail the new upload.
       }
     }
     res.json({ ok: true, photoUrl, member: formatMember(m) });
@@ -4054,9 +4293,9 @@ app.post('/api/v1/members/:id/photo', requireAuth, express.raw({ type: () => tru
   }
 });
 
-// GET /api/v1/members/:id/photo (v398): sajikan file foto berotorisasi.
-// Semua anggota tree (view_tree) boleh melihat; tamu luar tree 403,
-// member/tree nihil 404. Cache-Control private, nihil cache publik.
+// GET /api/v1/members/:id/photo (v398): serve an authorized photo file.
+// Every tree member (view_tree) may view; a guest outside the tree gets 403,
+// a missing member/tree gets 404. Cache-Control private, no public cache.
 app.get('/api/v1/members/:id/photo', requireAuth, async (req: AuthenticatedRequest<{ id: string }>, res) => {
   try {
     const existing = await prisma.familyMember.findUnique({ where: { id: req.params.id } });
@@ -4076,8 +4315,8 @@ app.get('/api/v1/members/:id/photo', requireAuth, async (req: AuthenticatedReque
   }
 });
 
-// DELETE /api/v1/members/:id/photo (v398): hapus file fisik + kosongkan
-// photoUrl. Role owner/editor (edit_member).
+// DELETE /api/v1/members/:id/photo (v398): delete the physical file + clear
+// photoUrl. Owner/editor role (edit_member).
 app.delete('/api/v1/members/:id/photo', requireAuth, async (req: AuthenticatedRequest<{ id: string }>, res) => {
   try {
     const existing = await prisma.familyMember.findUnique({ where: { id: req.params.id } });
@@ -4089,7 +4328,7 @@ app.delete('/api/v1/members/:id/photo', requireAuth, async (req: AuthenticatedRe
       try {
         fs.unlinkSync(filePath);
       } catch {
-        // tetap kosongkan photoUrl walau file sudah hilang sendiri
+        // still clear photoUrl even if the file has already disappeared on its own
       }
     }
     const m = await prisma.familyMember.update({ where: { id: existing.id }, data: { photoUrl: null } });
@@ -4103,16 +4342,16 @@ app.put('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
   try {
     const existing = await prisma.familyMember.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found' });
-    // v423-ac2b: RESN mutation lock fail-closed. LOCKED (dan token
-    // verbatim tak dikenal) menolak edit.
+    // v423-ac2b: RESN mutation lock fail-closed. LOCKED (and unknown verbatim
+    // tokens) reject the edit.
     if (isResnLocked({ resnVerbatim: existing.resnVerbatim })) {
       return res.status(403).json({ code: 'MEMBER_LOCKED', message: 'Member is locked by privacy restriction (RESN LOCKED)' });
     }
     const guard = await guardTreeAction(req.userId!, existing.treeId, 'edit_member');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    // v393: validasi haulOverrideDate bila ada di body. String kosong =
-    // hapus override (fallback deathDate). Format wajib YYYY-MM-DD
-    // kalender valid, dan override hanya sah pada anggota wafat.
+    // v393: validate haulOverrideDate when it is in the body. An empty string
+    // means remove the override (fall back to deathDate). The format must be a
+    // valid calendar YYYY-MM-DD, and the override is only valid on deceased members.
     if (Object.prototype.hasOwnProperty.call(req.body, 'haulOverrideDate')) {
       const v = req.body.haulOverrideDate;
       if (v !== null && v !== '') {
@@ -4134,7 +4373,17 @@ app.put('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<{ i
         }
       }
     }
-    const m = await prisma.familyMember.update({ where: { id: req.params.id }, data: req.body });
+    const m = await prisma.familyMember.update({
+      where: { id: req.params.id },
+      // Mass-assignment allowlist; values are passed through as is so the
+      // v393 contract (empty string = remove the haul override) stays intact.
+      // An empty birthDate is dropped so it does not become a 500 (DateTime column).
+      data: (() => {
+        const writable = pickWritable(req.body, MEMBER_WRITABLE_FIELDS);
+        normalizeBirthDateField(writable);
+        return writable as unknown as Prisma.FamilyMemberUncheckedUpdateInput;
+      })(),
+    });
     res.json(formatMember(m));
   } catch (e) {
     res.status(500).json({ code: 'MEMBER_ERROR', message: (e as Error).message });
@@ -4145,8 +4394,8 @@ app.delete('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<
   try {
     const existing = await prisma.familyMember.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found' });
-    // v423-ac2b: RESN mutation lock fail-closed. LOCKED (dan token
-    // verbatim tak dikenal) menolak delete.
+    // v423-ac2b: RESN mutation lock fail-closed. LOCKED (and unknown verbatim
+    // tokens) reject the delete.
     if (isResnLocked({ resnVerbatim: existing.resnVerbatim })) {
       return res.status(403).json({ code: 'MEMBER_LOCKED', message: 'Member is locked by privacy restriction (RESN LOCKED)' });
     }
@@ -4157,7 +4406,7 @@ app.delete('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<
       try {
         fs.unlinkSync(photoPath);
       } catch {
-        // file foto hilang sendiri tidak menggagalkan penghapusan anggota
+        // a photo file that disappeared on its own does not fail the member deletion
       }
     }
     await prisma.familyMember.delete({ where: { id: req.params.id } });
@@ -4167,15 +4416,15 @@ app.delete('/api/v1/members/:id', requireAuth, async (req: AuthenticatedRequest<
   }
 });
 
-// ─── Consent ledger (per-member, S-06b-B, reducer pure di src/lib/consent) ───────────
+// ─── Consent ledger (per-member, S-06b-B, pure reducer in src/lib/consent) ───────────
 
-// v431 AC2: audit trail consent (tabel ConsentAuditEvent, pola v424a).
-// appendAuditEvent adalah satu-satunya penulis tabel tersebut (gate di
-// server/events.ts). Pemanggilan fire-and-forget: kegagalan validasi
-// maupun infrastruktur ditangkap di sini, dicatat ke log operasional,
-// dan TIDAK PERNAH menggagalkan operasi consent utama; baris ledger
-// ConsentRecord adalah sumber kebenaran begitu transaksi commit (pola
-// safeEmitConsentEvent di bawah).
+// v431 AC2: consent audit trail (ConsentAuditEvent table, v424a pattern).
+// appendAuditEvent is the only writer of that table (the gate in
+// server/events.ts). The call is fire-and-forget: both validation and
+// infrastructure failures are caught here, logged to the operational log,
+// and NEVER fail the core consent operation; the ConsentRecord ledger row
+// is the source of truth once the transaction commits (the
+// safeEmitConsentEvent pattern below).
 type ConsentAuditCaller = 'owner' | 'self';
 
 function recordConsentAudit(params: {
@@ -4192,8 +4441,8 @@ function recordConsentAudit(params: {
     aksi: params.aksi,
     scope: params.scope,
     policyVersion: CONSENT_AUDIT_POLICY_VERSION,
-    // Kedua jalur consent saat ini adalah endpoint REST, jadi sumbernya
-    // 'api'; pemanggil UI tidak diberi jalur tulis langsung ke audit.
+    // Both consent paths are REST endpoints today, so the source is
+    // 'api'; the UI caller is not given a direct write path to the audit.
     sumber: 'api',
     noop: params.noop,
   }).catch((e: unknown) => {
@@ -4224,10 +4473,10 @@ app.get('/api/v1/members/:memberId/consent', requireAuth, async (req: Authentica
   }
 });
 
-// v431 AC6: ekspor CSV audit trail consent (Art 15(3)). Pola persis route
-// GET consent di atas: 404 member nihil, guardTreeAction manage_invitations
-// owner-only. Reconstruct pure dijalankan dulu (baris noop dibuang) lalu
-// modul ekspor di src/lib/consent menghasilkan CSV ter-sanitasi CRLF.
+// v431 AC6: consent audit trail CSV export (Art 15(3)). Exactly the GET
+// consent route above: 404 for a missing member, guardTreeAction manage_invitations
+// owner-only. The pure reconstruct runs first (noop rows dropped) then the
+// export module in src/lib/consent produces CRLF-sanitized CSV.
 app.get('/api/v1/members/:memberId/consent/audit-export', requireAuth, async (req: AuthenticatedRequest<{ memberId: string }>, res) => {
   try {
     const m = await prisma.familyMember.findUnique({ where: { id: req.params.memberId } });
@@ -4266,16 +4515,16 @@ app.post('/api/v1/members/:memberId/consent', requireAuth, async (req: Authentic
     } catch (e) {
       return res.status(400).json({ code: 'VALIDATION_ERROR', message: (e as Error).message });
     }
-    // v424 fase 2a (ADR 0015): penarikan consent idempoten semantik.
-    // POST revoke atas state tanpa grant aktif (belum pernah grant ATAU
-    // sudah revoked) = no-op sukses: 200 dengan bentuk respons utuh
-    // (record, granted, privacyStatus), TANPA baris ledger baru dan TANPA
-    // perubahan privacyStatus. `record` berisi record ledger terakhir yang
-    // membentuk state sekarang (stabil antar pemanggilan ulang, bukan record
-    // semu ber-timestamp baru), null bila ledger kosong. Cek berdiri setelah
-    // validasi createRecord supaya body invalid tetap 400; replay penuh
-    // tetap dijalankan sehingga ledger korup tetap 409 (S-06e
-    // dipertahankan); reducer pure record.ts tidak berubah.
+    // v424 phase 2a (ADR 0015): idempotent revoke semantics.
+    // A POST revoke on a state with no active grant (never granted OR
+    // already revoked) is a success no-op: 200 with the full response shape
+    // (record, granted, privacyStatus), WITHOUT a new ledger row and WITHOUT
+    // a privacyStatus change. `record` holds the last ledger record that
+    // formed the current state (stable across repeat calls, not a fake record
+    // with a new timestamp), null when the ledger is empty. The check stands after
+    // createRecord validation so an invalid body stays 400; a full replay
+    // still runs so a corrupt ledger stays 409 (S-06e
+    // preserved); the pure reducer record.ts is unchanged.
     const noopRows = await prisma.consentRecord.findMany({
       where: { memberId: req.params.memberId },
       orderBy: { at: 'asc' },
@@ -4283,9 +4532,9 @@ app.post('/api/v1/members/:memberId/consent', requireAuth, async (req: Authentic
     const noopState = replayConsentState(noopRows);
     if (isIdempotentNoOpRevoke(parsed.action, noopState)) {
       const last = noopState.records[noopState.records.length - 1] ?? null;
-      // v431 AC2: no-op revoke tetap masuk audit trail (noop true) supaya
-      // percobaan penarikan berulang tetap terlihat tanpa baris ledger
-      // baru; fire-and-forget, tidak menyentuh bentuk respons 200.
+      // v431 AC2: a no-op revoke still enters the audit trail (noop true) so
+      // repeated withdrawal attempts remain visible without a new ledger
+      // row; fire-and-forget, without touching the 200 response shape.
       recordConsentAudit({
         memberId: req.params.memberId,
         actorId: req.userId!,
@@ -4330,9 +4579,9 @@ app.post('/api/v1/members/:memberId/consent', requireAuth, async (req: Authentic
       });
       return { member, granted: next.granted, last: next.records[next.records.length - 1] };
     });
-    // v431 AC2: audit trail append-only via single gate, fire-and-forget;
-    // kegagalan audit tidak boleh menggagalkan 201 yang dibangun di atas
-    // baris ledger yang sudah commit (pola safeEmitConsentEvent).
+    // v431 AC2: append-only audit trail via a single gate, fire-and-forget;
+    // an audit failure must not fail the 201 built on top of a ledger row
+    // that has already committed (the safeEmitConsentEvent pattern).
     recordConsentAudit({
       memberId: req.params.memberId,
       actorId: req.userId!,
@@ -4377,12 +4626,12 @@ app.post('/api/v1/members/:memberId/consent', requireAuth, async (req: Authentic
 });
 
 
-// ─── Consent self-service (v408, VISION gap 3: subjek data mengelola consent dirinya) ───
-// Satu lintasan tulis ledger tetap di atas reducer pure; route ini HANYA
-// menambah keputusan akses self (email User vs email member, pola
-// viewer-relation.ts) sebelum memakai ulang alur POST owner apa adanya.
-// 403 SELF_ONLY sengaja identik untuk semua penolakan agar tidak
-// membocorkan ada-tidaknya member (anti-enumerasi pola v261-i).
+// ─── Consent self-service (v408, VISION gap 3: the data subject manages their own consent) ───
+// One ledger write pass still runs on the pure reducer; this route ONLY
+// adds the self access decision (User email vs member email, the
+// viewer-relation.ts pattern) before reusing the owner POST flow as is.
+// 403 SELF_ONLY is intentionally identical for every rejection so it does not
+// leak whether the member exists (v261-i anti-enumeration pattern).
 
 app.post('/api/v1/members/:memberId/consent/self', requireAuth, async (req: AuthenticatedRequest<{ memberId: string }>, res) => {
   try {
@@ -4411,9 +4660,9 @@ app.post('/api/v1/members/:memberId/consent/self', requireAuth, async (req: Auth
     } catch (e) {
       return res.status(400).json({ code: 'VALIDATION_ERROR', message: (e as Error).message });
     }
-    // v424 fase 2a (ADR 0015): no-op revoke idempoten, semantik persis POST
-    // owner; jalur self tidak boleh lebih keras dari jalur owner supaya
-    // penarikan consent subjek data sama mudahnya (GDPR Art 7).
+    // v424 phase 2a (ADR 0015): idempotent no-op revoke, exactly the owner POST
+    // semantics; the self path must not be stricter than the owner path so a
+    // data subject's consent withdrawal is equally easy (GDPR Art 7).
     const noopRows = await prisma.consentRecord.findMany({
       where: { memberId: req.params.memberId },
       orderBy: { at: 'asc' },
@@ -4421,8 +4670,8 @@ app.post('/api/v1/members/:memberId/consent/self', requireAuth, async (req: Auth
     const noopState = replayConsentState(noopRows);
     if (isIdempotentNoOpRevoke(parsed.action, noopState)) {
       const last = noopState.records[noopState.records.length - 1] ?? null;
-      // v431 AC2: audit no-op revoke jalur self, semantik persis jalur
-      // owner (ADR 0015); actorUserId tetap subjek data pemanggil.
+      // v431 AC2: audit no-op revoke on the self path, exactly the owner path
+      // semantics (ADR 0015); actorUserId remains the calling data subject.
       recordConsentAudit({
         memberId: req.params.memberId,
         actorId: req.userId!,
@@ -4437,8 +4686,8 @@ app.post('/api/v1/members/:memberId/consent/self', requireAuth, async (req: Auth
         privacyStatus: m.privacyStatus,
       });
     }
-    // Transaksi ledger identik POST owner (S-06e): replay, applyRecord,
-    // create ledger row, dan update privacyStatus satu unit komit.
+    // Ledger transaction identical to the owner POST (S-06e): replay, applyRecord,
+    // create ledger row, and update privacyStatus commit as one unit.
     const updated = await prisma.$transaction(async (tx) => {
       const rows = await tx.consentRecord.findMany({
         where: { memberId: req.params.memberId },
@@ -4462,8 +4711,8 @@ app.post('/api/v1/members/:memberId/consent/self', requireAuth, async (req: Auth
       });
       return { member, granted: next.granted, last: next.records[next.records.length - 1] };
     });
-    // v431 AC2: audit trail jalur self, semantik identik jalur owner;
-    // actorUserId = subjek data pemanggil, fire-and-forget.
+    // v431 AC2: audit trail on the self path, identical to the owner path;
+    // actorUserId = the calling data subject, fire-and-forget.
     recordConsentAudit({
       memberId: req.params.memberId,
       actorId: req.userId!,
@@ -4471,9 +4720,9 @@ app.post('/api/v1/members/:memberId/consent/self', requireAuth, async (req: Auth
       scope: parsed.scope,
       caller: 'self',
     });
-    // Emit audit ke owners dengan actorId = subjek data sendiri (jujur,
-    // tanpa spoof owner). Kegagalan emit tidak gagalkan POST: ledger row
-    // adalah sumber kebenaran (pola POST owner existing).
+    // Emit the audit to owners with actorId = the data subject itself (honest,
+    // no owner spoofing). An emission failure does not fail the POST: the ledger
+    // row is the source of truth (the existing owner POST pattern).
     try {
       const owners = await activeTreeOwnerIds(m.treeId, req.userId!);
       const emitResult = await safeEmitConsentEvent(
@@ -4499,19 +4748,19 @@ app.post('/api/v1/members/:memberId/consent/self', requireAuth, async (req: Auth
   }
 });
 
-// ─── Consent self-service read (v409, VISION gap 3: jalur BACA subjek data) ───
-// Guard akses identik POST /consent/self: resolveSelfConsentAccess dipakai
-// ulang apa adanya, 403 SELF_ONLY identik untuk semua penolakan agar tidak
-// membocorkan ada-tidaknya member (anti-enumerasi pola v261-i).
+// ─── Consent self-service read (v409, VISION gap 3: data subject READ path) ───
+// Access guard identical to POST /consent/self: resolveSelfConsentAccess reused
+// as is, 403 SELF_ONLY identical for every rejection so it does not
+// leak whether the member exists (v261-i anti-enumeration pattern).
 
 app.get('/api/v1/consent/self/members', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const viewer = await prisma.user.findUnique({ where: { id: req.userId! }, select: { email: true } });
     const email = (viewer?.email ?? '').trim().toLowerCase();
     if (email.length === 0) return res.json({ members: [] });
-    // Normalisasi email di sisi aplikasi (pola viewer-relation.ts): kandidat
-    // dibandingkan setelah trim lowercase supaya konsisten dengan guard self
-    // lain; respons hanya memuat member milik pemanggil sendiri.
+    // Normalize email on the application side (viewer-relation.ts pattern): candidates
+    // are compared after trim+lowercase to stay consistent with the other self guards;
+    // the response only includes members owned by the caller themselves.
     const candidates = await prisma.familyMember.findMany({
       where: { email: { not: null } },
       select: { id: true, treeId: true, email: true },
@@ -4572,10 +4821,10 @@ app.get('/api/v1/members/:memberId/consent/self', requireAuth, async (req: Authe
   }
 });
 
-// GET /api/v1/members/:memberId/consent/self/events (v411 AC1): riwayat
-// penuh ledger consent milik subjek data, urut at ascending. Guard identik
-// GET /consent/self: resolveSelfConsentAccess reuse apa adanya, 403
-// SELF_ONLY identik semua alasan tanpa membocorkan member, 404 NOT_FOUND.
+// GET /api/v1/members/:memberId/consent/self/events (v411 AC1): the full
+// consent ledger history of the data subject, ordered by at ascending. Guard identical
+// to GET /consent/self: resolveSelfConsentAccess reused as is, 403
+// SELF_ONLY identical for every reason without leaking the member, 404 NOT_FOUND.
 app.get('/api/v1/members/:memberId/consent/self/events', requireAuth, async (req: AuthenticatedRequest<{ memberId: string }>, res) => {
   try {
     const [viewer, m] = await Promise.all([
@@ -4606,11 +4855,62 @@ app.get('/api/v1/members/:memberId/consent/self/events', requireAuth, async (req
   }
 });
 
-// ─── Erasure (S-09b-vi-ii-b, wiring adapter Express ke server hidup) ───────────
+// ─── Erasure (S-09b-vi-ii-b, Express adapter wiring to the live server) ───────────
 
-createErasureExpressAdapter({ app, prisma });
+/**
+ * Per-member authorization for the consent self-service routes (erasure and
+ * withdrawal). Before this fix the three routes were mounted WITHOUT
+ * authentication, so anyone could trigger or read the erasure status
+ * of any member. Rule: tree owner/editor (manage_invitations,
+ * same as the owner consent path) OR the data subject itself (User email
+ * == member email, using the pure resolver resolveSelfConsentAccess).
+ */
+async function guardMemberSubjectOrOwner(
+  req: AuthenticatedRequest<{ memberId: string }>,
+  res: express.Response,
+  next: express.NextFunction,
+): Promise<void> {
+  try {
+    const memberId = String(req.params.memberId ?? '');
+    const member = await prisma.familyMember.findUnique({
+      where: { id: memberId },
+      select: { id: true, treeId: true, email: true },
+    });
+    if (!member) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found' });
+      return;
+    }
+    const role = await resolveTreeRole(req.userId!, member.treeId);
+    if (role !== null && canPerformTreeAction(role, 'manage_invitations')) {
+      next();
+      return;
+    }
+    const account = await prisma.user.findUnique({ where: { id: req.userId! }, select: { email: true } });
+    const access = resolveSelfConsentAccess({
+      viewerEmail: account?.email ?? '',
+      memberEmail: member.email,
+      memberId: member.id,
+      targetMemberId: memberId,
+    });
+    if (access.ok) {
+      next();
+      return;
+    }
+    // 403 without leaking whether the member exists (v261-i anti-enumeration).
+    res.status(403).json({ code: 'FORBIDDEN_MEMBER', message: 'You may only access your own consent records' });
+  } catch {
+    res.status(500).json({ code: 'CONSENT_GUARD_ERROR', message: 'Failed to check member access' });
+  }
+}
 
-createWithdrawalExpressAdapter({ app, prisma });
+// Express middleware is typed RequestHandler; requireAuth/guard use
+// AuthenticatedRequest (userId) so an explicit cast is needed when
+// handed as an array (array position disables param bivariance).
+const consentRouteGuards = [requireAuth, guardMemberSubjectOrOwner] as unknown as express.RequestHandler[];
+
+createErasureExpressAdapter({ app, prisma, authorize: consentRouteGuards });
+
+createWithdrawalExpressAdapter({ app, prisma, authorize: consentRouteGuards });
 
 createErasurePurgeScheduler({ prisma });
 createConsentNotificationScheduler({ prisma });
@@ -4621,10 +4921,10 @@ app.get('/api/v1/trees/:treeId/relationships', requireAuth, async (req: Authenti
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'view_tree');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
-    // v412 fase 1 relationship-based privacy: owner dan editor menerima
-    // daftar penuh tanpa filter; role viewer disaring lewat modul pure
-    // relationshipVisibility dengan keputusan per anggota pola v261-i
-    // (email User vs FamilyMember.email, resolveViewerRelation reuse).
+    // v412 phase 1 relationship-based privacy: owner and editor receive the
+    // full list with no filter; the viewer role is filtered through the pure
+    // relationshipVisibility module with a per-member decision, v261-i pattern
+    // (User email vs FamilyMember.email, resolveViewerRelation reuse).
     if (guard.role !== 'owner' && guard.role !== 'editor') {
       const [rels, members, viewer] = await Promise.all([
         prisma.familyRelationship.findMany({ where: { treeId: req.params.treeId } }),
@@ -4642,9 +4942,9 @@ app.get('/api/v1/trees/:treeId/relationships', requireAuth, async (req: Authenti
       const visibilityByMemberId: Record<string, MemberVisibilityDecision> = {};
       for (const m of members) {
         const relation = resolveViewerRelation({ ...viewerRelationInput, targetMemberId: m.id });
-        // Bentuk minimal RedactableMember untuk applyMemberVisibility;
-        // yang dipakai hanya keputusannya (full/name-only/hidden),
-        // isi payload name-only tidak ikut ke respons.
+        // Minimal RedactableMember shape for applyMemberVisibility; only its
+        // decision is used (full/name-only/hidden), and the name-only
+        // payload body never reaches the response.
         const minimal = {
           id: m.id,
           treeId: m.treeId,
@@ -4662,8 +4962,8 @@ app.get('/api/v1/trees/:treeId/relationships', requireAuth, async (req: Authenti
         visibilityByMemberId,
         relationships: rels,
       });
-      // Respons sukses biasa tanpa indikator jumlah asli (anti-enumerasi):
-      // viewer tidak diberi tahu ada relasi yang dibuang.
+      // Ordinary success response with no original-count indicator (anti-enumeration):
+      // the viewer is not told that any relationship was dropped.
       return res.json(visible.map((r) => formatRelationship(r)));
     }
     const rels = await prisma.familyRelationship.findMany({ where: { treeId: req.params.treeId } });
@@ -4677,8 +4977,39 @@ app.post('/api/v1/trees/:treeId/relationships', requireAuth, async (req: Authent
   try {
     const guard = await guardTreeAction(req.userId!, req.params.treeId, 'create_relationship');
     if (!guard.ok) return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
+    // Mass-assignment guard: only the three contract columns may be written,
+    // and both relationship ends must be members of the same tree (BOLA).
+    const body = pickWritable(req.body, RELATIONSHIP_WRITABLE_FIELDS);
+    const memberId = typeof body.memberId === 'string' ? body.memberId : '';
+    const relatedId = typeof body.relatedId === 'string' ? body.relatedId : '';
+    const type = body.type;
+    if (memberId === '' || relatedId === '') {
+      return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'memberId and relatedId are required' });
+    }
+    if (memberId === relatedId) {
+      return res.status(422).json({ code: 'SELF_RELATIONSHIP', message: 'A member cannot be related to itself' });
+    }
+    if (typeof type !== 'string' || !(RELATIONSHIP_TYPES as readonly string[]).includes(type)) {
+      return res.status(400).json({
+        code: 'VALIDATION_ERROR',
+        message: `type must be one of: ${RELATIONSHIP_TYPES.join(', ')}`,
+      });
+    }
+    const ends = await prisma.familyMember.findMany({
+      where: { id: { in: [memberId, relatedId] } },
+      select: { id: true, treeId: true },
+    });
+    const inTree = new Set(ends.filter((m) => m.treeId === req.params.treeId).map((m) => m.id));
+    if (!inTree.has(memberId) || !inTree.has(relatedId)) {
+      return res.status(404).json({ code: 'NOT_FOUND', message: 'Member not found in this tree' });
+    }
     const r = await prisma.familyRelationship.create({
-      data: { ...req.body, treeId: req.params.treeId },
+      data: {
+        treeId: req.params.treeId,
+        memberId,
+        relatedId,
+        type,
+      } as Prisma.FamilyRelationshipUncheckedCreateInput,
     });
     res.status(201).json(formatRelationship(r));
   } catch (e) {
@@ -4699,9 +5030,9 @@ app.delete('/api/v1/relationships/:id', requireAuth, async (req: AuthenticatedRe
   }
 });
 
-// ─── Comments (v415, Pilar 2 kolaborasi keluarga) ─────────
-// Komentar pada profil FamilyMember. POST butuh edit_member (owner atau
-// editor), GET cukup view_tree, DELETE penulis sendiri atau owner pohon.
+// ─── Comments (v415, Pillar 2 family collaboration) ─────────
+// Comments on a FamilyMember profile. POST needs edit_member (owner or
+// editor), GET needs only view_tree, DELETE is for the author or the tree owner.
 
 const COMMENT_BODY_MAX = 2000;
 const COMMENT_PAGE_DEFAULT = 20;
@@ -4749,8 +5080,8 @@ app.get('/api/v1/members/:memberId/comments', requireAuth, async (req: Authentic
     const limit = Number.isFinite(limitParsed) && limitParsed > 0
       ? Math.min(limitParsed, COMMENT_PAGE_MAX)
       : COMMENT_PAGE_DEFAULT;
-    // Cursor: keyset (createdAt, id) desc. `after` berisi base64
-    // "createdAtISO|id" dari nextCursor halaman sebelumnya.
+    // Cursor: keyset (createdAt, id) desc. `after` holds base64 of
+    // "createdAtISO|id" from the nextCursor of the previous page.
     let cursor: { createdAt: Date; id: string } | null = null;
     if (raw.after) {
       let decoded: string;
@@ -4927,7 +5258,14 @@ async function loadShareContext(token: string): Promise<
     where: { treeId: access.link.treeId },
     select: { memberId: true, relatedId: true, type: true },
   });
-  return { link: access.link as ShareLinkRow, tree: access.tree, members, relationships };
+  return {
+    link: access.link as ShareLinkRow,
+    tree: access.tree,
+    // ShareSourceMember (src/lib/share/public-tree) uses a string birthDate;
+    // the Prisma DateTime column is converted at this boundary.
+    members: members.map((m) => ({ ...m, birthDate: isoDateOnly(m.birthDate) })),
+    relationships,
+  };
 }
 
 function shareFailureResponse(res: express.Response, failure: ShareFailure): express.Response {
@@ -5144,6 +5482,32 @@ app.post('/api/v1/trees/:treeId/share-links', requireAuth, async (req: Authentic
 
 // ─── Formatters ──────────────────────────────────────────
 
+/**
+ * Member/generation counts are computed from the member table, not from the
+ * denormalized `FamilyTree.memberCount` / `generationCount` columns that are
+ * never updated by member CRUD, onboarding template seeding, or
+ * GEDCOM apply. As a result the dashboard showed "0 members" for a tree
+ * that clearly contained people. One groupBy per request, always honest.
+ */
+async function withComputedTreeCounts(trees: FamilyTree[]): Promise<FamilyTree[]> {
+  if (trees.length === 0) return trees;
+  const rows = await prisma.familyMember.groupBy({
+    by: ['treeId'],
+    where: { treeId: { in: trees.map((t) => t.id) } },
+    _count: { _all: true },
+    _max: { generation: true },
+  });
+  const byTree = new Map(rows.map((row) => [row.treeId, row]));
+  return trees.map((t) => {
+    const row = byTree.get(t.id);
+    return {
+      ...t,
+      memberCount: row?._count._all ?? 0,
+      generationCount: row?._max.generation ?? 0,
+    };
+  });
+}
+
 function formatTree(t: FamilyTree, viewerRole?: TreeRole | null) {
   return {
     id: t.id,
@@ -5198,28 +5562,28 @@ function formatRelationship(r: FamilyRelationship) {
   };
 }
 
-// ─── GEDCOM import preview dry-run (v417 fase 1) ──────────
+// ─── GEDCOM import preview dry-run (v417 phase 1) ──────────
 //
 // POST /api/v1/trees/:treeId/gedcom/preview
 //
-// Dry-run murni: seluruh pipeline import (parse vendor g7, import-gate,
-// importPlan, importMergePlan, importPrivacyGate) dijalankan dalam satu
-// request TANPA penulisan database apa pun; applyImportPlan tidak pernah
-// dipanggil di jalur ini. Pola guard pola v275: 401 requireAuth, 404 tree
-// nihil, 403 FORBIDDEN_TREE non-owner (manage_membership owner-only).
+// Pure dry-run: the entire import pipeline (vendor g7 parse, import-gate,
+// importPlan, importMergePlan, importPrivacyGate) runs in one
+// request WITHOUT any database write; applyImportPlan is never
+// called on this path. v275 guard pattern: 401 requireAuth, 404 missing tree,
+// 403 FORBIDDEN_TREE non-owner (manage_membership owner-only).
 //
-// Upload multipart reuse parser mini src/lib/photo/multipart.ts (pola
-// upload foto v398, nihil dependency baru): file field `file`, ekstensi
-// .ged/.gdz, batas 10 MB (413 bila lebih). File tidak valid ditolak 400
-// dengan kode error stabil, tanpa stack trace ke klien.
+// Multipart upload reuses the mini parser src/lib/photo/multipart.ts (the
+// v398 photo upload pattern, no new dependency): file field `file`, extension
+// .ged/.gdz, 10 MB limit (413 when larger). An invalid file is rejected 400
+// with a stable error code, without a stack trace to the client.
 
-/** Batas ukuran unggahan GEDCOM preview (spec v417 AC1). */
+/** GEDCOM preview upload size limit (v417 AC1 spec). */
 const GEDCOM_PREVIEW_MAX_BYTES = 10 * 1024 * 1024;
 
-/** Jumlah entri merge plan pertama yang ikut direspons (spec v417 AC2). */
+/** Number of leading merge plan entries included in the response (v417 AC2 spec). */
 const GEDCOM_PREVIEW_PLAN_LIMIT = 200;
 
-/** Bentuk ringkas entri merge plan untuk respons preview. */
+/** Condensed shape of a merge plan entry for the preview response. */
 interface GedcomPreviewPlanItem {
   source: 'INDI' | 'FAM';
   incomingXref: string | undefined;
@@ -5231,10 +5595,10 @@ interface GedcomPreviewPlanItem {
 }
 
 /**
- * Indeks identitas existing untuk merge preview. Kolom EXID/UID/REFN
- * belum ada di schema (dibangun di fase apply v418), jadi peta
- * pencocokan durable dikosongkan dan hanya daftar ID terpakai yang
- * diisi supaya remap xref tidak tabrakan dengan member existing.
+ * Existing identity index for the merge preview. The EXID/UID/REFN columns
+ * do not exist in the schema yet (built in the v418 apply phase), so the
+ * durable match map is left empty and only the list of used IDs is
+ * filled so an xref remap never collides with an existing member.
  */
 async function loadExistingIdentityIndex(treeId: string): Promise<ExistingIdentityIndex> {
   const members = await prisma.familyMember.findMany({
@@ -5250,13 +5614,13 @@ app.post(
   express.raw({ type: () => true, limit: '12mb' }),
   async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
     try {
-      // Dry-run murni: guard dulu (404/403), parse file kemudian.
+      // Pure dry-run: check the guard first (404/403), then parse the file.
       const guard = await guardTreeAction(req.userId!, req.params.treeId, 'manage_membership');
       if (!guard.ok) {
         return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
       }
 
-      // Wajib multipart/form-data dengan file field `file`.
+      // Must be multipart/form-data with file field `file`.
       const contentType = req.headers['content-type'];
       const isMultipart =
         typeof contentType === 'string' && contentType.toLowerCase().includes('multipart/form-data');
@@ -5278,13 +5642,13 @@ app.post(
         return res.status(400).json({ code, message });
       }
 
-      // Batas 10 MB dari ukuran byte aktual, bukan nama berkas (AC1).
+      // 10 MB limit from the actual byte size, not the file name (AC1).
       if (upload.bytes.length > GEDCOM_PREVIEW_MAX_BYTES) {
         return res.status(413).json({ code: 'GEDCOM_TOO_LARGE', message: 'File exceeds the 10 MB preview limit' });
       }
 
-      // Ekstraksi teks GEDCOM (gedzip atau polos); arsip ZIP tidak sah
-      // dilempar importGedzip dan dipetakan 400 kode stabil.
+      // GEDCOM text extraction (gedzip or plain); an invalid ZIP archive
+      // is thrown by importGedzip and mapped to a stable 400 code.
       let text: string;
       try {
         text = extractGedcom(upload.bytes).text;
@@ -5292,17 +5656,17 @@ app.post(
         return res.status(400).json({ code: 'GEDCOM_INVALID_ARCHIVE', message: 'The uploaded archive is not a valid GEDZIP file' });
       }
 
-      // File acak yang bukan dokumen GEDCOM ditolak 400 kode stabil;
-      // vendor parser sering hanya mencatat warning, bukan melempar.
+      // A random file that is not a GEDCOM document is rejected with a stable
+      // 400 code; vendor parsers often only warn instead of throwing.
       if (!looksLikeGedcom(text)) {
         return res.status(400).json({ code: 'GEDCOM_MALFORMED', message: 'The uploaded file is not a valid GEDCOM document' });
       }
 
-      // STG v464 unit 1c: gate charset byte-level spec GEDCOM 7 sebelum
-      // parse vendor. BOM U+FEFF opsional di-strip saat pemeriksaan;
-      // pelanggaran byte (C0 di luar 09/0A/0D, DEL, C1, noncharacter,
-      // non-ASCII) ditolak fail-closed 400 dengan offset byte pelanggaran
-      // pertama. Lolos: pipeline di bawah berjalan persis seperti sebelumnya.
+      // STG v464 unit 1c: byte-level GEDCOM 7 charset gate before the
+      // vendor parse. An optional U+FEFF BOM is stripped during the check;
+      // a byte violation (C0 outside 09/0A/0D, DEL, C1, noncharacter,
+      // non-ASCII) is rejected fail-closed 400 with the first violating
+      // byte offset. If it passes: the pipeline below runs exactly as before.
       const charsetChecked = resolveAfterCharsetGate(text);
       if (!charsetChecked.ok) {
         const firstCharsetError = charsetChecked.errors[0];
@@ -5313,13 +5677,13 @@ app.post(
         });
       }
 
-      // Parse vendor g7 + import-gate laporan reject per baris (AC2).
+      // Parse vendor g7 + the import-gate batch rejections per line (AC2).
       const parseWarnings: string[] = [];
       const individuals = importIndividuals(text, (msg) => parseWarnings.push(msg));
       const families = importFamilies(text, (msg) => parseWarnings.push(msg));
       const gateResult = runImportGate(gateEntriesFromGedcom(text));
 
-      // Import plan, merge plan preview, dan hitungan living.
+      // Import plan, merge plan preview, and the living count.
       const plan = buildImportPlan(individuals, families);
       const mergePlan = buildMergePlan(
         incomingRecordsFromGedcom(text),
@@ -5341,7 +5705,7 @@ app.post(
         return item;
       });
 
-      // Dry-run: respons ringkasan + preview plan, TANPA tulis DB.
+      // Dry-run: summary response + plan preview, NO DB writes.
       res.json({
         ok: true,
         dryRun: true,
@@ -5354,7 +5718,7 @@ app.post(
         parseWarningCount: parseWarnings.length,
       });
     } catch {
-      // 500 tanpa stack trace ke klien (AC3): pesan generik stabil.
+      // 500 without a stack trace to the client (AC3): stable generic message.
       res.status(500).json({ code: 'GEDCOM_PREVIEW_ERROR', message: 'Failed to preview GEDCOM file' });
     }
   },
@@ -5362,19 +5726,19 @@ app.post(
 
 // POST /api/v1/trees/:treeId/gedcom/apply
 //
-// Fase apply v418 (AC1): seluruh pipeline import dijalankan ulang persis
-// seperti route preview (parse vendor g7, import-gate, importPlan,
-// importMergePlan), lalu rencana diterapkan ke database dalam SATU
-// transaksi atomik lewat createPrismaApplyAdapter (AC2): error apapun
-// membuat seluruh penulisan di-rollback prisma.$transaction.
+// v418 apply phase (AC1): the entire import pipeline runs again exactly
+// like the preview route (vendor g7 parse, import-gate, importPlan,
+// importMergePlan), then the plan is applied to the database in ONE
+// atomic transaction via createPrismaApplyAdapter (AC2): any error
+// rolls back every write through prisma.$transaction.
 //
-// Guard pola persis preview v417: 401 requireAuth, 404 tree nihil,
-// 403 FORBIDDEN_TREE non-owner (manage_membership owner-only). Upload
-// multipart field `file`, ekstensi .ged/.gdz, batas 10 MB (413).
-// Validasi gagal 400 kode stabil INVALID_GEDCOM; error lain 500 tanpa
-// stack trace ke klien.
+// Guard pattern exactly the v417 preview: 401 requireAuth, 404 missing tree,
+// 403 FORBIDDEN_TREE non-owner (manage_membership owner-only). Multipart
+// upload field `file`, extension .ged/.gdz, 10 MB limit (413).
+// A validation failure is a stable 400 code INVALID_GEDCOM; any other error is 500
+// without a stack trace to the client.
 
-/** Batas ukuran unggahan GEDCOM apply (sama dengan preview). */
+/** GEDCOM apply upload size limit (same as preview). */
 const GEDCOM_APPLY_MAX_BYTES = 10 * 1024 * 1024;
 
 app.post(
@@ -5383,13 +5747,13 @@ app.post(
   express.raw({ type: () => true, limit: '12mb' }),
   async (req: AuthenticatedRequest<{ treeId: string }>, res) => {
     try {
-      // Guard dulu (404/403), parse file kemudian: pola preview.
+      // Guard first (404/403), then parse the file: the preview pattern.
       const guard = await guardTreeAction(req.userId!, req.params.treeId, 'manage_membership');
       if (!guard.ok) {
         return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
       }
 
-      // Wajib multipart/form-data dengan file field `file`.
+      // Must be multipart/form-data with file field `file`.
       const contentType = req.headers['content-type'];
       const isMultipart =
         typeof contentType === 'string' && contentType.toLowerCase().includes('multipart/form-data');
@@ -5398,17 +5762,17 @@ app.post(
       }
       const upload = parseGedcomUpload(new Uint8Array(req.body), contentType);
       if (!upload.ok || upload.bytes.length === 0) {
-        // Ekstensi selain .ged/.gdz, tanpa file, tanpa filename, atau
-        // buffer kosong: validasi gagal 400 kode stabil.
+        // Extension other than .ged/.gdz, no file, no filename, or an empty
+        // buffer: validation fails with a stable 400 code.
         return res.status(400).json({ code: 'INVALID_GEDCOM', message: 'Upload must be a non-empty .ged or .gdz file in field file' });
       }
 
-      // Batas 10 MB dari ukuran byte aktual (413).
+      // 10 MB limit from the actual byte size (413).
       if (upload.bytes.length > GEDCOM_APPLY_MAX_BYTES) {
         return res.status(413).json({ code: 'GEDCOM_TOO_LARGE', message: 'File exceeds the 10 MB apply limit' });
       }
 
-      // Ekstraksi teks GEDCOM (gedzip atau polos); arsip tidak sah 400.
+      // GEDCOM text extraction (gedzip or plain); an invalid archive is a 400.
       let text: string;
       try {
         text = extractGedcom(upload.bytes).text;
@@ -5416,14 +5780,14 @@ app.post(
         return res.status(400).json({ code: 'INVALID_GEDCOM', message: 'The uploaded archive is not a valid GEDZIP file' });
       }
 
-      // File acak yang bukan dokumen GEDCOM ditolak 400 kode stabil.
+      // A random file that is not a GEDCOM document is rejected with a stable 400 code.
       if (!looksLikeGedcom(text)) {
         return res.status(400).json({ code: 'INVALID_GEDCOM', message: 'The uploaded file is not a valid GEDCOM document' });
       }
 
-      // STG v464 unit 1c: gate charset byte-level spec GEDCOM 7, urutan
-      // dan gaya respons sama dengan route preview. Lolos gate: pipeline
-      // di bawah berjalan persis seperti sebelumnya.
+      // STG v464 unit 1c: byte-level GEDCOM 7 charset gate, same order
+      // and response style as the preview route. If it passes: the pipeline
+      // below runs exactly as before.
       const charsetChecked = resolveAfterCharsetGate(text);
       if (!charsetChecked.ok) {
         const firstCharsetError = charsetChecked.errors[0];
@@ -5434,7 +5798,7 @@ app.post(
         });
       }
 
-      // Pipeline ulang persis urutan route preview.
+      // Pipeline replay in exactly the preview route order.
       const parseWarnings: string[] = [];
       const individuals = importIndividuals(text, (msg) => parseWarnings.push(msg));
       const families = importFamilies(text, (msg) => parseWarnings.push(msg));
@@ -5447,9 +5811,9 @@ app.post(
       const livingAffected = plan.members.filter((m) => m.livingSuggested === true).length;
       const summary = buildPreviewSummary(mergePlan, gateResult.rejects.length, livingAffected);
 
-      // AC3: snapshot database SEBELUM transaksi apply, via better-sqlite3
-      // langsung (bukan prisma). Snapshot gagal = 500 tanpa menulis apa pun
-      // (melempar ke catch luar, transaksi belum dimulai).
+      // AC3: database snapshot BEFORE the apply transaction, via better-sqlite3
+      // directly (not prisma). A snapshot failure is a 500 without writing anything
+      // (it throws to the outer catch before the transaction starts).
       const snapshotDir = 'data/gedcom-snapshots';
       fs.mkdirSync(snapshotDir, { recursive: true });
       const snapshotPath = buildSnapshotPath(snapshotDir, req.params.treeId, Date.now());
@@ -5461,14 +5825,14 @@ app.post(
         snapDb.close();
       }
 
-      // Apply atomik: satu transaksi untuk seluruh member + relasi.
+      // Atomic apply: one transaction for all members + relationships.
       const report = await prisma.$transaction(async (tx) => {
         const io = createPrismaApplyAdapter(tx, req.params.treeId);
         return applyImportPlan(plan, io);
       });
 
-      // AC4: registry undo satu file per tree; apply baru menimpa registry
-      // lama dan menghapus snapshot lamanya agar tidak menumpuk.
+      // AC4: one undo registry file per tree; a new apply overwrites the old
+      // registry and deletes its old snapshot so they do not pile up.
       const undoDir = 'data/gedcom-undo';
       fs.mkdirSync(undoDir, { recursive: true });
       const registryPath = `${undoDir}/${req.params.treeId}.json`;
@@ -5489,7 +5853,7 @@ app.post(
         undo: { token, expiresAt: entry.expiresAt },
       });
     } catch {
-      // 500 tanpa stack trace ke klien: pesan generik stabil.
+      // 500 without a stack trace to the client: stable generic message.
       res.status(500).json({ code: 'GEDCOM_APPLY_ERROR', message: 'Failed to apply GEDCOM import' });
     }
   },
@@ -5497,12 +5861,12 @@ app.post(
 
 // POST /api/v1/trees/:treeId/gedcom/undo
 //
-// v418 (AC3, AC4): pulihkan database dari snapshot yang dibuat route apply.
-// Registry tunggal per tree di data/gedcom-undo/<treeId>.json; undo bersifat
-// sekali pakai: restore sukses menghapus registry dan file snapshot.
-// Snapshot kedaluwarsa (melewati TTL 24 jam) ikut dibersihkan lalu 410.
-// Route ini TIDAK menulis apa pun selain restore snapshot dan pembersihan
-// file registry/snapshot.
+// v418 (AC3, AC4): restore the database from a snapshot created by the apply route.
+// A single registry per tree at data/gedcom-undo/<treeId>.json; undo is
+// one-shot: a successful restore deletes the registry and the snapshot file.
+// An expired snapshot (past the 24 hour TTL) is cleaned up too, then 410.
+// This route writes NOTHING besides restoring the snapshot and cleaning up
+// the registry/snapshot files.
 
 app.post(
   '/api/v1/trees/:treeId/gedcom/undo',
@@ -5514,7 +5878,7 @@ app.post(
         return res.status(guard.statusCode).json({ code: guard.code, message: guard.message });
       }
 
-      // Registry nihil = tidak ada undo tertunda.
+      // Empty registry = no pending undo.
       const registryPath = `data/gedcom-undo/${req.params.treeId}.json`;
       if (!fs.existsSync(registryPath)) {
         return res.status(404).json({ code: 'NO_PENDING_UNDO', message: 'No pending undo for this tree' });
@@ -5522,23 +5886,23 @@ app.post(
       const raw = fs.readFileSync(registryPath, 'utf8');
       const parsed = parseRegistryFile(raw);
       if (parsed === null) {
-        // Isi korup tidak dapat dipercaya: diperlakukan tanpa undo tertunda.
+        // Corrupt contents cannot be trusted: treated as no pending undo.
         return res.status(404).json({ code: 'NO_PENDING_UNDO', message: 'No pending undo for this tree' });
       }
 
-      // TTL lewat: bersihkan registry + snapshot, lalu 410.
+      // TTL exceeded: clean up the registry + snapshot, then 410.
       if (isExpired(parsed, Date.now())) {
         fs.rmSync(registryPath, { force: true });
         fs.rmSync(parsed.snapshotPath, { force: true });
         return res.status(410).json({ code: 'UNDO_EXPIRED', message: 'Undo window has expired' });
       }
 
-      // Token wajib cocok dengan yang diterima saat apply.
+      // The token must match the one received at apply time.
       if (req.body?.token !== parsed.token) {
         return res.status(403).json({ code: 'UNDO_TOKEN_MISMATCH', message: 'Undo token does not match' });
       }
 
-      // Restore: timpa database dengan snapshot via better-sqlite3 backup.
+      // Restore: overwrite the database with the snapshot via better-sqlite3 backup.
       const dbPath = parseDatabaseUrl(process.env['DATABASE_URL'] || 'file:./prisma/dev.db');
       const src = new Database(parsed.snapshotPath, { readonly: true });
       try {
@@ -5547,14 +5911,14 @@ app.post(
         src.close();
       }
 
-      // Sekali pakai: registry + snapshot dihapus setelah restore sukses.
+      // One-shot: registry + snapshot are deleted after a successful restore.
       fs.rmSync(registryPath, { force: true });
       fs.rmSync(parsed.snapshotPath, { force: true });
 
       res.json({ restored: true, summary: parsed.summary });
     } catch {
-      // 500 tanpa stack trace: kegagalan restore tidak mengubah registry,
-      // sehingga undo masih bisa dicoba lagi.
+      // 500 without a stack trace: a restore failure does not change the registry,
+      // so undo can still be retried.
       res.status(500).json({ code: 'UNDO_RESTORE_FAILED', message: 'Failed to restore snapshot' });
     }
   },
@@ -5562,37 +5926,37 @@ app.post(
 
 // ─── Citation upsert routes (v470, GAP#1 sourcing) ────────
 //
-// Tiga route PUT idempoten find-or-create untuk ekor pipeline import
-// GEDCOM (kontrak CitationApi di src/lib/adapters/types.ts, dipanggil
-// RestAdapter pasca applyImportPlan). Semua route memakai guard
-// 'manage_membership': keputusan yang didokumentasikan agar permisi
-// identik dengan route /gedcom/apply, sebab upsert sitasi hanyalah
-// ekor dari pipeline import yang sama (matrix ADR 0002).
+// Three idempotent find-or-create PUT routes for the tail of the GEDCOM
+// import pipeline (CitationApi contract in src/lib/adapters/types.ts, called by
+// RestAdapter after applyImportPlan). All routes use the
+// 'manage_membership' guard: a documented decision so the permission is
+// identical to the /gedcom/apply route, because citation upsert is only the
+// tail of that same import pipeline (ADR 0002 matrix).
 //
-// Keputusan mapping field (kontrak v470 + addendum wake-372):
-// 1. Source: find-or-create pada (treeId, title); title diisi pointer
-//    verbatim karena satu-satunya kolom NOT NULL yang layak sebagai
-//    kunci stabil hasil parse GEDCOM.
-// 2. Citation: find-or-create pada (sourceId, qualifier, transcription)
-//    dengan qualifier = spec.page dan transcription = spec.note;
-//    confidence mengikuti semantik QUAY GEDCOM 7 (0..3, makin tinggi
-//    makin andal): quay '3' simpan primary, selain itu default
-//    secondary sesuai default kolom.
-// 3. LifeEvent: find-or-create pada (treeId, memberId, eventType,
-//    partnerMemberId). eventType dipetakan identitas satu-satu ke nilai
-//    yang SUDAH ditulis kode existing (EVENT_TAG di
-//    src/lib/gedcom/citationApply.ts: BIRT, DEAT, MARR, DIV menjadi
-//    BIRTH, DEATH, MARRIAGE, DIVORCE; nilai sama dipakai query existing
-//    di server/index.ts). Nilai di luar empat itu ditolak 400
-//    invalid_body. citationId diset bila diberikan, dan join
-//    LifeEventCitation ditulis idempoten dengan order = jumlah join
-//    existing untuk lifeEvent tersebut.
+// Field mapping decision (v470 contract + wake-372 addendum):
+// 1. Source: find-or-create on (treeId, title); title is filled with the pointer
+//    verbatim because it is the only NOT NULL column suitable as a
+//    stable key from the GEDCOM parse.
+// 2. Citation: find-or-create on (sourceId, qualifier, transcription)
+//    with qualifier = spec.page and transcription = spec.note;
+//    confidence follows GEDCOM 7 QUAY semantics (0..3, higher
+//    is more reliable): quay '3' stores primary, otherwise the column
+//    default secondary applies.
+// 3. LifeEvent: find-or-create on (treeId, memberId, eventType,
+//    partnerMemberId). eventType maps one-to-one to the values
+//    ALREADY written by existing code (EVENT_TAG in
+//    src/lib/gedcom/citationApply.ts: BIRT, DEAT, MARR, DIV become
+//    BIRTH, DEATH, MARRIAGE, DIVORCE; the same values are used by the existing query
+//    in server/index.ts). A value outside those four is rejected 400
+//    invalid_body. citationId is set when provided, and the
+//    LifeEventCitation join row is written idempotently with order = the number of
+//    existing joins for that lifeEvent.
 //
-// BOLA: resource (source, member, partner, citation) wajib milik
-// treeId pada path. Pelanggaran dijawab 404 NOT_FOUND, konsisten
-// pola guardTreeAction, agar keberadaan baris milik tree lain tidak
-// bocor. Guard tree sendiri menjawab 404 NOT_FOUND (tree nihil) atau
-// 403 FORBIDDEN_TREE (role tidak cukup).
+// BOLA: the resource (source, member, partner, citation) must belong to the
+// treeId on the path. A violation is answered 404 NOT_FOUND, consistent with the
+// guardTreeAction pattern, so the existence of a row owned by another tree is not
+// leaked. The tree guard itself answers 404 NOT_FOUND (missing tree) or
+// 403 FORBIDDEN_TREE (insufficient role).
 
 const CITATION_UPSERT_EVENT_TYPES = ['BIRTH', 'DEATH', 'MARRIAGE', 'DIVORCE'] as const;
 type CitationUpsertEventType = (typeof CITATION_UPSERT_EVENT_TYPES)[number];
@@ -5747,14 +6111,14 @@ app.put(
       if (b.note !== undefined && typeof b.note !== 'string') {
         return invalidBody(res, 'note must be a string');
       }
-      // BOLA: source wajib milik tree ini.
+      // BOLA: the source must belong to this tree.
       const source = await prisma.source.findFirst({
         where: { id: b.sourceId, treeId: req.params.treeId },
       });
       if (!source) {
         return res.status(404).json({ code: 'NOT_FOUND', message: 'Source not found on this tree' });
       }
-      // BOLA: member pemilik event wajib milik tree ini.
+      // BOLA: the event owner member must belong to this tree.
       const member = await prisma.familyMember.findFirst({
         where: { id: b.memberId, treeId: req.params.treeId },
       });
@@ -5798,7 +6162,7 @@ app.put(
       if (b.citationId !== undefined && !isNonEmptyString(b.citationId)) {
         return invalidBody(res, 'citationId must be a non-empty string');
       }
-      // BOLA: member dan partner wajib milik tree ini.
+      // BOLA: the member and partner must belong to this tree.
       const member = await prisma.familyMember.findFirst({
         where: { id: b.memberId, treeId: req.params.treeId },
       });
@@ -5814,7 +6178,7 @@ app.put(
           return res.status(404).json({ code: 'NOT_FOUND', message: 'Partner member not found on this tree' });
         }
       }
-      // BOLA: citation (lewat source-nya) wajib milik tree ini.
+      // BOLA: the citation (through its source) must belong to this tree.
       const citationValue = typeof b.citationId === 'string' ? b.citationId : null;
       if (citationValue !== null) {
         const citation = await prisma.citation.findFirst({
@@ -5843,8 +6207,8 @@ app.put(
           },
         });
       } else if (citationValue !== null && lifeEvent.citationId !== citationValue) {
-        // Reuse lintas citation: event yang sama dipakai ulang, kolom
-        // tunggal citationId dimutakhir ke sitasi terkini.
+        // Cross-citation reuse: the same event is reused, and the single
+        // citationId column is updated to the latest citation.
         lifeEvent = await prisma.lifeEvent.update({
           where: { id: lifeEvent.id },
           data: { citationId: citationValue },
@@ -5875,11 +6239,11 @@ app.put(
 // P2-7: the hourly digest check exists only when a mailer is configured.
 startDigestScheduler();
 
-// v400: rotasi otomatis token ICS feed berjalan bersebelahan digest,
-// tanpa prasyarat konfigurasi karena feed tidak bergantung SMTP.
+// v400: automatic ICS feed token rotation runs beside the digest scheduler,
+// with no configuration prerequisite because the feed does not depend on SMTP.
 startIcsTokenRotationScheduler();
 
-// v406: backup SQLite terjadwal, default 24 jam, tanpa pass saat boot.
+// v406: scheduled SQLite backup, default 24 hours, with no boot pass.
 startBackupScheduler();
 
 app.listen(PORT, () => {

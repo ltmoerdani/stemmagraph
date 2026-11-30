@@ -1,13 +1,13 @@
 import type { KinshipKind, RelationshipResult } from './kinship-calc'
 
 /**
- * Frasa kekerabatan naratif dari hasil canonicalRelationship.
+ * Narrative kinship phrase from a canonicalRelationship result.
  *
- * Pure function: hanya membaca kind + depth, tanpa import server, prisma,
- * schema, store, atau react. RelationshipResult tidak membawa data gender,
- * sehingga label depth 1 memakai pasangan netral deterministik sesuai
- * kosakata notes/310 (ayah atau ibu, suami atau istri, kakak atau adik).
- * Kind di luar kosakata mengembalikan frasa fallback tanpa throw.
+ * Pure function: reads only kind + depth, with no import of server, prisma,
+ * schema, store, or react. RelationshipResult carries no gender data,
+ * so depth-1 labels use a deterministic neutral pair following the
+ * notes/310 vocabulary (ayah atau ibu, suami atau istri, kakak atau adik).
+ * A kind outside the vocabulary returns a fallback phrase without throwing.
  */
 export function kinshipPhrase(result: RelationshipResult, lang: 'id' | 'en'): string {
   switch (result.kind as KinshipKind) {
@@ -50,7 +50,7 @@ export function kinshipPhrase(result: RelationshipResult, lang: 'id' | 'en'): st
   }
 }
 
-/** Leluhur: depth 2 kakek atau nenek, 3 buyut, 4 canggah, sisanya generik. */
+/** Ancestor: depth 2 grandfather or grandmother, 3 buyut, 4 canggah, otherwise generic. */
 function ancestorPhrase(depth: number | undefined, lang: 'id' | 'en'): string {
   const d = depth ?? 1
   if (lang === 'id') {
@@ -63,7 +63,7 @@ function ancestorPhrase(depth: number | undefined, lang: 'id' | 'en'): string {
   return `${'great-'.repeat(d - 2)}grandparent`
 }
 
-/** Keturunan: depth 2 cucu, 3 cicit, sisanya generik. */
+/** Descendant: depth 2 cucu, 3 cicit, otherwise generic. */
 function descendantPhrase(depth: number | undefined, lang: 'id' | 'en'): string {
   const d = depth ?? 1
   if (lang === 'id') {

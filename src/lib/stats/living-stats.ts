@@ -1,40 +1,38 @@
 /**
- * Living family statistics (v267 fase i): modul PURE untuk statistik hidup
- * pilar 2 VISION-stemmagraph. Tanpa import server/, tanpa prisma, tanpa
- * fetch, tanpa jaringan: murni transformasi array member menjadi angka.
+ * Living family statistics (v267 phase i): pure module for living statistics,
+ * pillar 2 of VISION-stemmagraph. No server/ imports, no prisma, no fetch, no
+ * network: a pure transformation of the member array into numbers.
  *
- * Kontrak: computeLivingStats(members) sesuai signature wajib; parameter
- * kedua now bersifat opsional (default jam sistem) sehingga pemanggilan
- * satu argumen tetap valid. Injeksi now dipakai test untuk determinisme
- * penuh dan siap dipakai snapshot stats di fase berikutnya.
+ * Contract: computeLivingStats(members) follows the required signature; the
+ * second parameter now is optional (defaults to the system clock) so
+ * single-argument calls stay valid. Injecting now is used by tests for full
+ * determinism and is ready for the stats snapshots of the next phase.
  *
- * Parsing tanggal lokal: strict YYYY-MM-DD dengan tahun 4 digit dan
- * validasi kalender (bulan 01-12, hari sesuai panjang bulan Gregorian).
- * Util reuse dinilai tidak cocok untuk bentuk ini: parseEventDate
- * (src/lib/gedcom) menerima tahun 1-4 digit dan bentuk GEDCOM lain,
- * parseGenealogicalDate (src/lib/genealogy) mengembalikan phrase untuk
- * teks bebas tanpa komponen tanggal lengkap. Sesuai kontrak, parser
- * lokal kecil dipakai; nihil dependency baru.
+ * Local date parsing: strict YYYY-MM-DD with a 4-digit year and calendar
+ * validation (month 01-12, day within the Gregorian month length). The
+ * existing utils were judged unsuitable for this shape: parseEventDate
+ * (src/lib/gedcom) accepts 1-4 digit years and other GEDCOM shapes,
+ * parseGenealogicalDate (src/lib/genealogy) returns a phrase for free text
+ * without complete date components. Per the contract a small local parser is
+ * used; zero new dependencies.
  *
- * Semantik output:
- *   total               = jumlah seluruh member.
- *   living / deceased   = partisi berdasarkan isAlive.
- *   unknownBirthDate    = jumlah member (living dan deceased) yang
- *                         birthDate-nya gagal parse. Deceased tanpa
- *                         tanggal lahir otomatis keluar dari rata-rata
- *                         umur karena sampelnya wajib terparse dua arah.
- *   ageBuckets          = hanya LIVING dengan birthDate terparse, umur
- *                         tahun penuh dihitung terhadap now. Tanggal lahir
- *                         di masa depan (umur negatif) tidak masuk bucket
- *                         mana pun dan bukan unknown karena terparse.
- *   avgLifespanYears    = rata-rata umur deceased yang birthDate DAN
- *                         deathDate-nya terparse, dibulatkan 1 desimal;
- *                         null bila tidak ada sampel.
- *   generations         = min dan max dari generation seluruh member;
- *                         array kosong menghasilkan { min: 0, max: 0 }.
+ * Output semantics:
+ *   total = number of all members.
+ *   living / deceased = partition by isAlive.
+ *   unknownBirthDate = number of members (living and deceased) whose
+ *   birthDate fails to parse. A deceased member without a birth date
+ *   automatically leaves the average age because the sample must be parseable
+ *   in both directions.
+ *   ageBuckets = only LIVING members with a parseable birthDate, full years
+ *   of age measured against now. A birth date in the future (negative age)
+ *   enters no bucket and is not unknown because it parses.
+ *   avgLifespanYears = mean age of deceased members whose birthDate AND
+ *   deathDate parse, rounded to 1 decimal; null when there is no sample.
+ *   generations = min and max of generation across all members; an empty
+ *   array yields { min: 0, max: 0 }.
  *
- * Deterministik: nihil randomness, nihil jam tersembunyi di jalur data
- * (now eksplisit bila diinjeksi), urutan input tidak mengubah hasil.
+ * Deterministic: no randomness, no hidden clock on the data path (now is
+ * explicit when injected), input order does not change the result.
  */
 
 export interface LivingStatsMember {
@@ -76,7 +74,7 @@ function daysInMonth(y: number, m: number): number {
   return lengths[m - 1]
 }
 
-/** Parser lokal strict: YYYY-MM-DD, tahun 4 digit, kalender Gregorian. */
+/** Strict local parser: YYYY-MM-DD, 4-digit year, Gregorian calendar. */
 function parseLocalYmd(input: string | null | undefined): Ymd | null {
   if (input === null || input === undefined) return null
   const match = YMD_RE.exec(String(input).trim())
@@ -89,12 +87,12 @@ function parseLocalYmd(input: string | null | undefined): Ymd | null {
   return { y, m, d }
 }
 
-/** Komponen kalender dari Date dalam UTC agar bebas offset zona waktu. */
+/** Calendar components from a Date in UTC so there is no timezone offset. */
 function utcYmd(date: Date): Ymd {
   return { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() }
 }
 
-/** Umur tahun penuh antara dua tanggal kalender (anniversary belum lewat: kurang 1). */
+/** Full years of age between two calendar dates (anniversary not yet passed: minus 1). */
 function fullYears(from: Ymd, to: Ymd): number {
   let age = to.y - from.y
   if (to.m < from.m || (to.m === from.m && to.d < from.d)) age -= 1

@@ -28,7 +28,7 @@ const mismatchBirths: ShadowReadInput = {
 }
 
 describe('shadow-read-parity v384 harness', () => {
-  it('match penuh: allMatch true, diffs kosong, fingerprint sha256 stabil', () => {
+  it('full match: allMatch true, empty diffs, sha256 fingerprint stable', () => {
     const r1 = runShadowReadParity(matchPenuh)
     const r2 = runShadowReadParity(matchPenuh)
     expect(r1.allMatch).toBe(true)
@@ -48,7 +48,7 @@ describe('shadow-read-parity v384 harness', () => {
     ])
   })
 
-  it('mismatch terdeteksi: diff berisi label, match false, fingerprint berubah', () => {
+  it('mismatch detected: the diff holds a label, match false, the fingerprint changes', () => {
     const rMatch = runShadowReadParity(matchPenuh)
     const rDiff = runShadowReadParity(mismatchBirths)
     const births = rDiff.modules.find((m) => m.module === 'births-by-century')
@@ -60,7 +60,7 @@ describe('shadow-read-parity v384 harness', () => {
     expect(rDiff.fingerprint).not.toBe(rMatch.fingerprint)
   })
 
-  it('fingerprint menangkap perubahan diffs meski urutan input sama', () => {
+  it('the fingerprint captures diffs changes even when the input order is the same', () => {
     const a = runShadowReadParity(matchPenuh)
     const b = runShadowReadParity({ ...matchPenuh, deathsLegacy: [{ personId: 'p', deathDate: '2001-01-15' }], deathsEntity: [exact(2001, 1, 15)] })
     expect(b.allMatch).toBe(true)

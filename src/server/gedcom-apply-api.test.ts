@@ -137,7 +137,10 @@ function multipartOf(
 
 function upload(body: Buffer, contentType: string): RequestInit {
   return {
-    body,
+    // Buffer<ArrayBufferLike> does not satisfy BodyInit (it needs a view over
+    // a concrete ArrayBuffer); copy into a Uint8Array so the types are honest,
+    // same content.
+    body: new Uint8Array(body),
     headers: { 'content-type': contentType },
   };
 }
@@ -161,7 +164,7 @@ beforeAll(async () => {
       });
       if (probe.status === 401 || probe.ok) break;
     } catch {
-      /* belum siap */
+      /* not ready */
     }
     if (Date.now() > deadline) throw new Error('server failed to start');
     await new Promise((r) => setTimeout(r, 200));
@@ -173,7 +176,7 @@ afterAll(async () => {
 });
 
 describe('POST /api/v1/trees/:treeId/gedcom/apply', () => {
-  it('(a) apply sukses: mengembalikan 200 dengan summary, applied, undo { token, expiresAt }, dan menulis snapshot/registry', async () => {
+  it('(a) successful apply: returns 200 with summary, applied, undo { token, expiresAt }, and writes the snapshot/registry', async () => {
     const { body, contentType } = multipartOf('silsilah.ged', enc(GEDCOM_MINIMAL));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/apply', upload(body, contentType));
     expect(r.status).toBe(200);
@@ -187,7 +190,7 @@ describe('POST /api/v1/trees/:treeId/gedcom/apply', () => {
     expect(prismaMock.$transaction).toHaveBeenCalled();
   });
 
-  it('(b) apply gagal di tengah transaksi: prisma.$transaction melempar, mengembalikan 500 tanpa stack trace', async () => {
+  it('(b) apply fails mid-transaction: prisma.$transaction throws, returning 500 without a stack trace', async () => {
     prismaMock.$transaction.mockRejectedValueOnce(new Error('DB crash'));
     const { body, contentType } = multipartOf('silsilah.ged', enc(GEDCOM_MINIMAL));
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/apply', upload(body, contentType));
@@ -198,7 +201,7 @@ describe('POST /api/v1/trees/:treeId/gedcom/apply', () => {
 });
 
 describe('POST /api/v1/trees/:treeId/gedcom/undo', () => {
-  it('(c) undo sukses: registry valid + token match + belum expired, mengembalikan 200 { restored: true, summary } dan menghapus registry & snapshot', async () => {
+  it('(c) successful undo: valid registry + matching token + not expired, returns 200 { restored: true, summary } and deletes the registry and snapshot', async () => {
     fsMock.existsSync.mockReturnValueOnce(true); // registry ada
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/undo', {
       body: JSON.stringify({ token: 'tok-valid-123' }),
@@ -210,8 +213,8 @@ describe('POST /api/v1/trees/:treeId/gedcom/undo', () => {
     expect(fsMock.rmSync).toHaveBeenCalled();
   });
 
-  it('(d) undo kedua kali: registry sudah terhapus = 404 NO_PENDING_UNDO', async () => {
-    fsMock.existsSync.mockReturnValueOnce(false); // registry tidak ada
+  it('(d) second undo: the registry is already deleted = 404 NO_PENDING_UNDO', async () => {
+    fsMock.existsSync.mockReturnValueOnce(false); // registry does not exist
     const r = await call('POST', '/api/v1/trees/tree-1/gedcom/undo', {
       body: JSON.stringify({ token: 'tok-valid-123' }),
       headers: { 'content-type': 'application/json' },
@@ -220,7 +223,7 @@ describe('POST /api/v1/trees/:treeId/gedcom/undo', () => {
     expect(r.body['code']).toBe('NO_PENDING_UNDO');
   });
 
-  it('(e) undo non-owner: guardTreeAction return 403, assert 403 FORBIDDEN_TREE', async () => {
+  it('(e) undo by a non-owner: guardTreeAction returns 403, asserting 403 FORBIDDEN_TREE', async () => {
     prismaMock.treeMember.findUnique.mockResolvedValueOnce({
       id: 'tm-1',
       userId: 'user-1',
@@ -235,7 +238,7 @@ describe('POST /api/v1/trees/:treeId/gedcom/undo', () => {
     expect(r.body['code']).toBe('FORBIDDEN_TREE');
   });
 
-  it('(f) undo TTL kedaluwarsa: expiresAt di masa lalu, mengembalikan 410 UNDO_EXPIRED', async () => {
+  it('(f) undo with an expired TTL: expiresAt in the past, returning 410 UNDO_EXPIRED', async () => {
     fsMock.existsSync.mockReturnValueOnce(true);
     fsMock.readFileSync.mockReturnValueOnce(JSON.stringify({
       token: 'tok-valid-123',
@@ -252,7 +255,7 @@ describe('POST /api/v1/trees/:treeId/gedcom/undo', () => {
     expect(r.body['code']).toBe('UNDO_EXPIRED');
   });
 
-  it('(g) undo token mismatch: mengembalikan 403 UNDO_TOKEN_MISMATCH', async () => {
+  it('(g) undo token mismatch: returns 403 UNDO_TOKEN_MISMATCH', async () => {
     fsMock.existsSync.mockReturnValueOnce(true);
     fsMock.readFileSync.mockReturnValueOnce(JSON.stringify({
       token: 'tok-valid-123',

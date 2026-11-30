@@ -1,93 +1,93 @@
-# Audit Props Kanvas FamilyTree (GOAL v442, AC1)
+# FamilyTree Canvas Props Audit (GOAL v442, AC1)
 
-Tanggal: 2026-11-13. Basis kode: develop 491070d. Pustaka: @xyflow/react 12.11.0.
-Ruangan lingkup: src/components/FamilyTree (ReactFlowFamilyTree.tsx, TreeCanvas.tsx, dan turunan node/edge kustom).
-Metode: baca kode statis, cocokkan dengan checklist kinerja resmi React Flow v12.
-Referensi checklist: reactflow.dev docs "optimize for performance" (12.x), poin dirangkum di bagian 1.
+Date: 2026-11-13. Code base: develop 491070d. Library: @xyflow/react 12.11.0.
+Scope area: src/components/FamilyTree (ReactFlowFamilyTree.tsx, TreeCanvas.tsx, and the custom node/edge derivatives).
+Method: static code reading, matched against the official React Flow v12 performance checklist.
+Checklist reference: reactflow.dev docs "optimize for performance" (12.x), the points are summarized in section 1.
 
-## 1. Ringkasan checklist resmi React Flow v12 yang dipakai sebagai acuan
+## 1. Official React Flow v12 Checklist Used as Reference
 
-1. Custom node dan edge wajib dibungkus React.memo agar drag, zoom, atau seleksi satu elemen tidak memicu re-render seluruh elemen.
-2. Referensi data node/edge harus stabil (props objek atau array baru tiap render membuat memo tidak berguna).
-3. nodeTypes dan edgeTypes wajib identitasnya stabil: didefinisikan di module scope atau useMemo; definisi inline di JSX membuat semua node re-render.
-4. Handler yang dipass ke ReactFlow atau ke node wajib stabil: useCallback untuk fungsi, useMemo untuk objek/array.
-5. Bila komponen membaca state internal React Flow (useStore), wajib selector sempit plus shallow compare (useShallow atau equalityFn); membaca objek state penuh membuat re-render massal.
-6. Membaca state nodes penuh pada komponen pemilik state (useNodesState) membuat komponen itu re-render setiap frame drag; hindari bergantung pada array nodes untuk keperluan yang tidak butuh per-frame.
-7. Graf besar: aktifkan onlyRenderVisibleElements; render node dipaginasi; hanya elemen di viewport yang di-mount.
+1. Custom nodes and edges are MANDATORY to wrap in React.memo so dragging, zooming, or selecting one element does not trigger a re-render of all elements.
+2. Node/edge data references must be stable (a new object or array prop on every render makes memo useless).
+3. nodeTypes and edgeTypes are MANDATORY to have stable identity: defined at module scope or with useMemo; an inline definition in JSX makes all nodes re-render.
+4. Handlers passed to ReactFlow or to a node are MANDATORY to be stable: useCallback for functions, useMemo for objects/arrays.
+5. When a component reads React Flow internal state (useStore), a narrow selector plus shallow compare is MANDATORY (useShallow or equalityFn); reading the full state object causes mass re-renders.
+6. Reading the full nodes state in the state-owning component (useNodesState) makes that component re-render every drag frame; avoid depending on the nodes array for purposes that do not need per-frame data.
+7. Large graphs: enable onlyRenderVisibleElements; node rendering is paginated; only elements in the viewport are mounted.
 
-## 2. Temuan per file
+## 2. Findings per File
 
-### ReactFlowFamilyTree.tsx (kontainer React Flow, jalur utama)
+### ReactFlowFamilyTree.tsx (React Flow container, main path)
 
-Sudah sesuai:
-- nodeTypes dan edgeTypes di module scope (baris 51-59), identitas stabil.
-- FamilyMemberNode memo; ketiga edge kustom memo.
-- Referensi node/edge stabil lewat cache hidrasi hydrateStableByKey (S-09 AC4): node lama dipakai ulang bila sources tidak berubah, sehingga memo node efektif.
-- Handler utama stabil: handleExpandBranch, handleCollapseGenerations, handleExpandAllGenerations, buildMemberNode, handleNodesChange, onConnect, handleLayoutChange, handleAutoLayout, handleFitView (useCallback).
-- ariaLabelConfig pakai useMemo.
-- shouldOnlyRenderVisibleElements aktif dengan threshold 500 plus override perf (S-09 AC3).
+Already compliant:
+- nodeTypes and edgeTypes at module scope (lines 51-59), stable identity.
+- FamilyMemberNode memo; all three custom edges memo.
+- Node/edge references stable through the hydrateStableByKey hydration cache (S-09 AC4): old nodes are reused when the sources do not change, so node memo is effective.
+- Main handlers stable: handleExpandBranch, handleCollapseGenerations, handleExpandAllGenerations, buildMemberNode, handleNodesChange, onConnect, handleLayoutChange, handleAutoLayout, handleFitView (useCallback).
+- ariaLabelConfig uses useMemo.
+- shouldOnlyRenderVisibleElements active with threshold 500 plus a perf override (S-09 AC3).
 
-Pelanggaran:
-- P-01 (medium): effect revealMemberId bergantung array `nodes` penuh (baris 421-442). useNodesState mengganti array tiap frame drag, jadi effect jalan tiap frame; isinya visibleMembers.some O(n) plus nodes.find O(n). Saran: ambil node via getNodes() dari useReactFlow di dalam callback, keluarkan nodes dari dependensi.
-- P-02 (low): proOptions objek literal inline di JSX (baris 517-519), referensi baru tiap render. Saran: konstanta module scope.
-- P-03 (low): getSnapGrid(layoutDirection) dipanggil dua kali di JSX (baris 511-512); bila mengembalikan objek literal, referensi baru tiap render. Saran: memo satu kali per layoutDirection.
-- P-04 (low): handler inline di Panel: onGridTypeChange (baris 579-581), onClose dan onSave MemberEditModal (baris 645-651). Panel kecil, dampak rendah, tetap termasuk checklist poin 4.
-- P-05 (medium): MiniMap, ExportControls, ImportControls, FamilyTreeControls tidak dibungkus memo; komponen Inner re-render tiap frame drag (pemilik useNodesState), semua panel ikut re-render per frame. Saran: React.memo komponen kontrol, karena props-nya stabil atau bisa dibuat stabil.
-- P-06 (low): nodeColor MiniMap inline (baris 560-564), fungsi baru tiap render. Saran: hoist ke module scope.
+Violations:
+- P-01 (medium): the revealMemberId effect depends on the full `nodes` array (lines 421-442). useNodesState replaces the array every drag frame, so the effect runs every frame; its body is visibleMembers.some O(n) plus nodes.find O(n). Suggestion: get the node via getNodes() from useReactFlow inside the callback, and remove nodes from the dependencies.
+- P-02 (low): proOptions is an inline object literal in JSX (lines 517-519), a new reference every render. Suggestion: a module-scope constant.
+- P-03 (low): getSnapGrid(layoutDirection) is called twice in JSX (lines 511-512); if it returns an object literal, that is a new reference every render. Suggestion: memo once per layoutDirection.
+- P-04 (low): inline handlers on Panel: onGridTypeChange (lines 579-581), onClose and onSave on MemberEditModal (lines 645-651). Panel is small, low impact, still covered by checklist point 4.
+- P-05 (medium): MiniMap, ExportControls, ImportControls, FamilyTreeControls are not wrapped in memo; the Inner component re-renders every drag frame (the useNodesState owner), so every panel re-renders per frame. Suggestion: React.memo the control components, since their props are stable or can be made stable.
+- P-06 (low): MiniMap nodeColor is inline (lines 560-564), a new function every render. Suggestion: hoist to module scope.
 
 ### nodes/FamilyMemberNode.tsx
 
-Sudah sesuai: React.memo dengan displayName; data referensi stabil dari cache hidrasi; handler internal hanya untuk JSX lokal.
+Already compliant: React.memo with displayName; stable data reference from the hydration cache; internal handlers only for local JSX.
 
-Catatan:
-- N-01 (low, informasional): useTranslation dipanggil di setiap node; graf 5.000 node berarti 5.000 langganan i18n. Checklist resmi tidak melarang, dicatat sebagai risiko memori pada graf besar.
-- N-02 (low): tidak ada custom comparator memo. Shallow compare default sudah cukup karena data stabil; perubahan hiddenDescendantCount memang harus memicu render.
+Notes:
+- N-01 (low, informational): useTranslation is called in every node; a 5,000 node graph means 5,000 i18n subscriptions. The official checklist does not forbid it; noted as a memory risk on large graphs.
+- N-02 (low): no custom memo comparator. The default shallow compare is enough because the data is stable; a hiddenDescendantCount change must indeed trigger a render.
 
 ### edges/MarriageEdge.tsx, ParentChildEdge.tsx, SiblingEdge.tsx
 
-Sudah sesuai: ketiganya React.memo plus displayName (S-04 fase i). Tidak ada pelanggaran. Konstruksi path string per render murah dan tak terhindarkan.
+Already compliant: all three are React.memo plus displayName (S-04 phase i). No violations. Path string construction per render is cheap and unavoidable.
 
-### TreeCanvas.tsx (jalur DOM klasik, bukan React Flow)
+### TreeCanvas.tsx (classic DOM path, not React Flow)
 
-Pelanggaran:
-- T-01 (high): useFamilyStore() destructuring penuh tanpa selector (baris 61). Re-render total setiap slice store berubah. Saran: selector mikro per field plus useShallow.
-- T-02 (high): setPanOffset dan state pan/zoom lain berada di komponen pemilik daftar kartu; tiap mousemove saat pan memicu re-render seluruh kartu, connections, dan label. Saran: pindahkan transform ke ref (manipulasi style langsung) atau pisahkan komponen pan dari daftar kartu.
-- T-03 (medium): calculateCanvasDimensions dan calculateMemberPositions dibungkus useCallback tapi dipanggil langsung tiap render (baris 113, 172); hasil tidak dimemo. Saran: useMemo.
-- T-04 (medium): filteredMembers filter inline tanpa useMemo (baris 420-425), array baru tiap render, dipass ke FamilyTreeConnections dan peta kartu.
-- T-05 (medium): effect pemasangan event listener bergantung callback yang identitasnya berubah tiap panOffset berubah (handleWheel dan handleMouseDown bergantung panOffset, baris 276-314); removeEventListener dan addEventListener jalan tiap frame pan. Saran: simpan state pan di ref, bukan dependensi callback.
-- T-06 (low): MemberCard dan EditableMemberCard menerima position objek hasil kalkulasi baru tiap render; tanpa memo di kedua kartu, tidak ada penghalang re-render.
+Violations:
+- T-01 (high): full useFamilyStore() destructuring without a selector (line 61). A total re-render whenever any store slice changes. Suggestion: micro selectors per field plus useShallow.
+- T-02 (high): setPanOffset and the other pan/zoom state live in the component that owns the card list; every mousemove during pan triggers a re-render of all cards, connections, and labels. Suggestion: move the transform into a ref (direct style manipulation) or separate the pan component from the card list.
+- T-03 (medium): calculateCanvasDimensions and calculateMemberPositions are wrapped in useCallback but called directly on every render (lines 113, 172); the result is not memoized. Suggestion: useMemo.
+- T-04 (medium): filteredMembers filters inline without useMemo (lines 420-425), a new array every render, passed to FamilyTreeConnections and the card map.
+- T-05 (medium): the event listener setup effect depends on callbacks whose identity changes whenever panOffset changes (handleWheel and handleMouseDown depend on panOffset, lines 276-314); removeEventListener and addEventListener run every pan frame. Suggestion: keep the pan state in a ref instead of in the callback dependencies.
+- T-06 (low): MemberCard and EditableMemberCard receive a position object that is a fresh calculation each render; without memo on both cards there is no re-render barrier.
 
-### MemberCard.tsx dan EditableMemberCard.tsx
+### MemberCard.tsx and EditableMemberCard.tsx
 
-- M-01 (high): keduanya tanpa React.memo.
-- M-02 (high): useFamilyStore() penuh padahal hanya perlu selectedMember (MemberCard baris 20); EditableMemberCard perlu selectedMember plus editMode. Re-render semua kartu saat slice apa pun berubah.
-- M-03 (low): handler internal tanpa useCallback; dampak kecil karena tidak dipass ke child memoized, tetap dicatat untuk kelengkapan checklist.
+- M-01 (high): neither has React.memo.
+- M-02 (high): full useFamilyStore() when only selectedMember is needed (MemberCard line 20); EditableMemberCard needs selectedMember plus editMode. Every card re-renders when any slice changes.
+- M-03 (low): internal handlers without useCallback; small impact since they are not passed to a memoized child, still noted for checklist completeness.
 
 ### FamilyTreeConnections.tsx
 
-- C-01 (medium): tanpa memo; props members (array baru) dan positions (objek baru) tiap render TreeCanvas; isi 569 baris perhitungan garis dijalankan ulang tiap frame pan. Saran: memo plus memo kalkulasi path, atau pindah ke SVG dengan transform ref.
+- C-01 (medium): no memo; props members (new array) and positions (new object) on every TreeCanvas render; the 569 lines of line computation are re-run every pan frame. Suggestion: memo plus memoized path computation, or move to SVG with a transform ref.
 
 ### ReactFlowTreeView.tsx
 
-- R-01 (medium): handleMemberUpdate, handleMemberAdd, handleMemberDelete tanpa useCallback; dipass ke ReactFlowFamilyTree yang tidak memo, jadi re-render store memicu render Inner penuh. Saran: useCallback ketiganya.
-- R-02 (medium): useFamilyStore() destructuring penuh (members, updateMember, deleteMember); subscribe seluruh store.
+- R-01 (medium): handleMemberUpdate, handleMemberAdd, handleMemberDelete without useCallback; passed to ReactFlowFamilyTree which is not memoized, so a store re-render triggers a full Inner render. Suggestion: useCallback for all three.
+- R-02 (medium): full useFamilyStore() destructuring (members, updateMember, deleteMember); subscribes to the whole store.
 
 ### NewFamilyTreeCanvas.tsx
 
-- NF-01 (low): useFamilyStore() penuh hanya untuk members.length (baris 20). Saran: selector count.
+- NF-01 (low): full useFamilyStore() only for members.length (line 20). Suggestion: a count selector.
 
-## 3. Rekap prioritas
+## 3. Priority Recap
 
-| ID | File | Kategori checklist | Prioritas |
+| ID | File | Checklist category | Priority |
 |---|---|---|---|
-| T-01, M-02 | TreeCanvas, MemberCard, EditableMemberCard | selector tanpa shallow (poin 5) | high |
-| T-02 | TreeCanvas | re-render per frame pan (poin 6) | high |
-| M-01 | MemberCard, EditableMemberCard | React.memo hilang (poin 1) | high |
-| P-01 | ReactFlowFamilyTree | pembacaan state.nodes penuh (poin 6) | medium |
-| P-05 | ReactFlowFamilyTree | panel kontrol tanpa memo (poin 1) | medium |
-| R-01, R-02 | ReactFlowTreeView | handler tanpa useCallback, selector penuh (poin 4, 5) | medium |
-| T-03, T-04 | TreeCanvas | props array/objek tanpa useMemo (poin 4) | medium |
-| C-01 | FamilyTreeConnections | memo hilang plus props baru tiap render (poin 1, 2) | medium |
-| P-02, P-03, P-04, P-06, N-01, N-02, M-03, T-05, T-06, NF-01 | berbagai | detail di bagian 2 | low |
+| T-01, M-02 | TreeCanvas, MemberCard, EditableMemberCard | selector without shallow (point 5) | high |
+| T-02 | TreeCanvas | re-render per pan frame (point 6) | high |
+| M-01 | MemberCard, EditableMemberCard | missing React.memo (point 1) | high |
+| P-01 | ReactFlowFamilyTree | full state.nodes read (point 6) | medium |
+| P-05 | ReactFlowFamilyTree | control panels without memo (point 1) | medium |
+| R-01, R-02 | ReactFlowTreeView | handlers without useCallback, full selectors (points 4, 5) | medium |
+| T-03, T-04 | TreeCanvas | array/object props without useMemo (point 4) | medium |
+| C-01 | FamilyTreeConnections | missing memo plus new props every render (points 1, 2) | medium |
+| P-02, P-03, P-04, P-06, N-01, N-02, M-03, T-05, T-06, NF-01 | various | details in section 2 | low |
 
-Catatan cakupan: jalur React Flow (ReactFlowFamilyTree plus node/edge kustom) sudah memenuhi inti checklist poin 1 sampai 3 dan 7; kelemahan terkonsentrasi pada jalur TreeCanvas (DOM klasik) dan pada effect reveal di kontainer. Angka benchmark di dokumen findings v442 menjadi dasar pemrioritasan perbaikan pada ladder 6 level (AC5).
+Scope note: the React Flow path (ReactFlowFamilyTree plus the custom nodes/edges) already meets the core of checklist points 1 to 3 and 7; the weaknesses are concentrated in the TreeCanvas path (classic DOM) and in the reveal effect in the container. The benchmark figures in the v442 findings document are the basis for prioritizing the fixes on the 6-level ladder (AC5).

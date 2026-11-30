@@ -1,6 +1,6 @@
-// Test v130-ii: privacyStatus dari PlannedMember diteruskan utuh ke
-// CreateMemberInput lewat memberInput, dan undefined tetap undefined
-// (regresi: member tanpa RESN tidak mendapat field fabrikasi).
+// Test v130-ii: privacyStatus from PlannedMember is passed through intact
+// to CreateMemberInput via memberInput, and undefined stays undefined
+// (regression: a member without RESN gets no fabricated field).
 
 import { describe, expect, it } from 'vitest'
 import { applyImportPlan } from './applyImportPlan'
@@ -40,21 +40,21 @@ function planOf(members: PlannedMember[]): ImportPlan {
   return { members, relationships: [], skipped: [] }
 }
 
-describe('v130-ii: CreateMemberInput meneruskan privacyStatus', () => {
-  it('member private (RESN multi) meneruskan privacyStatus private', async () => {
+describe('v130-ii: CreateMemberInput forwards privacyStatus', () => {
+  it('private member (multi RESN) passes privacyStatus private through', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(planOf([member('I1', 'private')]), io)
     expect(inputs[0]?.privacyStatus).toBe('private')
   })
 
-  it('member tanpa RESN tidak menambah field privacyStatus (regresi)', async () => {
+  it('member without RESN does not add a privacyStatus field (regression)', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(planOf([member('I1')]), io)
     expect(inputs[0]?.privacyStatus).toBeUndefined()
     expect(inputs[0] !== undefined && 'privacyStatus' in inputs[0]).toBe(true)
   })
 
-  it('beberapa member: nilai per member tidak tertukar', async () => {
+  it('several members: per-member values are not swapped', async () => {
     const { io, inputs } = makeIO()
     await applyImportPlan(planOf([member('I1', 'private'), member('I2')]), io)
     expect(inputs[0]?.privacyStatus).toBe('private')

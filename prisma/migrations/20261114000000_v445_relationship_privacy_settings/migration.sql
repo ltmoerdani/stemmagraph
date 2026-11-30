@@ -1,7 +1,7 @@
--- Relationship privacy settings v445 fase 2: satu tabel baru additive
--- only, satu baris per keluarga (1:1 FamilyTree, FK cascade). Tidak ada
--- perubahan kolom tabel mana pun yang sudah ada. Tidak ada baris berarti
--- semua nilai default berlaku di application layer.
+-- Relationship privacy settings v445 phase 2: one additive new table
+-- only, one row per family (1:1 FamilyTree, FK cascade). No existing
+-- table column is changed. No row means all default values apply at the
+-- application layer.
 CREATE TABLE "FamilyPrivacySettings" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "treeId" TEXT NOT NULL,

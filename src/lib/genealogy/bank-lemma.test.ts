@@ -9,30 +9,32 @@ import { kinshipAliasPhrase } from './kinship-alias-phrase'
 import { expandAliasQuery } from './search-filter'
 
 /**
- * V253-XX: bank lemma pakdhe, budhe, ponakan (kontrak PM, 12 Okt 2026).
- * Tiga lema masuk map GLOBAL pola pakde paklik makcik; blok
- * KINSHIP_ALIASES_REGIONAL tidak dibuat. Total key global naik PERSIS 3
- * (100 jadi 103 di V253-XX; 103 jadi 106 di V253-XXI: uwa nyokap bokap).
+ * V253-XX: pakdhe, budhe, ponakan lemma bank (PM contract, 12 Oct 2026).
+ * Three lemmas enter the GLOBAL map following the pakde paklik makcik
+ * pattern; the KINSHIP_ALIASES_REGIONAL block is not created. The global key
+ * total rises by EXACTLY 3 (100 to 103 in V253-XX; 103 to 106 in V253-XXI: uwa
+ * nyokap bokap).
  *
- * pakdhe: jangkar Wiktionary ID blok bahasa Tengger revid 1286612 (nomina
- * kakak laki-laki orang tua); KBBI VI dan mirror III NIHIL entri, dicatat
- * jujur pola makcik. Varian pakde tetap key KBBI terpisah, tidak difusi.
+ * pakdhe: Wiktionary ID anchor, Tengger language block revid 1286612 (noun for
+ * the parent's older brother); KBBI VI and mirror III have NO entry, recorded
+ * honestly following the makcik pattern. The pakde variant stays a separate
+ * KBBI key, no diffusion.
  *
- * budhe: jangkar KBBI VI bu.de n Jw (ibu gede; kakak perempuan ibu atau
- * ayah) akses 12 Okt 2026 plus Wiktionary ID revid 1165956 blok bahasa
- * Indonesia konvergen; halaman budhe nihil di KBBI VI dan mirror III,
- * key dibuat pada ejaan budhe sesuai kontrak PM, ejaan bu.de tidak
- * dibuat sbg key (varian ortografik). Makna 2 KBBI sapaan tidak dipetakan
- * terpisah (kind sama, hanya note). Homonim blok nia Nias (canda,
- * kelakar) di halaman Wiktionary bude TIDAK dipetakan.
+ * budhe: KBBI VI anchor bu.de n Jw (ibu gede; older sister of mother or
+ * father) accessed 12 Oct 2026 plus Wiktionary ID revid 1165956 converging
+ * Indonesian language block; the budhe page has no entry in KBBI VI and mirror III,
+ * the key is created on the budhe spelling per the PM contract, the bu.de spelling is not
+ * created as a key (orthographic variant). KBBI meaning 2 (vocative) is not mapped
+ * separately (same kind, note only). The Nias nia block homograph (joke,
+ * jest) on the Wiktionary bude page is NOT mapped.
  *
- * ponakan: jangkar KBBI VI po.nak.an n cak kemenakan plus Wiktionary ID
- * revid 1462863 blok bahasa Indonesia konvergen (cak kemenakan). Blok
- * bew Bekasi dan mui-plm Palembang di halaman sama BUKAN blok bahasa
- * Indonesia, TIDAK dipetakan. Kemenakan tetap key tersendiri live.
+ * ponakan: KBBI VI anchor po.nak.an n cak kemenakan plus Wiktionary ID
+ * revid 1462863 converging Indonesian language block (cak kemenakan). The
+ * bew Bekasi and mui-plm Palembang blocks on the same page are NOT Indonesian
+ * language blocks, NOT mapped. Kemenakan stays a separate live key.
  */
-describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
-  it('1. entri live: pakdhe di map global, kind parent-sibling, depth 1, qualifier jw, region Jawa', () => {
+describe('kinship-aliases lemma bank pakdhe budhe ponakan (V253-XX)', () => {
+  it('1. live entry: pakdhe in the global map, kind parent-sibling, depth 1, qualifier jw, region Jawa', () => {
     const e = KINSHIP_ALIASES['pakdhe']
     expect(e).toBeDefined()
     expect(e.kind).toBe('parent-sibling')
@@ -42,7 +44,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(e.register).toBeUndefined()
   })
 
-  it('2. entri live: budhe di map global, kind parent-sibling, depth 1, qualifier jw, region Jawa', () => {
+  it('2. live entry: budhe in the global map, kind parent-sibling, depth 1, qualifier jw, region Jawa', () => {
     const e = KINSHIP_ALIASES['budhe']
     expect(e).toBeDefined()
     expect(e.kind).toBe('parent-sibling')
@@ -52,7 +54,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(e.register).toBeUndefined()
   })
 
-  it('3. entri live: ponakan di map global, kind sibling-child, qualifier cak, tanpa depth', () => {
+  it('3. live entry: ponakan in the global map, kind sibling-child, qualifier cak, no depth', () => {
     const e = KINSHIP_ALIASES['ponakan']
     expect(e).toBeDefined()
     expect(e.kind).toBe('sibling-child')
@@ -61,7 +63,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(e.region).toBeUndefined()
   })
 
-  it('4. resolveAlias positif ketiga key, normalisasi huruf besar dan spasi pinggir', () => {
+  it('4. resolveAlias positive for all three keys, normalization of uppercase and edge spaces', () => {
     const p = resolveAlias('pakdhe')
     const b = resolveAlias('budhe')
     const o = resolveAlias('ponakan')
@@ -73,13 +75,13 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(resolveAlias('PONAKAN')).toEqual(o)
   })
 
-  it('5. resolveAlias dengan region lain tetap resolve via global (fallback blok nihil)', () => {
+  it('5. resolveAlias with another region still resolves via global (null block fallback)', () => {
     expect(resolveAlias('pakdhe', 'Toba')?.kind).toBe('parent-sibling')
     expect(resolveAlias('budhe', 'Minangkabau')?.kind).toBe('parent-sibling')
     expect(resolveAlias('ponakan', 'Jawa')?.kind).toBe('sibling-child')
   })
 
-  it('6. kinshipAliasPhrase id dan en: gugus paman bibi depth 1 dan keponakan', () => {
+  it('6. kinshipAliasPhrase id and en: uncle/aunt cluster at depth 1 and nephew/niece', () => {
     expect(kinshipAliasPhrase('pakdhe', 'id')).toBe('om atau tante (1 generasi)')
     expect(kinshipAliasPhrase('pakdhe', 'en')).toBe('uncle or aunt (1 generations)')
     expect(kinshipAliasPhrase('budhe', 'id')).toBe('om atau tante (1 generasi)')
@@ -88,13 +90,13 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(kinshipAliasPhrase('ponakan', 'en')).toBe('nephew or niece')
   })
 
-  it('7. expandAliasQuery dari search-filter memuat ketiga key', () => {
+  it('7. expandAliasQuery from search-filter contains all three keys', () => {
     expect(expandAliasQuery('pakdhe')).toContain('om atau tante (1 generasi)')
     expect(expandAliasQuery('budhe')).toContain('om atau tante (1 generasi)')
     expect(expandAliasQuery('ponakan')).toContain('keponakan')
   })
 
-  it('8. note pakdhe memuat jangkar revid 1286612 blok Tengger dan kejujuran KBBI nihil', () => {
+  it('8. pakdhe note contains the revid 1286612 Tengger block anchor and the honest KBBI-empty', () => {
     const note = resolveAlias('pakdhe')?.note ?? ''
     expect(note).toContain('1286612')
     expect(note).toContain('Tengger')
@@ -103,7 +105,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(note).toContain('ENTRI NIHIL')
   })
 
-  it('9. note budhe memuat jangkar bu.de KBBI VI dan revid 1165956, guard homonim nia', () => {
+  it('9. budhe note contains the bu.de KBBI VI anchor and revid 1165956, nia homograph guard', () => {
     const note = resolveAlias('budhe')?.note ?? ''
     expect(note).toContain('bu.de')
     expect(note).toContain('ibu gede')
@@ -112,7 +114,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(note).toContain('nia')
   })
 
-  it('10. note ponakan memuat po.nak.an KBBI VI dan revid 1462863, guard blok bew dan mui-plm', () => {
+  it('10. ponakan note contains po.nak.an KBBI VI and revid 1462863, guard for the bew and mui-plm blocks', () => {
     const note = resolveAlias('ponakan')?.note ?? ''
     expect(note).toContain('po.nak.an')
     expect(note).toContain('kemenakan')
@@ -122,7 +124,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(note).toContain('mui-plm')
   })
 
-  it('11. anti-dup: ketiga key muncul tepat satu kali, nihil di semua blok regional', () => {
+  it('11. anti-dup: each of the three keys appears exactly once, none in any regional block', () => {
     const all = Object.keys(KINSHIP_ALIASES)
     expect(all.filter((k) => k === 'pakdhe')).toHaveLength(1)
     expect(all.filter((k) => k === 'budhe')).toHaveLength(1)
@@ -134,12 +136,12 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     }
   })
 
-  it('12. guard bump total key: Object.keys(KINSHIP_ALIASES) dan aliasKinds PERSIS 126 pasca gelombang 19 (riwayat 106 jadi 123 di V253-XXI, 123 jadi 126 di gelombang 19)', () => {
+  it('12. key-total bump guard: Object.keys(KINSHIP_ALIASES) and aliasKinds EXACTLY 126 after wave 19 (history 106 to 123 in V253-XXI, 123 to 126 in wave 19)', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('13. gugus parent-sibling Jawa jadi 6 entri: pakde paklik pakdhe budhe bude bulik', () => {
+  it('13. the Javanese parent-sibling cluster becomes 6 entries: pakde paklik pakdhe budhe bude bulik', () => {
     const entries = Object.values(KINSHIP_ALIASES).filter(
       (e) => e.kind === 'parent-sibling' && e.region === 'Jawa' && e.qualifier === 'jw',
     )
@@ -153,7 +155,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(ps.indexOf('budhe')).toBeLessThan(ps.indexOf('emang'))
   })
 
-  it('14. varian ejaan tetap terpisah: pakde tidak difusi ke pakdhe, bu.de nihil sbg key, bude live parent-sibling, kemenakan tetap live', () => {
+  it('14. spelling variants stay separate: pakde not diffused into pakdhe, bu.de absent as a key, bude live as parent-sibling, kemenakan stays live', () => {
     expect(KINSHIP_ALIASES['pakde']).toBeDefined()
     expect(resolveAlias('pakdhe')).not.toEqual(resolveAlias('pakde'))
     expect(KINSHIP_ALIASES['bu.de']).toBeUndefined()
@@ -165,14 +167,14 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(resolveAlias('kemenakan')?.kind).toBe('sibling-child')
   })
 
-  it('15. negatif: typo nihil dan varian tanteh tetap nihil, ponakan bukan child', () => {
+  it('15. negative: a typo yields null and the tanteh variant stays null, ponakan is not child', () => {
     expect(resolveAlias('pakdhee')).toBeNull()
     expect(resolveAlias('budhee')).toBeNull()
     expect(resolveAlias('ponakann')).toBeNull()
     expect(resolveAlias('pakdhe')?.kind).not.toBe('child')
   })
 
-  it('16. relasi terbalik pakdhe dan budhe: parent-sibling berhadapan dengan sibling-child di map', () => {
+  it('16. reciprocal relation of pakdhe and budhe: parent-sibling faces sibling-child in the map', () => {
     expect(resolveAlias('pakdhe')?.kind).toBe('parent-sibling')
     expect(resolveAlias('budhe')?.kind).toBe('parent-sibling')
     expect(resolveAlias('ponakan')?.kind).toBe('sibling-child')
@@ -182,7 +184,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(resolveAlias('budhe')?.kind).not.toBe(resolveAlias('kemenakan')?.kind)
   })
 
-  it('17. relasi terbalik ponakan: sibling-child berhadapan dengan parent-sibling (bibi om pakcik)', () => {
+  it('17. reciprocal relation of ponakan: sibling-child faces parent-sibling (bibi om pakcik)', () => {
     expect(resolveAlias('ponakan')?.depth).toBeUndefined()
     for (const k of ['bibi', 'pakcik', 'om', 'emang']) {
       const e = resolveAlias(k)
@@ -191,7 +193,7 @@ describe('kinship-aliases bank lemma pakdhe budhe ponakan (V253-XX)', () => {
     expect(resolveAlias('ponakan')?.kind).not.toBe(resolveAlias('bibi')?.kind)
   })
 
-  it('18. edge polysemy: pakdhe vs pakde paklik beda key; budhe vs bu bibi; ponakan vs anak', () => {
+  it('18. polysemy edge: pakdhe vs pakde paklik different keys; budhe vs bu bibi; ponakan vs anak', () => {
     expect(KINSHIP_ALIASES['pakdhe']).not.toBe(KINSHIP_ALIASES['pakde'])
     expect(KINSHIP_ALIASES['paklik']).toBeDefined()
     expect(resolveAlias('pakdhe')).not.toEqual(resolveAlias('paklik'))

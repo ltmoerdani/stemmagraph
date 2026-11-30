@@ -1,7 +1,7 @@
 /**
- * Test v407 AC3: perilaku boot scheduler backup.
- * BACKUP_ON_BOOT false/absen: nihil pass boot (pola v406).
- * BACKUP_ON_BOOT=true: tepat satu pass boot.
+ * v407 AC3 tests: backup scheduler boot behaviour.
+ * BACKUP_ON_BOOT false/absent: no boot pass (v406 pattern).
+ * BACKUP_ON_BOOT=true: exactly one boot pass.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe('startBackupScheduler boot pass', () => {
-  it('default: nihil pass boot, scheduler tetap menyala', async () => {
+  it('default: no boot pass, the scheduler still starts', async () => {
     const { startBackupScheduler } = await loadScheduler();
     const timer = startBackupScheduler();
     timer.unref();
@@ -42,7 +42,7 @@ describe('startBackupScheduler boot pass', () => {
     clearInterval(timer);
   });
 
-  it('BACKUP_ON_BOOT=true: tepat satu pass boot', async () => {
+  it('BACKUP_ON_BOOT=true: exactly one boot pass', async () => {
     process.env['BACKUP_ON_BOOT'] = 'true';
     const { startBackupScheduler } = await loadScheduler();
     const timer = startBackupScheduler();
@@ -52,7 +52,7 @@ describe('startBackupScheduler boot pass', () => {
     clearInterval(timer);
   });
 
-  it('BACKUP_ON_BOOT=true dan pass gagal: dilog, tidak throw', async () => {
+  it('BACKUP_ON_BOOT=true and the pass fails: logged, no throw', async () => {
     process.env['BACKUP_ON_BOOT'] = 'true';
     mocks.runBackup.mockRejectedValue(new Error('boom'));
     const { startBackupScheduler } = await loadScheduler();

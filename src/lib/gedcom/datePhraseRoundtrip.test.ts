@@ -1,10 +1,10 @@
-// Unit round-trip PHRASE DATE GEDCOM 7 (v465 unit C2).
+// PHRASE DATE GEDCOM 7 round-trip unit test (v465 unit C2).
 //
-// Bentuk kanonik v7: phrase tanggal adalah substructure PHRASE di bawah
-// DATE (payload DATE boleh kosong), bukan payload inline. Konvensi simpan
-// aplikasi: teks phrase dijembatani ke bentuk INT inline (konvensi v459b)
-// agar jalur raw exporter mempertahankan isi verbatim.
-// Sumber spek: https://gedcom.io/terms/v7/type-Date.html
+// v7 canonical shape: a date phrase is the PHRASE substructure under DATE
+// (the DATE payload may be empty), not an inline payload. Application storage
+// convention: the phrase text is bridged to the inline INT form (v459b convention)
+// so the raw exporter path preserves the content verbatim.
+// Spec source: https://gedcom.io/terms/v7/type-Date.html
 
 import { describe, expect, it } from 'vitest'
 import { importIndividuals } from './importIndividuals'
@@ -19,7 +19,7 @@ function gedcomOf(lines: string[]): string {
 }
 
 describe('v465-C2 phrase DATE', () => {
-  it('import DATE payload kosong + sub PHRASE menghasilkan INT konvensi', () => {
+  it('import of an empty DATE payload + PHRASE sub yields the convention INT', () => {
     const doc = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME Phrase /Kasis/',
@@ -32,7 +32,7 @@ describe('v465-C2 phrase DATE', () => {
     expect(stored.originalDateString).toBe('INT sekitar waktu pindah desa')
   })
 
-  it('import DATE INT inline tetap berjalan (regresi)', () => {
+  it('inline DATE INT import still works (regression)', () => {
     const doc = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME Inline /Kasis/',
@@ -44,7 +44,7 @@ describe('v465-C2 phrase DATE', () => {
     expect(stored.originalDateString).toBe('INT musim tanam 1949')
   })
 
-  it('round-trip import, export, import: isi phrase utuh', () => {
+  it('round-trip import, export, import: the phrase content stays intact', () => {
     const doc = gedcomOf([
       '0 @I1@ INDI',
       '1 NAME Phrase /Kasis/',
@@ -54,10 +54,14 @@ describe('v465-C2 phrase DATE', () => {
     ])
     const imported = importIndividuals(doc)
     const stored = imported[0].birthDate as { originalDateString: string }
+    // ImportedIndividual.name is optional in the parser contract; member
+    // records require a string, so narrow it first (fail hard when missing).
+    const importedName = imported[0].name
+    if (importedName === undefined) throw new Error('imported NAME must be filled')
     const m: FamilyMemberRecord = {
       id: 'm1',
       treeId: 'tree-1',
-      name: imported[0].name,
+      name: importedName,
       birthDate: stored.originalDateString,
       gender: 'male',
       isAlive: true,

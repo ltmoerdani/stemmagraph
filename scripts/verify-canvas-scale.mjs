@@ -2,33 +2,34 @@
 // Canvas scale harness for Stemmagraph (S-09 AC6), dev-only.
 //
 // Mirrors the verify-gedcom70/gedzip70/privacy-export pattern:
-//   (a) Generator dataset sintetis deterministik (seeded PRNG mulberry32):
-//       500 / 2000 / 5000 individu, satu akar, pasangan, parentIds dua sisi.
-//   (b) Kasus batas: pohon 12 generasi (chain), pasangan lintas cabang,
-//       akar tunggal. Pure function S-09 diuji di kasus batas:
-//       applyGenerationLimit (AC2) dan shouldOnlyRenderVisibleElements (AC3),
-//       plus stabilitas referensi hidrasi (AC4).
-//   (c) Layout compute: modul layout asli (layout/index.ts, dagre tier
-//       engine) dibundle on-the-fly dengan esbuild dari node_modules
-//       (tanpa dependency baru), lalu dijalankan per ukuran dataset.
-//       Waktu compute layout TB dan LR dicetak per ukuran, begitu juga
-//       RSS process.memoryUsage (peak dilacak).
-//   (d) Assert minimal: 2000 selesai compute layout, 5000 selesai tanpa
-//       crash, semua kasus batas lulus, threshold AC3 tepat (499/500/501).
+//   (a) Deterministic synthetic dataset generator (seeded mulberry32 PRNG):
+//       500 / 2000 / 5000 individuals, one root, couples, parentIds on both
+//       sides.
+//   (b) Boundary cases: 12-generation tree (chain), cross-branch couple,
+//       single root. The pure S-09 functions are tested on those cases:
+//       applyGenerationLimit (AC2) and shouldOnlyRenderVisibleElements (AC3),
+//       plus hydration reference stability (AC4).
+//   (c) Layout compute: the real layout module (layout/index.ts, dagre tier
+//       engine) is bundled on the fly with esbuild from node_modules
+//       (no new dependency), then run per dataset size.
+//       TB and LR layout compute times are printed per size, as is the
+//       process.memoryUsage RSS (peak tracked).
+//   (d) Minimal asserts: 2000 finishes layout compute, 5000 finishes without
+//       a crash, all boundary cases pass, AC3 threshold exact (499/500/501).
 //
-// Angka tercetak adalah catatan AC (bukan gate pass/fail kecuali assert
-// minimal di atas). Exit code 0 = semua assertion lulus.
+// Printed numbers are AC records (not a pass/fail gate except for the minimal
+// asserts above). Exit code 0 = all assertions passed.
 //
-// SMOKE MANUAL (langkah jujur, belum otomatisasi):
-//   1. npm run dev  (lalu buka URL Vite yang tercetak)
-//   2. Impor fixture GEDCOM resmi scripts/fixtures-gedcom70/maximal70.ged
-//      lewat UI impor, atau gunakan pohon yang sudah ada di familyStore.
-//   3. Buka tampilan pohon (canvas): pastikan hanya 5 generasi pertama
-//      tampil, kartu batas memakai badge jumlah keturunan, tombol expand
-//      cabang menambah generasi di bawah cabang itu saja, tombol
-//      "Tampilkan semua generasi" memunculkan konfirmasi, collapse
-//      mengembalikan batas.
-//   4. Ganti bahasa ID/EN: string kontrol generasi ikut berganti.
+// MANUAL SMOKE (honest steps, not automated yet):
+//   1. npm run dev  (then open the printed Vite URL)
+//   2. Import the official GEDCOM fixture scripts/fixtures-gedcom70/maximal70.ged
+//      through the import UI, or use the tree already in familyStore.
+//   3. Open the tree view (canvas): make sure only the first 5 generations are
+//      shown, the boundary card uses the descendant count badge, the expand
+//      branch button adds generations below that branch only, the
+//      "Show all generations" button raises a confirmation, and collapse
+//      restores the limit.
+//   4. Switch the ID/EN language: the generation control strings follow.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -81,10 +82,10 @@ const mkMember = (generation, parentIds, seedName) => ({
 })
 
 /**
- * Pohon sintetis satu akar, deterministik. Setiap orang tua berpasangan
- * dengan peluang 0.75 (pasangan ikut dihitung ke total), anak 0-3.
- * Opsi rootSpouse=false: akar tidak diberi pasangan sama sekali (untuk
- * kasus batas akar tunggal murni).
+ * Synthetic single-root tree, deterministic. Each parent is paired
+ * with probability 0.75 (the spouse also counts toward the total), 0-3 kids.
+ * Option rootSpouse=false: the root gets no spouse at all (for the pure
+ * single-root boundary case).
  */
 const generateTree = (targetCount, seed, opts = {}) => {
   const rng = mulberry32(seed)
@@ -124,7 +125,7 @@ const generateTree = (targetCount, seed, opts = {}) => {
   return members
 }
 
-/** Chain tepat N generasi (kasus batas pohon 12 generasi). */
+/** Chain of exactly N generations (12-generation tree boundary case). */
 const generateChain = (generations, seed) => {
   const rng = mulberry32(seed)
   memberSeq = 0
@@ -143,7 +144,7 @@ const generateChain = (generations, seed) => {
   return members
 }
 
-/** Kasus batas: pasangan lintas cabang + anak dua induk beda cabang. */
+/** Boundary case: cross-branch couple + child with two parents from different branches. */
 const generateCrossBranch = (seed) => {
   const rng = mulberry32(seed)
   memberSeq = 0
@@ -151,7 +152,7 @@ const generateCrossBranch = (seed) => {
   const rightRoot = mkMember(1, [], 'Chika')
   const leftA = mkMember(2, [leftRoot.id], 'Chika')
   const rightA = mkMember(2, [rightRoot.id], 'Chika')
-  // pasangan lintas cabang: node gen-3 kiri menikah node gen-3 kanan
+  // cross-branch couple: a gen-3 node on the left marries a gen-3 node on the right
   const leftB = mkMember(3, [leftA.id], 'Chika')
   const rightB = mkMember(3, [rightA.id], 'Chika')
   leftB.spouseId = rightB.id
@@ -185,46 +186,46 @@ const runPureChecks = (mods) => {
     DEFAULT_GENERATION_LIMIT === 5
   )
 
-  section('AC2 kasus batas: pohon 12 generasi')
+  section('AC2 boundary case: 12-generation tree')
   const chain = generateChain(12, 20260819)
   const defaultView = applyGenerationLimit(chain, DEFAULT_GENERATION_LIMIT_STATE)
   const maxGenVisible = Math.max(...defaultView.visibleMembers.map((m) => m.generation))
   check(
-    'default render hanya gen 1-5',
+    'default render covers gen 1-5 only',
     defaultView.visibleMembers.length > 0 && maxGenVisible === 5,
     `visible=${defaultView.visibleMembers.length}, maxGen=${maxGenVisible}`
   )
   check(
-    'indikator keturunan tersembunyi terisi di node batas',
+    'hidden descendant indicator filled at boundary nodes',
     defaultView.hiddenDescendantCounts.size > 0,
     `nodes=${defaultView.hiddenDescendantCounts.size}`
   )
   const expandedRoot = expandBranch(DEFAULT_GENERATION_LIMIT_STATE, chain[0].id)
   const expandedView = applyGenerationLimit(chain, expandedRoot)
   check(
-    'expand akar menurunkan seluruh 12 generasi',
+    'expanding the root reveals all 12 generations',
     expandedView.visibleMembers.length === chain.length,
     `visible=${expandedView.visibleMembers.length}/${chain.length}`
   )
   const collapsedState = collapseToDefaultLimit(expandedRoot)
   const collapsedView = applyGenerationLimit(chain, collapsedState)
   check(
-    'collapse mengembalikan batas',
+    'collapse restores the limit',
     collapsedView.visibleMembers.length === defaultView.visibleMembers.length,
     `visible=${collapsedView.visibleMembers.length}`
   )
   const fullView = applyGenerationLimit(chain, expandAllGenerations(collapsedState))
   check(
-    'ekspansi penuh menampilkan semua',
+    'full expansion shows everything',
     fullView.visibleMembers.length === chain.length
   )
 
-  section('AC2 kasus batas: pasangan lintas cabang')
+  section('AC2 boundary case: cross-branch couple')
   const cross = generateCrossBranch(20260820)
   const crossView = applyGenerationLimit(cross, DEFAULT_GENERATION_LIMIT_STATE)
-  // gen 1..5 semuanya masuk jendela default
+  // gens 1..5 all fall inside the default window
   check(
-    'seluruh anggota masuk jendela default (gen 1-5)',
+    'all members fall inside the default window (gen 1-5)',
     crossView.visibleMembers.length === cross.length,
     `visible=${crossView.visibleMembers.length}/${cross.length}`
   )
@@ -233,38 +234,38 @@ const runPureChecks = (mods) => {
     DEFAULT_GENERATION_LIMIT_STATE
   )
   check(
-    'gen 6 lintas cabang tersembunyi + terhitung di indikator',
+    'gen 6 cross-branch member hidden + counted in the indicator',
     crossDeep.visibleMembers.length === cross.length &&
       crossDeep.hiddenDescendantCounts.get(cross[cross.length - 1].id) === 1
   )
 
-  section('AC2 kasus batas: akar tunggal')
+  section('AC2 boundary case: single root')
   const single = generateTree(120, 4242, { rootSpouse: false, namePrefix: 'Dira' })
   const roots = single.filter((m) => (!m.parentIds || m.parentIds.length === 0) && !m.spouseId)
-  check('tepat satu akar tanpa orang tua', roots.length === 1, `roots=${roots.length}`)
+  check('exactly one root without a parent', roots.length === 1, `roots=${roots.length}`)
   const singleView = applyGenerationLimit(single, DEFAULT_GENERATION_LIMIT_STATE)
   check(
-    'akar tunggal: baseline generasi = 1',
+    'single root: generation baseline = 1',
     singleView.rootGeneration === 1
   )
 
-  section('AC4 hidrasi: referensi stabil untuk bagian tak berubah')
+  section('AC4 hydration: stable references for unchanged parts')
   const cacheEmpty = new Map()
   const specA = { key: 'a', sources: [single[0]], build: () => ({ id: 'a' }) }
   const first = hydrateStableByKey(cacheEmpty, [specA])
   const second = hydrateStableByKey(first.cache, [specA])
-  check('node reuse referensi identik', first.values[0] === second.values[0])
-  const mutated = [{ ...single[0], name: 'Berubah' }]
+  check('reused node keeps the identical reference', first.values[0] === second.values[0])
+  const mutated = [{ ...single[0], name: 'Changed' }]
   const third = hydrateStableByKey(second.cache, [
     { key: 'a', sources: [mutated[0]], build: () => ({ id: 'a-v2' }) },
   ])
-  check('member berubah -> node dibangun ulang', third.values[0].id === 'a-v2')
+  check('changed member -> node rebuilt', third.values[0].id === 'a-v2')
 }
 
 const mkMemberAt = (generation, parent) =>
   mkMember(generation, [parent.id], 'Eka')
 
-// ---- Layout compute per ukuran (AC6 angka) ----------------------------
+// ---- Layout compute per size (AC6 numbers) ----------------------------
 
 const toFlowNode = (member) => ({
   id: member.id,
@@ -289,9 +290,9 @@ const toFlowEdge = (members) => {
   return edges
 }
 
-// LR (dagre) untuk 5000 node menit-kan waktu di server dev; default
-// dilewati dengan catatan tercetak, opt-in via env. Assert "5000 selesai
-// tanpa crash" dipenuhi lewat TB (engine yang sama, jalur tier layout).
+// LR (dagre) for 5000 nodes takes minutes on the dev server; by default it
+// is skipped with a printed note, opt-in via env. The "5000 finishes without
+// a crash" assert is satisfied through TB (same engine, tier layout path).
 const LR_5000 = process.env.CANVAS_SCALE_LR_5000 === '1'
 
 const runScale = async (engine) => {
@@ -303,34 +304,34 @@ const runScale = async (engine) => {
   }
 
   for (const size of [500, 2000, 5000]) {
-    section(`dataset ${size} individu`)
+    section(`dataset ${size} individuals`)
     const members = generateTree(size, 1000 + size, { namePrefix: `S${size}` })
-    check(`generator tepat ${size}`, members.length === size, `got=${members.length}`)
+    check(`generator produces exactly ${size}`, members.length === size, `got=${members.length}`)
     const nodes = members.map(toFlowNode)
     const edges = toFlowEdge(members)
 
     const tb = engine.layout(nodes, edges, { direction: 'TB' })
     check(
-      `${size}: layout TB selesai`,
+      `${size}: TB layout finished`,
       tb.nodes.length === size,
       `compute=${tb.meta.computeMs.toFixed(1)}ms, tiers=${tb.meta.tierCount}, rss=${trackRss()}`
     )
     if (size === 5000 && !LR_5000) {
       console.log(
-        `  NOTE 5000: layout LR (dagre) dilewati default` +
-          ` (ekstrapolasi >5 menit di server dev; set CANVAS_SCALE_LR_5000=1 untuk angka penuh).` +
-          ` Assert "5000 selesai tanpa crash" dipenuhi lewat TB di atas.`
+        `  NOTE 5000: LR (dagre) layout skipped by default` +
+          ` (extrapolated >5 minutes on the dev server; set CANVAS_SCALE_LR_5000=1 for full numbers).` +
+          ` The "5000 finishes without a crash" assert is satisfied through TB above.`
       )
       continue
     }
     const lr = engine.layout(nodes, edges, { direction: 'LR' })
     check(
-      `${size}: layout LR (dagre) selesai`,
+      `${size}: LR (dagre) layout finished`,
       lr.nodes.length === size,
       `compute=${lr.meta.computeMs.toFixed(1)}ms, rss=${trackRss()}`
     )
   }
-  console.log(`\npeak RSS proses harness: ${(peakRss / 1024 / 1024).toFixed(1)}MB`)
+  console.log(`\nharness process peak RSS: ${(peakRss / 1024 / 1024).toFixed(1)}MB`)
   return peakRss
 }
 
@@ -378,10 +379,10 @@ const main = async () => {
   }
 
   console.log(
-    `\nhasil: ${passedCount} lulus, ${failedCount} gagal` +
-      (failedCount === 0 ? ' (semua assertion OK)' : ' (ADA KEGAGALAN)')
+    `\nresult: ${passedCount} passed, ${failedCount} failed` +
+      (failedCount === 0 ? ' (all assertions OK)' : ' (FAILURES PRESENT)')
   )
-  console.log('smoke manual: lihat komentar header scripts/verify-canvas-scale.mjs')
+  console.log('manual smoke: see the header comment of scripts/verify-canvas-scale.mjs')
   if (failedCount > 0) process.exit(1)
 }
 

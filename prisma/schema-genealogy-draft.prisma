@@ -1,15 +1,16 @@
-// DRAFT S1: model data genealogi-grade (ADR 0011).
-// Berkas ini TIDAK dimuat Prisma generator: hanya `prisma/schema.prisma`
-// yang aktif. Berkas ini spesifikasi draft add-only untuk fase 2.
-// Larangan fase 1: tanpa hapus kolom, tanpa migrasi, tanpa pola komersial.
+// S1 DRAFT: genealogy-grade data model (ADR 0011).
+// This file is NOT loaded by the Prisma generator: only `prisma/schema.prisma`
+// is active. This file is the add-only draft specification for phase 2.
+// Phase 1 prohibitions: no dropped columns, no migrations, no commercial patterns.
 
 generator client {
   provider = "prisma-client-js"
 }
 
+// Prisma 7: the `url` property is no longer valid in the schema file; the connection is taken
+// from prisma.config.ts. The datasource here only declares the provider.
 datasource db {
   provider = "sqlite"
-  url      = env("DATABASE_URL")
 }
 
 enum Gender {
@@ -44,9 +45,9 @@ enum LifeEventType {
   OTHER
 }
 
-// Tanggal bertipe: presisi tidak pernah lebih tegas daripada sumber.
-// RANGE memakai *End; EXACT/ABOUT/BEFORE/AFTER memakai *Start saja.
-draft model PartialDate {
+// Typed date: precision is never firmer than the source.
+// RANGE uses *End; EXACT/ABOUT/BEFORE/AFTER use *Start only.
+model PartialDate {
   id                String   @id @default(uuid())
   dateKind          DateKind
   yearStart         Int?
@@ -57,6 +58,8 @@ draft model PartialDate {
   dayEnd            Int?
   originalDateString String
   createdAt         DateTime @default(now())
+
+  lifeEvents LifeEvent[]
 }
 
 model Place {
@@ -108,8 +111,8 @@ model Citation {
   @@index([sourceId])
 }
 
-// Kejadian hidup genealogis. Subjek: satu anggota, atau pasangan
-// (MARRIAGE/DIVORCE/PARTNERSHIP) lewat partnerMemberId.
+// Genealogical life event. Subject: one member, or a couple
+// (MARRIAGE/DIVORCE/PARTNERSHIP) through partnerMemberId.
 model LifeEvent {
   id              String        @id @default(uuid())
   treeId          String
@@ -119,25 +122,32 @@ model LifeEvent {
   dateId          String?
   placeId         String?
   citationId      String?
+  // Optional link to PersonDraft (phase 2 member model). During phase 1
+  // the old `memberId` column stays in use; `personDraftId` is only an additional path.
+  personDraftId   String?
   detail          String?
   notes           String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  date     PartialDate? @relation(fields: [dateId], references: [id])
-  place    Place?       @relation(fields: [placeId], references: [id])
-  citation Citation?    @relation(fields: [citationId], references: [id])
+  date        PartialDate?  @relation(fields: [dateId], references: [id])
+  place       Place?        @relation(fields: [placeId], references: [id])
+  citation    Citation?     @relation(fields: [citationId], references: [id])
+  personDraft PersonDraft?  @relation("PersonDraftLifeEvents", fields: [personDraftId], references: [id])
 
   @@index([treeId, memberId])
   @@index([eventType])
 }
-ntoh pemetaan anggota ke arah enum Gender (fase 2; kolom existing
-// `gender String @default("male")` dipertahankan sampai cutover).
-// Nilai "male" -> MALE, "female" -> FEMALE, selain itu -> UNKNOWN.
-draft model PersonDraft {
+
+// Member-to-Gender enum mapping note (phase 2; the existing
+// `gender String @default("male")` column is kept until cutover).
+// Value "male" -> MALE, "female" -> FEMALE, anything else -> UNKNOWN.
+model PersonDraft {
   id     String @id @default(uuid())
   treeId String
   gender Gender @default(UNKNOWN)
 
   lifeEvents LifeEvent[] @relation("PersonDraftLifeEvents")
+
+  @@index([treeId])
 }

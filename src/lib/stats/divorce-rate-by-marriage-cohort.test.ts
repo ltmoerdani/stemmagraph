@@ -13,7 +13,7 @@ function rec(
 }
 
 describe('computeDivorceRateByMarriageCohort', () => {
-  it('distribusi dasar multi kohort urut ASC', () => {
+  it('basic multi-cohort distribution sorted ASC', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('f1', '1965-06-01', null),
       rec('f2', '1972-03-15', '1980-01-10'),
@@ -38,7 +38,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(result.undated).toBe(0)
   })
 
-  it('urutan input diacak output identik (determinisme)', () => {
+  it('shuffled input order yields identical output (determinism)', () => {
     const input = [
       rec('f1', '1951-01-01', '1955-06-01'),
       rec('f2', '1999-12-31', null),
@@ -50,7 +50,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(a).toEqual(b)
   })
 
-  it('kohort tunggal', () => {
+  it('single cohort', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('f1', '2001-02-02', null),
       rec('f2', '2003-04-04', '2009-09-09'),
@@ -62,7 +62,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(result.cohorts[0].rate).toBe(0.5)
   })
 
-  it('input kosong', () => {
+  it('empty input', () => {
     const result = computeDivorceRateByMarriageCohort([])
     expect(result.cohorts).toEqual([])
     expect(result.totalMarried).toBe(0)
@@ -70,7 +70,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(result.undated).toBe(0)
   })
 
-  it('semua marriageDate null hanya undated', () => {
+  it('all marriageDate null yields only undated', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('f1', null, null),
       rec('f2', null, null),
@@ -80,7 +80,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(result.totalMarried).toBe(0)
   })
 
-  it('campuran dated undated dan bertahan: divorceDate null masuk denominator', () => {
+  it('mixed dated, undated, and surviving: divorceDate null enters the denominator', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('f1', '1980-01-01', null),
       rec('f2', '1981-02-01', '1985-03-01'),
@@ -92,7 +92,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(result.cohorts[0].rate).toBe(0.67)
   })
 
-  it('familyId duplikat tetap dihitung dua kali', () => {
+  it('duplicate familyId still counted twice', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('dup', '1970-05-05', '1975-05-05'),
       rec('dup', '1970-06-06', null),
@@ -101,7 +101,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(result.cohorts[0].divorced).toBe(1)
   })
 
-  it('rate benar 1 dari 4 = 0.25 dan 1 dari 3 = 0.33 pembulatan 2 desimal', () => {
+  it('rate correct 1 of 4 = 0.25 and 1 of 3 = 0.33 rounded to 2 decimals', () => {
     const r1 = computeDivorceRateByMarriageCohort([
       rec('f1', '1950-01-01', null),
       rec('f2', '1951-01-01', null),
@@ -117,7 +117,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(r2.cohorts[0].rate).toBe(0.33)
   })
 
-  it('kohort rate 0 dan kohort rate 1', () => {
+  it('a cohort with rate 0 and a cohort with rate 1', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('f1', '1940-01-01', null),
       rec('f2', '1941-01-01', null),
@@ -128,121 +128,121 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(result.cohorts[1]).toMatchObject({ cohort: '1950', married: 1, divorced: 1, rate: 1 })
   })
 
-  it('divorceDate tanpa marriageDate throw', () => {
+  it('divorceDate without marriageDate throws', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', null, '1980-01-01')]),
-    ).toThrowError(/divorceDate tanpa marriageDate/)
+    ).toThrowError(/divorceDate without marriageDate/)
   })
 
-  it('divorceDate sebelum marriageDate throw', () => {
+  it('divorceDate before marriageDate throws', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([
         rec('f1', '1980-05-05', '1979-01-01'),
       ]),
-    ).toThrowError(/sebelum marriageDate/)
+    ).toThrowError(/before marriageDate/)
   })
 
-  it('divorceDate sama dengan marriageDate SAH', () => {
+  it('divorceDate equal to marriageDate is VALID', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('f1', '1980-05-05', '1980-05-05'),
     ])
     expect(result.cohorts[0].divorced).toBe(1)
   })
 
-  it('throw records bukan array', () => {
-    expect(() => computeDivorceRateByMarriageCohort('bukan')).toThrowError(/harus array/)
+  it('throws when records is not an array', () => {
+    expect(() => computeDivorceRateByMarriageCohort('bukan')).toThrowError(/must be an array/)
   })
 
-  it('throw entri bukan objek', () => {
+  it('throws when an entry is not an object', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([42]),
-    ).toThrowError(/bukan objek/)
+    ).toThrowError(/not an object/)
     expect(() =>
       computeDivorceRateByMarriageCohort([null]),
-    ).toThrowError(/bukan objek/)
+    ).toThrowError(/not an object/)
     expect(() =>
       computeDivorceRateByMarriageCohort([['x']]),
-    ).toThrowError(/bukan objek/)
+    ).toThrowError(/not an object/)
   })
 
-  it('throw familyId kosong atau tipe salah', () => {
+  it('throws when familyId is empty or of the wrong type', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('', '1980-01-01', null)]),
-    ).toThrowError(/familyId tidak boleh string kosong/)
+    ).toThrowError(/familyId must not be an empty string/)
     expect(() =>
       computeDivorceRateByMarriageCohort([
         { familyId: 7, marriageDate: '1980-01-01', divorceDate: null },
       ]),
-    ).toThrowError(/familyId harus string/)
+    ).toThrowError(/familyId must be a string/)
   })
 
-  it('throw marriageDate tipe salah', () => {
+  it('throws on a wrong-typed marriageDate', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([
         { familyId: 'f1', marriageDate: 1980, divorceDate: null },
       ]),
-    ).toThrowError(/marriageDate harus string atau null/)
+    ).toThrowError(/marriageDate must be a string or null/)
   })
 
-  it('throw marriageDate format salah', () => {
+  it('throws on a malformed marriageDate', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980/01/01', null)]),
-    ).toThrowError(/format bukan YYYY-MM-DD/)
+    ).toThrowError(/format is not YYYY-MM-DD/)
   })
 
-  it('throw divorceDate tipe salah dan format salah', () => {
+  it('throws on a wrongly typed divorceDate and on a wrong format', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([
         { familyId: 'f1', marriageDate: '1980-01-01', divorceDate: 99 },
       ]),
-    ).toThrowError(/divorceDate harus string atau null/)
+    ).toThrowError(/divorceDate must be a string or null/)
     expect(() =>
       computeDivorceRateByMarriageCohort([
         { familyId: 'f1', marriageDate: '1980-01-01', divorceDate: '01-01-1980' },
       ]),
-    ).toThrowError(/format bukan YYYY-MM-DD/)
+    ).toThrowError(/format is not YYYY-MM-DD/)
   })
 
-  it('throw bulan 00 dan 13 kedua tanggal', () => {
+  it('throws on month 00 and 13 in both dates', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980-00-10', null)]),
-    ).toThrowError(/bulan di luar 1 sampai 12/)
+    ).toThrowError(/month out of range 1..12/)
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980-13-10', null)]),
-    ).toThrowError(/bulan di luar 1 sampai 12/)
+    ).toThrowError(/month out of range 1..12/)
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980-05-05', '1980-00-10')]),
-    ).toThrowError(/bulan di luar 1 sampai 12/)
+    ).toThrowError(/month out of range 1..12/)
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980-05-05', '1980-13-10')]),
-    ).toThrowError(/bulan di luar 1 sampai 12/)
+    ).toThrowError(/month out of range 1..12/)
   })
 
-  it('29 Feb kabisat SAH non-kabisat throw', () => {
+  it('29 Feb in a leap year VALID, in a non leap year throws', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980-02-29', null)]),
     ).not.toThrow()
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1979-02-29', null)]),
-    ).toThrowError(/bukan tanggal kalender valid/)
+    ).toThrowError(/is not a valid calendar date/)
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980-05-05', '2000-02-29')]),
     ).not.toThrow()
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980-05-05', '1900-02-29')]),
-    ).toThrowError(/bukan tanggal kalender valid/)
+    ).toThrowError(/is not a valid calendar date/)
   })
 
-  it('tanggal kalender invalid throw 31 Feb dan 31 April', () => {
+  it('an invalid calendar date throws: 31 Feb and 31 April', () => {
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1981-02-31', null)]),
-    ).toThrowError(/bukan tanggal kalender valid/)
+    ).toThrowError(/is not a valid calendar date/)
     expect(() =>
       computeDivorceRateByMarriageCohort([rec('f1', '1980-05-05', '1985-04-31')]),
-    ).toThrowError(/bukan tanggal kalender valid/)
+    ).toThrowError(/is not a valid calendar date/)
   })
 
-  it('dekade boundary 1900 dan 1909 masuk 1900, 1910 pindah 1910', () => {
+  it('decade boundary 1900 and 1909 stay 1900, 1910 moves to 1910', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('f1', '1900-01-01', null),
       rec('f2', '1909-12-31', null),
@@ -253,7 +253,7 @@ describe('computeDivorceRateByMarriageCohort', () => {
     expect(result.cohorts[1].married).toBe(1)
   })
 
-  it('tahun batas 4 digit 0001 dekade 0 label 0, 9999 dekade 9990', () => {
+  it('4 digit boundary years, 0001 decade 0 with label 0, 9999 decade 9990', () => {
     const result = computeDivorceRateByMarriageCohort([
       rec('f1', '0001-01-01', null),
       rec('f2', '9999-12-31', null),

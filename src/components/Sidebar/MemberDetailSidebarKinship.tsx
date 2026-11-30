@@ -8,21 +8,35 @@ import { inlawDisplayForPhrase } from '../../lib/genealogy/kinship-inlaw-display
 const MAX_ITEMS = 8;
 
 /**
- * Sidebar kinship ringkas untuk detail anggota: daftar frasa kekerabatan
- * dari graph murni via hook useKinshipGraph, tanpa import server/prisma/API.
+ * Locale-fixed translator resolved from the locale JSON. i18n stubs that
+ * expose only `language` (some test harnesses) fall back to the raw keys.
+ */
+function fixedTranslate(i18n: unknown, locale: string): (key: string) => string {
+  const getFixedT = (i18n as { getFixedT?: (lng: string, ns: string) => unknown } | undefined)
+    ?.getFixedT;
+  const fixed = typeof getFixedT === 'function' ? getFixedT.call(i18n, locale, 'common') : undefined;
+  return typeof fixed === 'function' ? (fixed as (key: string) => string) : (key: string) => key;
+}
+
+/**
+ * Compact kinship sidebar for the member detail view: list of kinship phrases
+ * from the pure graph via the useKinshipGraph hook, with no server/prisma/API
+ * import.
  *
- * Pure UI: hanya membaca graph + selectedMember dari hook dan locale dari
- * i18n (pola KinshipPanel). Maksimal MAX_ITEMS relasi tampil; kind
- * 'unrelated' disembunyikan; bila kosong tampil satu baris teks kosong.
+ * Pure UI: only reads the graph + selectedMember from the hook and the locale
+ * from i18n (same pattern as KinshipPanel). At most MAX_ITEMS relations are
+ * shown; kind 'unrelated' is hidden; when empty, a single empty-state line is
+ * rendered.
  *
- * v179-i: frasa yang dikenali aliasDisplay ditampilkan sebagai label baku
- * plus satu span catatan alias (note, lalu region, lalu register). Frasa
- * yang tidak dikenali tampil apa adanya tanpa span tambahan.
+ * v179-i: phrases recognised by aliasDisplay are displayed as the standard
+ * label plus one alias note span (note, then region, then register). Phrases
+ * that are not recognised are displayed as-is with no extra span.
  */
 export function MemberDetailSidebarKinship() {
   const { graph, selectedMember } = useKinshipGraph();
   const { i18n } = useTranslation();
   const locale: 'id' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'id';
+  const t = fixedTranslate(i18n, locale);
 
   if (!selectedMember) return null;
 
@@ -33,7 +47,7 @@ export function MemberDetailSidebarKinship() {
   return (
     <ul aria-label="member-kinship">
       {related.length === 0 ? (
-        <li>{locale === 'en' ? 'no other relationships' : 'tidak ada hubungan lain'}</li>
+        <li>{t('kinship.noOther')}</li>
       ) : (
         related.map((rel, idx) => {
           const frasa = kinshipPhrase(rel, locale);

@@ -1,37 +1,37 @@
 /**
- * Leksikon fase pernikahan (in-law), GOAL v179iii fase i PURE ONLY.
+ * Marriage-phase (in-law) lexicon, GOAL v179iii phase i PURE ONLY.
  *
- * Pola GEDCOM 7: semantik disimpan sebagai basis relasi plus modifier
- * pernikahan, label bahasa diturunkan saat render per locale. Tanpa
- * penyimpanan label utuh, tanpa sentuh KinshipKind 13 kind existing.
+ * GEDCOM 7 pattern: semantics are stored as a relation basis plus a marriage
+ * modifier, and language labels are derived at render time per locale. No
+ * whole-label storage, and no touching of the existing 13 KinshipKind kinds.
  *
- * Modifier ganda (dua sisi): besan dan bisan TIDAK jadi enum baru,
- * diturunkan dari pasangan modifier yang saling berhadapan.
- * Makna KBBI: besan (bisan) adalah relasi antara dua set orang tua
- * karena anak mereka kawin; menantu adalah suami atau istri anak.
+ * Double modifier (two sides): besan and bisan do NOT become a new enum,
+ * they are derived from the pair of modifiers facing each other.
+ * KBBI meaning: besan (bisan) is the relation between two sets of parents
+ * because their children marry; menantu is the child's husband or wife.
  */
 
-/** Basis relasi yang bisa membawa modifier fase pernikahan. */
+/** Relation basis that can carry a marriage-phase modifier. */
 export type InlawBasis = 'self' | 'sibling' | 'parent' | 'child'
 
-/** Modifier fase pernikahan di atas basis relasi. */
+/** Marriage-phase modifier on top of a relation basis. */
 export type InlawModifier = 'none' | 'spouse' | 'spouseParent' | 'childSpouse'
 
-/** Kombinasi basis plus modifier sebagai identitas relasi in-law. */
+/** Basis-plus-modifier combination as the in-law relation identity. */
 export interface InlawRelation {
   basis: InlawBasis
   modifier: InlawModifier
 }
 
-/** Modifier terpakai (bukan none). */
+/** Applied modifier (not none). */
 export function hasInlawModifier(modifier: InlawModifier): boolean {
   return modifier !== 'none'
 }
 
 /**
- * Guard homonim: 'mertua' adalah satu kata baku, bukan gabungan.
- * Label gabungan hanya sah bila modifier ganda diizinkan eksplisit
- * oleh pemanggil (pasangan dua sisi).
+ * Homonym guard: 'mertua' is a single standard word, not a compound.
+ * A compound label is only valid when a double modifier is explicitly
+ * allowed by the caller (two-sided pair).
  */
 export function isComposedInlawLabel(relation: InlawRelation): boolean {
   if (relation.modifier === 'none') return false
@@ -40,8 +40,8 @@ export function isComposedInlawLabel(relation: InlawRelation): boolean {
 }
 
 /**
- * Pasangan dua sisi: dari sudut pandang berlawanan, besan dan bisan
- * diturunkan dari modifier ganda tanpa enum kelima.
+ * Two-sided pair: from the opposite perspective, besan and bisan
+ * are derived from the double modifier without a fifth enum.
  */
 export function inlawCounterpart(relation: InlawRelation): InlawRelation {
   switch (relation.modifier) {
@@ -58,14 +58,14 @@ export function inlawCounterpart(relation: InlawRelation): InlawRelation {
 }
 
 /**
- * Label baku Indonesia, fonem KBBI: mertua, menantu, ipar, besan, bisan.
- * Regional HANYA lewat jalur phrase (pola GEDCOM 7), bukan enum baru.
- * Label lengkap lewat inlawLabels() di bawah.
+ * Standard Indonesian labels, KBBI phonemes: mertua, menantu, ipar, besan, bisan.
+ * Regional terms ONLY through the phrase path (GEDCOM 7 pattern), not a new enum.
+ * Full labels via inlawLabels() below.
  */
 
 /**
- * Label per locale dengan fallback id bila locale tak dikenal.
- * Jangkar gaya kinship-labels.ts (KINSHIP_LABELS).
+ * Per-locale label with an id fallback when the locale is unknown.
+ * Style anchor: kinship-labels.ts (KINSHIP_LABELS).
  */
 export function inlawLabel(
   relation: InlawRelation,
@@ -75,7 +75,7 @@ export function inlawLabel(
   return inlawLabels(relation)[key]
 }
 
-/** Tabel label lengkap 13 kombinasi kontrak (4 basis x modifier sah). */
+/** Full label table of the 13 contract combinations (4 bases x valid modifiers). */
 export function inlawLabels(
   relation: InlawRelation,
 ): Record<'id' | 'en', string> {
@@ -92,26 +92,26 @@ export function inlawLabels(
     case 'self:spouse':
       return { id: 'pasangan', en: 'spouse' }
     case 'sibling:spouse':
-      // ipar: saudara suami atau istri.
+      // ipar: the spouse's sibling.
       return { id: 'ipar', en: "spouse's sibling" }
     case 'parent:spouse':
       return { id: 'orang tua tiri', en: 'stepparent' }
     case 'child:spouse':
-      // menantu: suami atau istri anak.
+      // menantu: the child's husband or wife.
       return { id: 'menantu', en: "child's spouse" }
     case 'parent:spouseParent':
-      // bisan (varian besan): relasi dua set orang tua karena anak
-      // mereka kawin (KBBI besan arti 2), kombinasi ganda dua sisi.
+      // bisan (variant of besan): relation between two sets of parents
+      // because their children marry (KBBI besan sense 2), a two-sided double combination.
       return { id: 'bisan', en: "child's parent-in-law" }
     case 'child:childSpouse':
-      // besan dilihat dari keluarga seberang: pasangan kami menjadi
-      // menantu bagi keluarga pasangan anak kami (dua set orang tua).
+      // besan seen from the other family: our partner becomes a
+      // child-in-law to our child's partner's family (two sets of parents).
       return { id: 'besan', en: "child married to their child" }
     case 'self:spouseParent':
-      // mertua: orang tua suami atau istri.
+      // mertua: the spouse's parent.
       return { id: 'mertua', en: "spouse's parent" }
     case 'self:childSpouse':
-      // menantu: suami atau istri anak (KBBI menantu), bukan besan.
+      // menantu: the child's husband or wife (KBBI menantu), not besan.
       return { id: 'menantu', en: "child's spouse" }
     default:
       return { id: 'relasi fase pernikahan', en: 'in-law relation' }
@@ -119,9 +119,9 @@ export function inlawLabels(
 }
 
 /**
- * Jalur phrase regional: bila frasa bukan label baku, kembalikan
- * phrase asli sebagai modifier display tanpa enum baru (pola GEDCOM 7
- * PHRASE). Konsumen UI memutuskan penyajian.
+ * Regional phrase path: when the phrase is not a standard label, return the
+ * original phrase as a display modifier without a new enum (GEDCOM 7
+ * PHRASE pattern). The UI consumer decides how to present it.
  */
 export function inlawPhraseOverride(
   relation: InlawRelation,

@@ -1,16 +1,16 @@
 /**
- * Test dedikasi v399: route GET /api/v1/trees/:treeId/places/distribution.
+ * Dedicated v399 tests: route GET /api/v1/trees/:treeId/places/distribution.
  *
- * Pola persis src/server/photo-api.test.ts (v398): prisma di-mock penuh
- * lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL, server express asli dilisten port ephemeral lalu
- * diakses via fetch native.
+ * Mirrors src/server/photo-api.test.ts (v398): prisma is fully mocked via
+ * vi.hoisted so server/index.ts can be imported without DATABASE_URL, and
+ * the real express server listens on an ephemeral port and is reached
+ * through native fetch.
  *
- * Cakupan: 401 challenge Bearer, 403 FORBIDDEN_TREE non-anggota,
- * 404 tree nihil, semua role anggota (owner, editor, viewer) 200,
- * payload murni {points,totalPlaced,excludedNoCoords} dengan titik
- * {lat,lng,count} tanpa identitas place/anggota, pembulatan 2 desimal,
- * Cache-Control private, ETag + If-None-Match 304.
+ * Coverage: 401 Bearer challenge, 403 FORBIDDEN_TREE for a non-member, 404
+ * for an empty tree, 200 for every member role (owner, editor, viewer), a
+ * pure payload {points,totalPlaced,excludedNoCoords} with points as
+ * {lat,lng,count} carrying no place/member identity, 2-decimal rounding,
+ * Cache-Control private, and ETag + If-None-Match 304.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -115,7 +115,7 @@ beforeAll(async () => {
       });
       if (probe.status === 401 || probe.ok) break;
     } catch {
-      /* belum siap */
+      /* not ready */
     }
     if (Date.now() > deadline) throw new Error('server failed to start');
     await new Promise((r) => setTimeout(r, 200));
@@ -135,14 +135,14 @@ beforeEach(() => {
 });
 
 describe('GET /api/v1/trees/:treeId/places/distribution', () => {
-  it('401 tanpa Authorization dengan challenge Bearer', async () => {
+  it('401 without Authorization with a Bearer challenge', async () => {
     const res = await call('/api/v1/trees/tree-1/places/distribution', false);
     expect(res.status).toBe(401);
     expect(res.body['code']).toBe('UNAUTHORIZED');
     expect(res.wwwAuth).toBe('Bearer');
   });
 
-  it('403 non-anggota tree', async () => {
+  it('403 for a non-member of the tree', async () => {
     mockNonMember();
     const res = await call();
     expect(res.status).toBe(403);
@@ -150,7 +150,7 @@ describe('GET /api/v1/trees/:treeId/places/distribution', () => {
     expect(prismaMock.place.findMany).not.toHaveBeenCalled();
   });
 
-  it('404 tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     mockRole('viewer');
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const res = await call('/api/v1/trees/tree-404/places/distribution');
@@ -158,7 +158,7 @@ describe('GET /api/v1/trees/:treeId/places/distribution', () => {
     expect(res.body['code']).toBe('NOT_FOUND');
   });
 
-  it.each(['owner', 'editor', 'viewer'] as const)('role %s boleh melihat (200)', async (role) => {
+  it.each(['owner', 'editor', 'viewer'] as const)('role %s may view (200)', async (role) => {
     mockRole(role);
     const res = await call();
     expect(res.status).toBe(200);
@@ -168,7 +168,7 @@ describe('GET /api/v1/trees/:treeId/places/distribution', () => {
     expect(points).toHaveLength(2);
   });
 
-  it('payload murni {lat,lng,count} dengan pembulatan 2 desimal, tanpa identitas', async () => {
+  it('pure {lat,lng,count} payload rounded to 2 decimals, no entity identity', async () => {
     const res = await call();
     expect(res.status).toBe(200);
     const points = res.body['points'] as Array<Record<string, unknown>>;
@@ -184,7 +184,7 @@ describe('GET /api/v1/trees/:treeId/places/distribution', () => {
     expect(serialized).not.toContain('member');
   });
 
-  it('Cache-Control private tanpa max-age positif', async () => {
+  it('Cache-Control private without a positive max-age', async () => {
     const res = await call();
     expect(res.status).toBe(200);
     expect(res.cacheControl).toContain('private');
@@ -192,7 +192,7 @@ describe('GET /api/v1/trees/:treeId/places/distribution', () => {
     expect(res.cacheControl).not.toContain('s-maxage');
   });
 
-  it('If-None-Match cocok dijawab 304 tanpa body', async () => {
+  it('a matching If-None-Match answers 304 with no body', async () => {
     const first = await call();
     expect(first.status).toBe(200);
     expect(first.etag).toBeTruthy();
@@ -202,7 +202,7 @@ describe('GET /api/v1/trees/:treeId/places/distribution', () => {
     expect(second.status).toBe(304);
   });
 
-  it('select prisma hanya latitude longitude', async () => {
+  it('the prisma select takes only latitude and longitude', async () => {
     await call();
     expect(prismaMock.place.findMany).toHaveBeenCalledWith({
       where: { treeId: 'tree-1' },

@@ -1,14 +1,14 @@
 /**
- * Digest sent notification (v387): modul PURE untuk jejak in-app saat
- * digest mingguan benar-benar terkirim. Saudara dari pola projeksi
- * Notification di src/lib/events/index.ts: satu draft siap
- * prisma.notification.create, tanpa import server/, tanpa prisma,
- * tanpa jam tersembunyi (semua Date masuk lewat argumen).
+ * Digest sent notification (v387): PURE module for the in-app trace when
+ * the weekly digest is actually sent. A sibling of the Notification projection
+ * pattern in src/lib/events/index.ts: one draft ready for
+ * prisma.notification.create, with no server/ imports, no prisma,
+ * and no hidden clock (every Date comes in through arguments).
  *
- * Jejak dibuat HANYA untuk send nyata: dry-run mailer (rehearsal) dan
- * digest kosong tidak menghasilkan Notification. Payload membawa label
- * jendela ISO, subjek, dan hitungan ringkas; tanpa alamat email, tanpa
- * token, tanpa fragmen payloadJson (pagaran privasi pola builder).
+ * The trace is created ONLY for real sends: mailer dry-runs (rehearsal) and
+ * empty digests produce no Notification. The payload carries the ISO
+ * window labels, subject, and summarized counts; with no email address, no
+ * token, and no payloadJson fragments (the builder pattern privacy fence).
  */
 
 export const DIGEST_SENT_NOTIFICATION_TYPE = 'digest_sent' as const
@@ -25,9 +25,9 @@ export interface DigestSentDigestRef {
 }
 
 export interface DigestSentNotificationPayload {
-  /** Hari pertama jendela digest, format YYYY-MM-DD (UTC). */
+  /** First day of the digest window, YYYY-MM-DD format (UTC). */
   readonly windowStart: string
-  /** Hari terakhir jendela digest (endAt minus satu hari), YYYY-MM-DD. */
+  /** Last day of the digest window (endAt minus one day), YYYY-MM-DD. */
   readonly windowEnd: string
   readonly subject: string
   readonly treeCount: number
@@ -45,8 +45,8 @@ function isoDay(date: Date): string {
 }
 
 /**
- * Membangun satu draft Notification jejak kirim digest. Murni: masukan
- * sama, keluaran sama, tanpa baca jam dan tanpa efek samping.
+ * Build one notification draft tracing a digest send. Pure: same input,
+ * same output, with no clock reads and no side effects.
  */
 export function buildDigestSentNotification(
   userId: string,

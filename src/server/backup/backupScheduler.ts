@@ -1,8 +1,8 @@
 /**
- * Scheduler backup otomatis v406+v407. Interval dari env
- * BACKUP_INTERVAL_HOURS, default 24 jam. Startup tidak membackup kecuali
- * env BACKUP_ON_BOOT=true (opsi fase 2, default false mempertahankan
- * perilaku v406: pass pertama menunggu satu interval penuh).
+ * Automatic backup scheduler v406+v407. Interval from the
+ * BACKUP_INTERVAL_HOURS env var, default 24 hours. Startup does not back up
+ * unless BACKUP_ON_BOOT=true (phase 2 option; the default false preserves
+ * the v406 behavior: the first pass waits one full interval).
  */
 import { runBackup } from './backupRunner';
 
@@ -22,7 +22,7 @@ export function startBackupScheduler(): NodeJS.Timeout {
     });
   }, intervalMs);
   timer.unref();
-  const bootNote = process.env.BACKUP_ON_BOOT === 'true' ? ', boot pass aktif' : '';
+  const bootNote = process.env.BACKUP_ON_BOOT === 'true' ? ', boot pass active' : '';
   console.log(`[backup] automatic backup scheduler running (every ${Number.isFinite(hours) && hours > 0 ? hours : 24}h${bootNote})`);
   return timer;
 }

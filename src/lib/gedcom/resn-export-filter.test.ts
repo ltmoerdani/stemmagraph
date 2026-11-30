@@ -5,49 +5,49 @@ import {
 } from './resn-export-filter'
 
 describe('filterResnForExport', () => {
-  it('membuang CONFIDENTIAL tunggal', () => {
+  it('drops a single CONFIDENTIAL', () => {
     expect(filterResnForExport(['CONFIDENTIAL'])).toEqual([])
   })
 
-  it('membuang hanya CONFIDENTIAL di antara multi-nilai', () => {
+  it('drops only CONFIDENTIAL among multi-values', () => {
     expect(filterResnForExport(['PRIVACY', 'CONFIDENTIAL', 'LOCKED'])).toEqual([
       'PRIVACY',
       'LOCKED',
     ])
   })
 
-  it('PRIVACY lolos fase ekspor', () => {
+  it('PRIVACY passes the export stage', () => {
     expect(filterResnForExport(['PRIVACY'])).toEqual(['PRIVACY'])
   })
 
-  it('LOCKED lolos fase ekspor', () => {
+  it('LOCKED passes the export stage', () => {
     expect(filterResnForExport(['LOCKED'])).toEqual(['LOCKED'])
   })
 
-  it('null menghasilkan array kosong', () => {
+  it('null yields an empty array', () => {
     expect(filterResnForExport(null)).toEqual([])
   })
 
-  it('undefined menghasilkan array kosong', () => {
+  it('undefined yields an empty array', () => {
     expect(filterResnForExport(undefined)).toEqual([])
   })
 
-  it('empty string dibuang setelah normalisasi', () => {
+  it('an empty string is dropped after normalization', () => {
     expect(filterResnForExport([''])).toEqual([])
   })
 
-  it('nilai multi-token koma terurai dan difilter', () => {
+  it('comma multi-token values are parsed and filtered', () => {
     expect(filterResnForExport(['CONFIDENTIAL, LOCKED'])).toEqual(['LOCKED'])
   })
 
-  it('dedup mempertahankan urutan kemunculan pertama', () => {
+  it('dedupe keeps the first-appearance order', () => {
     expect(filterResnForExport(['PRIVACY', 'LOCKED', 'PRIVACY'])).toEqual([
       'PRIVACY',
       'LOCKED',
     ])
   })
 
-  it('idempoten: filter dua kali sama dengan filter sekali', () => {
+  it('idempotent: filtering twice equals filtering once', () => {
     const input = ['CONFIDENTIAL', 'PRIVACY, LOCKED', 'PRIVACY']
     const once = filterResnForExport(input)
     expect(filterResnForExport(once)).toEqual(once)
@@ -55,7 +55,7 @@ describe('filterResnForExport', () => {
 })
 
 describe('resolveExportResn', () => {
-  it('RESN event mengungguli RESN record', () => {
+  it('event RESN wins over record RESN', () => {
     expect(
       resolveExportResn({ resn: 'PRIVACY', resnMulti: ['CONFIDENTIAL'] }),
     ).toEqual(['PRIVACY'])
@@ -64,17 +64,17 @@ describe('resolveExportResn', () => {
     ).toEqual([])
   })
 
-  it('input null menghasilkan array kosong', () => {
+  it('a null input yields an empty array', () => {
     expect(resolveExportResn(null)).toEqual([])
   })
 
-  it('hanya RESN record CONFIDENTIAL menghasilkan array kosong', () => {
+  it('a CONFIDENTIAL-only record RESN yields an empty array', () => {
     expect(
       resolveExportResn({ resn: null, resnMulti: ['CONFIDENTIAL'] }),
     ).toEqual([])
   })
 
-  it('mix event PRIVACY dan record CONFIDENTIAL memakai event', () => {
+  it('an event PRIVACY with a record CONFIDENTIAL uses the event', () => {
     expect(
       resolveExportResn({ resn: 'PRIVACY', resnMulti: ['CONFIDENTIAL', 'LOCKED'] }),
     ).toEqual(['PRIVACY'])

@@ -1,51 +1,52 @@
 /**
- * Consanguinity (v326 fase i): modul PURE untuk statistik demografis
- * keluarga, pilar 2 VISION-stemmagraph. Jangkar riset: PLOS ONE Alvarez
- * & Ceballos 2009 (inbreeding dinasti Eropa) plus Wikipedia pedigree
- * collapse. Saudara divorce-widowhood.ts (v325) dan couple-age-gap.ts
- * (v318).
+ * Consanguinity (v326 phase i): pure module for family demographic
+ * statistics, pillar 2 of VISION-stemmagraph. Research anchor: PLOS ONE
+ * Alvarez & Ceballos 2009 (inbreeding in European dynasties) plus Wikipedia
+ * pedigree collapse. Sibling of divorce-widowhood.ts (v325) and
+ * couple-age-gap.ts (v318).
  *
- * METRIK: pasangan satu union yang berbagi leluhur (konsanguin).
- * Berbeda dari v296 known-ancestors yang mengukur completeness leluhur
- * dari SATU root, dan dari v313 surname-marriage-matrix yang berbasis
- * NAMA. v326 mengukur hubungan darah ANTARA dua spouse satu union.
+ * METRIC: spouse pairs within one union that share ancestors
+ * (consanguineous). Different from v296 known-ancestors, which measures
+ * ancestor completeness from a SINGLE root, and from v313
+ * surname-marriage-matrix, which is NAME-based. v326 measures the blood
+ * relation BETWEEN the two spouses of one union.
  *
- * DEFINISI (kontrak 7aecaf9):
- * - Per union dengan TEPAT 2 spouse id berbeda: jarak generasi dari
- *   tiap spouse ke semua leluhur termasuk dirinya (dist diri = 0,
- *   naik via parentEdges, BFS dengan visited per akar).
- * - Common ancestor = irisan himpunan leluhur (termasuk diri).
- * - k = MINIMUM atas semua common ancestor c dari dist(a,c)+dist(b,c).
- *   k >= 1 untuk spouse beda id. k=1 ortu-anak, k=2 saudara, k=3
- *   paman-keponakan, k=4 sepupu pertama.
- * - proportionPct = 100*with/evaluated round 1 desimal, evaluated 0
- *   -> 0. degreeCounts hanya k ber-count > 0 urut k menaik.
- * - Deterministik: urutan union mengikuti input, tanpa random, tanpa
- *   Date, tanpa I/O. Graph kosong valid, TIDAK throw.
+ * DEFINITION (contract 7aecaf9):
+ * - Per union with EXACTLY 2 distinct spouse ids: the generation distance
+ * from each spouse to all ancestors including itself (self distance = 0,
+ * walking up via parentEdges, BFS with a visited set per root).
+ * - Common ancestor = intersection of the ancestor sets (including self).
+ * - k = MINIMUM over all common ancestors c of dist(a,c)+dist(b,c). k >= 1
+ * for spouses with different ids. k=1 parent-child, k=2 siblings, k=3
+ * uncle-nephew, k=4 first cousins.
+ * - proportionPct = 100*with/evaluated rounded to 1 decimal, evaluated 0 ->
+ * 0. degreeCounts only holds k with count > 0 in ascending k order.
+ * - Deterministic: union order follows the input, no random, no Date, no I/O.
+ * An empty graph is valid and does NOT throw.
  */
 
 import type { FamilyGraph } from '../genealogy/family-graph'
 
 export interface ConsanguinityDegreeCount {
-  /** Jarak gabungan minimum lewat common ancestor (k >= 1). */
+  /** Minimum combined distance via the common ancestor (k >= 1). */
   k: number
   count: number
 }
 
 export interface ConsanguinityResult {
-  /** Union dengan tepat 2 spouse id berbeda (dievaluasi). */
+  /** Union with exactly 2 distinct spouse ids (evaluated). */
   unionsEvaluated: number
-  /** Union yang tidak memenuhi syarat (bukan 2 spouse / id sama). */
+  /** Union that does not qualify (not 2 spouses / identical ids). */
   unionsSkipped: number
-  /** Union dievaluasi yang punya minimal satu common ancestor. */
+  /** Evaluated union with at least one common ancestor. */
   unionsWithCommonAncestor: number
-  /** 100 * with / evaluated, round 1 desimal; 0 bila nihil evaluated. */
+  /** 100 * with / evaluated, rounded to 1 decimal; 0 when nothing was evaluated. */
   proportionPct: number
-  /** Hanya k dengan count > 0, urut k menaik. */
+  /** Only k with count > 0, in ascending k order. */
   degreeCounts: ConsanguinityDegreeCount[]
 }
 
-/** Bangun peta anak -> daftar ortu (urut input, tanpa duplikat ortu). */
+/** Build the child -> parent list map (input order, no duplicate parents). */
 function buildParentMap(edges: FamilyGraph['parentEdges']): Map<string, string[]> {
   const map = new Map<string, string[]>()
   for (const edge of edges) {
@@ -62,9 +63,9 @@ function buildParentMap(edges: FamilyGraph['parentEdges']): Map<string, string[]
 }
 
 /**
- * Himpunan leluhur (termasuk diri) dengan jarak generasi minimum.
- * BFS naik via peta ortu; visited = kunci peta dist sehingga siklus
- * dan jalur ganda otomatis terpotong (aman per akar).
+ * Set of ancestors (including self) with the minimum generation distance. BFS
+ * walks up via the parent map; visited is the key of the dist map so cycles
+ * and duplicate paths are cut automatically (safe per root).
  */
 function ancestorDistances(
   start: string,
@@ -87,14 +88,14 @@ function ancestorDistances(
   return dist
 }
 
-/** Round 1 desimal (pola v325). */
+/** Round to 1 decimal (v325 pattern). */
 function round1(value: number): number {
   return Math.round(value * 10) / 10
 }
 
 /**
- * Statistik konsanguinitas pasangan per union.
- * Input kosong atau tanpa union valid: hasil nol tanpa throw.
+ * Union-level spousal consanguinity statistics. Empty input or no valid
+ * union: zero result without throwing.
  */
 export function analyzeConsanguinity(graph: FamilyGraph): ConsanguinityResult {
   const parents = buildParentMap(graph.parentEdges)

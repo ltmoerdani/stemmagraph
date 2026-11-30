@@ -1,13 +1,13 @@
-// Unit test geometri poster dan pembangun spec (S-15 AC-4c).
+// Unit tests for poster geometry and the spec builder (S-15 AC-4c).
 //
-// Pilihan modul: buildSpec + geometry dipilih karena murni penuh (tanpa
-// DOM, tanpa pdf-lib, tanpa graphlib). DagreTierEngine dilewati karena
-// menempel pustaka dagre/graphlib yang berat untuk fondasi test node.
+// Module choice: buildSpec + geometry were chosen because they are fully pure (no
+// DOM, no pdf-lib, no graphlib). DagreTierEngine was skipped because it
+// pulls in the heavy dagre/graphlib packages, unsuitable for a node test foundation.
 //
-// Yang diuji: ukuran kertas ISO A4 sampai A0, bleed cetak 0,125 inci,
-// penempatan konten di area aman (skala seragam, penolakan kertas kecil),
-// serta perilaku buildPosterSpec: offset baris per generasi, slot X per
-// baris, rel konektor, judul, dan anggota yatim (broken link).
+// Under test: ISO paper sizes A4 to A0, the 0.125 inch print bleed,
+// content placement in the safe area (uniform scale, small-paper rejection),
+// and buildPosterSpec behavior: per-generation row offsets, per-row X
+// slots, connector rails, the title, and orphaned members (broken links).
 
 import { describe, expect, it } from 'vitest'
 import { buildPosterSpec } from './buildSpec'
@@ -36,7 +36,7 @@ function uiMember(
 }
 
 describe('geometri kertas', () => {
-  it('ukuran ISO A4 sampai A0 benar dalam milimeter, format potret', () => {
+  it('ISO A4 to A0 sizes are correct in millimeters, portrait format', () => {
     expect(ISO_PAPER_SIZES_MM.a4).toEqual([210, 297])
     expect(ISO_PAPER_SIZES_MM.a3).toEqual([297, 420])
     expect(ISO_PAPER_SIZES_MM.a2).toEqual([420, 594])
@@ -44,13 +44,13 @@ describe('geometri kertas', () => {
     expect(ISO_PAPER_SIZES_MM.a0).toEqual([841, 1189])
   })
 
-  it('preset UI berurutan A4 sampai A0 dan kertas default poster A1', () => {
+  it('the UI presets run A4 to A0 in order and the default poster paper is A1', () => {
     expect(POSTER_PAPER_PRESETS.map((p) => p.kind)).toEqual(['a4', 'a3', 'a2', 'a1', 'a0'])
     expect(POSTER_PAPER_PRESETS[0]).toEqual({ kind: 'a4', widthMm: 210, heightMm: 297 })
     expect(DEFAULT_PAPER_KIND).toBe('a1')
   })
 
-  it('resolvePaper: preset sesuai ISO, custom valid diterima, custom tanpa dimensi ditolak', () => {
+  it('resolvePaper: presets match ISO, valid custom is accepted, custom without dimensions is rejected', () => {
     expect(resolvePaper('a0')).toEqual({ kind: 'a0', widthMm: 841, heightMm: 1189 })
     expect(resolvePaper('custom', { widthMm: 500, heightMm: 700 })).toEqual({
       kind: 'custom',
@@ -61,21 +61,21 @@ describe('geometri kertas', () => {
     expect(() => resolvePaper('custom', { widthMm: 0, heightMm: 100 })).toThrow()
   })
 
-  it('bleed cetak tepat 0,125 inci (3,175 mm) dan konversi mm ke titik benar', () => {
+  it('print bleed is exactly 0.125 inch (3.175 mm) and the mm to point conversion is correct', () => {
     expect(BLEED_MM).toBeCloseTo(0.125 * 25.4, 10)
     expect(mmToPt(25.4)).toBeCloseTo(72, 6)
   })
 })
 
-describe('computePlacement: area aman', () => {
-  it('skala seragam tanpa distorsi: rasio sisi konten terjaga setelah diskalakan', () => {
+describe('computePlacement: safe area', () => {
+  it('uniform scale without distortion: the content side ratio is preserved after scaling', () => {
     const paper = resolvePaper('a4')
     const placement = computePlacement(paper, { minX: 0, minY: 0, maxX: 200, maxY: 100, width: 200, height: 100 })
     expect(placement.scale).toBeGreaterThan(0)
     expect((100 * placement.scale) / (200 * placement.scale)).toBeCloseTo(0.5, 10)
   })
 
-  it('bleedPt dan chromePt dihitung dari bleed 0,125 inci plus margin aman 10 mm', () => {
+  it('bleedPt and chromePt are computed from the 0.125 inch bleed plus a 10 mm safe margin', () => {
     const paper = resolvePaper('a1')
     const placement = computePlacement(paper, { minX: 0, minY: 0, maxX: 100, maxY: 50, width: 100, height: 50 })
     expect(placement.bleedPt).toBeCloseTo(mmToPt(BLEED_MM), 10)
@@ -83,16 +83,16 @@ describe('computePlacement: area aman', () => {
     expect(placement.contentBoxPt.width).toBeCloseTo(placement.pageWidthPt - 2 * placement.chromePt, 6)
   })
 
-  it('kertas terlalu kecil untuk bleed plus margin ditolak dengan error eksplisit', () => {
+  it('paper too small for bleed plus margin is rejected with an explicit error', () => {
     const paper = resolvePaper('custom', { widthMm: 5, heightMm: 5 })
     expect(() =>
       computePlacement(paper, { minX: 0, minY: 0, maxX: 10, maxY: 10, width: 10, height: 10 }),
     ).toThrow(/Paper too small/)
   })
 
-  it('ruang judul di atas (extraTopMm) mengecilkan skala untuk konten tinggi', () => {
+  it('title space at the top (extraTopMm) shrinks the scale for tall content', () => {
     const paper = resolvePaper('a4')
-    // Konten menjulang: tinggi yang membatasi skala, bukan lebar.
+    // Tall content: height limits the scale, not width.
     const box = { minX: 0, minY: 0, maxX: 50, maxY: 400, width: 50, height: 400 }
     const plain = computePlacement(paper, box)
     const withTitle = computePlacement(paper, box, { extraTopMm: 60 })
@@ -101,14 +101,14 @@ describe('computePlacement: area aman', () => {
   })
 })
 
-describe('buildPosterSpec: tata letak otomatis', () => {
-  it('keluarga kosong ditolak dengan error eksplisit', () => {
+describe('buildPosterSpec: automatic layout', () => {
+  it('an empty family is rejected with an explicit error', () => {
     expect(() => buildPosterSpec({ members: [], paper: resolvePaper('a4') })).toThrow(
       /empty family/,
     )
   })
 
-  it('satu baris per generasi: kakek, ayah, cucu mendapat Y 0, 130, 260 dan X 0', () => {
+  it('one row per generation: grandparent, parent, grandchild get Y 0, 130, 260 and X 0', () => {
     const members = [
       uiMember({ id: 'kakek', generation: 1, childrenIds: ['ayah'] }),
       uiMember({ id: 'ayah', generation: 2, childrenIds: ['cucu'] }),
@@ -120,7 +120,7 @@ describe('buildPosterSpec: tata letak otomatis', () => {
     expect(spec.positions.cucu).toMatchObject({ x: 0, y: 260 })
   })
 
-  it('dua anak segenerasi menempati slot X berurutan dengan lebar kotak ditambah jarak', () => {
+  it('two same-generation children occupy consecutive X slots with box width plus spacing', () => {
     const members = [
       uiMember({ id: 'ayah', generation: 1, childrenIds: ['anak1', 'anak2'] }),
       uiMember({ id: 'anak1', generation: 2 }),
@@ -133,7 +133,7 @@ describe('buildPosterSpec: tata letak otomatis', () => {
     expect(spec.positions.anak1.height).toBe(60)
   })
 
-  it('rel konektor berada di zona jatuh antara baris orang tua dan baris anak', () => {
+  it('the connector rail sits in the fall zone between the parent row and the child row', () => {
     const members = [
       uiMember({ id: 'ayah', generation: 1, childrenIds: ['anak'] }),
       uiMember({ id: 'anak', generation: 2 }),
@@ -144,7 +144,7 @@ describe('buildPosterSpec: tata letak otomatis', () => {
     expect(spec.connectors[0].railY).toBe(60 + 30)
   })
 
-  it('judul kosong dibuang, judul berisi diteruskan, dan paper terbawa di spec', () => {
+  it('an empty title is dropped, a non-empty title is forwarded, and the paper is carried in the spec', () => {
     const members = [uiMember({ id: 'a', generation: 1 })]
     const paper = resolvePaper('a0')
     expect(buildPosterSpec({ members, paper, title: '   ' }).title).toBeUndefined()
@@ -154,7 +154,7 @@ describe('buildPosterSpec: tata letak otomatis', () => {
     expect(buildPosterSpec({ members, paper }).paper).toBe(paper)
   })
 
-  it('anggota dengan childrenIds menunjuk id tak dikenal tetap dirender tanpa konektor', () => {
+  it('members whose childrenIds point to unknown ids are still rendered without connectors', () => {
     const members = [
       uiMember({ id: 'a', generation: 1, childrenIds: ['hantu'] }),
       uiMember({ id: 'b', generation: 1 }),

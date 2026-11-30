@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, Lock, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, Lock, RefreshCw } from 'lucide-react';
+import { getPrivacySettingsApi } from '../../lib/adapters';
+import type { PrivacySettingsApi } from '../../lib/adapters';
 import {
   POSTHUMOUS_YEARS_MAX,
   POSTHUMOUS_YEARS_MIN,
@@ -13,44 +15,23 @@ import {
 } from '../../lib/privacy/family-privacy-settings';
 
 /**
- * v445 fase 2: form pengaturan relasi-privasi per keluarga, hanya untuk
- * role pemilik/admin keluarga (owner/editor). Terpasang di dashboard
- * keluarga per tree. Guard submit ganda dengan flag saving; validasi
- * client memakai modul pure yang sama dengan server sehingga pesan
- * error i18n konsisten dua sisi.
+ * v445 phase 2: relationship-privacy settings form per family, only for
+ * the family owner/admin role (owner/editor). Mounted in the family
+ * dashboard per tree. Double submit guarded with a saving flag; client
+ * validation uses the same pure module as the server so the i18n
+ * error messages are consistent on both sides.
  *
- * Panel memakai fetch langsung ke /api/v1 (pola photoClient): adapter
- * REST saja yang punya backend server; adapter lain menyembunyikan form
- * dan merender catatan tidak tersedia.
+ * The panel uses the optional surface getPrivacySettingsApi(): the REST adapter
+ * sends the Authorization header through request(), and the adapter without a
+ * server backend (mock, supabase) returns null so the form
+ * is replaced by an honest "not available" note, not a 401 fetch.
  */
 
-interface PrivacySettingsResponse {
-  relationshipSteps: number;
-  relationshipMode: string;
-  posthumousYears: number;
-}
-
-async function fetchSettings(treeId: string): Promise<PrivacySettingsResponse> {
-  const res = await fetch(`/api/v1/trees/${encodeURIComponent(treeId)}/privacy-settings`, {
-    headers: { 'Content-Type': 'application/json' },
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as PrivacySettingsResponse;
-}
-
-async function putSettings(treeId: string, body: Partial<FamilyPrivacySettingsValue>): Promise<PrivacySettingsResponse> {
-  const res = await fetch(`/api/v1/trees/${encodeURIComponent(treeId)}/privacy-settings`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const payload = (await res.json().catch(() => null)) as { errors?: string[] } | null;
-    const err = new Error(`HTTP ${res.status}`) as Error & { serverErrors?: string[] };
-    err.serverErrors = payload?.errors ?? [];
-    throw err;
-  }
-  return (await res.json()) as PrivacySettingsResponse;
+/** Extract the list of per-field 422 errors from any adapter error. */
+function serverErrorsOf(error: unknown): string[] {
+  const err = error as { serverErrors?: unknown } | null;
+  if (!err || !Array.isArray(err.serverErrors)) return [];
+  return err.serverErrors.filter((item): item is string => typeof item === 'string');
 }
 
 export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: string }> = ({
@@ -59,9 +40,13 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
 }) => {
   const { t } = useTranslation();
   const canManage = treeRole === 'owner' || treeRole === 'editor';
+  // The optional surface is resolved once per mount: null means the active
+  // adapter (mock/supabase) has no backend for these settings.
+  const api = useMemo<PrivacySettingsApi | null>(() => getPrivacySettingsApi(), []);
 
-  const [settings, setSettings] = useState<PrivacySettingsResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [settings, setSettings] = useState<FamilyPrivacySettingsValue | null>(null);
+  // An adapter without a surface needs no loading state at all.
+  const [isLoading, setIsLoading] = useState<boolean>(api !== null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [steps, setSteps] = useState<string>('2');
   const [mode, setMode] = useState<string>('redact-full');
@@ -70,32 +55,34 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
   const [saveFailed, setSaveFailed] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const apply = useCallback((data: FamilyPrivacySettingsValue) => {
+    setSettings(data);
+    setSteps(String(data.relationshipSteps));
+    setMode(data.relationshipMode);
+    setPosthumous(String(data.posthumousYears));
+    setLoadFailed(false);
+  }, []);
+
+  const load = useCallback(async (): Promise<void> => {
+    if (!api) return;
+    setIsLoading(true);
     try {
-      const data = await fetchSettings(treeId);
-      setSettings(data);
-      setSteps(String(data.relationshipSteps));
-      setMode(data.relationshipMode);
-      setPosthumous(String(data.posthumousYears));
-      setLoadFailed(false);
+      apply(await api.getPrivacySettings(treeId));
     } catch {
       setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
-  }, [treeId]);
+  }, [api, apply, treeId]);
 
   useEffect(() => {
+    if (!api) return;
     let cancelled = false;
     (async () => {
       try {
-        const data = await fetchSettings(treeId);
+        const data = await api.getPrivacySettings(treeId);
         if (cancelled) return;
-        setSettings(data);
-        setSteps(String(data.relationshipSteps));
-        setMode(data.relationshipMode);
-        setPosthumous(String(data.posthumousYears));
-        setLoadFailed(false);
+        apply(data);
       } catch {
         if (!cancelled) setLoadFailed(true);
       } finally {
@@ -105,15 +92,15 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
     return () => {
       cancelled = true;
     };
-  }, [treeId]);
+  }, [api, apply, treeId]);
 
   if (!canManage) {
     return null;
   }
 
   const handleSave = async (): Promise<void> => {
-    // Guard submit ganda: saat saving, abaikan klik berikutnya.
-    if (saving) return;
+    // Double submit guard: while saving, ignore further clicks.
+    if (saving || !api) return;
     const nSteps = Number(steps);
     const nPosthumous = Number(posthumous);
     const errSteps = validateRelationshipSteps(nSteps);
@@ -129,7 +116,7 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
     setSaveFailed(false);
     setErrorKey(null);
     try {
-      const updated = await putSettings(treeId, {
+      const updated = await api.updatePrivacySettings(treeId, {
         relationshipSteps: nSteps,
         relationshipMode: mode as FamilyPrivacySettingsValue['relationshipMode'],
         posthumousYears: nPosthumous,
@@ -137,7 +124,7 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
       setSettings(updated);
       setSaveFailed(false);
     } catch (e) {
-      const serverErrors = (e as Error & { serverErrors?: string[] }).serverErrors ?? [];
+      const serverErrors = serverErrorsOf(e);
       setErrorKey(serverErrors[0] ?? 'relationshipPrivacy.error.saveFailed');
       setSaveFailed(true);
     } finally {
@@ -145,10 +132,8 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
     }
   };
 
-  // Backend check lewat hasil fetch: endpoint /api/v1 hanya ada di
-  // server REST; adapter tanpa backend membuat fetch gagal dan panel
-  // menampilkan loadFailed dengan retry (jujur per keadaan, tanpa
-  // menebak jenis adapter).
+  // An adapter without the settings surface (mock/supabase) gets an honest
+  // note; a real API failure still uses the loadFailed+retry state.
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-6 mt-8" data-testid="relationship-privacy-panel">
       <div className="flex items-center gap-2 mb-1">
@@ -157,9 +142,15 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
       </div>
       <p className="text-sm text-gray-500 mb-4">{t('relationshipPrivacy.description')}</p>
 
-      {isLoading && <p className="text-sm text-gray-500">{t('relationshipPrivacy.loading')}</p>}
+      {api === null && (
+        <p className="text-sm text-gray-500" data-testid="relationship-privacy-unavailable">
+          {t('relationshipPrivacy.unavailable')}
+        </p>
+      )}
 
-      {!isLoading && loadFailed && (
+      {api !== null && isLoading && <p className="text-sm text-gray-500">{t('relationshipPrivacy.loading')}</p>}
+
+      {api !== null && !isLoading && loadFailed && (
         <div className="flex items-center gap-2 text-sm text-red-600">
           <AlertCircle className="w-4 h-4" />
           <span>{t('relationshipPrivacy.loadFailed')}</span>
@@ -170,7 +161,7 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
         </div>
       )}
 
-      {!isLoading && !loadFailed && settings !== null && (
+      {api !== null && !isLoading && !loadFailed && settings !== null && (
         <div className="space-y-4">
           <div>
             <label htmlFor="rp-steps" className="block text-sm font-medium text-gray-700 mb-1">
@@ -234,6 +225,7 @@ export const RelationshipPrivacyPanel: React.FC<{ treeId: string; treeRole: stri
           )}
 
           <button
+            id="rp-save"
             onClick={() => void handleSave()}
             disabled={saving}
             className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 disabled:opacity-50"

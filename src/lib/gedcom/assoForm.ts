@@ -1,53 +1,53 @@
-// Modul pure validasi dan pembentukan form asosiasi ASSO (v468).
-// Turunan langsung evidence spek GEDCOM 7.0.18 wake-355/wake-361
-// (notes workspace Sena): ASSO payload pointer ke record-INDI,
-// ROLE kardinalitas {1:1} wajib, voidPtr @VOID@ + PHRASE untuk orang
-// yang tidak direferensikan record INDI manapun, dan larangan
-// menampilkan xref ke pengguna (spek bagian 1.3).
+// Pure module for validating and building the ASSO association form (v468).
+// Derived directly from GEDCOM 7.0.18 spec evidence wake-355/wake-361
+// (Sena workspace notes): the ASSO payload points to a record-INDI, ROLE
+// has mandatory {1:1} cardinality, voidPtr @VOID@ + PHRASE covers a person
+// not referenced by any INDI record, and xrefs must never be shown to
+// users (spec section 1.3).
 //
-// Contoh resmi spek yang ditiru mode orang di luar pohon:
+// Official spec example mirrored by the outside-tree person mode:
 //   1 ASSO @VOID@
 //   2 PHRASE Mr Stockdale
 //   2 ROLE OTHER
 //   3 PHRASE Teacher
 //
-// Kontrak modul (gaya assoRole.ts): murni fungsi, tanpa fs/network/db,
-// tanpa efek samping, tanpa dependency React. Tidak pernah melempar.
+// Module contract (in the style of assoRole.ts): pure functions, no
+// fs/network/db, no side effects, no React dependency. Never throws.
 
 import type { ParsedAssociation, AssoRole } from './assoRole'
 import { ASSO_ROLE_VALUES } from './assoRole'
 
-/** Pilihan person di picker: hanya INDI existing di pohon aktif. */
+/** Person options in the picker: only existing INDI in the active tree. */
 export interface AssoPersonOption {
   id: string
   name: string
 }
 
-/** Keadaan form asosiasi sebelum divalidasi. */
+/** Association form state before validation. */
 export interface AssoFormInput {
-  /** Person terpilih dari picker, null bila mode orang di luar pohon. */
+  /** Person selected from the picker, null in outside-tree person mode. */
   person: AssoPersonOption | null
-  /** Mode orang di luar pohon: ASSO @VOID@ + PHRASE nama. */
+  /** Outside-tree person mode: ASSO @VOID@ + PHRASE name. */
   outsideTree: boolean
-  /** Nama orang di luar pohon (wajib bila outsideTree). */
+  /** Name of the outside-tree person (required when outsideTree). */
   outsideName: string
-  /** ROLE terpilih, kosong bila belum dipilih. */
+  /** Selected ROLE, empty when not yet chosen. */
   role: AssoRole | ''
-  /** PHRASE peran bebas, wajib bila role OTHER. */
+  /** Free-form role PHRASE, required when role is OTHER. */
   rolePhrase: string
 }
 
-/** Hasil validasi form: errors berisi pesan siap tampilkan di UI. */
+/** Form validation result: errors holds messages ready to display in the UI. */
 export interface AssoFormValidation {
   ok: boolean
   errors: string[]
 }
 
 /**
- * Validasi form asosiasi (AC2): ROLE wajib terisi sesuai kardinalitas
- * {1:1}; tanpa ROLE form menolak simpan dengan pesan jelas. Mode orang
- * di luar pohon wajib punya nama (untuk PHRASE), role OTHER wajib
- * punya PHRASE peran.
+ * Association form validation (AC2): ROLE must be filled in per {1:1}
+ * cardinality; without ROLE the form refuses to save with a clear message.
+ * Outside-tree person mode requires a name (for PHRASE), and role OTHER
+ * requires a role PHRASE.
  */
 export function validateAssoForm(input: AssoFormInput): AssoFormValidation {
   const errors: string[] = []
@@ -67,10 +67,11 @@ export function validateAssoForm(input: AssoFormInput): AssoFormValidation {
 }
 
 /**
- * Bentuk ParsedAssociation dari form yang sudah lulus validasi (AC1+AC3).
- * Person existing: xref id person (pointer INDI). Orang di luar pohon:
- * xref null (ditulis @VOID@) dengan phrase = nama, role OTHER ber-phrase
- * peran, meniru contoh resmi spek.
+ * ParsedAssociation shape from a form that already passed validation
+ * (AC1+AC3). Existing person: xref is the person id (INDI pointer).
+ * Outside-tree person: xref null (written as @VOID@) with phrase = name,
+ * and role OTHER carrying the role phrase, mirroring the official spec
+ * example.
  */
 export function buildAssociation(input: AssoFormInput): ParsedAssociation {
   const role: string = input.role === '' ? '' : input.role
@@ -99,9 +100,9 @@ export function buildAssociation(input: AssoFormInput): ParsedAssociation {
 }
 
 /**
- * Label asosiasi untuk UI (AC4): xref TIDAK PERNAH ditampilkan, label
- * selalu nama. Person existing memakai nama dari peta person; @VOID@
- * memakai PHRASE nama yang tersimpan; tanpa keduanya memakai fallback.
+ * Association label for the UI (AC4): the xref is NEVER shown, the label
+ * is always a name. An existing person uses the name from the person map;
+ * @VOID@ uses the stored name PHRASE; with neither, a fallback is used.
  */
 export function assoLabel(
   asso: ParsedAssociation,
@@ -116,5 +117,5 @@ export function assoLabel(
   return 'Person outside the tree'
 }
 
-/** Daftar role untuk dropdown UI, urut dokumen enum spek. */
+/** Role list for the UI dropdown, in spec enum document order. */
 export const ASSO_ROLE_OPTIONS: readonly AssoRole[] = ASSO_ROLE_VALUES

@@ -1,37 +1,37 @@
-# KONTRAK KUKUH: STG v253xxv gelombang tujuh: key alias bulik
+# LOCKED CONTRACT: STG v253xxv wave seven: bulik alias key
 
-Tanggal kontrak: 13 Okt 2026. Penulis: PM Ardi (riset first-hand). Executor: fullstack (Raka). CABANG SUDAH DIBUAT DAN DIPUSH PM: improve/stg-v253xxv-bulik dari tip develop 3b48bae. PULL dulu: git fetch origin && git checkout improve/stg-v253xxv-bulik && git pull origin improve/stg-v253xxv-bulik. DILARANG merge sendiri ke develop. DILARANG menyentuh main atau staging.
+Contract date: 13 Oct 2026. Author: PM Ardi (first-hand research). Executor: fullstack (Raka). BRANCH ALREADY CREATED AND PUSHED BY PM: improve/stg-v253xxv-bulik from develop tip 3b48bae. PULL first: git fetch origin && git checkout improve/stg-v253xxv-bulik && git pull origin improve/stg-v253xxv-bulik. Self-merge into develop is FORBIDDEN. Touching main or staging is FORBIDDEN.
 
-## SUBSTANSI: 1 key baru di src/lib/genealogy/kinship-aliases.ts
+## SUBSTANCE: 1 new key in src/lib/genealogy/kinship-aliases.ts
 
 bulik: {
   kind: 'parent-sibling',
   depth: 1,
   qualifier: 'jw',
   region: 'Jawa',
-  note: lihat bawah
+  note: see below
 }
 
-Sisip ALFABETIS antara bako dan budhe (bak < bul < bud). Pola entri lihat paklik (baris 211) dan budhe.
+Insert ALPHABETICALLY between bako and budhe (bak < bul < bud). For the entry pattern see paklik (line 211) and budhe.
 
-note wajib memuat: bulik Jawa = sapaan atau panggilan kepada adik perempuan ibu atau ayah (bibi junioritas adik, padanan feminin paklik), ejaan resmi KBBI ber titik bu.lik TIDAK dipakai sbg key (pola budhe dari bu.de), etimologi kependekan ibu cilik; kind parent-sibling depth 1 pola paklik, pasangan feminin gugus paman Jawa (pakde paklik pakdhe budhe bulik); DUA SUMBER: KBBI VI resmi kbbi.kemendikdasmen.go.id/entri/bulik akses 13 Okt 2026 HTTP 200 (bu.lik n Jw akr kata sapaan atau panggilan kepada adik perempuan ibu atau ayah; ibu cilik, tunggal nihil homograf bernomor) plus Wiktionary EN revid 91711298 via URL api.php en.wiktionary.org/w/api.php?action=query&prop=revisions&titles=bulik&rvprop=ids|content (blok Javanese: noun aunt, parent's younger sister, etimologi shortening of ibu cilik, rujukan R:Horne 1974 hal 98, see also budhe paklik konsisten gugus); GUARD MAKNA: glosa KBBI ibu cilik adalah makna sama etimologis TIDAK dipetakan terpisah; GUARD HOMONIM ANTARBAHASA Wiktionary EN sama TIDAK dipetakan: blok Cebuano (udang prawn Melicertus latisulcatus dan Marsupenaeus japonicus), blok Hungarian (bentukan nomina dari buli pesta), blok Polish ( informal hoki es face-off); halaman id.wiktionary.org/wiki/bulik hanya blok Banjar verba pulang revid 1166238 BUKAN blok Indonesia dan BUKAN blok Jawa, TIDAK dipetakan dan dicatat jujur; referensi kontrak drafts/kontrak-stg-v253xxv-bulik-2026-10-13.md dan Log Supervisi BOARD-stemmagraph 13 Okt 2026.
+note REQUIRED to contain: bulik (Javanese) = an address form or appellation for the mother's or father's younger sister (a junior aunt, the feminine counterpart of paklik); the official KBBI spelling with a dot, bu.lik, is NOT used as the key (budhe pattern from bu.de); etymology a shortening of ibu cilik (little mother); kind parent-sibling depth 1 following the paklik pattern, the feminine partner in the Javanese uncle cluster (pakde paklik pakdhe budhe bulik); TWO SOURCES: official KBBI VI kbbi.kemendikdasmen.go.id/entri/bulik accessed 13 Oct 2026 HTTP 200 (bu.lik n Jw akr with KBBI gloss "kata sapaan atau panggilan kepada adik perempuan ibu atau ayah; ibu cilik" [appellation for the mother's or father's younger sister; lit. little mother], single entry, NO numbered homographs) plus Wiktionary EN revid 91711298 via URL api.php en.wiktionary.org/w/api.php?action=query&prop=revisions&titles=bulik&rvprop=ids|content (Javanese block: noun aunt, parent's younger sister, etymology shortening of ibu cilik, reference R:Horne 1974 p. 98, see also budhe paklik consistent with the cluster); MEANING GUARD: the KBBI gloss ibu cilik is the same etymological meaning, NOT mapped separately; CROSS-LANGUAGE HOMONYM GUARD: the same Wiktionary EN homonyms NOT mapped: Cebuano block (prawn Melicertus latisulcatus and Marsupenaeus japonicus), Hungarian block (noun formation from buli party), Polish block (informal ice hockey face-off); the page id.wiktionary.org/wiki/bulik holds only the Banjar block verb pulang revid 1166238, NOT an Indonesian block and NOT a Javanese block, NOT mapped and recorded honestly; contract reference drafts/kontrak-stg-v253xxv-bulik-2026-10-13.md and the Supervision Log BOARD-stemmagraph 13 Oct 2026.
 
-Anti-dup PM terverifikasi: resolveAlias('bulik') NULL dan nihil di map sebelum kerja (probe test sementara, bukti di Log Supervisi 08:2x).
+PM anti-dup verified: resolveAlias('bulik') NULL and NONE in the map before work (temporary probe test, evidence in the Supervision Log 08:2x).
 
-## GUARD WAJIB (pola preseden 8ba8b7e dan 2642b33)
+## MANDATORY GUARD (precedent pattern 8ba8b7e and 2642b33)
 
-1. Guard total key: 111 jadi 112. Grep seluruh src: toHaveLength(111) dan toBe(111) dan literal 111 di testfile genealogy. Saat kontrak ditulis ada 45 kemunculan toHaveLength/toBe(111). SEMUA wajib bump, nihil sisa 111 pasca edit (kecuali angka tak terkait, verifikasi konteks satu per satu).
-2. GUARD_KEYS konstanta kinship-aliases-etek-teteh.test.ts: 111 jadi 112.
-3. Guard klaster parent-sibling GLOBAL: bako.test baris 92 toHaveLength(18) jadi 19 (daftar PERSIS: wajib ditambah bulik sisip alfabetis). ipar.test kasus 4 array 18 entri tanpa ipar jadi 19. Cek juga emang-mang.test kasus 13, generasi-naik.test kasus 15 (14 key urut alfabetis), makcik.test kasus 12 (gugus 11 key): semua daftar parent-sibling yang eksplisit wajib di-refresh dengan bulik. Grep "parent-sibling" di semua testfile untuk menangkap sisanya.
-4. bank-lemma.test kasus 13: gugus parent-sibling Jawa 4 entri (pakde paklik pakdhe budhe) jadi 5 entri (tambah bulik).
-5. Testfile kakak klaster siblingDepth1 (30 jadi 32 bang bung): TIDAK berubah, bulik parent-sibling bukan sibling. Jangan sentuh.
+1. Total key guard: 111 becomes 112. Grep the whole src: toHaveLength(111) and toBe(111) and the literal 111 in genealogy test files. When the contract was written there were 45 occurrences of toHaveLength/toBe(111). ALL MUST be bumped, NO leftover 111 after the edit (except unrelated numbers, verify one context at a time).
+2. GUARD_KEYS constant in kinship-aliases-etek-teteh.test.ts: 111 becomes 112.
+3. GLOBAL parent-sibling cluster guard: bako.test line 92 toHaveLength(18) becomes 19 (EXACT list: MUST be extended with bulik inserted alphabetically). ipar.test case 4, array of 18 entries without ipar, becomes 19. Also check emang-mang.test case 13, generasi-naik.test case 15 (14 keys in alphabetical order), makcik.test case 12 (cluster of 11 keys): every explicit parent-sibling list MUST be refreshed with bulik. Grep "parent-sibling" in all test files to catch the rest.
+4. bank-lemma.test case 13: Javanese parent-sibling cluster of 4 entries (pakde paklik pakdhe budhe) becomes 5 entries (bulik added).
+5. kakak test file, siblingDepth1 cluster (30 becomes 32, bang bung): NOT changed, bulik is parent-sibling NOT a sibling. Do not touch.
 
-## TESTFILE BARU: src/lib/genealogy/kinship-aliases-bulik.test.ts
+## NEW TEST FILE: src/lib/genealogy/kinship-aliases-bulik.test.ts
 
-Minimum 9 kasus (pola kinship-aliases-bang-bung.test.ts): (1) entri live: bulik ada di KINSHIP_ALIASES kind parent-sibling depth 1 qualifier jw region Jawa; (2) resolveAlias('bulik') dan varian 'Bulik', ' bulik ' resolve; (3) ejaan bu.lik TIDAK dibuat key, guard negatif; (4) gugus pakde paklik pakdhe budhe tetap utuh non-regresi nilai existing; (5) guard homonim ceb hu pl nihil terpetakan (bulik tetap resolve ke Jawa); (6) guard bjn pulang nihil terpengaruh; (7) guard total 112; (8) posisi alfabetis antara bako dan budhe di Object.keys; (9) determinisme dua kali resolve identik.
+At least 9 cases (kinship-aliases-bang-bung.test.ts pattern): (1) live entry: bulik present in KINSHIP_ALIASES kind parent-sibling depth 1 qualifier jw region Jawa; (2) resolveAlias('bulik') and the variants 'Bulik', ' bulik ' resolve; (3) the bu.lik spelling is NOT made a key, negative guard; (4) the pakde paklik pakdhe budhe cluster stays intact, non-regression of existing values; (5) ceb hu pl homonym guard NONE mapped (bulik still resolves to Jawa); (6) bjn pulang guard NONE affected; (7) total guard 112; (8) alphabetical position between bako and budhe in Object.keys; (9) determinism, two resolves identical.
 
-## DISIPLIN
+## DISCIPLINE
 
-- Komit WIP paling lambat menit 10. Push tiap berkas selesai. Komit granular pola 13bf601/2642b33/f17d0bd.
-- Gates sebelum lapor: npx vitest run src/lib/genealogy (penuh, nihil gagal), npx tsc --noEmit rc 0, npm run lint 0 error (13 warning pre-existing boleh), npm run build rc 0, em dash 0 di seluruh diff.
-- Lapor: nama cabang, daftar komit SHA, ringkas hasil gates.
+- WIP commit at minute 10 at the latest. Push after each file is done. Granular commits following 13bf601/2642b33/f17d0bd.
+- Gates before reporting: npx vitest run src/lib/genealogy (full, NO failures), npx tsc --noEmit rc 0, npm run lint 0 error (13 pre-existing warnings allowed), npm run build rc 0, em dash 0 in the whole diff.
+- Report: branch name, commit SHA list, gates result summary.

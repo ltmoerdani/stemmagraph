@@ -3,7 +3,7 @@ import { buildImportPlan } from './importPlan'
 import type { ImportedIndividual } from './importIndividuals'
 import type { ImportedFamily } from './importFamilies'
 
-// Helper: satu individual minimal dengan xref dan opsi death.
+// Helper: one minimal individual with an xref and death options.
 function indi(xref: string, opts: { death?: unknown; birth?: unknown; resn?: unknown } = {}): ImportedIndividual {
   return {
     xref,
@@ -20,22 +20,22 @@ function fam(xref: string): ImportedFamily {
 }
 
 describe('importPlan livingSuggested (v138-c wiring assessImportPrivacy)', () => {
-  it('t1: individual dengan DEAT (deathDate ada) livingSuggested false', () => {
+  it('t1: individual with DEAT (deathDate present) livingSuggested false', () => {
     const plan = buildImportPlan([indi('I1', { death: { kind: 'exact' } })], [fam('F1')], [])
     expect(plan.members.find((m) => m.xref === 'I1')?.livingSuggested).toBe(false)
   })
 
-  it('t2: individual tanpa DEAT livingSuggested true safe default', () => {
+  it('t2: individual without DEAT livingSuggested true safe default', () => {
     const plan = buildImportPlan([indi('I2')], [], [])
     expect(plan.members.find((m) => m.xref === 'I2')?.livingSuggested).toBe(true)
   })
 
-  it('t3: deathDate string kosong dianggap tidak ada, living true', () => {
+  it('t3: an empty deathDate string counts as absent, living true', () => {
     const plan = buildImportPlan([indi('I3', { death: '' })], [], [])
     expect(plan.members.find((m) => m.xref === 'I3')?.livingSuggested).toBe(true)
   })
 
-  it('t4: batch campuran living dan non-living dinilai per individual', () => {
+  it('t4: a mixed batch of living and non-living is assessed per individual', () => {
     const plan = buildImportPlan(
       [indi('A', { death: { kind: 'exact' } }), indi('B'), indi('C')],
       [],
@@ -49,21 +49,21 @@ describe('importPlan livingSuggested (v138-c wiring assessImportPrivacy)', () =>
     expect(c?.livingSuggested).toBe(true)
   })
 
-  it('t5: regresi privacyStatus dari RESN CONFIDENTIAL tetap termap private', () => {
+  it('t5: regression, privacyStatus from RESN CONFIDENTIAL still maps to private', () => {
     const plan = buildImportPlan([indi('I5', { resn: 'CONFIDENTIAL' })], [], [])
     const m = plan.members.find((x) => x.xref === 'I5')
     expect(m?.privacyStatus).toBe('private')
     expect(m?.livingSuggested).toBe(true)
   })
 
-  it('t6: regresi RESN absen privacyStatus tetap undefined, living tetap dinilai', () => {
+  it('t6: regression, missing RESN leaves privacyStatus undefined, living is still assessed', () => {
     const plan = buildImportPlan([indi('I6')], [], [])
     const m = plan.members.find((x) => x.xref === 'I6')
     expect(m?.privacyStatus).toBeUndefined()
     expect(m?.livingSuggested).toBe(true)
   })
 
-  it('t7: field lain plan tidak berubah (xref name gender deathDate utuh)', () => {
+  it('t7: other plan fields unchanged (xref name gender deathDate intact)', () => {
     const ind = indi('I7', { death: { kind: 'exact' } })
     ind.sex = 'M'
     const plan = buildImportPlan([ind], [], [])
@@ -75,23 +75,23 @@ describe('importPlan livingSuggested (v138-c wiring assessImportPrivacy)', () =>
     expect(Object.keys(m ?? {}).sort()).toEqual(
       ['birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'gender', 'livingSuggested', 'name', 'privacyStatus', 'sexGed', 'xref'].sort(),
     )
-    // SEX verbatim v262: payload apa adanya tanpa normalisasi (mencegah
-    // key-list stale muncul lagi tanpa asersi nilai).
+    // v262 verbatim SEX: the payload as-is, no normalization (prevents a
+    // stale key-list from reappearing without value assertions).
     expect(m?.sexGed).toBe('M')
     expect(m && 'resn' in m).toBe(false)
   })
 
-  it('t8: individual tanpa xref tetap dinilai living (id kosong di gate, hasil tetap benar)', () => {
+  it('t8: an individual without xref is still assessed as living (empty id at the gate, result still correct)', () => {
     const plan = buildImportPlan([indi('')], [], [])
     expect(plan.members[0]?.livingSuggested).toBe(true)
   })
 
-  it('t9: DEAT tanpa payload tapi ada tanggal di level substructure, gunakan kontrak hasValue', () => {
+  it('t9: DEAT without a payload but with a date at sub-structure level uses the hasValue contract', () => {
     const plan = buildImportPlan([indi('I9', { death: 0 })], [], [])
     expect(plan.members.find((x) => x.xref === 'I9')?.livingSuggested).toBe(false)
   })
 
-  it('t10: plan dengan nihil member tidak error dan tidak menambah field', () => {
+  it('t10: a plan with no members does not error and adds no fields', () => {
     const plan = buildImportPlan([], [], [])
     expect(plan.members).toEqual([])
     expect(plan.relationships).toEqual([])

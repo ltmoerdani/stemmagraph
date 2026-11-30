@@ -1,13 +1,13 @@
 import type { KinshipGraph } from './kinship'
 import type { KinshipKind } from './kinship-calc'
 
-/** Satu hop di jalur kekerabatan: person yang dituju beserta kind relasinya. */
+/** One hop in a kinship path: the target person plus its relation kind. */
 export interface KinshipPathHop {
   personId: string
   kind: KinshipKind
 }
 
-/** Hasil pencarian jalur kekerabatan antara dua person. */
+/** Search result for a kinship path between two persons. */
 export interface KinshipPathResult {
   found: boolean
   hops: KinshipPathHop[]
@@ -15,19 +15,19 @@ export interface KinshipPathResult {
 }
 
 /**
- * Klasifikasi linearity dari urutan hop di jalur.
+ * Linearity classification from the order of hops in the path.
  *
- * Definisi eksak (dikunci test):
- * - "afinal": jalur memuat minimal satu hop partner. Relasi yang
- *   menempuh pernikahan (mertua, menantu, besan) adalah relasi
- *   afinal menurut kaidah kekerabatan Indonesia, apa pun arah
- *   generasi hop non-partner sesudahnya.
- * - "naik": tanpa hop partner dan tanpa hop sibling, semua hop naik
+ * Exact definitions (locked by tests):
+ * - "afinal": the path contains at least one partner hop. A relation that
+ *   travels through marriage (mertua, menantu, besan) is an afinal relation
+ *   under Indonesian kinship rules, regardless of the generation direction
+ *   of the non-partner hops after it.
+ * - "naik": no partner hop and no sibling hop, every hop goes up
  *   (parent/grandparent/ancestor).
- * - "turun": tanpa hop partner dan tanpa hop sibling, semua hop turun
+ * - "turun": no partner hop and no sibling hop, every hop goes down
  *   (child/grandchild/descendant).
- * - "langsung": semua sisanya: self, hop sibling murni (saudara),
- *   dan rantai kolateral campuran arah (sepupu, keponakan kakak).
+ * - "langsung": everything else: self, pure sibling hops (saudara),
+ *   and mixed-direction collateral chains (cousins, older sibling's nephew).
  */
 function classifyLinearity(
   hops: KinshipPathHop[],
@@ -78,17 +78,17 @@ function bandingkanId(a: string, b: string): number {
 }
 
 /**
- * Cari jalur kekerabatan terpendek dari fromId ke toId di atas
- * KinshipGraph (hop partner, child, parent, sibling).
+ * Find the shortest kinship path from fromId to toId over a
+ * KinshipGraph (partner, child, parent, sibling hops).
  *
- * BFS level demi level dengan tie-break leksikografis personId supaya
- * hasil deterministik: node di level berikutnya dikunjungi urut ID, dan
- * jalur tersimpan untuk node pertama yang menjangkaunya.
+ * BFS level by level with a lexicographic personId tie-break so the
+ * result is deterministic: nodes at the next level are visited in ID order, and
+ * the path is stored for the first node that reaches it.
  *
- * Guard depth 64 pola kinship-calc: graph bersiklus tidak boleh
- * membuat infinite loop.
+ * Depth guard 64, kinship-calc pattern: a cyclic graph must not
+ * cause an infinite loop.
  *
- * Pure: tanpa efek samping, output hanya fungsi input.
+ * Pure: no side effects, output is only a function of the input.
  */
 export function resolveKinshipPath(
   graph: KinshipGraph,
@@ -114,8 +114,8 @@ export function resolveKinshipPath(
   let frontier: NodeFrontier[] = [{ id: fromId, path: [] }]
 
   for (let depth = 1; depth <= MAX_DEPTH; depth++) {
-    // Kumpulkan kandidat level berikutnya. Node pertama yang menjangkau
-    // sebuah ID memenangkan jalurnya (BFS terpendek), tie-break urut ID.
+    // Collect the next-level candidates. The first node to reach
+    // an ID wins its path (shortest BFS), tie-break by ID order.
     const kandidat = new Map<string, KinshipPathHop[]>()
     for (const node of frontier) {
       const tetangga: Array<{ id: string; kind: KinshipKind }> = []

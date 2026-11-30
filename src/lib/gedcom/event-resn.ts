@@ -1,21 +1,21 @@
 /**
- * RESN level event untuk parse GEDCOM 7 (v133-i).
+ * Event-level RESN for GEDCOM 7 parsing (v133-i).
  *
- * GEDCOM 7 mengizinkan RESN pada level event (MARR, DEAT, dsb)
- * selain pada level record INDI/FAM (lihat notes/298 dan 299,
- * webtrees Fact.php memperlakukan RESN sebagai fakta event).
+ * GEDCOM 7 allows RESN at the event level (MARR, DEAT, and so on) in
+ * addition to the INDI/FAM record level (see notes/298 and 299,
+ * webtrees Fact.php treats RESN as an event fact).
  *
- * Kontrak modul ini pure: tidak membaca DB, tidak memutar export,
- * hanya membentuk dan menormalkan nilai RESN.
+ * This module's contract is pure: it does not read the DB, does not run
+ * exports, it only builds and normalizes RESN values.
  *
- * Bentuk sumber yang diterima:
- * - Objek event dengan field `resn` (string atau array string),
- *   bentuk hasil mapping struktur aplikasi.
- * - Objek payload GEDCOM dengan sub-struktur ber-tag RESN
- *   (field `sub`), bentuk mentah parser vendor gedcstruct.
+ * Accepted source shapes:
+ * - An event object with a `resn` field (string or string array),
+ *   the shape produced by the application structure mapping.
+ * - A GEDCOM payload object with RESN-tagged sub-structures
+ *   (field `sub`), the raw shape emitted by the gedcstruct vendor parser.
  *
- * Nilai RESN pada satu baris boleh multi-nilai dipisah koma
- * (enumset, contoh fixture maximal70: "CONFIDENTIAL, LOCKED").
+ * The RESN value on a single line may hold multiple comma-separated values
+ * (enumset, e.g. the maximal70 fixture: "CONFIDENTIAL, LOCKED").
  */
 
 export type ResnLevel = 'CONFIDENTIAL' | 'PRIVACY' | 'LOCKED'
@@ -26,34 +26,34 @@ export const RESN_LEVELS: readonly ResnLevel[] = [
   'LOCKED',
 ]
 
-/** Sub-struktur GEDCOM minimal yang relevan untuk RESN. */
+/** Minimal GEDCOM sub-structure relevant to RESN. */
 export interface ResnSubStructure {
   tag?: string
   value?: string
 }
 
 /**
- * Bentuk input event: field `resn` langsung, atau payload GEDCOM
- * dengan sub-struktur (nilai `resn` diabaikan bila keduanya ada,
- * field `resn` menang karena sudah berbentuk aplikasi).
+ * Event input shape: a direct `resn` field, or a GEDCOM payload with
+ * sub-structures (the `resn` value is ignored when both exist, the `resn`
+ * field wins because it is already in application form).
  */
 export interface EventResnInput {
   resn?: string | readonly string[] | null
   sub?: readonly ResnSubStructure[]
 }
 
-/** Bentuk input record (INDI/FAM) untuk penentuan RESN efektif. */
+/** Record input shape (INDI/FAM) for determining the effective RESN. */
 export type RecordResnInput = EventResnInput
 
 /**
- * Normalisasi satu token nilai RESN.
+ * Normalizes a single RESN value token.
  *
- * - CONFIDENTIAL, PRIVACY, LOCKED diterima case-insensitive
- *   dan dikembalikan dalam bentuk kanonik huruf besar.
- * - Nilai tak dikenal dipertahankan raw (hanya trim spasi),
- *   lapisan parse tidak menghakimi nilai yang belum dikenal;
- *   pemetaan ke privacyStatus tetap di src/lib/privacy/resn.ts.
- * - String kosong setelah trim mengembalikan null.
+ * - CONFIDENTIAL, PRIVACY, LOCKED are accepted case-insensitive
+ *   and returned in canonical uppercase form.
+ * - Unknown values are kept raw (whitespace-trimmed only); the parse layer
+ *   does not judge values it does not know yet;
+ *   the mapping to privacyStatus still lives in src/lib/privacy/resn.ts.
+ * - An empty string after trimming returns null.
  */
 export function normalizeResnToken(raw: string): string | null {
   const token = raw.trim()
@@ -66,9 +66,9 @@ export function normalizeResnToken(raw: string): string | null {
 }
 
 /**
- * Normalisasi satu baris nilai RESN yang mungkin multi-nilai.
- * Enumset GEDCOM 7 dipisah koma, contoh: "CONFIDENTIAL, LOCKED".
- * Token kosong akibat koma berlebih dibuang.
+ * Normalizes one RESN value line that may hold multiple values.
+ * The GEDCOM 7 enumset is comma-separated, e.g. "CONFIDENTIAL, LOCKED".
+ * Empty tokens caused by extra commas are dropped.
  */
 export function normalizeResnLine(raw: string): string[] {
   return raw
@@ -78,15 +78,15 @@ export function normalizeResnLine(raw: string): string[] {
 }
 
 /**
- * Ekstrak nilai RESN dari struktur level event.
+ * Extracts the RESN value from an event-level structure.
  *
- * - Field `resn` string dinormalkan (case-insensitive, multi-nilai
- *   koma). Field `resn` array dinormalkan per elemen.
- * - Bila field `resn` nihil, dicari sub-struktur ber-tag RESN
- *   pada payload GEDCOM (`sub`), termasuk pergeseran tag lowercase
- *   dari beberapa parser.
- * - Mengembalikan null bila event tidak membawa RESN sama sekali;
- *   kontrak nilai nihil konsisten null, bukan array kosong.
+ * - A string `resn` field is normalized (case-insensitive, multi-value
+ *   commas). An array `resn` field is normalized per element.
+ * - When the `resn` field is absent, sub-structures tagged RESN are searched
+ *   on the GEDCOM payload (`sub`), including lowercase tag shifts from
+ *   several parsers.
+ * - Returns null when the event carries no RESN at all; the empty-value
+ *   contract is consistently null, not an empty array.
  */
 export function extractEventResn(
   event: EventResnInput | null | undefined,
@@ -118,12 +118,12 @@ export function extractEventResn(
 }
 
 /**
- * RESN efektif suatu event: precedence RESN event level MENGUNGULI
- * RESN record level, mengikuti pola webtrees Fact.php (notes/298).
+ * Effective RESN for an event: event-level RESN takes precedence over
+ * record-level RESN, following the webtrees Fact.php pattern (notes/298).
  *
- * - Event membawa RESN, apa pun isinya, menang atas record.
- * - Event nihil, RESN record dipakai.
- * - Keduanya nihil mengembalikan null (kontrak konsisten null).
+ * - An event carrying RESN, whatever its content, wins over the record.
+ * - Event empty, the record RESN is used.
+ * - Both absent returns null (consistent null contract).
  */
 export function effectiveResn(
   event: EventResnInput | null | undefined,

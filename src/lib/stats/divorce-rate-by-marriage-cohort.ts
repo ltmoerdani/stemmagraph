@@ -1,49 +1,46 @@
 /**
- * Divorce rate by marriage cohort (v370 fase i): modul PURE untuk
- * tingkat perceraian per kohort dekade pernikahan, pilar statistik
- * keluarga VISION-stemmagraph. Jangkar: wt_statistic.php
- * getDivorceRateByMarriageCohort() baris 950 sampai 952, delegasi
- * DivorceRepository::divorceRateByMarriageCohort(), return
- * array<int, float> (tab Family). Metodologi kohort selaras evidence
- * ONS cohort (denominator kohort MARR, unit rate per kohort).
- * Rujukan pola, bukan salinan kode. Tanpa import server/, tanpa
- * prisma, tanpa fetch: murni transformasi array menjadi angka.
+ * Divorce rate by marriage cohort (v370 phase i): pure module for the divorce
+ * rate per marriage decade cohort, family statistics pillar of
+ * VISION-stemmagraph. Anchor: wt_statistic.php
+ * getDivorceRateByMarriageCohort() lines 950 to 952, delegating to
+ * DivorceRepository::divorceRateByMarriageCohort(), returns array<int, float>
+ * (Family tab). The cohort methodology follows the ONS cohort evidence (MARR
+ * cohort denominator, rate per cohort). Pattern reference, not a code copy.
+ * No server/ imports, no prisma, no fetch: a pure transformation of an array
+ * into numbers.
  *
- * Kontrak: computeDivorceRateByMarriageCohort(records) menerima
- * daftar entri SATU per keluarga
- * { familyId: string; marriageDate: string | null; divorceDate:
- *   string | null }.
- * marriageDate null berarti keluarga tanpa tanggal pernikahan
- * terverifikasi: SAH, masuk penghitung undated, TIDAK masuk
- * denominator kohort, bukan error. divorceDate null pada keluarga
- * bertanggal pernikahan berarti keluarga bertahan: masuk denominator
- * (married), bukan pembilang (divorced). Kohort = dekade pernikahan
- * floor(tahun/10)*10, label string '1950', '1960', dst.
- * divorceDate TANPA marriageDate pada entri yang sama THROW
- * (perceraian tanpa pernikahan tidak valid untuk kohort).
- * divorceDate SEBELUM marriageDate THROW (konsistensi kronologis
- * satu entri). Output:
- *   cohorts: array { cohort, married, divorced, rate } urut ASC
- *   numerik, hanya kohort dengan married >= 1;
- *   rate = divorced / married dibulatkan 2 desimal (pola
- *   survivalFraction v328);
- *   totalMarried: jumlah married semua kohort;
- *   totalDivorced: jumlah divorced semua kohort;
- *   undated: jumlah marriageDate null.
+ * Contract: computeDivorceRateByMarriageCohort(records) accepts a list with
+ * ONE entry per family { familyId: string; marriageDate: string | null;
+ * divorceDate: string | null }. A null marriageDate means a family without a
+ * verified marriage date: VALID, counted in undated, NOT placed in the cohort
+ * denominator, not an error. A null divorceDate on a family with a dated
+ * marriage means the family lasted: it enters the denominator (married), not
+ * the numerator (divorced). Cohort = marriage decade floor(year/10)*10, label
+ * string '1950', '1960', etc. A divorceDate WITHOUT a marriageDate in the
+ * same entry THROWS (a divorce without a marriage is not valid for the
+ * cohort). A divorceDate BEFORE marriageDate THROWS (chronological
+ * consistency of one entry).
+ * Output:
+ *   cohorts: array { cohort, married, divorced, rate } in ASC numeric order,
+ *   only cohorts with married >= 1;
+ *   rate = divorced / married rounded to 2 decimals (survivalFraction pattern
+ *   v328);
+ *   totalMarried: sum of married across all cohorts;
+ *   totalDivorced: sum of divorced across all cohorts;
+ *   undated: count of null marriageDate.
  *
- * Parsing strict ber-index pola v339/v344/v346/v347 (prefiks
- * divorce-rate-by-marriage-cohort): records bukan array, entri bukan
- * objek, familyId bukan string, familyId string kosong, marriageDate
- * tipe salah, divorceDate tipe salah, format bukan YYYY-MM-DD, bulan
- * di luar 1 sampai 12 (termasuk 00 dan 13), tanggal tidak valid
- * kalender, atau 29 Feb non-kabisat DILEMPAR Error ber-index, bukan
- * difilter diam-diam. familyId duplikat lintas entri TIDAK didedupe:
- * semua entri tetap dihitung, konsisten v344 v346 v347.
+ * Strict indexed parsing pattern v339/v344/v346/v347 (prefix
+ * divorce-rate-by-marriage-cohort): records not an array, entry not an
+ * object, familyId not a string, familyId an empty string, marriageDate of
+ * the wrong type, divorceDate of the wrong type, format not YYYY-MM-DD, month
+ * outside 1 to 12 (including 00 and 13), an invalid calendar date, or 29 Feb
+ * in a non-leap year all THROW an indexed Error instead of being silently
+ * filtered. Duplicate familyId across entries is NOT deduped: every entry
+ * still counts, consistent with v344 v346 v347.
  *
- * Deterministik: akumulasi married dan divorced per kohort di Map
- * lalu diurut ASC numerik, sehingga urutan input tidak memengaruhi
- * isi output. Nihil randomness, nihil jam sistem, nihil I/O di
- * jalur data.
+ * Deterministic: married and divorced accumulate per cohort in a Map then
+ * sort in ASC numeric order, so input order does not affect the output
+ * content. No randomness, no system clock, no I/O on the data path.
  */
 
 export interface MarriageCohortRecord {
@@ -78,16 +75,16 @@ function daysInMonth(year: number, month: number): number {
 }
 
 function parseStrictIsoDate(raw: unknown, entryIndex: number, field: 'marriageDate' | 'divorceDate'): string {
-  const where = `entri index ${entryIndex}`
+  const where = `entry at index ${entryIndex}`
   if (raw !== null && typeof raw !== 'string') {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} ${field} harus string atau null`,
+      `${ERROR_PREFIX}: ${where} ${field} must be a string or null`,
     )
   }
   if (raw === null) return ''
   if (!DATE_PATTERN.test(raw)) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} ${field} format bukan YYYY-MM-DD`,
+      `${ERROR_PREFIX}: ${where} ${field} format is not YYYY-MM-DD`,
     )
   }
   const year = Number(raw.slice(0, 4))
@@ -95,12 +92,12 @@ function parseStrictIsoDate(raw: unknown, entryIndex: number, field: 'marriageDa
   const day = Number(raw.slice(8, 10))
   if (month < 1 || month > 12) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} ${field} bulan di luar 1 sampai 12`,
+      `${ERROR_PREFIX}: ${where} ${field} month out of range 1..12`,
     )
   }
   if (day < 1 || day > daysInMonth(year, month)) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} ${field} bukan tanggal kalender valid`,
+      `${ERROR_PREFIX}: ${where} ${field} is not a valid calendar date`,
     )
   }
   return raw
@@ -114,7 +111,7 @@ export function computeDivorceRateByMarriageCohort(
   records: unknown,
 ): DivorceRateByMarriageCohortResult {
   if (!Array.isArray(records)) {
-    throw new Error(`${ERROR_PREFIX}: input records harus array`)
+    throw new Error(`${ERROR_PREFIX}: input records must be an array`)
   }
 
   const marriedBy = new Map<number, number>()
@@ -123,17 +120,17 @@ export function computeDivorceRateByMarriageCohort(
 
   records.forEach((entry, index) => {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} bukan objek`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} is not an object`)
     }
     const record = entry as Record<string, unknown>
     if (typeof record.familyId !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} familyId harus string`,
+        `${ERROR_PREFIX}: entry at index ${index} familyId must be a string`,
       )
     }
     if (record.familyId.length === 0) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} familyId tidak boleh string kosong`,
+        `${ERROR_PREFIX}: entry at index ${index} familyId must not be an empty string`,
       )
     }
     const marriage = parseStrictIsoDate(record.marriageDate, index, 'marriageDate')
@@ -141,7 +138,7 @@ export function computeDivorceRateByMarriageCohort(
     if (marriage === '') {
       if (divorce !== '') {
         throw new Error(
-          `${ERROR_PREFIX}: entri index ${index} divorceDate tanpa marriageDate tidak valid untuk kohort`,
+          `${ERROR_PREFIX}: entry at index ${index} divorceDate without marriageDate is not valid for the cohort`,
         )
       }
       undated += 1
@@ -149,7 +146,7 @@ export function computeDivorceRateByMarriageCohort(
     }
     if (divorce !== '' && divorce < marriage) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} divorceDate sebelum marriageDate tidak valid`,
+        `${ERROR_PREFIX}: entry at index ${index} divorceDate before marriageDate is not valid`,
       )
     }
     const cohortStart = Math.floor(Number(marriage.slice(0, 4)) / 10) * 10

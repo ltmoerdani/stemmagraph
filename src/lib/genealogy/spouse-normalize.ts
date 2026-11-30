@@ -1,13 +1,13 @@
 /**
- * GOAL v419 fase 2 AC3: normalisasi on-read relasi pasangan.
+ * GOAL v419 phase 2 AC3: on-read normalization of partner relations.
  *
- * spouseIds adalah sumber kebenaran relasi pasangan (AC1); spouseId legacy
- * tetap diisi sebagai elemen pertama spouseIds demi backward-compat (AC2).
- * Data lama yang hanya menyimpan spouseId (pra multi-pasangan) tetap terbaca:
- * saat dibaca, spouseIds dibentuk dari spouseId (migrasi on-read).
+ * spouseIds is the source of truth for partner relations (AC1); the legacy
+ * spouseId is still filled as the first spouseIds element for backward-compat (AC2).
+ * Old data that stores only spouseId (pre multi-partner) remains readable:
+ * on read, spouseIds is built from spouseId (on-read migration).
  *
- * Fungsi di sini murni, tanpa I/O, dan idempoten: hasil normalisasi
- * dilewati normalisasi ulang tanpa perubahan.
+ * The functions here are pure, no I/O, and idempotent: the normalization result
+ * passes through normalization again without change.
  */
 
 export interface SpouseFields {
@@ -16,9 +16,9 @@ export interface SpouseFields {
 }
 
 /**
- * Turunkan pasangan { spouseIds, spouseId } dari kumpulan id pasangan.
- * Urutan input dipertahankan (dedup via Set), elemen pertama menjadi
- * spouseId legacy. Kosong menghasilkan kedua field undefined.
+ * Derive the partner fields { spouseIds, spouseId } from a set of partner ids.
+ * Input order is preserved (dedup via Set), the first element becomes the legacy
+ * spouseId. Empty yields both fields undefined.
  */
 export function deriveSpouseFields(ids: readonly (string | undefined)[]): SpouseFields {
   const cleaned = ids.filter((id): id is string => typeof id === 'string' && id.length > 0);
@@ -34,16 +34,16 @@ interface SpouseCarrier {
 }
 
 /**
- * Normalisasi satu anggota keluarga agar invariant AC2 terpenuhi.
+ * Normalize one family member so the AC2 invariant holds.
  *
- * Aturan:
- * 1. id kosong dan self-loop (id = id anggota) dibuang dari spouseIds.
- * 2. Data lama tanpa spouseIds tapi punya spouseId: spouseIds = [spouseId].
- * 3. spouseId hasil turunan selalu elemen pertama spouseIds, termasuk
- *    memperbaiki data rusak yang kedua fieldnya tidak sinkron.
- * 4. Kedua field kosong: keduanya undefined (bukan array kosong).
+ * Rules:
+ * 1. Empty ids and self-loops (id = the member's own id) are dropped from spouseIds.
+ * 2. Old data without spouseIds but with spouseId: spouseIds = [spouseId].
+ * 3. The derived spouseId is always the first spouseIds element, including
+ *    fixing corrupt data whose two fields are out of sync.
+ * 4. Both fields empty: both undefined (not an empty array).
  *
- * Field lain diteruskan apa adanya; input tanpa masalah keluar identik.
+ * Other fields are passed through as-is; a problem-free input comes out identical.
  */
 export function normalizeSpouseIds<T extends SpouseCarrier>(member: T): T {
   const fromList = Array.isArray(member.spouseIds) ? member.spouseIds : [];

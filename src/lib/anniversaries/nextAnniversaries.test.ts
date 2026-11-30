@@ -142,7 +142,7 @@ describe('computeNextAnniversaries: core semantics', () => {
 });
 
 describe('computeNextAnniversaries: kind haul v393', () => {
-  it('kind haul memakai tanggal efektif yang diberikan pemanggil (haulOverrideDate sudah dipilih di upstream)', () => {
+  it('kind haul uses the effective date given by the caller (haulOverrideDate was already picked upstream)', () => {
     const res = computeNextAnniversaries(
       [item({ kind: 'haul', refId: 'h1', date: '2018-11-15' })],
       { y: 2026, m: 10, d: 24 },
@@ -158,7 +158,7 @@ describe('computeNextAnniversaries: kind haul v393', () => {
     });
   });
 
-  it('kind haul dengan tanggal deathDate (fallback upstream) berperilaku sama seperti anniversary tahunan', () => {
+  it('kind haul with a deathDate (upstream fallback) behaves like an annual anniversary', () => {
     const res = computeNextAnniversaries(
       [item({ kind: 'haul', refId: 'h2', date: '2020-05-10' })],
       { y: 2026, m: 5, d: 1 },
@@ -169,7 +169,7 @@ describe('computeNextAnniversaries: kind haul v393', () => {
     expect(res[0]?.yearsCompleted).toBe(6);
   });
 
-  it('rollover tahun: haul sudah lewat tahun ini bergulir ke tahun depan', () => {
+  it('year rollover: a haul already passed this year rolls over to next year', () => {
     const res = computeNextAnniversaries(
       [item({ kind: 'haul', refId: 'h3', date: '2015-01-05' })],
       { y: 2026, m: 12, d: 20 },
@@ -180,7 +180,7 @@ describe('computeNextAnniversaries: kind haul v393', () => {
     expect(res[0]?.yearsCompleted).toBe(12);
   });
 
-  it('haul 29 Feb: 1 Mar pada tahun non-kabisat, 29 Feb pada tahun kabisat', () => {
+  it('29 Feb haul: 1 Mar in a non-leap year, 29 Feb in a leap year', () => {
     const haulLeap = item({ kind: 'haul', refId: 'hl', date: '2020-02-29' });
     const rLeap = computeNextAnniversaries([haulLeap], { y: 2028, m: 2, d: 1 }, 40);
     expect(rLeap[0]?.nextDate).toBe('2028-02-29');
@@ -188,7 +188,7 @@ describe('computeNextAnniversaries: kind haul v393', () => {
     expect(rNonLeap[0]?.nextDate).toBe('2027-03-01');
   });
 
-  it('haul di luar jendela hari tidak masuk hasil', () => {
+  it('a haul outside the day window is excluded from the result', () => {
     const res = computeNextAnniversaries(
       [item({ kind: 'haul', refId: 'h4', date: '2000-12-31' })],
       { y: 2026, m: 10, d: 24 },
@@ -197,7 +197,7 @@ describe('computeNextAnniversaries: kind haul v393', () => {
     expect(res).toHaveLength(0);
   });
 
-  it('determinisme urutan pada campuran birthday, wedding, dan haul di hari yang sama', () => {
+  it('deterministic ordering for a mix of birthday, wedding, and haul on the same day', () => {
     const list = [
       item({ kind: 'wedding', refId: 'w1', date: '2015-10-24', displayName: 'A & B' }),
       item({ kind: 'haul', refId: 'h1', date: '2010-10-24' }),

@@ -1,12 +1,12 @@
 /* eslint-disable react-refresh/only-export-components */
 /**
- * Host halaman perf benchmark canvas v442 AC2 (test-only, dilayani vite dev).
+ * Canvas perf benchmark page host v442 AC2 (test-only, served by vite dev).
  *
- * Dataset realistis dari fixture __perf__/perf-graph-sizes (buildPerfFamily)
- * via query param: ?nodes=2000 dan opsional &perfVisibility=on|off untuk A/B
- * AC4 (override dibaca visibility.ts, perilaku app default tidak berubah).
- * Host merekam durasi initial load (mount sampai paint settle) di
- * window.__perfLoadMs dan menandai window.__perfReady untuk runner.
+ * Realistic dataset from the __perf__/perf-graph-sizes fixture (buildPerfFamily)
+ * via query param: ?nodes=2000 and optionally &perfVisibility=on|off for A/B
+ * AC4 (override read by visibility.ts, app default behaviour unchanged).
+ * The host records the initial load duration (mount until paint settle) in
+ * window.__perfLoadMs and flags window.__perfReady for the runner.
  */
 import { createRoot } from 'react-dom/client';
 import { ReactFlowFamilyTree } from '/src/components/FamilyTree/ReactFlowFamilyTree';
@@ -23,9 +23,9 @@ const App = () => <ReactFlowFamilyTree members={members} />;
 
 createRoot(mount).render(<App />);
 
-// Initial load: build dataset + mount + layout + render pertama + jeda
-// 250ms menutup fitView delayed komponen (setTimeout 100ms) lalu dua rAF
-// memastikan paint settle. Angka mentah direkam, runner tinggal membaca.
+// Initial load: build dataset + mount + layout + first render + a 250ms delay
+// covering the component delayed fitView (setTimeout 100ms), then two rAFs
+// ensuring paint settle. Raw numbers are recorded, the runner just reads them.
 window.setTimeout(() => {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -35,8 +35,8 @@ window.setTimeout(() => {
         __layoutWorkerActive?: boolean;
       };
       w.__perfLoadMs = performance.now() - t0;
-      // v458: probe jalur compute; true berarti worker hidup, false
-      // berarti fallback main-thread (worker tidak tersedia atau gagal).
+      // v458: probe the compute path; true means the worker is alive, false
+      // means main-thread fallback (worker unavailable or failed).
       w.__layoutWorkerActive = layoutService.respondedViaWorker;
       w.__perfReady = true;
     });

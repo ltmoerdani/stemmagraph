@@ -5,6 +5,7 @@ import { EditableMemberCard } from './EditableMemberCard';
 import { MemberCard } from './MemberCard';
 import { FamilyTreeConnections } from './FamilyTreeConnections.tsx';
 import { useFamilyStore } from '../../store/familyStore';
+import { useShallow } from 'zustand/react/shallow';
 import type { FamilyMember } from '../../types/family';
 
 /**
@@ -58,9 +59,9 @@ const sortMembersByFamilyGroups = (members: FamilyMember[]): FamilyMember[] => {
 
 const TreeCanvasImpl: React.FC = () => {
   const canvasRef = useRef<HTMLDivElement>(null);
-  // v446 T-01: selector granular per field plus useShallow, menggantikan
-  // destructuring penuh useFamilyStore() yang membuat komponen subscribe
-  // ke seluruh store dan re-render total saat slice mana pun berubah.
+  // v446 T-01: granular per-field selectors plus useShallow, replacing the
+  // full useFamilyStore() destructuring that made the component subscribe
+  // to the whole store and re-render entirely when any slice changed.
   const {
     members,
     viewMode,

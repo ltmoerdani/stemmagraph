@@ -1,6 +1,6 @@
 /**
- * Test modul pure mergeJournal (v391): builder snapshot dan planUnmerge.
- * Pola src/lib/dedup/mergeMembers.test.ts: data polos, tanpa I/O.
+ * Unit tests for the pure mergeJournal module (v391): snapshot builder and planUnmerge.
+ * Same pattern as src/lib/dedup/mergeMembers.test.ts: plain data, no I/O.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -28,7 +28,7 @@ function jurnalContoh(): MergeJournal {
 }
 
 describe('buildMergeJournal (v391)', () => {
-  it('menghasilkan snapshot lengkap: rewire per sisi asal, deleted penuh, events, primary, timestamp', () => {
+  it('produces a complete snapshot: rewire per origin side, full deleted rows, events, primary, timestamp', () => {
     const j = jurnalContoh();
     expect(j.version).toBe(1);
     expect(j.duplicateId).toBe('dup-1');
@@ -44,7 +44,7 @@ describe('buildMergeJournal (v391)', () => {
     expect(j.movedLifeEventIds).toEqual(['le-1']);
   });
 
-  it('tidak membagikan referensi array input (salinan defensif)', () => {
+  it('does not share array references with the input (defensive copy)', () => {
     const ids = ['e-1'];
     const j = buildMergeJournal({
       duplicateId: 'dup-1',
@@ -69,7 +69,7 @@ describe('planUnmerge (v391)', () => {
     currentLifeEventIds: ['le-1'],
   };
 
-  it('jurnal cocok: ops balik lengkap dalam urutan deterministik', () => {
+  it('journal matches: complete reverse ops in a deterministic order', () => {
     const plan = planUnmerge({ journal: jurnalContoh(), ...BASE });
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
@@ -82,12 +82,12 @@ describe('planUnmerge (v391)', () => {
     ]);
   });
 
-  it('relasi rewire hilang: JOURNAL_MISMATCH', () => {
+  it('rewired relationship missing: JOURNAL_MISMATCH', () => {
     const plan = planUnmerge({ journal: jurnalContoh(), ...BASE, rels: [] });
     expect(plan).toEqual({ ok: false, code: 'JOURNAL_MISMATCH' });
   });
 
-  it('relasi rewire isi berubah sejak merge: JOURNAL_MISMATCH', () => {
+  it('rewired relationship content changed since the merge: JOURNAL_MISMATCH', () => {
     const plan = planUnmerge({
       journal: jurnalContoh(),
       ...BASE,
@@ -96,7 +96,7 @@ describe('planUnmerge (v391)', () => {
     expect(plan).toEqual({ ok: false, code: 'JOURNAL_MISMATCH' });
   });
 
-  it('relasi terhapus ternyata hidup lagi: JOURNAL_MISMATCH', () => {
+  it('deleted relationship unexpectedly alive again: JOURNAL_MISMATCH', () => {
     const plan = planUnmerge({
       journal: jurnalContoh(),
       ...BASE,
@@ -108,18 +108,18 @@ describe('planUnmerge (v391)', () => {
     expect(plan).toEqual({ ok: false, code: 'JOURNAL_MISMATCH' });
   });
 
-  it('event pindah tidak lagi di primary: JOURNAL_MISMATCH', () => {
+  it('moved event no longer on the primary: JOURNAL_MISMATCH', () => {
     const plan = planUnmerge({ journal: jurnalContoh(), ...BASE, currentGenealogyEventIds: [] });
     expect(plan).toEqual({ ok: false, code: 'JOURNAL_MISMATCH' });
   });
 
-  it('primary id di jurnal beda dengan state: JOURNAL_MISMATCH', () => {
+  it('primary id in the journal differs from state: JOURNAL_MISMATCH', () => {
     const j = { ...jurnalContoh(), primary: { id: 'pri-9', name: 'Andi' } };
     const plan = planUnmerge({ journal: j, ...BASE });
     expect(plan).toEqual({ ok: false, code: 'JOURNAL_MISMATCH' });
   });
 
-  it('jurnal rusak (bukan objek / version salah): JOURNAL_MISMATCH', () => {
+  it('corrupt journal (not an object / wrong version): JOURNAL_MISMATCH', () => {
     const rusak = { version: 99, duplicateId: 'dup-1' } as unknown as MergeJournal;
     expect(planUnmerge({ journal: rusak, ...BASE })).toEqual({ ok: false, code: 'JOURNAL_MISMATCH' });
     expect(planUnmerge({ journal: null as unknown as MergeJournal, ...BASE })).toEqual({
@@ -128,7 +128,7 @@ describe('planUnmerge (v391)', () => {
     });
   });
 
-  it('tanpa rewire dan tanpa deleted: tetap valid, hanya moveback dan clearMerge', () => {
+  it('no rewire and no deleted rows: still valid, only moveback and clearMerge', () => {
     const j = buildMergeJournal({
       duplicateId: 'dup-1',
       primary: { id: 'pri-1', name: 'Andi' },

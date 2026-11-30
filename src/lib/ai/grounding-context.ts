@@ -8,47 +8,47 @@ import type {
 import type { FamilyMember } from '../../types/family'
 
 /**
- * Grounding context builder (STG v420 Pilar 5, micro-1).
+ * Grounding context builder (STG v420 Pillar 5, micro-1).
  *
- * Membangun konteks AI yang source-grounded dari satu anggota keluarga:
- * hanya fakta event yang tersambung ke sitasi valid yang boleh masuk
- * context, dan tiap fakta membawa referensi citation id serta source id
- * (pola SOUR/QUAY GEDCOM 7). Fakta tanpa sitasi valid dikumpulkan di
- * field unverified agar caller tahu apa yang belum terdukung sumber.
+ * Builds a source-grounded AI context from a single family member:
+ * only event facts connected to a valid citation may enter the
+ * context, and each fact carries its citation id and source id references
+ * (the GEDCOM 7 SOUR/QUAY pattern). Facts without a valid citation are collected in the
+ * unverified field so the caller knows what is not yet backed by a source.
  *
- * Kontrak anti-halusinasi: fungsi ini murni deterministik (output sama
- * untuk input sama), tanpa random, tanpa timestamp, dan hanya memakai
- * type import dari modul genealogy existing sehingga tanpa runtime
- * dependency berat. Pemanggilan LLM dan API key berada di luar modul
- * ini (micro berikutnya, BYO key).
+ * Anti-hallucination contract: this function is purely deterministic (same output
+ * for the same input), with no randomness, no timestamps, and only uses
+ * type imports from the existing genealogy modules so there is no heavy runtime
+ * dependency. LLM calls and API keys live outside this module
+ * (the next micro, BYO key).
  */
 
-/** Referensi sitasi yang menempel pada satu fakta event. */
+/** Citation reference attached to one event fact. */
 export interface GroundingCitationRef {
-  /** GenealogicalCitation.id sitasi pendukung fakta ini. */
+  /** GenealogicalCitation.id of the citation supporting this fact. */
   citationId: string
-  /** GenealogicalSource.id sumber yang dirujuk sitasi. */
+  /** GenealogicalSource.id of the source the citation refers to. */
   sourceId: string
-  /** Tingkat keyakinan QUAY GEDCOM 7 (0-3). */
+  /** GEDCOM 7 QUAY confidence level (0-3). */
   quay: QuayLevel
-  /** Penunjuk halaman/lembar dalam sumber bila sitasi mencantumkan. */
+  /** Page/sheet pointer inside the source when the citation states one. */
   page?: string
 }
 
-/** Satu fakta event yang terdukung minimal satu sitasi valid. */
+/** A single event fact supported by at least one valid citation. */
 export interface GroundedEventFact {
   eventId: string
   kind: EventKind
-  /** Tanggal verbatim dari event, tanpa normalisasi. */
+  /** Verbatim event date, without normalization. */
   date: string
   place?: string
   calendarSystem: CalendarSystem
   dualDate?: string
-  /** Daftar sitasi pendukung, urut sesuai urutan input citations. */
+  /** List of supporting citations, in input citations order. */
   citations: GroundingCitationRef[]
 }
 
-/** Satu fakta event yang TIDAK punya sitasi valid: dilarang masuk context. */
+/** A single event fact WITHOUT a valid citation: forbidden from entering the context. */
 export interface UnverifiedEventFact {
   eventId: string
   kind: EventKind
@@ -56,21 +56,21 @@ export interface UnverifiedEventFact {
   place?: string
   calendarSystem: CalendarSystem
   dualDate?: string
-  /** Alasan fakta tidak lolos grounding. */
+  /** Reason the fact did not pass grounding. */
   reason: 'no-valid-citation'
 }
 
-/** Konteks AI source-grounded untuk satu anggota. */
+/** Source-grounded AI context for a single member. */
 export interface GroundingContext {
-  /** Identifier anggota subjek konteks (bukan klaim fakta). */
+  /** Identifier of the member the context is about (not a factual claim). */
   memberId: string
-  /** Hanya fakta tersambung sitasi valid, urut sesuai urutan events input. */
+  /** Only facts connected to valid citations, in input events order. */
   events: GroundedEventFact[]
-  /** Fakta tanpa sitasi valid, urut sesuai urutan events input. */
+  /** Facts without valid citations, in input events order. */
   unverified: UnverifiedEventFact[]
 }
 
-/** Masukan builder grounding context. */
+/** Grounding context builder input. */
 export interface GroundingContextInput {
   member: FamilyMember
   events: readonly GenealogicalEvent[]
@@ -83,11 +83,11 @@ function teksTerisi(value: string | undefined): boolean {
 }
 
 /**
- * Sitasi valid bila: memberId cocok dengan anggota subjek, eventId
- * menunjuk event yang ada pada katalog input, eventKind cocok dengan
- * kind event tersebut, dan sourceId ada pada katalog sources. Sitasi
- * yang menunjuk sumber tak dikenal dianggap menggantung dan tidak
- * meng-grounding fakta apa pun.
+ * A citation is valid when: memberId matches the subject member, eventId
+ * points to an event present in the input catalog, eventKind matches the
+ * event's kind, and sourceId exists in the sources catalog. A citation
+ * pointing to an unknown source is considered dangling and grounds
+ * no fact at all.
  */
 export function buildGroundingContext(
   input: GroundingContextInput,

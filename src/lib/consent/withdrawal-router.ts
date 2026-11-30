@@ -2,7 +2,7 @@
  * Withdrawal router module for Stemmagraph (S-115-ii-a).
  * Framework-agnostic route registration: no express, no app.listen, no IO.
  * The host app supplies a WithdrawalRouter implementation and ledger deps.
- * Seluruh logika transisi didelegasikan ke modul pure withdrawal-tracking.
+ * All transition logic is delegated to the pure withdrawal-tracking module.
  */
 
 import {
@@ -52,7 +52,12 @@ export interface WithdrawalRouter {
 /** Ledger access the routes rely on; implemented by the host app. */
 export interface WithdrawalRouterDeps {
   listEvents: (memberId: string) => Promise<WithdrawalEvent[]>;
-  appendEvent: (memberId: string, event: WithdrawalEvent) => Promise<void>;
+  /**
+   * Write a single event to the ledger. `actorUserId` is the user who triggered
+   * the transition (ctx.userId). Optional so existing implementations stay valid;
+   * a host that has an actor column MUST persist it to Event.actorUserId.
+   */
+  appendEvent: (memberId: string, event: WithdrawalEvent, actorUserId?: string) => Promise<void>;
   now: () => string;
 }
 
@@ -149,9 +154,9 @@ async function replay(deps: WithdrawalRouterDeps, memberId: string): Promise<Wit
 async function runRequest(ctx: WithdrawalRouteContext, deps: WithdrawalRouterDeps): Promise<WithdrawalRouteResult> {
   const before = await replay(deps, ctx.memberId);
   if (before.stage === 'pending' || before.stage === 'refused') {
-    return invalidTransition(`penarikan consent sudah berjalan (stage: ${before.stage})`);
+    return invalidTransition(`withdrawal is already in progress (stage: ${before.stage})`);
   }
-  await deps.appendEvent(ctx.memberId, recordWithdrawalRequest(deps.now()));
+  await deps.appendEvent(ctx.memberId, recordWithdrawalRequest(deps.now()), ctx.userId);
   const after = await replay(deps, ctx.memberId);
   return { status: 201, code: 'write', payload: after };
 }
@@ -163,9 +168,13 @@ async function runExtend(
 ): Promise<WithdrawalRouteResult> {
   const before = await replay(deps, ctx.memberId);
   if (before.stage !== 'pending') {
-    return invalidTransition(`extend hanya sah saat pending (stage: ${before.stage})`);
+    return invalidTransition(`extend is only valid while pending (stage: ${before.stage})`);
   }
-  await deps.appendEvent(ctx.memberId, extendWithdrawalWindow(deps.now(), reason, before.dueAt ?? undefined));
+  await deps.appendEvent(
+    ctx.memberId,
+    extendWithdrawalWindow(deps.now(), reason, before.dueAt ?? undefined),
+    ctx.userId,
+  );
   const after = await replay(deps, ctx.memberId);
   return { status: 200, code: 'write', payload: after };
 }
@@ -178,9 +187,9 @@ async function runRefuse(
 ): Promise<WithdrawalRouteResult> {
   const before = await replay(deps, ctx.memberId);
   if (before.stage !== 'pending') {
-    return invalidTransition(`refuse hanya sah saat pending (stage: ${before.stage})`);
+    return invalidTransition(`refuse is only valid while pending (stage: ${before.stage})`);
   }
-  await deps.appendEvent(ctx.memberId, recordWithdrawalRefusal(reason, complaintInfo));
+  await deps.appendEvent(ctx.memberId, recordWithdrawalRefusal(reason, complaintInfo), ctx.userId);
   const after = await replay(deps, ctx.memberId);
   return { status: 200, code: 'write', payload: after };
 }
@@ -191,9 +200,9 @@ async function runResolve(ctx: WithdrawalRouteContext, deps: WithdrawalRouterDep
     return notFound('withdrawal request not found');
   }
   if (before.stage === 'resolved') {
-    return toConflict('withdrawal sudah resolved');
+    return toConflict('withdrawal is already resolved');
   }
-  await deps.appendEvent(ctx.memberId, resolveWithdrawal(deps.now()));
+  await deps.appendEvent(ctx.memberId, resolveWithdrawal(deps.now()), ctx.userId);
   const after = await replay(deps, ctx.memberId);
   return { status: 200, code: 'write', payload: after };
 }
@@ -224,7 +233,7 @@ export function registerWithdrawalRoutes(router: WithdrawalRouter, deps: Withdra
     try {
       const action = parseWithdrawalAction(ctx.body);
       if (action === null) {
-        return invalidBody('body tidak valid untuk route withdrawal');
+        return invalidBody('invalid body for the withdrawal route');
       }
       if (action.kind === 'request') {
         return await runRequest(ctx, deps);

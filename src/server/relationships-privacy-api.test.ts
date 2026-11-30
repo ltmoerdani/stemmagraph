@@ -1,18 +1,18 @@
 /**
- * Test API relationship-based privacy v412 fase 1
+ * Relationship-based privacy API tests v412 phase 1
  * (GET /api/v1/trees/:treeId/relationships).
  *
- * Pola persis src/server/duplicates-api.test.ts (v388): prisma di-mock
- * penuh lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL dan tanpa generated prisma client. Server express asli
- * dilisten di port ephemeral lalu diakses via fetch native.
+ * Mirrors src/server/duplicates-api.test.ts (v388): prisma is fully mocked
+ * via vi.hoisted so server/index.ts can be imported without DATABASE_URL
+ * and without a generated prisma client. The real express server listens on
+ * an ephemeral port and is reached through native fetch.
  *
- * AC kontrak v412: 401 tanpa auth, 404 tree tidak ada, 403 bukan
- * anggota, owner dan editor menerima daftar penuh tanpa filter,
- * viewer menerima 200 daftar tereduksi tanpa busur yang menyentuh
- * member hidden baginya dan tanpa indikator jumlah asli
- * (anti-enumerasi), regresi kesesuaian keputusan single GET vs list
- * untuk viewer sama.
+ * v412 contract ACs: 401 without auth, 404 when the tree does not exist, 403
+ * for a non-member, owner and editor receive the full list without
+ * filtering, viewer receives a 200 reduced list with no edge touching a
+ * member hidden from them and no indicator of the real count
+ * (anti-enumeration), plus a regression check that the single GET and the
+ * list agree for the same viewer.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -20,10 +20,15 @@ import jwt from 'jsonwebtoken';
 
 const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
-  familyTree: { findUnique: vi.fn() },
+  familyTree: { findUnique: vi.fn(), findMany: vi.fn(async () => [] as unknown[]) },
   treeMember: { findUnique: vi.fn() },
   familyMember: { findUnique: vi.fn(), findMany: vi.fn() },
   familyRelationship: { findMany: vi.fn() },
+  // getActiveFamilyPrivacySettings() on the server queries the per-family
+  // settings row; nil = pure default (v445 contract). Without this stub the
+  // route throws a TypeError and answers 500 instead of the privacy decision
+  // under test.
+  familyPrivacySettings: { findUnique: vi.fn(async () => null) },
 }));
 
 vi.mock('../../server/db', () => ({ prisma: prismaMock }));
@@ -39,9 +44,9 @@ const TREE = { id: 'tree-1' };
 
 const PATH = '/api/v1/trees/tree-1/relationships';
 
-// mv = viewer (self, full); mb = pasangan viewer living private
-// (name-only); md = meninggal (full); ma = living shared (full);
-// mh1 dan mh2 = living tanpa busur langsung ke viewer (hidden).
+// mv = viewer (self, full); mb = the viewer's living private spouse
+// (name-only); md = deceased (full); ma = living shared (full);
+// mh1 and mh2 = living with no direct edge to the viewer (hidden).
 const MEMBERS = [
   { name: 'Viewer Sendiri', id: 'mv', treeId: 'tree-1', email: 'v@example.test', isAlive: true, privacyStatus: 'private' },
   { name: 'Pasangan Viewer', id: 'mb', treeId: 'tree-1', email: null, isAlive: true, privacyStatus: null },
@@ -109,7 +114,7 @@ beforeAll(async () => {
       await fetch(BASE + '/');
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -122,8 +127,8 @@ afterAll(async () => {
   });
 });
 
-describe('GET /api/v1/trees/:treeId/relationships (v412 fase 1)', () => {
-  it('401 tanpa kredensial', async () => {
+describe('GET /api/v1/trees/:treeId/relationships (v412 phase 1)', () => {
+  it('401 without credentials', async () => {
     mockGuard('viewer');
     mockTreeData();
     const out = await get(PATH);
@@ -131,7 +136,7 @@ describe('GET /api/v1/trees/:treeId/relationships (v412 fase 1)', () => {
     expect((out.body as { code?: string }).code).toBe('UNAUTHORIZED');
   });
 
-  it('404 tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     mockGuard('viewer');
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const out = await get(PATH, { Authorization: authHeader('user-2') });
@@ -139,7 +144,7 @@ describe('GET /api/v1/trees/:treeId/relationships (v412 fase 1)', () => {
     expect((out.body as { code?: string }).code).toBe('NOT_FOUND');
   });
 
-  it('403 bukan anggota tree', async () => {
+  it('403 for a non-member of the tree', async () => {
     mockGuard(null);
     mockTreeData();
     const out = await get(PATH, { Authorization: authHeader('user-2') });
@@ -147,7 +152,7 @@ describe('GET /api/v1/trees/:treeId/relationships (v412 fase 1)', () => {
     expect((out.body as { code?: string }).code).toBe('FORBIDDEN_TREE');
   });
 
-  it('owner menerima daftar penuh tanpa filter', async () => {
+  it('owner receives the full list without filtering', async () => {
     mockGuard('owner');
     mockTreeData();
     const out = await get(PATH, { Authorization: authHeader('user-2') });
@@ -156,7 +161,7 @@ describe('GET /api/v1/trees/:treeId/relationships (v412 fase 1)', () => {
     expect(ids).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
   });
 
-  it('editor menerima daftar penuh tanpa filter', async () => {
+  it('editor receives the full list without filtering', async () => {
     mockGuard('editor');
     mockTreeData();
     const out = await get(PATH, { Authorization: authHeader('user-2') });
@@ -165,14 +170,14 @@ describe('GET /api/v1/trees/:treeId/relationships (v412 fase 1)', () => {
     expect(ids).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
   });
 
-  it('viewer menerima 200 daftar tereduksi tanpa busur yang menyentuh member hidden baginya', async () => {
+  it('viewer receives a 200 reduced list with no edge touching a member hidden from them', async () => {
     mockGuard('viewer');
     mockTreeData();
     const out = await get(PATH, { Authorization: authHeader('user-2') });
     expect(out.status).toBe(200);
     const rows = out.body as Array<{ id: string; memberId: string; relatedId: string }>;
-    // Hanya busur antar ujung yang terlihat: r1 (self ke name-only),
-    // r2 (name-only ke deceased full), r3 (self ke shared full).
+    // Only edges between visible endpoints remain: r1 (self to name-only),
+    // r2 (name-only to deceased full), r3 (self to shared full).
     expect(rows.map((r) => r.id)).toEqual(['r1', 'r2', 'r3']);
     const touched = rows.filter(
       (r) => r.memberId === 'mh1' || r.relatedId === 'mh1' || r.memberId === 'mh2' || r.relatedId === 'mh2',
@@ -180,23 +185,23 @@ describe('GET /api/v1/trees/:treeId/relationships (v412 fase 1)', () => {
     expect(touched).toEqual([]);
   });
 
-  it('regresi: keputusan single GET selaras list untuk viewer sama', async () => {
+  it('regression: the single GET decision agrees with the list for the same viewer', async () => {
     mockGuard('viewer');
     mockTreeData();
     const listOut = await get(PATH, { Authorization: authHeader('user-2') });
     expect(listOut.status).toBe(200);
     const rows = listOut.body as Array<{ memberId: string; relatedId: string }>;
 
-    // mh1 hidden bagi viewer: single GET 404 bentuk identik member nihil,
-    // list tidak memuat satu pun busur yang menyentuh mh1.
+    // mh1 is hidden from the viewer: single GET answers 404 with the same
+    // shape as a missing member, and the list contains no edge touching mh1.
     prismaMock.familyMember.findUnique.mockResolvedValue(MEMBERS[4]);
     const hiddenOut = await get('/api/v1/members/mh1', { Authorization: authHeader('user-2') });
     expect(hiddenOut.status).toBe(404);
     expect((hiddenOut.body as { code?: string }).code).toBe('NOT_FOUND');
     expect(rows.some((r) => r.memberId === 'mh1' || r.relatedId === 'mh1')).toBe(false);
 
-    // mb name-only bagi viewer (pasangan, living, private): single GET
-    // 200 bentuk name-only, list memuat busur yang menghubungkannya.
+    // mb is name-only for the viewer (spouse, living, private): single GET
+    // answers 200 with the name-only shape, and the list includes its edges.
     prismaMock.familyMember.findUnique.mockResolvedValue(MEMBERS[1]);
     const nameOnlyOut = await get('/api/v1/members/mb', { Authorization: authHeader('user-2') });
     expect(nameOnlyOut.status).toBe(200);

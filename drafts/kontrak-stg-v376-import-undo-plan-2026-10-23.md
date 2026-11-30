@@ -1,41 +1,41 @@
-# Kontrak Stemmagraph v376: Import Undo Plan (rencana pengembalian pasca import, lanjutan rantai GAP #2)
+# Contract Stemmagraph v376: Import Undo Plan (a post-import reversal plan, continuation of the GAP #2 chain)
 
-Tanggal: 23 Okt 2026, wake-136 lanjutan. Penurun kontrak: PM Ardi. Dasar: draft cadangan Sena v375 Import Undo/Rollback (deposited sisi improver wake-135, substansi diadopsi PM setelah dispatch mati), pipeline fill mandiri PM setelah v375 closed. Dasar konsep: applyImportPlan dua fase (member dulu lalu relasi, ImportApplyReport jujur per entri) menghasilkan createdMembers dengan id internal nyata; undo yang aman hanya menyentuh apa yang DIBUAT import terakhir, bukan revert semesta.
+Date: 23 Oct 2026, wake-136 continuation. Contract author: PM Ardi. Basis: the Sena v375 Import Undo/Rollback backup draft (deposited on the improver side at wake-135, substance adopted by PM after the dispatch died), an independent PM pipeline fill after v375 closed. Conceptual basis: applyImportPlan in two phases (members first, then relations, an honest per-entry ImportApplyReport) yields createdMembers with real internal ids; a safe undo only touches what the LAST import CREATED, NOT a universe-wide revert.
 
-## Konteks
-v375 (0bfa946 di develop) menutup pelaporan pasca import. Kebutuhan lanjutan alami: operator salah import berkas, ingin mengembalikan pohon ke kondisi sebelum import TANPA menyentuh data lama. Undo parsial dengan id internal eksplisit memenuhi itu tanpa mekanisme transaksi DB.
+## Context
+v375 (0bfa946 on develop) closed post-import reporting. The natural follow-up need: an operator imports the wrong file and wants to return the tree to its pre-import state WITHOUT touching old data. A partial undo with explicit internal ids satisfies that without a DB transaction mechanism.
 
-## Deliverable (maksimal 2 berkas baru, tanpa ubah berkas lain, tanpa ubah lockfile)
-1. src/lib/gedcom/importUndoPlan.ts (modul pure)
-2. src/lib/gedcom/importUndoPlan.test.ts (vitest, minimal 15 kasus)
+## Deliverable (at most 2 new files, no changes to other files, no lockfile change)
+1. src/lib/gedcom/importUndoPlan.ts (pure module)
+2. src/lib/gedcom/importUndoPlan.test.ts (vitest, at least 15 cases)
 
 ## Input: buildUndoPlan(payload)
-Objek dengan dua bagian:
-- report: ImportApplyReport bentuk nyata dari applyImportPlan.ts: { createdMembers: Array<{ xref?: string, id: string }>, duplicateXrefs: Array<string | undefined>, failedMembers: Array<{ xref?: string, error: string }>, createdRelations: number, skippedRelations: Array<{ memberXref: string, relatedXref: string, reason: string }>, failedRelations: Array<{ memberXref: string, relatedXref: string, error: string }>, memberWarnings: Array<{ xref?: string, warning: string }> }
-- existingIds: Array<string> (semua id internal yang ada di pohon SEBELUM import dijalankan)
+An object with two parts:
+- report: the real ImportApplyReport shape from applyImportPlan.ts: { createdMembers: Array<{ xref?: string, id: string }>, duplicateXrefs: Array<string | undefined>, failedMembers: Array<{ xref?: string, error: string }>, createdRelations: number, skippedRelations: Array<{ memberXref: string, relatedXref: string, reason: string }>, failedRelations: Array<{ memberXref: string, relatedXref: string, error: string }>, memberWarnings: Array<{ xref?: string, warning: string }> }
+- existingIds: Array<string> (all internal ids that exist in the tree BEFORE the import runs)
 
-## Output: UndoPlan satu blok terstruktur
-memberIdsToDelete: id internal urut input tanpa duplikat, hanya id yang BENAR-BENAR dibuat import terakhir (ada di createdMembers DAN tidak ada di existingIds). relationCountToReverse: createdRelations apa adanya (angka agregat, wiring layer yang membalik per relasi nyata). safe: boolean true hanya bila semua id di createdMembers tidak ada di existingIds. conflicts: array { id, detail } untuk setiap id createdMembers yang SUDAH ada di existingIds (indikasi id tabrakan, undo DILARANG menyentuh id itu, detail menyebut konflik existing-tree).
+## Output: a single structured UndoPlan block
+memberIdsToDelete: internal ids in input order without duplicates, only the ids the last import REALLY created (present in createdMembers AND absent from existingIds). relationCountToReverse: createdRelations as-is (an aggregate number; the wiring layer reverses each real relation). safe: boolean true only when every id in createdMembers is absent from existingIds. conflicts: array { id, detail } for every createdMembers id that ALREADY exists in existingIds (a sign of an id collision; the undo is FORBIDDEN from touching that id, the detail names the existing-tree conflict).
 
-## Aturan angka
-1. memberIdsToDelete = createdMembers.id distinct yang bukan anggota existingIds, urutan kemunculan pertama dipertahankan.
-2. conflicts tanpa entri = array kosong, safe = conflicts.length === 0.
-3. duplicateXrefs, failedMembers, skippedRelations, failedRelations, memberWarnings TIDAK mengubah plan undo (bukan karya import yang berhasil), hanya createdMembers dan createdRelations yang dibalik.
-4. Modul pure: tanpa DB, tanpa Date sistem, tanpa IO, tidak pernah melempar pada bentuk input buruk: bentuk buruk menghasilkan plan kosong { memberIdsToDelete: [], relationCountToReverse: 0, safe: false, conflicts: [{ id: '', detail: 'invalid-input' }] }.
+## Number rules
+1. memberIdsToDelete = the distinct createdMembers.id values that are not members of existingIds, the first-occurrence order preserved.
+2. conflicts without entries = an empty array, safe = conflicts.length === 0.
+3. duplicateXrefs, failedMembers, skippedRelations, failedRelations, memberWarnings do NOT change the undo plan (they are NOT successful import work); only createdMembers and createdRelations are reversed.
+4. Pure module: no DB, no system Date, no IO, never throws on a bad input shape: a bad shape yields the empty plan { memberIdsToDelete: [], relationCountToReverse: 0, safe: false, conflicts: [{ id: '', detail: 'invalid-input' }] }.
 
-## Klarifikasi amend wake-136 (koreksi PM atas kasus 12 semula)
-Report kosong (createdMembers array kosong dengan seluruh field bertipe benar) adalah IMPORT KOSONG YANG SAH, bukan bentuk buruk: plan keluar kosong dengan safe true dan conflicts array kosong, karena tidak ada yang dibuat berarti tidak ada yang dibalik dan tidak ada konflik. Tanda invalid-input HANYA untuk bentuk buruk sejati: payload bukan objek, report bukan objek, existingIds bukan array, atau createdMembers bukan array (field hilang atau tipe salah).
+## wake-136 amendment clarification (a PM correction of the original case 12)
+An empty report (an empty createdMembers array with every field of the correct type) is a VALID EMPTY IMPORT, NOT a bad shape: the plan comes out empty with safe true and an empty conflicts array, because nothing created means nothing reversed and no conflict. The invalid-input marker is ONLY for a genuinely bad shape: payload not an object, report not an object, existingIds not an array, or createdMembers not an array (a missing field or a wrong type).
 
-## Kasus test wajib (minimal 15)
-(1) import bersih semua id baru masuk delete list urut input; (2) id duplikat di createdMembers dihilangkan; (3) id sudah ada di existingIds masuk conflicts dan KELUAR dari delete list; (4) safe true tanpa konflik; (5) safe false dengan konflik; (6) relationCountToReverse mirror createdRelations; (7) failedMembers tidak memengaruhi plan; (8) skippedRelations tidak memengaruhi plan; (9) duplicateXrefs tidak memengaruhi plan; (10) createdMembers tanpa xref tetap diproses lewat id; (11) existingIds kosong berarti semua created masuk delete; (12) report kosong menghasilkan plan kosong safe false invalid-input; (13) bentuk buruk beragam (null, array, field hilang, tipe salah) semua plan kosong tanpa lempar; (14) urutan delete list deterministik lintas urutan input existingIds; (15) kombinasi konflik parsial: sebagian id konflik sebagian bersih.
+## MANDATORY test cases (at least 15)
+(1) a clean import puts every new id into the delete list in input order; (2) duplicate ids in createdMembers are removed; (3) an id already in existingIds lands in conflicts and LEAVES the delete list; (4) safe true without conflicts; (5) safe false with conflicts; (6) relationCountToReverse mirrors createdRelations; (7) failedMembers does not affect the plan; (8) skippedRelations does not affect the plan; (9) duplicateXrefs does not affect the plan; (10) createdMembers without an xref is still processed through its id; (11) an empty existingIds means every created one enters the delete list; (12) an empty report yields the empty plan safe false invalid-input; (13) various bad shapes (null, array, missing field, wrong type) all yield the empty plan without throw; (14) the delete list order is deterministic across the input order of existingIds; (15) a partial conflict combination: some ids conflict, some are clean.
 
-## Gaya dan git
-Em dash 0 di semua berkas dan pesan komit. Komentar kode bahasa Indonesia pola modul stats lain. Commit granular dan PUSH PER KOMIT ke origin. JANGAN merge ke develop: PM yang memerintahkan merge setelah QA.
+## Style and git
+Em dash 0 in every file and commit message. Code comments in Indonesian, following the other stats modules. Granular commits and PUSH PER COMMIT to origin. Do NOT merge into develop: PM orders the merge after QA.
 
 ## Non-goals
-Tanpa eksekusi penghapusan nyata (wiring layer menyuntik io, pola applyImportPlan). Tanpa undo multi langkah (satu import terakhir). Tanpa sentuh semantik v373/v375. Tanpa kode komersial (PURE CORE).
+Without a real delete execution (the wiring layer injects io, applyImportPlan pattern). Without a multi-step undo (one last import only). Without touching the v373/v375 semantics. Without commercial code (PURE CORE).
 
-## Sumber
-1. Draft cadangan Sena v375 Import Undo/Rollback, sisi improver, substansi diadopsi wake-136.
-2. src/lib/gedcom/applyImportPlan.ts develop (ImportApplyReport, bentuk input nyata).
+## Sources
+1. The Sena v375 Import Undo/Rollback backup draft, improver side, substance adopted at wake-136.
+2. src/lib/gedcom/applyImportPlan.ts on develop (ImportApplyReport, the real input shape).
 3. develop 0bfa946 (v375 import merge statistics).

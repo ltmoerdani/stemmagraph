@@ -1,8 +1,8 @@
 /**
- * Test event entity reads (v381 AC1/AC3): paritas 100% legacy vs
- * entity untuk births-by-century dan deaths-by-century, kasus
- * undated, presisi parsial null, EXACT lengkap, input kosong, dan
- * filter subjectId kosong.
+ * Test event entity reads (v381 AC1/AC3): 100% parity legacy vs
+ * entity for births-by-century and deaths-by-century, undated
+ * cases, partial precision null, full EXACT, empty input, and
+ * an empty subjectId filter.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -53,51 +53,51 @@ function event(partial: Partial<EntityEventInput>): EntityEventInput {
 }
 
 describe('entityBirthRecords', () => {
-  it('EXACT lengkap menjadi tanggal ISO', () => {
+  it('a complete EXACT date becomes an ISO date', () => {
     const rows = entityBirthRecords([
       event({ subjectId: 'a', dateKind: 'EXACT', yearStart: 1876, monthStart: 3, dayStart: 5 }),
     ])
     expect(rows).toEqual([{ personId: 'a', birthDate: '1876-03-05' }])
   })
 
-  it('presisi parsial (bulan saja) menjadi null undated', () => {
+  it('partial precision (month only) becomes null undated', () => {
     const rows = entityBirthRecords([
       event({ subjectId: 'a', dateKind: 'MONTH', yearStart: 1900, monthStart: 7, dayStart: null }),
     ])
     expect(rows).toEqual([{ personId: 'a', birthDate: null }])
   })
 
-  it('EXACT tidak lengkap (hari null) menjadi null', () => {
+  it('incomplete EXACT (null day) becomes null', () => {
     const rows = entityBirthRecords([
       event({ subjectId: 'a', dateKind: 'EXACT', yearStart: 1900, monthStart: 7, dayStart: null }),
     ])
     expect(rows).toEqual([{ personId: 'a', birthDate: null }])
   })
 
-  it('tanpa tanggal sama sekali menjadi null', () => {
+  it('no date at all becomes null', () => {
     const rows = entityBirthRecords([event({ subjectId: 'a' })])
     expect(rows).toEqual([{ personId: 'a', birthDate: null }])
   })
 
-  it('subjectId kosong difilter', () => {
+  it('empty subjectId filtered out', () => {
     const rows = entityBirthRecords([event({ subjectId: '' })])
     expect(rows).toEqual([])
   })
 
-  it('input kosong menghasilkan array kosong', () => {
+  it('empty input yields an empty array', () => {
     expect(entityBirthRecords([])).toEqual([])
   })
 })
 
 describe('entityDeathRecords', () => {
-  it('EXACT lengkap menjadi tanggal ISO', () => {
+  it('a complete EXACT date becomes an ISO date', () => {
     const rows = entityDeathRecords([
       event({ subjectId: 'b', dateKind: 'EXACT', yearStart: 1945, monthStart: 11, dayStart: 30 }),
     ])
     expect(rows).toEqual([{ personId: 'b', deathDate: '1945-11-30' }])
   })
 
-  it('presisi parsial menjadi null undated', () => {
+  it('partial precision becomes null undated', () => {
     const rows = entityDeathRecords([
       event({ subjectId: 'b', dateKind: 'YEAR', yearStart: 1945, monthStart: null, dayStart: null }),
     ])
@@ -106,7 +106,7 @@ describe('entityDeathRecords', () => {
 })
 
 describe('computeBirthsByCenturyFromEvents', () => {
-  it('agregasi abad dari baris LifeEvent ringkas', () => {
+  it('century aggregation from compact LifeEvent rows', () => {
     const result = computeBirthsByCenturyFromEvents([
       event({ subjectId: 'a', dateKind: 'EXACT', yearStart: 1850, monthStart: 1, dayStart: 2 }),
       event({ subjectId: 'b', dateKind: 'EXACT', yearStart: 1859, monthStart: 12, dayStart: 31 }),
@@ -121,7 +121,7 @@ describe('computeBirthsByCenturyFromEvents', () => {
     expect(result.undated).toBe(1)
   })
 
-  it('input kosong: nihil abad, total 0, undated 0', () => {
+  it('empty input: no centuries, total 0, undated 0', () => {
     const result = computeBirthsByCenturyFromEvents([])
     expect(result.centuries).toEqual([])
     expect(result.total).toBe(0)
@@ -130,7 +130,7 @@ describe('computeBirthsByCenturyFromEvents', () => {
 })
 
 describe('computeDeathsByCenturyFromEvents', () => {
-  it('agregasi abad dari baris LifeEvent ringkas', () => {
+  it('century aggregation from compact LifeEvent rows', () => {
     const result = computeDeathsByCenturyFromEvents([
       event({ subjectId: 'a', dateKind: 'EXACT', yearStart: 1920, monthStart: 5, dayStart: 10 }),
       event({ subjectId: 'b', dateKind: 'EXACT', yearStart: 1920, monthStart: 8, dayStart: 2 }),
@@ -141,8 +141,8 @@ describe('computeDeathsByCenturyFromEvents', () => {
   })
 })
 
-describe('paritas 100% legacy vs entity (AC1)', () => {
-  it('births: hasil entity identik legacy pada fixture sama', () => {
+describe('100% parity legacy vs entity (AC1)', () => {
+  it('births: entity result identical to legacy on the same fixture', () => {
     const legacyRecords: BirthRecord[] = [
       { personId: 'a', birthDate: '1850-01-02' },
       { personId: 'b', birthDate: '1859-12-31' },
@@ -163,7 +163,7 @@ describe('paritas 100% legacy vs entity (AC1)', () => {
     expect(parity.diffs).toEqual([])
   })
 
-  it('deaths: hasil entity identik legacy pada fixture sama', () => {
+  it('deaths: entity result identical to legacy on the same fixture', () => {
     const legacyRecords: DeathRecord[] = [
       { personId: 'a', deathDate: '1920-05-10' },
       { personId: 'b', deathDate: null },
@@ -180,7 +180,7 @@ describe('paritas 100% legacy vs entity (AC1)', () => {
     expect(parity.diffs).toEqual([])
   })
 
-  it('29 Feb kabisat valid dan paritas terjaga', () => {
+  it('29 Feb in a leap year valid and parity preserved', () => {
     const legacyRecords: BirthRecord[] = [
       { personId: 'a', birthDate: '2000-02-29' },
     ]
@@ -195,19 +195,19 @@ describe('paritas 100% legacy vs entity (AC1)', () => {
 })
 
 describe('v382 entityWeddingRecords', () => {
-  it('EXACT lengkap dengan partner menghasilkan familyId gabungan', () => {
+  it('full EXACT with a partner yields a combined familyId', () => {
     const rows = entityWeddingRecords([
       event({ subjectId: 'f1', partnerSubjectId: 'f2', dateKind: 'EXACT', yearStart: 1868, monthStart: 4, dayStart: 12 }),
     ])
     expect(rows).toEqual([{ familyId: 'f1<f2>', marriageDate: '1868-04-12' }])
   })
 
-  it('partner kosong menghasilkan familyId subjectId saja', () => {
+  it('empty partner yields a familyId equal to subjectId', () => {
     const rows = entityWeddingRecords([event({ subjectId: 'solo', dateKind: 'EXACT', yearStart: 1870, monthStart: 1, dayStart: 1 })])
     expect(rows).toEqual([{ familyId: 'solo', marriageDate: '1870-01-01' }])
   })
 
-  it('presisi parsial dan dateKind non-EXACT menjadi null', () => {
+  it('partial precision and a non-EXACT dateKind become null', () => {
     const rows = entityWeddingRecords([
       event({ subjectId: 'a', partnerSubjectId: 'b', dateKind: 'YEAR', yearStart: 1880, monthStart: null, dayStart: null }),
       event({ subjectId: 'c', partnerSubjectId: 'd', dateKind: 'ABT', yearStart: 1882, monthStart: 6, dayStart: 15 }),
@@ -217,7 +217,7 @@ describe('v382 entityWeddingRecords', () => {
     expect(rows.map((r) => r.marriageDate)).toEqual([null, null, null, null])
   })
 
-  it('pasangan berbeda menghasilkan familyId berbeda', () => {
+  it('different partners yield different familyId values', () => {
     const rows = entityWeddingRecords([
       event({ subjectId: 'a', partnerSubjectId: 'b' }),
       event({ subjectId: 'b', partnerSubjectId: 'a' }),
@@ -226,14 +226,14 @@ describe('v382 entityWeddingRecords', () => {
     expect(rows.map((r) => r.familyId)).toEqual(['a<b>', 'b<a>', 'a<c>'])
   })
 
-  it('subjectId kosong difilter, input kosong aman', () => {
+  it('empty subjectId filtered out, empty input safe', () => {
     expect(entityWeddingRecords([event({ subjectId: '' })])).toEqual([])
     expect(entityWeddingRecords([])).toEqual([])
   })
 })
 
 describe('v382 entityDivorceRecords', () => {
-  it('EXACT lengkap dengan partner menghasilkan DivorceRecord', () => {
+  it('full EXACT with a partner yields a DivorceRecord', () => {
     const rows = entityDivorceRecords([
       event({ subjectId: 'f1', partnerSubjectId: 'f2', dateKind: 'EXACT', yearStart: 1901, monthStart: 9, dayStart: 2 }),
     ])
@@ -241,8 +241,8 @@ describe('v382 entityDivorceRecords', () => {
   })
 })
 
-describe('v382 agregasi weddings dari events', () => {
-  it('agregasi abad dari baris LifeEvent MARRIAGE', () => {
+describe('v382 wedding aggregation from events', () => {
+  it('century aggregation from LifeEvent MARRIAGE rows', () => {
     const result = computeWeddingsByCenturyFromEvents([
       event({ subjectId: 'a', partnerSubjectId: 'b', dateKind: 'EXACT', yearStart: 1848, monthStart: 5, dayStart: 20 }),
       event({ subjectId: 'c', partnerSubjectId: 'd', dateKind: 'EXACT', yearStart: 1851, monthStart: 8, dayStart: 9 }),
@@ -254,8 +254,8 @@ describe('v382 agregasi weddings dari events', () => {
   })
 })
 
-describe('v382 agregasi divorces dari events', () => {
-  it('agregasi abad dari baris LifeEvent DIVORCE', () => {
+describe('v382 divorce aggregation from events', () => {
+  it('century aggregation from LifeEvent DIVORCE rows', () => {
     const result = computeDivorcesByCenturyFromEvents([
       event({ subjectId: 'a', partnerSubjectId: 'b', dateKind: 'EXACT', yearStart: 1925, monthStart: 2, dayStart: 14 }),
     ])
@@ -265,8 +265,8 @@ describe('v382 agregasi divorces dari events', () => {
   })
 })
 
-describe('v382 paritas 100% weddings dan divorces (AC2)', () => {
-  it('weddings: hasil entity identik legacy pada fixture sama', () => {
+describe('v382 100% weddings and divorces parity (AC2)', () => {
+  it('weddings: entity result identical to legacy on the same fixture', () => {
     const legacyRecords: WeddingRecord[] = [
       { familyId: 'a<b>', marriageDate: '1848-05-20' },
       { familyId: 'c<d>', marriageDate: null },
@@ -283,7 +283,7 @@ describe('v382 paritas 100% weddings dan divorces (AC2)', () => {
     expect(parity.diffs).toEqual([])
   })
 
-  it('divorces: hasil entity identik legacy pada fixture sama', () => {
+  it('divorces: entity result identical to legacy on the same fixture', () => {
     const legacyRecords: DivorceRecord[] = [
       { familyId: 'x<y>', divorceDate: '1925-02-14' },
       { familyId: 'p<q>', divorceDate: null },
@@ -300,7 +300,7 @@ describe('v382 paritas 100% weddings dan divorces (AC2)', () => {
     expect(parity.diffs).toEqual([])
   })
 
-  it('29 Feb kabisat valid dan paritas weddings terjaga', () => {
+  it('29 Feb in a leap year valid and wedding parity preserved', () => {
     const legacyRecords: WeddingRecord[] = [
       { familyId: 'a<b>', marriageDate: '2000-02-29' },
     ]

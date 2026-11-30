@@ -1,25 +1,25 @@
 /**
- * NO (negative assertion) untuk parse GEDCOM 7 (v137-i).
+ * NO (negative assertion) for GEDCOM 7 parsing (v137-i).
  *
- * GEDCOM 7 memperkenalkan struktur NO sebagai non-event assertion:
- * pernyataan bahwa suatu event TIDAK terjadi (contoh: NO MARR
- * berarti tidak pernah menikah). Lihat notes/306: term NO,
- * enumset-EVEN 31 nilai, NON_EVENT_STRUCTURE, spec 7.0.18.
+ * GEDCOM 7 introduces the NO structure as a non-event assertion:
+ * a statement that an event did NOT happen (e.g. NO MARR
+ * means never married). See notes/306: the NO term,
+ * enumset-EVEN with 31 values, NON_EVENT_STRUCTURE, spec 7.0.18.
  *
- * Kontrak modul ini pure: tidak membaca DB, tidak menyentuh
- * import/export pipeline, hanya menormalkan dan memvalidasi
- * baris-baris NO dari teks GEDCOM.
+ * This module's contract is pure: it does not read the DB, does not touch
+ * the import/export pipeline, it only normalizes and validates
+ * NO lines from GEDCOM text.
  *
- * Bentuk sumber:
- * - `1 NO MARR` membuka assertion event MARR.
- * - `2 DATE TO 1900` atau `2 DATE FROM 1900 TO 1950` (DatePeriod).
- * - `3 PHRASE teks` / `2 SNOTE teks` / `2 NOTE teks`.
- * - Payload event valid: salah satu dari 31 enum EVEN ATAU
- *   extTag dengan awalan underscore (contoh: _MYEVENT).
+ * Accepted source shapes:
+ * - `1 NO MARR` opens the MARR event assertion.
+ * - `2 DATE TO 1900` or `2 DATE FROM 1900 TO 1950` (DatePeriod).
+ * - `3 PHRASE text` / `2 SNOTE text` / `2 NOTE text`.
+ * - Valid event payload: one of the 31 EVEN enum values OR
+ *   an extTag prefixed with an underscore (e.g. _MYEVENT).
  */
 
 /**
- * Enumset-EVEN GEDCOM 7: tepat 31 nilai event yang sah sebagai
+ * GEDCOM 7 enumset-EVEN: exactly 31 event values valid as an
  * payload NO (notes/306 temuan enum).
  */
 export const NO_EVENT_ENUM: ReadonlySet<string> = new Set([
@@ -29,43 +29,43 @@ export const NO_EVENT_ENUM: ReadonlySet<string> = new Set([
   'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARR', 'MARS',
 ])
 
-/** Satu assertion NO yang berhasil di-parse. */
+/** One NO assertion that parsed successfully. */
 export interface ParsedNoAssertion {
-  /** Tag event: enum EVEN atau extTag underscore (verbatim). */
+  /** Event tag: EVEN enum or an underscore extTag (verbatim). */
   event: string
-  /** Nilai DATE mentah bila ada (belum dinormalkan). */
+  /** Raw DATE value when present (not yet normalized). */
   date?: string
-  /** Nilai PHRASE bila ada. */
+  /** PHRASE value when present. */
   phrase?: string
-  /** Nilai NOTE atau SNOTE bila ada (SNOTE diprioritaskan). */
+  /** NOTE or SNOTE value when present (SNOTE is preferred). */
   note?: string
 }
 
-/** Peringatan terstruktur untuk payload NO tidak valid. */
+/** Structured warning for an invalid NO payload. */
 export interface NoAssertionWarning {
-  /** Nomor baris input (1-based). */
+  /** Input line number (1-based). */
   line: number
   message: string
 }
 
-/** Hasil parse sekumpulan baris NO. */
+/** Parse result of a set of NO lines. */
 export interface ParsedNoResult {
   assertions: ParsedNoAssertion[]
   warnings: NoAssertionWarning[]
 }
 
 /**
- * Cek apakah tag event sah sebagai payload NO:
- * anggota enumset-EVEN ATAU extTag berawalan underscore.
+ * Checks whether an event tag is valid as a NO payload:
+ * an enumset-EVEN member OR an extTag prefixed with an underscore.
  */
 export function isNoAssertionEvent(tag: string): boolean {
   return NO_EVENT_ENUM.has(tag) || tag.startsWith('_')
 }
 
 /**
- * Parse DatePeriod NO-DATE: bentuk `TO <date>` atau
- * `FROM <date> TO <date>`. Mengembalikan null bila raw bukan
- * pola yang dikenal (bukan error, hanya bukan DatePeriod).
+ * Parses a NO-DATE DatePeriod: the form `TO <date>` or
+ * `FROM <date> TO <date>`. Returns null when raw is not a known
+ * pattern (not an error, just not a DatePeriod).
  */
 export function parseNoDatePeriod(
   raw: string,
@@ -86,16 +86,16 @@ export function parseNoDatePeriod(
 }
 
 /**
- * Parse baris-baris GEDCOM yang berisi struktur NO.
+ * Parses GEDCOM lines that contain NO structures.
  *
- * State machine multi-kejadian: setiap baris `n NO <payload>`
- * membuka assertion baru; baris DATE/PHRASE/SNOTE/NOTE ber-level
- * lebih dalam dilampirkan ke assertion terbuka. Baris lain
- * menutup assertion terbuka.
+ * Multi-event state machine: every `n NO <payload>` line
+ * opens a new assertion; DATE/PHRASE/SNOTE/NOTE lines at a
+ * deeper level are attached to the open assertion. Other lines
+ * close the open assertion.
  *
- * Payload tidak valid (bukan enum EVEN dan bukan extTag)
- * menghasilkan warning terstruktur, BUKAN throw: lapisan parse
- * tidak menghakimi, mengikuti pola modul pure existing.
+ * An invalid payload (neither EVEN enum nor extTag) produces a structured
+ * warning, NOT a throw: the parse layer does not judge, following the
+ * existing pure module pattern.
  */
 export function parseNoLines(lines: readonly string[]): ParsedNoResult {
   const assertions: ParsedNoAssertion[] = []
@@ -128,7 +128,7 @@ export function parseNoLines(lines: readonly string[]): ParsedNoResult {
       if (!isNoAssertionEvent(value)) {
         warnings.push({
           line: lineNumber,
-          message: `payload NO tidak valid: ${value || '(kosong)'}`,
+          message: `invalid NO payload: ${value || '(empty)'}`,
         })
         current = null
         return

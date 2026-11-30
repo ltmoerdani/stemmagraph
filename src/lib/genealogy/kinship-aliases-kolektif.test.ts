@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { KINSHIP_ALIASES, resolveAlias } from './kinship-aliases'
 
-describe('v174-ii kolektif leluhur', () => {
+describe('v174-ii collective leluhur', () => {
   it('nenek moyang resolve ancestor', () => {
     expect(resolveAlias('nenek moyang')).toEqual({ kind: 'ancestor' })
   })
@@ -18,13 +18,13 @@ describe('v174-ii kolektif leluhur', () => {
     expect(resolveAlias('moyang')?.kind).toBe('ancestor')
   })
 
-  it('leluhur resolve ancestor (jangkar KBBI VI nenek moyang)', () => {
+  it('leluhur resolve ancestor (anchor KBBI VI nenek moyang)', () => {
     expect(resolveAlias('leluhur')).toEqual({ kind: 'ancestor' })
   })
 })
 
-describe('v174-ii alias sepupu kedua dan misan', () => {
-  it('sepupu kedua resolve cousin', () => {
+describe('v174-ii alias sepupu kedua and misan', () => {
+  it('sepupu kedua resolves to cousin', () => {
     expect(resolveAlias('sepupu kedua')).toEqual({
       kind: 'cousin',
       note: expect.stringContaining('misan'),
@@ -40,19 +40,19 @@ describe('v174-ii alias sepupu kedua dan misan', () => {
   })
 })
 
-describe('v174-ii rantai regional grandparent', () => {
-  it('aki resolve grandparent dengan guard homonim accu', () => {
+describe('v174-ii chain regional grandparent', () => {
+  it('aki resolve grandparent with guard homonym accu', () => {
     const r = resolveAlias('aki')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
   })
 
-  it('hanya satu entri aki di KINSHIP_ALIASES (regresi dup aki)', () => {
+  it('only one entry aki in KINSHIP_ALIASES (regression dup aki)', () => {
     const keys = Object.keys(KINSHIP_ALIASES).filter((k) => k === 'aki')
     expect(keys).toHaveLength(1)
   })
 
-  it('nini resolve grandparent dengan guard homonim sapaan', () => {
+  it('nini resolve grandparent with guard homonym address term', () => {
     const r = resolveAlias('nini')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
@@ -64,7 +64,7 @@ describe('v174-ii rantai regional grandparent', () => {
     expect(resolveAlias('ninik')?.qualifier).toBe('mk')
   })
 
-  it('opa tetap grandparent cak (regresi rantai lama)', () => {
+  it('opa remains grandparent cak (regression chain old)', () => {
     expect(resolveAlias('opa')).toEqual({ kind: 'grandparent', qualifier: 'cak', region: 'Betawi' })
   })
 })
@@ -78,7 +78,7 @@ describe('v174-ii poyang gen 4', () => {
     })
   })
 
-  it('rantai naik gen 4 utuh: orangtua, kakek, buyut, poyang', () => {
+  it('chain up gen 4 intact: orangtua, kakek, buyut, poyang', () => {
     expect(resolveAlias('buyut')?.depth).toBe(3)
     expect(resolveAlias('poyang')?.depth).toBe(4)
     expect(resolveAlias('leluhur')?.kind).toBe('ancestor')

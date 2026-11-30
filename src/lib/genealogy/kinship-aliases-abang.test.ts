@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { resolveAlias, KINSHIP_ALIASES, KINSHIP_ALIASES_REGIONAL } from './kinship-aliases'
 import { expectNoteContains, regionalEntry, regionalNote } from './__tests__/alias-entry'
 
-describe('kinship-aliases abang Simalungun (v218-i, kind sibling, kakak laki-laki, single anchor)', () => {
-  it('1. positif: abang Simalungun kind sibling, depth 1, region Simalungun', () => {
+describe('kinship-aliases abang Simalungun (v218-i, kind sibling, elder brother, single anchor)', () => {
+  it('1. positive: abang Simalungun kind sibling, depth 1, region Simalungun', () => {
     const r = resolveAlias('abang', 'Simalungun')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('sibling')
@@ -11,14 +11,14 @@ describe('kinship-aliases abang Simalungun (v218-i, kind sibling, kakak laki-lak
     expect(r?.region).toBe('Simalungun')
   })
 
-  it('2. case-insensitive dan trim: ABANG dan "  Abang " sama dengan abang', () => {
+  it('2. case-insensitive and trim: ABANG and " Abang " equal to abang', () => {
     expect(resolveAlias('ABANG', 'Simalungun')).toEqual(resolveAlias('abang', 'Simalungun'))
     expect(resolveAlias('  Abang ', 'Simalungun')).toEqual(resolveAlias('abang', 'Simalungun'))
   })
 
-  it('3. region lain (Toba, Karo) fallback ke entri GLOBAL (revisi gel28 rev 2, semula null)', () => {
-    // Revisi transparan gel28: sejak lema global abang masuk map utama,
-    // region tanpa entri regional kembalikan entri global (region undefined).
+  it('3. other region (Toba, Karo) fallback to global entry (revision gel28 rev 2, initially null)', () => {
+    // Revision transparent gel28: since lemma global abang enters main map,
+    // region without regional entry return the entry global (region undefined).
     const toba = resolveAlias('abang', 'Toba')
     expect(toba).not.toBeNull()
     expect(toba?.kind).toBe('sibling')
@@ -29,8 +29,8 @@ describe('kinship-aliases abang Simalungun (v218-i, kind sibling, kakak laki-lak
     expect(karo?.region).toBeUndefined()
   })
 
-  it('4. tanpa region kembalikan entri GLOBAL dan ada di map utama (revisi gel28 rev 2, semula null dan nihil key)', () => {
-    // Revisi transparan gel28: abang kini key global baku di KINSHIP_ALIASES.
+  it('4. without a region return the entry GLOBAL and exists in main map (revision gel28 rev 2, initially null and no key)', () => {
+    // Revision transparent gel28: abang now global key standard in KINSHIP_ALIASES.
     const r = resolveAlias('abang')
     expect(r).not.toBeNull()
     expect(r).toEqual(KINSHIP_ALIASES['abang'])
@@ -38,7 +38,7 @@ describe('kinship-aliases abang Simalungun (v218-i, kind sibling, kakak laki-lak
     expect(Object.keys(KINSHIP_ALIASES)).toContain('abang')
   })
 
-  it('5. note memuat jangkar kamus Simalungun-Indonesia 2015 dan penanda single anchor', () => {
+  it('5. note contains anchor dictionary Simalungun-Indonesia 2015 and marker single anchor', () => {
     expectNoteContains('Simalungun', 'abang', [
       'Kamus Bahasa Simalungun-Indonesia 2015',
       'Balai Bahasa Sumut',
@@ -47,7 +47,7 @@ describe('kinship-aliases abang Simalungun (v218-i, kind sibling, kakak laki-lak
     ])
   })
 
-  it('6. note mencatat Wiktionary EN tidak dihitung sumber kedua dan guard homonim KBBI', () => {
+  it('6. note records Wiktionary EN not counted as a second source and guard KBBI homonym', () => {
     expectNoteContains('Simalungun', 'abang', [
       'TIDAK dihitung sumber kedua',
       'Zufri Hidayat et al. 2015',
@@ -57,7 +57,7 @@ describe('kinship-aliases abang Simalungun (v218-i, kind sibling, kakak laki-lak
     ])
   })
 
-  it('7. non-regresi: anggi Simalungun tetap utuh sebagai sibling depth 1', () => {
+  it('7. non-regression: anggi Simalungun remains intact as sibling depth 1', () => {
     const r = resolveAlias('anggi', 'Simalungun')
     expect(r?.kind).toBe('sibling')
     expect(r?.depth).toBe(1)
@@ -65,9 +65,9 @@ describe('kinship-aliases abang Simalungun (v218-i, kind sibling, kakak laki-lak
     expect(regionalNote('Simalungun', 'anggi')).toContain('little brother or sister')
   })
 
-  it('8. homonim KBBI abang Jawa Lay Ldy nihil di map regional lain; region lain fallback GLOBAL konsisten (revisi gel28 rev 2, semula null)', () => {
-    // Revisi transparan gel28: assertion null Toba/Karo/Jawa diganti fallback
-    // entri global; nihil abang di map regional Toba dan Karo TETAP dijaga.
+  it('8. KBBI homonym abang Jawa Lay Ldy absent from the regional map other; other region fallback GLOBAL consistent (revision gel28 rev 2, initially null)', () => {
+    // Revision transparent gel28: assertion null Toba/Karo/Jawa replaced fallback
+    // global entry; no abang in the regional map for Toba or Karo remains preserved.
     expect(resolveAlias('abang', 'Toba')?.region).toBeUndefined()
     expect(resolveAlias('abang', 'Karo')?.region).toBeUndefined()
     expect(Object.keys(KINSHIP_ALIASES_REGIONAL.Toba)).not.toContain('abang')
@@ -76,7 +76,7 @@ describe('kinship-aliases abang Simalungun (v218-i, kind sibling, kakak laki-lak
     expect(regionalEntry('Simalungun', 'abang').kind).toBe('sibling')
   })
 
-  it('9. bentuk data valid: note non-kosong tanpa em dash dan tanpa dua minus', () => {
+  it('9. form data is valid: the note is non-empty, without em dash and without a double minus', () => {
     const note = regionalNote('Simalungun', 'abang')
     expect(note.length).toBeGreaterThan(0)
     expect(note).not.toContain('\u2014')

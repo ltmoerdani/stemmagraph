@@ -12,42 +12,42 @@ function entryWithMarga(lemma: string, margaNote?: string): LeksikonEntry {
 }
 
 describe('leksikon-marga-normalize', () => {
-  it('kasus 1: normalizeMarga membuang spasi di kedua ujung', () => {
+  it('case 1: normalizeMarga drops spaces at both ends', () => {
     expect(normalizeMarga('  Ginting\t')).toBe('Ginting');
     expect(normalizeMarga('Karo Karo')).toBe('Karo Karo');
   });
 
-  it('kasus 2: normalizeMarga melipat spasi ganda menjadi satu tanpa mengubah case', () => {
+  it('case 2: normalizeMarga folds double spaces into one without changing case', () => {
     expect(normalizeMarga('perangin   angin')).toBe('perangin angin');
     expect(normalizeMarga('Perangin-ANGIN')).toBe('Perangin-ANGIN');
   });
 
-  it('kasus 3: isSameMarga case-insensitive menganggap Perangin-angin sama dengan perangin-angin', () => {
+  it('case 3: case-insensitive isSameMarga treats Perangin-angin as equal to perangin-angin', () => {
     expect(isSameMarga('Perangin-angin', 'perangin-angin')).toBe(true);
   });
 
-  it('kasus 4: isSameMarga menganggap spasi ganda setara bentuk ber-hyfen', () => {
+  it('case 4: isSameMarga treats double spaces as equivalent to the hyphenated form', () => {
     expect(isSameMarga('Perangin-angin', 'perangin  angin')).toBe(true);
   });
 
-  it('kasus 5: isSameMarga false bila salah satu undefined', () => {
+  it('case 5: isSameMarga is false when either side is undefined', () => {
     expect(isSameMarga(undefined, 'Ginting')).toBe(false);
     expect(isSameMarga('Ginting', undefined)).toBe(false);
     expect(isSameMarga(undefined, undefined)).toBe(false);
   });
 
-  it('kasus 6: isSameMarga false bila salah satu kosong atau hanya whitespace', () => {
+  it('case 6: isSameMarga is false when either side is empty or whitespace only', () => {
     expect(isSameMarga('', 'Ginting')).toBe(false);
     expect(isSameMarga('   ', 'Ginting')).toBe(false);
     expect(isSameMarga('Ginting', '')).toBe(false);
   });
 
-  it('kasus 7: isSameMarga false untuk marga yang berbeda', () => {
+  it('case 7: isSameMarga is false for different margas', () => {
     expect(isSameMarga('Siregar', 'Ginting')).toBe(false);
     expect(isSameMarga('Karo Karo', 'Karokaro')).toBe(false);
   });
 
-  it('kasus 8: marga input yang isSameMarga dengan salah satu saran terdeteksi', () => {
+  it('case 8: an input marga that isSameMarga with one of the suggestions is detected', () => {
     const entries: LeksikonEntry[] = [
       entryWithMarga('duman', 'Perangin-angin'),
       entryWithMarga('kalimbubu', 'Ginting'),

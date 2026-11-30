@@ -1,9 +1,13 @@
 // ===== Prisma Adapter =====
-// Default production adapter using Prisma ORM.
-// Supports SQLite (local dev), PostgreSQL, MySQL — just change provider in schema.
+// Reference implementation using Prisma ORM. NOT wired into the factory:
+// src/lib/adapters/index.ts selects mock / rest / supabase via
+// VITE_DATA_ADAPTER, and no module imports this class. Keep it as a
+// documented example of the Prisma query patterns (SQLite for local dev;
+// PostgreSQL / MySQL by changing the provider in schema).
 //
 // Generated client path: ./generated/prisma
 
+import bcrypt from 'bcryptjs';
 import { PrismaClient } from '../../../generated/prisma/client';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 import {
@@ -24,6 +28,24 @@ import {
 // actually consume instead of pulling @types/node into the browser config.
 declare const process: { env: Record<string, string | undefined> };
 
+/**
+ * Gender in the DB is the GEDCOM payload produced by the v116 migration
+ * (M/F/X/U), wider than the FamilyMemberRecord.gender union
+ * ('male'|'female'|'other'). This reference adapter passes the stored value
+ * through as-is so X/U values are not disguised as 'other'; the same verbatim
+ * value is also available via sexGed. A NULL column maps to 'U' (unknown),
+ * the only GEDCOM value that does not invent a sex.
+ * The DB contract is not changed here.
+ */
+function genderFromDb(raw: string | null | undefined): FamilyMemberRecord['gender'] {
+  return (raw ?? 'U') as FamilyMemberRecord['gender'];
+}
+
+/** Prisma stores birthDate as a DateTime; the record uses YYYY-MM-DD. */
+function birthDateFromDb(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
 export class PrismaAdapter implements DataAdapter {
   readonly name = 'prisma';
   readonly version = '1.0.0';
@@ -42,7 +64,13 @@ export class PrismaAdapter implements DataAdapter {
 
   async login({ email, password }: AuthCredentials): Promise<AuthSession> {
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || user.password !== password) {
+    if (!user) {
+      throw new AuthError('Invalid email or password', 'INVALID_CREDENTIALS');
+    }
+    // The password is stored as a bcrypt hash by the app; comparing against
+    // plaintext always fails (and leaks a bad habit).
+    const passwordOk = await bcrypt.compare(password, user.password);
+    if (!passwordOk) {
       throw new AuthError('Invalid email or password', 'INVALID_CREDENTIALS');
     }
     this.currentUserId = user.id;
@@ -67,7 +95,9 @@ export class PrismaAdapter implements DataAdapter {
     const user = await this.prisma.user.create({
       data: {
         email: input.email,
-        password: input.password,
+        // bcrypt hash, same as the production path; without this, login
+        // (bcrypt.compare) would never match for a new account.
+        password: await bcrypt.hash(input.password, 10),
         name: input.name,
         familyName: input.familyName,
       },
@@ -196,7 +226,7 @@ export class PrismaAdapter implements DataAdapter {
       name: m.name,
       nickname: m.nickname ?? undefined,
       marga: m.marga ?? undefined,
-      birthDate: m.birthDate,
+      birthDate: birthDateFromDb(m.birthDate),
       deathDate: m.deathDate ?? undefined,
       birthDateGed: m.birthDateGed ?? undefined,
       deathDateGed: m.deathDateGed ?? undefined,
@@ -204,7 +234,7 @@ export class PrismaAdapter implements DataAdapter {
       currentLocation: m.currentLocation ?? undefined,
       profession: m.profession ?? undefined,
       education: m.education ?? undefined,
-      gender: m.gender as 'male' | 'female' | 'other',
+      gender: genderFromDb(m.gender),
       photoUrl: m.photoUrl ?? undefined,
       email: m.email ?? undefined,
       phone: m.phone ?? undefined,
@@ -228,7 +258,7 @@ export class PrismaAdapter implements DataAdapter {
       name: m.name,
       nickname: m.nickname ?? undefined,
       marga: m.marga ?? undefined,
-      birthDate: m.birthDate,
+      birthDate: birthDateFromDb(m.birthDate),
       deathDate: m.deathDate ?? undefined,
       birthDateGed: m.birthDateGed ?? undefined,
       deathDateGed: m.deathDateGed ?? undefined,
@@ -236,7 +266,7 @@ export class PrismaAdapter implements DataAdapter {
       currentLocation: m.currentLocation ?? undefined,
       profession: m.profession ?? undefined,
       education: m.education ?? undefined,
-      gender: m.gender as 'male' | 'female' | 'other',
+      gender: genderFromDb(m.gender),
       photoUrl: m.photoUrl ?? undefined,
       email: m.email ?? undefined,
       phone: m.phone ?? undefined,
@@ -288,7 +318,7 @@ export class PrismaAdapter implements DataAdapter {
       name: m.name,
       nickname: m.nickname ?? undefined,
       marga: m.marga ?? undefined,
-      birthDate: m.birthDate,
+      birthDate: birthDateFromDb(m.birthDate),
       deathDate: m.deathDate ?? undefined,
       birthDateGed: m.birthDateGed ?? undefined,
       deathDateGed: m.deathDateGed ?? undefined,
@@ -296,7 +326,7 @@ export class PrismaAdapter implements DataAdapter {
       currentLocation: m.currentLocation ?? undefined,
       profession: m.profession ?? undefined,
       education: m.education ?? undefined,
-      gender: m.gender as 'male' | 'female' | 'other',
+      gender: genderFromDb(m.gender),
       photoUrl: m.photoUrl ?? undefined,
       email: m.email ?? undefined,
       phone: m.phone ?? undefined,
@@ -341,7 +371,7 @@ export class PrismaAdapter implements DataAdapter {
       name: m.name,
       nickname: m.nickname ?? undefined,
       marga: m.marga ?? undefined,
-      birthDate: m.birthDate,
+      birthDate: birthDateFromDb(m.birthDate),
       deathDate: m.deathDate ?? undefined,
       birthDateGed: m.birthDateGed ?? undefined,
       deathDateGed: m.deathDateGed ?? undefined,
@@ -349,7 +379,7 @@ export class PrismaAdapter implements DataAdapter {
       currentLocation: m.currentLocation ?? undefined,
       profession: m.profession ?? undefined,
       education: m.education ?? undefined,
-      gender: m.gender as 'male' | 'female' | 'other',
+      gender: genderFromDb(m.gender),
       photoUrl: m.photoUrl ?? undefined,
       email: m.email ?? undefined,
       phone: m.phone ?? undefined,

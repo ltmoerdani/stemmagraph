@@ -1,28 +1,27 @@
 /**
- * Pure connected-components module untuk GOAL v294 fase i.
+ * Pure connected-components module for GOAL v294 phase i.
  *
- * Tanpa import apa pun kecuali tipe dari family-graph (yang juga
- * pure). Komponen dihitung atas graf relasi FAM saja: node adalah
- * personIds, sisi dibaca dari dua sumber FamilyGraph: ParentEdge
- * (FAMC, child ke tiap orang tua, dua arah) dan UnionNode.spouses
- * (FAMS, pasangan dalam satu FAM disatukan berantai). Putusan PM
- * salvase 18 Okt: kontrak v294 menyebut relasi pasangan, anak
- * FAMC, ortu FAMS, semantik GEDCOM FAM menyatukan HUSB WIFE CHIL
- * dalam satu record, sehingga pasangan tanpa anak tetap satu
- * komponen. Individu tanpa edge membentuk komponen sendirian
+ * No imports except types from family-graph (which is also
+ * pure). Components are computed over the FAM relation graph only: nodes are
+ * personIds, and edges are read from two FamilyGraph sources: ParentEdge
+ * (FAMC, child to each parent, both directions) and UnionNode.spouses
+ * (FAMS, partners in one FAM chained together). PM salvage decision 18 Oct:
+ * contract v294 mentions partner relations, FAMC children, FAMS parents; GEDCOM FAM
+ * semantics unify HUSB WIFE CHIL in one record, so a childless couple is still one
+ * component. An individual without edges forms its own component of
  * size 1.
  *
- * Traversal BFS dengan visited set (pola v292 tree-health.ts,
- * preseden findloop Gramps) sehingga siklus A-B-A berhenti tanpa
- * hangus dan DAG leluhur duplikat tetap terhitung sekali.
- * Jangkar istilah: tab Tree health pada README
- * MagicSunday/webtrees-statistics.
+ * BFS traversal with a visited set (pattern v292 tree-health.ts,
+ * Gramps findloop precedent) so an A-B-A cycle stops without
+ * hanging and a duplicate-ancestor DAG is still counted once.
+ * Term anchor: Tree health tab in the
+ * MagicSunday/webtrees-statistics README.
  */
 
 import type { FamilyGraph } from './family-graph';
 
 export interface TreeComponent {
-  /** Anggota komponen, urutan penemuan BFS dari seed personIds. */
+  /** Component members, in BFS discovery order from the personIds seeds. */
   members: string[];
   size: number;
 }
@@ -35,11 +34,11 @@ export interface ConnectedComponentsResult {
 }
 
 /**
- * Adjacency tak berarah dari ParentEdge dan UnionNode.spouses.
- * Sisi parent dibangun dua arah (child ke parent, parent ke
- * child); sisi pasangan dibangun berantai spouses[i] ke spouses[j]
- * untuk tiap pasangan berurutan dalam satu FAM; unions tanpa dua
- * pasangan tidak menghasilkan sisi dari union itu sendiri.
+ * Undirected adjacency from ParentEdge and UnionNode.spouses.
+ * Parent edges are built in both directions (child to parent, parent to
+ * child); partner edges chain spouses[i] to spouses[j]
+ * for each consecutive pair within one FAM; a union without two
+ * partners produces no edge from that union itself.
  */
 function adjacencyFromParentEdges(graph: FamilyGraph): Map<string, string[]> {
   const map = new Map<string, string[]>();
@@ -72,12 +71,12 @@ function adjacencyFromParentEdges(graph: FamilyGraph): Map<string, string[]> {
 }
 
 /**
- * Komponen terhubung atas graf relasi FAM. Seed berjalan pada
- * personIds urutan masuk sehingga hasil deterministik terhadap
- * urutan deklarasi. Urutan komponen: size desc, tie-break anggota
- * pertama (urutan personIds) asc. largestSize 0 dan
- * largestFraction 0 pada graph kosong; largestFraction adalah
- * largestSize dibagi total individu.
+ * Connected components over the FAM relation graph. Seeds run in
+ * personIds insertion order so the result is deterministic against
+ * declaration order. Component order: size desc, tie-break by first
+ * member (personIds order) asc. largestSize 0 and
+ * largestFraction 0 on an empty graph; largestFraction is
+ * largestSize divided by the total number of individuals.
  */
 export function computeConnectedComponents(
   graph: FamilyGraph,

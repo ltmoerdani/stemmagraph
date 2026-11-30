@@ -3,7 +3,7 @@ import type { KinshipKind } from './kinship-calc';
 import { KINSHIP_LABELS, kinshipLabel, kinshipLabelWithDepth } from './kinship-labels';
 
 describe('kinship-labels', () => {
-  it('t1: semua 15 kind punya entri id dan en string non-kosong', () => {
+  it('t1: all 15 kinds have id and en entries with non-empty strings', () => {
     const kinds = Object.keys(KINSHIP_LABELS) as KinshipKind[];
     expect(kinds).toHaveLength(15);
     for (const kind of kinds) {
@@ -14,12 +14,12 @@ describe('kinship-labels', () => {
     }
   });
 
-  it('t2: partner id dan en', () => {
+  it('t2: partner id and en', () => {
     expect(kinshipLabel('partner', 'id')).toBe('pasangan');
     expect(kinshipLabel('partner', 'en')).toBe('spouse');
   });
 
-  it('t3: parent id dan en', () => {
+  it('t3: parent id and en', () => {
     expect(kinshipLabel('parent', 'id')).toBe('orang tua');
     expect(kinshipLabel('parent', 'en')).toBe('parent');
   });
@@ -40,16 +40,16 @@ describe('kinship-labels', () => {
     expect(kinshipLabel('unrelated', 'id')).toBe('tidak berhubungan');
   });
 
-  it('t8: locale invalid fallback ke id', () => {
+  it('t8: an invalid locale falls back to id', () => {
     expect(kinshipLabel('child', 'fr' as never)).toBe('anak');
   });
 
-  it('t9: depth undefined return label polos', () => {
+  it('t9: undefined depth returns the plain label', () => {
     expect(kinshipLabelWithDepth('parent', undefined, 'id')).toBe('orang tua');
     expect(kinshipLabelWithDepth('parent', undefined, 'id')).not.toContain('(');
   });
 
-  it('t10: depth 0 return label polos', () => {
+  it('t10: depth 0 returns the plain label', () => {
     expect(kinshipLabelWithDepth('partner', 0, 'id')).toBe('pasangan');
     expect(kinshipLabelWithDepth('partner', 0, 'en')).toBe('spouse');
   });
@@ -66,7 +66,7 @@ describe('kinship-labels', () => {
     expect(kinshipLabelWithDepth('parent', 1, 'id')).toBe('orang tua (1 generasi)');
   });
 
-  it('t14: output deterministik', () => {
+  it('t14: deterministic output', () => {
     const a = kinshipLabelWithDepth('descendant', 2, 'id');
     const b = kinshipLabelWithDepth('descendant', 2, 'id');
     expect(a).toBe(b);

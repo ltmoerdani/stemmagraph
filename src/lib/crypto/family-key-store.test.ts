@@ -29,34 +29,34 @@ afterAll(() => {
 });
 
 describe('family-key-store', () => {
-  it('(1) getOrCreateDek kel1 pertama menghasilkan keyId k1 dan dek 32 byte', () => {
+  it('(1) the first getOrCreateDek kel1 yields keyId k1 and a 32-byte dek', () => {
     const hasil = getOrCreateDek('kel1');
     expect(hasil.keyId).toBe('k1');
     expect(hasil.dek).toHaveLength(32);
     kel1DekHex = hasil.dek.toString('hex');
   });
 
-  it('(2) panggilan kedua treeId sama mengembalikan dek dan keyId yang sama', () => {
+  it('(2) a second call for the same treeId returns the same dek and keyId', () => {
     const hasil = getOrCreateDek('kel1');
     expect(hasil.keyId).toBe('k1');
     expect(hasil.dek.toString('hex')).toBe(kel1DekHex);
   });
 
-  it('(3) treeId kel2 menghasilkan dek yang berbeda dari kel1', () => {
+  it('(3) treeId kel2 yields a dek different from kel1', () => {
     const hasil = getOrCreateDek('kel2');
     expect(hasil.keyId).toBe('k1');
     expect(hasil.dek.toString('hex')).not.toBe(kel1DekHex);
     expect(hasil.dek).toHaveLength(32);
   });
 
-  it('(4) rotasi manual rename k1 ke k9 lalu getOrCreateDek menghasilkan k10 monoton', () => {
+  it('(4) manual rotation renaming k1 to k9 then getOrCreateDek yields a monotonic k10', () => {
     renameSync(join(keyDir, 'kel2.k1.json'), join(keyDir, 'kel2.k9.json'));
     const hasil = getOrCreateDek('kel2');
     expect(hasil.keyId).toBe('k10');
     expect(hasil.dek).toHaveLength(32);
   });
 
-  it('(5) isi kel1.k1.json tidak mengandung dek hex maupun base64', () => {
+  it('(5) the contents of kel1.k1.json contain neither the dek hex nor its base64', () => {
     const isi = readFileSync(join(keyDir, 'kel1.k1.json'), 'utf8');
     const dek = Buffer.from(kel1DekHex, 'hex');
     expect(isi).not.toContain(dek.toString('hex'));
@@ -64,33 +64,33 @@ describe('family-key-store', () => {
   });
 
   it.runIf(process.platform !== 'win32')(
-    '(6) file kunci memiliki permission mode 0600 di POSIX',
+    '(6) key files have permission mode 0600 on POSIX',
     () => {
       const stat = statSync(join(keyDir, 'kel1.k1.json'));
       expect(stat.mode & 0o777).toBe(0o600);
     },
   );
 
-  it('(7) STMG_MASTER_KEY kosong membuat getOrCreateDek throw Error', () => {
+  it('(7) an empty STMG_MASTER_KEY makes getOrCreateDek throw Error', () => {
     const lama = process.env.STMG_MASTER_KEY;
     delete process.env.STMG_MASTER_KEY;
     try {
       expect(() => getOrCreateDek('kel1')).toThrow(Error);
-      expect(() => getOrCreateDek('kel1')).toThrow('STMG_MASTER_KEY wajib diset');
+      expect(() => getOrCreateDek('kel1')).toThrow('STMG_MASTER_KEY must be set');
     } finally {
       process.env.STMG_MASTER_KEY = lama;
     }
   });
 
-  it('(8) treeId tidak valid membuat getOrCreateDek throw Error', () => {
+  it('(8) an invalid treeId makes getOrCreateDek throw Error', () => {
     expect(() => getOrCreateDek('bad/id')).toThrow(Error);
   });
 
-  it('(9) listKeyIds kel2 terurut generasi naik benar', () => {
+  it('(9) listKeyIds kel2 is correctly ordered by ascending generation', () => {
     expect(listKeyIds('kel2')).toEqual(['k9', 'k10']);
   });
 
-  it('(10) rotateDek kel3 menghasilkan generasi baru k2 dan dek berbeda dari dek aktif sebelumnya', () => {
+  it('(10) rotateDek kel3 yields a new generation k2 and a dek different from the previous active dek', () => {
     const lama = getOrCreateDek('kel3');
     kel3DekLamaHex = lama.dek.toString('hex');
     const hasil = rotateDek('kel3');
@@ -99,24 +99,24 @@ describe('family-key-store', () => {
     expect(hasil.dek.toString('hex')).not.toBe(kel3DekLamaHex);
   });
 
-  it('(11) getOrCreateDek kel3 setelah rotateDek mengembalikan generasi baru k2 tanpa gap', () => {
+  it('(11) getOrCreateDek kel3 after rotateDek returns the new generation k2 with no gap', () => {
     const hasil = getOrCreateDek('kel3');
     expect(hasil.keyId).toBe('k2');
     expect(hasil.dek.toString('hex')).not.toBe(kel3DekLamaHex);
   });
 
-  it('(12) getDekByKeyId kel3 generasi lama k1 masih mengembalikan dek lama yang sama', () => {
+  it('(12) getDekByKeyId kel3 for the old generation k1 still returns the same old dek', () => {
     const lama = getDekByKeyId('kel3', 'k1');
     expect(lama).not.toBeNull();
     if (lama === null) return;
     expect(lama.toString('hex')).toBe(kel3DekLamaHex);
   });
 
-  it('(13) getDekByKeyId kel3 keyId tidak dikenal k99 mengembalikan null tanpa throw', () => {
+  it('(13) getDekByKeyId kel3 with an unknown keyId k99 returns null without throwing', () => {
     expect(getDekByKeyId('kel3', 'k99')).toBeNull();
   });
 
-  it('(14) getDekByKeyId dengan STMG_MASTER_KEY kosong mengembalikan null tanpa throw', () => {
+  it('(14) getDekByKeyId with an empty STMG_MASTER_KEY returns null without throwing', () => {
     const simpan = process.env.STMG_MASTER_KEY;
     delete process.env.STMG_MASTER_KEY;
     try {
@@ -126,7 +126,7 @@ describe('family-key-store', () => {
     }
   });
 
-  it('(15) roundtrip event dek generasi lama tetap terbaca setelah rotate', () => {
+  it('(15) an event roundtrip with an old-generation dek still reads back after rotation', () => {
     const lama = getOrCreateDek('kel4');
     const stored = encryptEventPayload(lama.dek, lama.keyId, { isi: 'peserta' });
     const baru = rotateDek('kel4');

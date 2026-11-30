@@ -1,7 +1,7 @@
-// Test importFamilies (S1F5-B): 12 kasus inti urai FAM, termasuk
-// round-trip nyata exportGedcom70 lalu importFamilies. Kasus sanitasi
-// tanggal/place detail sudah diuji di parseEventDate.test.ts dan
-// placePayload.test.ts; di sini cukup wiring level lib.
+// importFamilies test (S1F5-B): 12 core FAM parse cases, including a real
+// round trip through exportGedcom70 then importFamilies. Sanitization cases
+// date/place details are already tested in parseEventDate.test.ts and
+// placePayload.test.ts; here lib-level wiring is enough.
 
 import { describe, expect, it } from 'vitest'
 import { importFamilies } from './importFamilies'

@@ -1,20 +1,20 @@
 /**
- * Modul pure purge-plan executor erasure fase I (STG v122-i).
- * Setelah permintaan erasure berstatus COMPLETED (lihat erasure.ts), data
- * pribadi subjek wajib direduksi sebelum tenggat 30 hari berakhir. Modul ini
- * menyusun rencana redaksi (purge plan) dan menerapkannya ke objek member
- * sebagai fungsi murni tanpa IO, sehingga fase II (wiring endpoint dan
- * persistence) tinggal memanggil dan menyimpan hasilnya.
- * Tanpa import eksternal, konsisten dengan modul consent lain.
+ * Pure purge-plan executor module for erasure phase I (STG v122-i).
+ * Once an erasure request reaches COMPLETED (see erasure.ts), the subject's
+ * personal data must be reduced before the 30-day deadline expires. This module
+ * builds the redaction plan (purge plan) and applies it to the member object
+ * as a pure function with no IO, so phase II (endpoint wiring and
+ * persistence) only needs to call it and store the result.
+ * No external imports, consistent with the other consent modules.
  */
 
 import { ErasureError } from './erasure';
 
 /**
- * Daftar field PII FamilyMember yang jadi target redaksi fase ini.
- * Urutan tetap dan dipakai persis seperti ini di plan; field identitas
- * dasar (name, birthDate, gender, isAlive, privacyStatus) BUKAN target
- * purge fase ini dan tidak boleh tersentuh.
+ * List of FamilyMember PII fields targeted for redaction in this phase.
+ * The order is fixed and used exactly as-is in the plan; core identity
+ * fields (name, birthDate, gender, isAlive, privacyStatus) are NOT purge
+ * targets in this phase and must not be touched.
  */
 export const ERASURE_PURGE_FIELDS = [
   'email',
@@ -26,25 +26,25 @@ export const ERASURE_PURGE_FIELDS = [
 
 export type ErasurePurgeField = (typeof ERASURE_PURGE_FIELDS)[number];
 
-/** Rencana redaksi satu member: apa yang dihapus, kapan, dan tenggatnya. */
+/** Redaction plan for a single member: what is deleted, when, and its deadline. */
 export interface ErasurePurgePlan {
   memberId: string;
   completedAt: string; // ISO 8601
-  dueAt: string; // ISO 8601, requestedAt + 30 hari
-  fields: string[]; // urutan tetap, tanpa duplikat
+  dueAt: string; // ISO 8601, requestedAt + 30 days
+  fields: string[]; // fixed order, no duplicates
 }
 
 function requireIso(value: string, label: string): void {
   if (Number.isNaN(Date.parse(value))) {
-    throw new Error(`${label} bukan timestamp ISO 8601 yang valid: ${String(value)}`);
+    throw new Error(`${label} is not a valid ISO 8601 timestamp: ${String(value)}`);
   }
 }
 
 /**
- * Susun rencana redaksi untuk member yang erasure-nya selesai.
- * fields selalu berisi tepat 5 field PII target dengan urutan tetap.
- * Input invalid (memberId kosong, timestamp rusak) dilempar sebagai
- * Error biasa, konsisten dengan pola erasure.ts.
+ * Build the redaction plan for a member whose erasure is complete.
+ * fields always contains exactly the 5 target PII fields in fixed order.
+ * Invalid input (empty memberId, broken timestamp) is thrown as a
+ * plain Error, consistent with the erasure.ts pattern.
  */
 export function buildErasurePurgePlan(state: {
   memberId: string;
@@ -52,7 +52,7 @@ export function buildErasurePurgePlan(state: {
   dueAt: string;
 }): ErasurePurgePlan {
   if (!state.memberId || state.memberId.trim().length === 0) {
-    throw new Error('memberId wajib diisi');
+    throw new Error('memberId is required');
   }
   requireIso(state.completedAt, 'completedAt');
   requireIso(state.dueAt, 'dueAt');
@@ -65,20 +65,20 @@ export function buildErasurePurgePlan(state: {
 }
 
 /**
- * Terapkan rencana redaksi ke objek member. Mengembalikan salinan baru;
- * objek asli tidak pernah diubah. Hanya field yang tercantum di plan dan
- * termasuk daftar target purge yang di-null-kan, sisanya dibiarkan utuh.
- * Plan yang menargetkan field di luar daftar ditolak dengan Error biasa
- * agar identitas dasar member tidak mungkin terhapus tak sengaja.
+ * Apply the redaction plan to the member object. Returns a new copy;
+ * the original object is never mutated. Only fields listed in the plan and
+ * part of the purge target list are nulled, the rest is left intact.
+ * A plan targeting a field outside the list is rejected with a plain Error
+ * so the member's core identity can never be erased by accident.
  */
 export function applyErasurePurgePlan<T>(member: T, plan: ErasurePurgePlan): T {
   if (!Array.isArray(plan.fields) || plan.fields.length === 0) {
-    throw new Error('plan.fields wajib berisi daftar field target purge');
+    throw new Error('plan.fields must contain the list of purge target fields');
   }
   const allowed = new Set<string>(ERASURE_PURGE_FIELDS);
   for (const field of plan.fields) {
     if (!allowed.has(field)) {
-      throw new Error(`field ${String(field)} bukan target purge fase ini`);
+      throw new Error(`field ${String(field)} is not a purge target in this phase`);
     }
   }
   const copy = { ...(member as Record<string, unknown>) } as Record<string, unknown>;
@@ -89,9 +89,9 @@ export function applyErasurePurgePlan<T>(member: T, plan: ErasurePurgePlan): T {
 }
 
 /**
- * Cek apakah tenggat redaksi sudah jatuh tempo. Tepat pada dueAt sudah
- * dianggap due karena janji regulasi berlaku sampai batas waktu itu,
- * bukan sesudahnya. Kedua nilai wajib ISO 8601 valid.
+ * Check whether the redaction deadline is due. Exactly at dueAt is already
+ * considered due because the regulatory promise holds until that limit,
+ * not after it. Both values must be valid ISO 8601.
  */
 export function isErasurePurgeDue(dueAt: string, nowIso: string): boolean {
   requireIso(dueAt, 'dueAt');
@@ -100,11 +100,11 @@ export function isErasurePurgeDue(dueAt: string, nowIso: string): boolean {
 }
 
 /**
- * Gerbang transisi COMPLETED untuk purge: sah bila tenggat dueAt sudah
- * lewat ATAU completedAt tidak lebih awal dari requestedAt. Melanggar
- * keduanya berarti redaksi dicatat sebelum waktunya, dilempar sebagai
- * ErasureError agar endpoint fase II bisa memetakannya ke respons 409.
- * Timestamp rusak tetap Error biasa sesuai pola erasure.ts.
+ * COMPLETED transition gate for purge: valid when the dueAt deadline has
+ * passed OR completedAt is not earlier than requestedAt. Violating both
+ * means the redaction was recorded before its time, thrown as an
+ * ErasureError so phase II endpoints can map it to a 409 response.
+ * Broken timestamps remain plain Errors per the erasure.ts pattern.
  */
 export function assertErasurePurgeAllowed(state: {
   requestedAt: string;
@@ -118,7 +118,7 @@ export function assertErasurePurgeAllowed(state: {
   const completedNotEarly = Date.parse(state.completedAt) >= Date.parse(state.requestedAt);
   if (!deadlinePassed && !completedNotEarly) {
     throw new ErasureError(
-      'purge ditolak: dueAt belum lewat dan completedAt lebih awal dari requestedAt',
+      'purge rejected: dueAt has not passed and completedAt is earlier than requestedAt',
     );
   }
 }

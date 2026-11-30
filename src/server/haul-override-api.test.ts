@@ -1,18 +1,19 @@
 /**
- * Test dedikasi v393 AC6: override haul manual.
+ * Dedicated v393 AC6 tests: manual haul override.
  *
- * Cakupan:
- * (a) PUT /api/v1/members/:id dengan haulOverrideDate: format valid 200,
- *     format salah 422 INVALID_HAUL_DATE, tanggal tidak kalender 422,
- *     string kosong menghapus override, set pada anggota hidup 422
+ * Coverage:
+ * (a) PUT /api/v1/members/:id with haulOverrideDate: a valid format 200,
+ *     a wrong format 422 INVALID_HAUL_DATE, a non-calendar date 422, an
+ *     empty string clears the override, setting one on a living member 422
  *     HAUL_OVERRIDE_ON_LIVING.
- * (b) GET /api/v1/trees/:treeId/reminders/upcoming memuat item kind haul
- *     dengan tanggal efektif override (fallback deathDate saat kosong).
+ * (b) GET /api/v1/trees/:treeId/reminders/upcoming includes haul-kind
+ *     items carrying the effective override date (falls back to deathDate
+ *     when empty).
  *
- * Pola persis src/server/merge-approval-api.test.ts (v392): prisma
- * di-mock penuh lewat vi.hoisted, server express asli dilisten di port
- * ephemeral lalu diakses via fetch native. Port digeser ke 37900 supaya
- * tidak berbenturan dengan empat file test server lain saat paralel.
+ * Mirrors src/server/merge-approval-api.test.ts (v392): prisma is fully
+ * mocked via vi.hoisted, the real express server listens on an ephemeral
+ * port and is reached through native fetch. Port shifted to 37900 so four
+ * parallel server test files do not collide.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -74,7 +75,7 @@ async function call(method: string, path: string, body?: unknown, withAuth = tru
   };
 }
 
-/** Guard lolos: tree ada, caller editor. */
+/** Passing guard: the tree exists and the caller is an editor. */
 function mockGuardEditor(): void {
   prismaMock.user.findUnique.mockResolvedValue(USER_1);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
@@ -102,7 +103,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -115,8 +116,8 @@ afterAll(async () => {
   });
 });
 
-describe('PUT members validasi haulOverrideDate (v393)', () => {
-  it('format valid pada anggota wafat: 200, update membawa override, respons formatMember memuatnya', async () => {
+describe('PUT members haulOverrideDate validation (v393)', () => {
+  it('valid format on a deceased member: 200, the update carries the override, the formatMember response includes it', async () => {
     mockGuardEditor();
     prismaMock.familyMember.findUnique.mockResolvedValue(memberBaru());
     prismaMock.familyMember.update.mockImplementation(async (args: { data: Record<string, unknown> }) => ({
@@ -131,7 +132,7 @@ describe('PUT members validasi haulOverrideDate (v393)', () => {
     expect(r.body['haulOverrideDate']).toBe('2026-11-15');
   });
 
-  it('format salah (bukan YYYY-MM-DD): 422 INVALID_HAUL_DATE tanpa update', async () => {
+  it('wrong format (not YYYY-MM-DD): 422 INVALID_HAUL_DATE without an update', async () => {
     mockGuardEditor();
     prismaMock.familyMember.findUnique.mockResolvedValue(memberBaru());
     const r = await call('PUT', '/api/v1/members/m-1', { haulOverrideDate: '15/11/2026' });
@@ -140,7 +141,7 @@ describe('PUT members validasi haulOverrideDate (v393)', () => {
     expect(prismaMock.familyMember.update).not.toHaveBeenCalled();
   });
 
-  it('tanggal tidak kalender (2026-02-30): 422 INVALID_HAUL_DATE tanpa update', async () => {
+  it('non-calendar date (2026-02-30): 422 INVALID_HAUL_DATE without an update', async () => {
     mockGuardEditor();
     prismaMock.familyMember.findUnique.mockResolvedValue(memberBaru());
     const r = await call('PUT', '/api/v1/members/m-1', { haulOverrideDate: '2026-02-30' });
@@ -149,7 +150,7 @@ describe('PUT members validasi haulOverrideDate (v393)', () => {
     expect(prismaMock.familyMember.update).not.toHaveBeenCalled();
   });
 
-  it('29 Feb hanya sah pada tahun kabisat (2026-02-29 ditolak, 2028-02-29 diterima)', async () => {
+  it('29 Feb is only valid in a leap year (2026-02-29 rejected, 2028-02-29 accepted)', async () => {
     mockGuardEditor();
     prismaMock.familyMember.findUnique.mockResolvedValue(memberBaru());
     const ditolak = await call('PUT', '/api/v1/members/m-1', { haulOverrideDate: '2026-02-29' });
@@ -163,7 +164,7 @@ describe('PUT members validasi haulOverrideDate (v393)', () => {
     expect(diterima.status).toBe(200);
   });
 
-  it('string kosong menghapus override (update membawa haulOverrideDate kosong)', async () => {
+  it('an empty string clears the override (the update carries an empty haulOverrideDate)', async () => {
     mockGuardEditor();
     prismaMock.familyMember.findUnique.mockResolvedValue(memberBaru({ haulOverrideDate: '2026-11-15' }));
     prismaMock.familyMember.update.mockImplementation(async (args: { data: Record<string, unknown> }) => ({
@@ -176,7 +177,7 @@ describe('PUT members validasi haulOverrideDate (v393)', () => {
     expect(args.data.haulOverrideDate).toBe('');
   });
 
-  it('set pada anggota hidup: 422 HAUL_OVERRIDE_ON_LIVING tanpa update', async () => {
+  it('setting one on a living member: 422 HAUL_OVERRIDE_ON_LIVING without an update', async () => {
     mockGuardEditor();
     prismaMock.familyMember.findUnique.mockResolvedValue(memberBaru({ isAlive: true, deathDate: null }));
     const r = await call('PUT', '/api/v1/members/m-1', { haulOverrideDate: '2026-11-15' });
@@ -185,7 +186,7 @@ describe('PUT members validasi haulOverrideDate (v393)', () => {
     expect(prismaMock.familyMember.update).not.toHaveBeenCalled();
   });
 
-  it('tanpa kunci haulOverrideDate di body: validasi tidak jalan, update tetap boleh', async () => {
+  it('no haulOverrideDate key in the body: validation is skipped, the update is still allowed', async () => {
     mockGuardEditor();
     prismaMock.familyMember.findUnique.mockResolvedValue(memberBaru());
     prismaMock.familyMember.update.mockImplementation(async (args: { data: Record<string, unknown> }) => ({
@@ -198,14 +199,24 @@ describe('PUT members validasi haulOverrideDate (v393)', () => {
   });
 });
 
-describe('GET reminders/upcoming memuat haul (v393)', () => {
-  it('anggota wafat ber-override masuk hasil dengan tanggal override, bukan deathDate', async () => {
+describe('GET reminders/upcoming includes haul (v393)', () => {
+  // Reference dates are computed relative to "today" so these cases never
+  // go stale (the old version used 2026-11-15 and broke once that date
+  // passed and the haul moved to the following year).
+  const isoDateOffsetFromToday = (days: number): string => {
+    const now = new Date();
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days));
+    return d.toISOString().slice(0, 10);
+  };
+
+  it('a deceased member with an override appears with the override date, not deathDate', async () => {
     mockGuardEditor();
+    const haulDate = isoDateOffsetFromToday(5);
     prismaMock.familyMember.findMany.mockImplementation(async (args: { where: { isAlive?: boolean } }) => {
       if (args.where.isAlive === true) {
-        return [{ id: 'm-hidup', name: 'Budi', birthDate: '1990-10-24' }];
+        return [{ id: 'm-hidup', name: 'Budi', birthDate: isoDateOffsetFromToday(3) }];
       }
-      return [{ id: 'm-1', name: 'Adi', deathDate: '2020-05-10', haulOverrideDate: '2026-11-15' }];
+      return [{ id: 'm-1', name: 'Adi', deathDate: '2020-05-10', haulOverrideDate: haulDate }];
     });
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
     const r = await call('GET', '/api/v1/trees/tree-1/reminders/upcoming');
@@ -214,14 +225,18 @@ describe('GET reminders/upcoming memuat haul (v393)', () => {
     const haul = items.find((i) => i.kind === 'haul');
     expect(haul).toBeTruthy();
     expect(haul?.refId).toBe('m-1');
-    expect(haul?.date).toBe('2026-11-15');
+    expect(haul?.date).toBe(haulDate);
   });
 
-  it('override kosong: haul jatuh pada tanggal efektif fallback deathDate', async () => {
+  it('empty override: the haul lands on the effective deathDate fallback', async () => {
     mockGuardEditor();
+    // The next haul anniversary is 10 days from now; deathDate uses the same
+    // month-day so nextDate equals that date.
+    const nextOccurrence = isoDateOffsetFromToday(10);
+    const deathDate = `2020-${nextOccurrence.slice(5)}`;
     prismaMock.familyMember.findMany.mockImplementation(async (args: { where: { isAlive?: boolean } }) => {
       if (args.where.isAlive === true) return [];
-      return [{ id: 'm-2', name: 'Citra', deathDate: '2020-12-05', haulOverrideDate: null }];
+      return [{ id: 'm-2', name: 'Citra', deathDate, haulOverrideDate: null }];
     });
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
     const r = await call('GET', '/api/v1/trees/tree-1/reminders/upcoming?days=60');
@@ -229,7 +244,7 @@ describe('GET reminders/upcoming memuat haul (v393)', () => {
     const items = r.body as unknown as { kind: string; refId: string; date: string; nextDate: string }[];
     const haul = items.find((i) => i.kind === 'haul');
     expect(haul).toBeTruthy();
-    expect(haul?.date).toBe('2020-12-05');
-    expect(haul?.nextDate).toBe('2026-12-05');
+    expect(haul?.date).toBe(deathDate);
+    expect(haul?.nextDate).toBe(nextOccurrence);
   });
 });

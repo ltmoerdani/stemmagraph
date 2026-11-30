@@ -1,34 +1,34 @@
 /**
- * Survival curve kohort kelahiran (v307 fase i): modul PURE untuk kurva
- * kelangsungan hidup per dekade kelahiran, pilar deret demografi
- * VISION-stemmagraph. Jangkar: magicsunday/webtrees-statistics tab
- * Life span. Tanpa import server/, tanpa prisma, tanpa fetch, tanpa
- * jaringan: murni transformasi array member menjadi angka.
+ * Birth cohort survival curve (v307 phase i): pure module for the survival
+ * curve per birth decade, demographic series pillar of VISION-stemmagraph.
+ * Anchor: magicsunday/webtrees-statistics Life span tab. No server/ imports,
+ * no prisma, no fetch, no network: a pure transformation of the member array
+ * into numbers.
  *
- * Kontrak: computeSurvivalCurve(members, opts?) mengelompokkan anggota
- * per dekade kelahiran (kunci "1970s", default). opts.cohortDecade
- * false menggabungkan seluruh anggota ke satu kohort "all". Kohort
- * tanpa anggota tidak masuk output; decade ASC; grid umur ASC.
+ * Contract: computeSurvivalCurve(members, opts?) groups members per birth
+ * decade (key "1970s", default). opts.cohortDecade false merges all members
+ * into one "all" cohort. A cohort without members does not enter the output;
+ * decade ASC; age grid ASC.
  *
- * Semantik selamat pada tanda umur A (whole years anniversary-aware,
- * pola v301: belum ulang tahun tahun itu tidak naik):
- *   meninggal sebelum umur A = tidak selamat pada A;
- *   hidup, atau meninggal pada atau sesudah umur A = selamat pada A.
+ * Survival semantics at age mark A (whole years anniversary-aware, pattern
+ * v301: without a birthday in that year the age does not advance):
+ *   died before age A = not alive at A;
+ *   living, or died at or after age A = alive at A.
  *
- * Catatan metodologi jujur (censored right): anggota yang masih hidup
- * dihitung selamat di SEMUA titik grid. Data tidak memberi tahu apakah
- * mereka nanti mencapai umur tertinggi kohort lain, sehingga fraksi
- * survival berpotensi dioverestimasi di umur tinggi. Pilihan ini
- * konsisten dengan jangkar Life span dan realita data silsilah yang
- * tidak memiliki tanggal kematian untuk anggota hidup.
+ * Honest methodology note (right censored): members still living count as
+ * alive at EVERY grid point. The data does not say whether they will later
+ * reach the highest age of another cohort, so the survival fraction may be
+ * overestimated at high ages. This choice is consistent with the Life span
+ * anchor and the reality of genealogy data that has no death date for living
+ * members.
  *
- * Parsing strict YYYY-MM-DD pola v301: tanggal tidak valid secara
- * kalender (termasuk kabisat) atau format salah DILEMPAR Error.
- * deathDate sebelum birthDate DIBUANG dari kohort (pola v310).
+ * Strict YYYY-MM-DD parsing pattern v301: a calendar-invalid date (including
+ * leap years) or a wrong format THROWS an Error. A deathDate before birthDate
+ * is DROPPED from the cohort (pattern v310).
  *
- * Deterministik: nihil randomness, nihil jam sistem di jalur data.
- * Agregasi hitung per kunci dekade sehingga urutan input tidak
- * memengaruhi output. survivalFraction dibulatkan 2 desimal.
+ * Deterministic: no randomness, no system clock on the data path. Count
+ * aggregation per decade key so input order does not affect the output.
+ * survivalFraction is rounded to 2 decimals.
  */
 
 export interface SurvivalMember {
@@ -49,7 +49,7 @@ export interface SurvivalCohortResult {
 }
 
 export interface SurvivalCurveOptions {
-  /** true (default): kohort per dekade kelahiran ("1970s"). false: satu kohort "all". */
+  /** true (default): a cohort per birth decade ("1970s"). false: one "all" cohort. */
   cohortDecade?: boolean
 }
 
@@ -63,7 +63,7 @@ interface ParsedDate {
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 
-/** Grid tanda umur tetap: 0 sampai 100 step 10 (11 titik). */
+/** Fixed age mark grid: 0 to 100 step 10 (11 points). */
 export const SURVIVAL_AGES: readonly number[] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 
 const SINGLE_COHORT_KEY = 'all'
@@ -94,7 +94,7 @@ function parseStrictIsoDate(raw: string, field: 'birthDate' | 'deathDate'): Pars
   return { iso: raw, year, month, day, serial }
 }
 
-/** Umur penuh anniversary-aware: belum ulang tahun tahun itu tidak naik (pola v301). */
+/** Full age anniversary-aware: without a birthday in that year the age does not advance (pattern v301). */
 function wholeYearsAt(birth: ParsedDate, at: ParsedDate): number {
   const years = at.year - birth.year
   const reachedAnniversary =
@@ -156,7 +156,10 @@ export function computeSurvivalCurve(
       continue
     }
     const survivorsAtAges: SurvivalPoint[] = SURVIVAL_AGES.map(age => {
-      const aliveCount = cohort.reduce(
+      // Elements of cohort are of type number | null so TS picks the reduce
+      // overload with a number | null accumulator; the explicit generic forces
+      // a number accumulator (the counter always starts at 0).
+      const aliveCount = cohort.reduce<number>(
         (count, ageAtDeath) =>
           ageAtDeath === null || ageAtDeath >= age ? count + 1 : count,
         0,

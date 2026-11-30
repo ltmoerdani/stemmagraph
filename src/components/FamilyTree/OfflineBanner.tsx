@@ -3,16 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { useFamilyStore } from '../../store/familyStore';
 
 /**
- * Banner status offline (GOAL v109 slice 2): tampil hanya saat store
- * menandai offlineLoaded, artinya members dimuat dari snapshot perangkat
- * karena fetch ke adapter gagal (koneksi terputus).
- * GOAL v111 slice 2b: baris status reconnect tampil hanya saat status
- * 'refreshed' (data server dimuat ulang) atau 'kept' (data lokal dipertah);
- * 'idle' dan 'offline_still' tanpa baris tambahan. Tetap satu container
- * role=status agar test v109 tidak berubah.
- * GOAL v112 slice 3: baris badge outbox saat ada perubahan lokal menunggu
- * kirim, tombol buka dialog konfirmasi, dan baris status hasil flush.
- * Pure UI: tanpa props, tanpa efek samping.
+ * Offline status banner (GOAL v109 slice 2): renders only while the store
+ * flags offlineLoaded, meaning members were loaded from the on-device
+ * snapshot because the adapter fetch failed (connection lost).
+ * GOAL v111 slice 2b: the reconnect status line renders only for status
+ * 'refreshed' (server data reloaded) or 'kept' (local data preserved);
+ * 'idle' and 'offline_still' add no extra line. Still a single role=status
+ * container so the v109 test keeps passing.
+ * GOAL v112 slice 3: outbox badge line while local changes wait to be sent,
+ * a button that opens the confirmation dialog, and the flush result line.
+ * Pure UI: no props, no side effects.
  */
 export const OfflineBanner: React.FC = () => {
   const { t } = useTranslation('common');

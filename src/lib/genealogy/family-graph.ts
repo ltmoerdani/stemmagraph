@@ -1,11 +1,11 @@
 /**
- * Pure family-graph builder untuk GOAL v171-i.
+ * Pure family-graph builder for GOAL v171-i.
  *
- * Modul ini tanpa import apa pun (storage, schema, prisma, react).
- * Input berupa daftar INDI dengan pointer FAMS dan FAMC. Setiap FAM
- * menghasilkan tepat satu node pernikahan (union), dan setiap FAMC
- * menghasilkan satu edge orang tua dengan metadata PEDI serta
- * FAMC-STAT yang dibawa verbatim. Remarriage tidak saling menimpa.
+ * This module has no imports (storage, schema, prisma, react).
+ * Input is a list of INDI with FAMS and FAMC pointers. Each FAM
+ * yields exactly one marriage node (union), and each FAMC
+ * yields one parent edge with PEDI and FAMC-STAT metadata carried
+ * verbatim. Remarriages do not overwrite one another.
  */
 
 export interface FamPointerInput {
@@ -21,9 +21,9 @@ export interface FamcPointerInput {
 
 export interface IndiInput {
   id: string;
-  /** Pointer FAMS: string polos atau objek dengan metadata MARR. */
+  /** FAMS pointer: a plain string or an object with MARR metadata. */
   fams?: Array<string | FamPointerInput>;
-  /** Pointer FAMC dengan metadata PEDI dan FAMC-STAT verbatim. */
+  /** FAMC pointer with verbatim PEDI and FAMC-STAT metadata. */
   famc?: FamcPointerInput[];
 }
 
@@ -48,13 +48,13 @@ export interface FamilyGraph {
 }
 
 /**
- * Bangun graph keluarga dari daftar INDI.
+ * Build a family graph from a list of INDI.
  *
- * Urutan output deterministik: node union mengikuti urutan kemunculan
- * pointer FAM pertama kali, edge ortu mengikuti urutan kemunculan FAMC,
- * personIds mengikuti urutan INDI tanpa duplikat. Pasangan dan ortu
- * diisi setelah seluruh INDI diproses agar arah relasi dua arah tetap
- * lengkap tanpa bergantung pada urutan deklarasi.
+ * Deterministic output order: union nodes follow the order of first
+ * FAM pointer occurrence, parent edges follow FAMC occurrence order,
+ * personIds follow INDI order without duplicates. Spouses and parents
+ * are filled after all INDI are processed so both relation directions stay
+ * complete regardless of declaration order.
  */
 export function buildFamilyGraph(indis: IndiInput[]): FamilyGraph {
   const personIds: string[] = [];

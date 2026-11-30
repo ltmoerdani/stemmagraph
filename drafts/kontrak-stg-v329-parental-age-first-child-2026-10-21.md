@@ -1,35 +1,35 @@
-# KONTRAK v329-STG-PARENTAL-AGE-FIRST-CHILD FASE I (kukuh PM wake-91, 21 Okt 2026)
+# CONTRACT v329-STG-PARENTAL-AGE-FIRST-CHILD PHASE I (LOCKED by PM wake-91, 21 Oct 2026)
 
-- Project: Stemmagraph (T0d statistik, turunan pilar data-grade). Repo: /home/zeroclaw/projects/stemmagraph.
-- Jangkar resmi: wt_statistic.php baris 715-724 getTrimmedAgeAtFirstChildDistributions delegasi ParenthoodRepository::ageAtFirstChildDistribution('M') dan ('F') plus HistogramTrim::dropCoZeroEnds; doc baris 727-734 menyebut trend mean per dekade sbg buffer fase ii. Fase i = histogram band 5 tahun per sex ortu.
-- Anti-dup (verifikasi PM wake-91): grep parental dan age-at-first NIHIL di src/ dan server/; nihil v329 di GOAL_HISTORY dan drafts/; beda substantif dari v318 couple-age-gap (usia saat menikah), v280 marriage-age (usia menikah), v287 children-per-family (jumlah anak), v324 multiple-birth (kelahiran multipel).
-- Cabang: improve/stg-v329-parental-age-first-child dari origin/develop ea50530. Scope: TEPAT 2 berkas BARU, ADD-ONLY: src/lib/stats/parental-age-first-child.ts dan src/lib/stats/parental-age-first-child.test.ts. Dilarang menyentuh berkas lain, lockfile harus nihil berubah.
+- Project: Stemmagraph (T0d statistics, a pillar derivative of data-grade). Repo: /home/zeroclaw/projects/stemmagraph.
+- Official anchor: wt_statistic.php lines 715-724 getTrimmedAgeAtFirstChildDistributions delegating to ParenthoodRepository::ageAtFirstChildDistribution('M') and ('F') plus HistogramTrim::dropCoZeroEnds; the doc at lines 727-734 mentions the per-decade mean trend as the phase ii buffer. Phase i = 5-year band histogram per parent sex.
+- Anti-dup (PM wake-91 verification): grep parental and age-at-first: NONE in src/ and server/; NO v329 in GOAL_HISTORY and drafts/; substantively different from v318 couple-age-gap (partner age gap), v280 marriage-age (age at marriage), v287 children-per-family (child count), v324 multiple-birth (multiple births).
+- Branch: improve/stg-v329-parental-age-first-child from origin/develop ea50530. Scope: EXACTLY 2 NEW files, ADD-ONLY: src/lib/stats/parental-age-first-child.ts and src/lib/stats/parental-age-first-child.test.ts (test, min 14 cases below). Mirror of the v301..v328 pure-module gates.
 
-## Spesifikasi modul pure parental-age-first-child.ts
+## Specification of the pure module parental-age-first-child.ts
 
 1. Input: Array<FirstChildRecord>. FirstChildRecord = { childId: string, birthDate: GedDate | null, father: ParentRef | null, mother: ParentRef | null }; ParentRef = { id: string, birthDate: GedDate | null }; GedDate = { dateKind: string, yearStart: number | null, monthStart: number | null, dayStart: number | null }.
-2. Parser strict pola couple-age-gap v318: input bukan array lempar Error; elemen bukan objek lempar Error ber-index; childId atau ParentRef.id hilang atau bukan string lempar Error; birthDate boleh null TAPI kalau bukan objek dan bukan null lempar Error; dateKind wajib string; yearStart monthStart dayStart wajib number atau null. Pesan error memakai prefiks parental-age-first-child dan path field.
-3. Validitas tanggal: hanya EXACT dengan ketiga komponen terisi, bulan 1-12, hari 1-31 (pola exactYmd marriage-age.ts). Tanggal tidak valid atau null: record diabaikan untuk seri terkait, BUKAN throw.
-4. Usia ortu saat kelahiran anak: fullYears anniversary-aware (pola v267 v280). Usia negatif dibuang.
-5. First child per ortu: untuk tiap id ortu, pilih anak dengan tanggal lahir paling awal; tie-break childId ascending; satu ortu dihitung sekali walau muncul di banyak record anak.
-6. Dua seri independen: father dan mother. Band 5 tahun: 0-4, 5-9, 10-14, dst, label 'n-m'. Leading dan trailing band ber-count 0 dibuang (HistogramTrim dropCoZeroEnds); band interior kosong DIPERTAHANKAN; seri tanpa data = bands array kosong.
-7. Output deterministik: { father: { bands: Array<{ label: string, count: number }>, count: number }, mother: { bands: Array<{ label: string, count: number }>, count: number } }; count = banyak ortu valid dengan first-child age terhitung per seri.
-8. Murni: tanpa I/O, tanpa Date.now, tanpa random, urutan deterministik dari input.
+2. Strict parser following the couple-age-gap v318 pattern: an input that is not an array throws Error; an element that is not an object throws an indexed Error; a missing or non-string childId or ParentRef.id throws Error; birthDate may be null BUT when it is neither an object nor null it throws Error; dateKind MUST be a string; yearStart monthStart dayStart MUST be number or null. Error messages use the parental-age-first-child prefix and the field path.
+3. Date validity: only EXACT with all three components filled, month 1-12, day 1-31 (exactYmd pattern from marriage-age.ts). An invalid or null date: the record is ignored for that series, NOT thrown.
+4. Parent age at the child birth: fullYears anniversary-aware (v267 v280 pattern). A negative age is dropped.
+5. First child per parent: for each parent id, pick the child with the earliest birth date; tie-break childId ascending; a parent counts once even when it appears in many child records.
+6. Two independent series: father and mother. 5-year bands: 0-4, 5-9, 10-14, etc., label 'n-m'. Leading and trailing bands with count 0 are dropped (HistogramTrim dropCoZeroEnds); interior empty bands are KEPT; a series without data = an empty bands array.
+7. Deterministic output: { father: { bands: Array<{ label: string, count: number }>, count: number }, mother: { bands: Array<{ label: string, count: number }>, count: number } }; count = the number of valid parents with a computed first-child age per series.
+8. Pure: no I/O, no Date.now, no random, a deterministic order from the input.
 
-## Test vitest minimal 14 kasus
+## Vitest tests, min 14 cases
 
-(1) input kosong, kedua seri kosong; (2) satu anak father plus mother, band benar; (3) first child bukan urutan input pertama (anak kronologis lebih awal di posisi kedua); (4) tie-break childId ascending; (5) father null: seri father kosong, seri mother terisi; (6) birthDate non-EXACT dibuang dari seri; (7) komponen tanggal parsial dibuang; (8) usia negatif dibuang; (9) band 5 tahun tepat untuk beberapa usia; (10) leading zero terpangkas; (11) trailing zero terpangkas; (12) interior zero dipertahankan; (13) dua seri independen penuh; (14) parser throw input bukan array; (15) parser throw elemen bukan objek; (16) parser throw childId hilang.
+(1) empty input, both series empty; (2) one child with a father plus a mother, correct band; (3) the first child is not the first input record (the chronologically earlier child sits in second position); (4) tie-break childId ascending; (5) father null: the father series is empty, the mother series filled; (6) a non-EXACT birthDate dropped from the series; (7) a partial date component dropped; (8) a negative age dropped; (9) exact 5-year bands for several ages; (10) leading zero trimmed; (11) trailing zero trimmed; (12) interior zero kept; (13) two fully independent series; (14) the parser throws for a non-array input; (15) the parser throws for a non-object element; (16) the parser throws for a missing childId.
 
 ## Gates (mirror v324-v328)
 
-- npm run build rc 0 (prebuild guard pure-core OK, nihil pattern komersial).
+- npm run build rc 0 (pure-core guard prebuild OK, NO commercial pattern).
 - npx tsc --noEmit rc 0.
-- npx eslint kedua berkas rc 0.
-- npx vitest dedikasi minimal 14/14 lulus.
-- em dash 0 di seluruh diff; lockfile nihil berubah; scope tepat 2 berkas baru.
+- npx eslint on both files rc 0.
+- dedicated vitest, at least 14/14 passing.
+- em dash 0 across the whole diff; lockfile NOT changed; scope exactly 2 new files.
 
-## Disiplin eksekusi
+## Execution discipline
 
-- Komit dini menit 5-10 (modul dulu, test menyusul), push origin tiap komit.
-- Sinkron dulu: git merge origin/develop ke cabang sebelum mulai bila develop maju.
-- DILARANG merge sendiri ke develop. Lapor PM pasca push stabil.
+- Early commit at minute 5-10 (module first, test after), push origin after each commit.
+- Sync first: git merge origin/develop into the branch before starting when develop has moved.
+- Self-merge into develop is FORBIDDEN. Report to PM once the push is stable.

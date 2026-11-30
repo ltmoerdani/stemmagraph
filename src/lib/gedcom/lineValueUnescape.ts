@@ -1,22 +1,22 @@
 /**
- * Pembalik escape at-sign pada payload import (STG v465 unit A1,
- * sisi import).
+ * At-sign escape reverser for import payloads (STG v465 unit A1,
+ * import side).
  *
- * Export aplikasi menggandakan karakter @ pada payload agar tidak
- * tertukar dengan pembatas pointer (@...@), sehingga nilai awal
- * '@Riwayat' tersimpan '@@Riwayat' di berkas GEDCOM (temuan wake-350:
- * export vendor sudah menggandakan @ awal). Saat import, penggandaan
- * di posisi awal payload harus dibalik: '@@Riwayat' dibaca
- * '@Riwayat'. Penggandaan murni '@@' dibaca '@'. Single @ di tengah
- * teks (mis. 'me@example.com') bukan hasil escape, dibiarkan utuh.
+ * The app export doubles the @ character in payloads so it is not
+ * confused with the pointer delimiters (@...@), so the original value
+ * '@Riwayat' is stored as '@@Riwayat' in the GEDCOM file (finding wake-350:
+ * the vendor export already doubles a leading @). On import, that doubling
+ * at the start of the payload must be reversed: '@@Riwayat' reads as
+ * '@Riwayat'. A pure doubling of '@@' reads as '@'. A single @ in the middle of
+ * text (e.g. 'me@example.com') is not an escape result and stays intact.
  *
- * Scope sesi ini hanya posisi awal payload; pola '@@' di tengah teks
- * ditunda ke sesi berikutnya bersama error pola seragam unit 1c.
+ * This session only covers the start of the payload; a '@@' pattern in the middle of
+ * the text is deferred to the next session together with the unit 1c uniform-pattern errors.
  *
- * Modul PURE: tanpa import server/, store/, UI, tanpa filesystem.
+ * PURE module: no server/, store/, or UI imports, no filesystem.
  */
 
-/** Collapse penggandaan '@' di posisi awal payload jadi satu '@'. */
+/** Collapses a doubled '@' at the start of the payload into a single '@'. */
 export function unescapeLineValue(value: string): string {
   if (value.startsWith('@@')) {
     return '@' + value.slice(2);

@@ -3,6 +3,7 @@
 // Current adapters: mock (in-memory), rest (generic API), supabase
 
 import type { FeedItem } from '../feed';
+import type { FamilyPrivacySettingsValue } from '../privacy/family-privacy-settings';
 
 // ─── Auth Types ───────────────────────────────────────────
 
@@ -77,9 +78,9 @@ export interface FamilyMemberRecord {
   profession?: string;
   education?: string;
   gender: 'male' | 'female' | 'other';
-  /** GEDCOM 7 SEX payload verbatim (v262): M/F/X/U atau nilai non-enum dari sumber. */
+  /** GEDCOM 7 SEX payload verbatim (v262): M/F/X/U or a non-enum value from the source. */
   sexGed?: string;
-  /** ASSO asosiasi antar individu hasil import GEDCOM (v405), verbatim; undefined bila nihil. */
+  /** ASSO associations between individuals from a GEDCOM import (v405), verbatim; undefined when empty. */
   associations?: unknown[];
   photoUrl?: string;
   email?: string;
@@ -102,7 +103,7 @@ export interface CreateMemberInput {
   nickname?: string;
   marga?: string;
   gender: 'male' | 'female' | 'other';
-  /** GEDCOM 7 SEX payload verbatim (v262), opsional; fallback tetap dari gender. */
+  /** GEDCOM 7 SEX payload verbatim (v262), optional; the fallback still comes from gender. */
   sexGed?: string;
   birthDate: string;
   birthPlace?: string;
@@ -111,7 +112,7 @@ export interface CreateMemberInput {
   generation?: number;
   maritalStatus?: 'single' | 'married' | 'divorced' | 'widowed';
   privacyStatus?: 'shared' | 'private';
-  /** ASSO asosiasi verbatim hasil import GEDCOM (v405); undefined bila nihil. */
+  /** ASSO associations verbatim from a GEDCOM import (v405); undefined when empty. */
   associations?: unknown[];
 }
 
@@ -310,6 +311,25 @@ export interface ShareLinkAdminApi {
     treeId: string,
     body: { mode: 'public' | 'password'; password?: string },
   ): Promise<ShareLinkRecord & { token: string }>;
+}
+
+// ─── Family relationship privacy settings (v445 phase 2) ──
+
+/**
+ * Server-backed surface for the per-tree relationship privacy settings.
+ * Only adapters that talk to the server implement it: the values live in
+ * the FamilyPrivacySettings table behind the API. Mock and supabase
+ * adapters get null from getPrivacySettingsApi so the panel renders an
+ * honest unavailable state instead of a permanent fetch error.
+ *
+ * Values use the same pure type as server validation
+ * (FamilyPrivacySettingsValue), so ranges and modes are not duplicated.
+ */
+export interface PrivacySettingsApi {
+  /** GET /trees/:treeId/privacy-settings: effective settings for the tree. */
+  getPrivacySettings(treeId: string): Promise<FamilyPrivacySettingsValue>;
+  /** PUT /trees/:treeId/privacy-settings: upsert; 422 carries { errors: string[] }. */
+  updatePrivacySettings(treeId: string, value: FamilyPrivacySettingsValue): Promise<FamilyPrivacySettingsValue>;
 }
 
 // ─── Activity feed (P2-6, ADR 0006) ──────────────────────
@@ -523,32 +543,31 @@ export interface ConsentSelfApi {
   postSelfConsent(memberId: string, action: ConsentRecordView['action'], scope: string, note?: string): Promise<ConsentMutationResult>;
 }
 
-/** Snapshot status penghapusan data (v420 AC1) untuk satu anggota self.
- *  Status dinormalisasi adapter: REQUESTED jadi pending, COMPLETED jadi
- *  completed, selain itu (termasuk 404) none. */
+/** Snapshot of the data erasure status (v420 AC1) for one self member.
+ *  The adapter normalizes status: REQUESTED becomes pending, COMPLETED
+ *  becomes completed, anything else (including 404) becomes none. */
 export interface ErasureStatusView {
   status: 'pending' | 'completed' | 'none';
   requestedAt: string | null;
   completedAt: string | null;
 }
 
-/** Hasil mutasi penghapusan data (v420 AC1): status terbaru plus kode HTTP
- *  dari server agar UI bisa membedakan 201 dibuat vs 200 dibatalkan. */
+/** Data erasure mutation result (v420 AC1): the latest status plus the HTTP
+ *  code from the server so the UI can tell 201 created apart from 200 cancelled. */
 export interface ErasureMutationResult {
   view: ErasureStatusView;
   statusCode: number;
 }
 
-/** Permukaan penghapusan data mandiri (v420 AC1). Hanya adapter REST yang
- *  mengimplementasikannya; adapter mock dan supabase mendapat null dari
- *  getErasureApi sehingga section disembunyikan, pola sama dengan
- *  getConsentSelfApi. */
+/** Self-service data erasure surface (v420 AC1). Only the REST adapter
+ *  implements it; mock and supabase adapters get null from getErasureApi
+ *  so the section is hidden, the same pattern as getConsentSelfApi. */
 export interface ErasureSelfApi {
-  /** GET /members/:memberId/erasure: status penghapusan saat ini. */
+  /** GET /members/:memberId/erasure: current erasure status. */
   getErasure(memberId: string): Promise<ErasureStatusView>;
-  /** POST /members/:memberId/erasure: ajukan anonymisasi permanen. */
+  /** POST /members/:memberId/erasure: request permanent anonymization. */
   requestErasure(memberId: string): Promise<ErasureMutationResult>;
-  /** DELETE /members/:memberId/erasure: batalkan pengajuan pending. */
+  /** DELETE /members/:memberId/erasure: cancel a pending request. */
   cancelErasure(memberId: string): Promise<ErasureMutationResult>;
 }
 
@@ -559,6 +578,12 @@ export class AdapterError extends Error {
     message: string,
     public readonly code: string,
     public readonly statusCode?: number,
+    /**
+     * Per-field error list from a 422 response { errors: string[] }
+     * (the privacy-settings route pattern, v445). Optional: most routes
+     * only send code + message.
+     */
+    public readonly serverErrors?: string[],
   ) {
     super(message);
     this.name = 'AdapterError';
@@ -583,12 +608,12 @@ export class NotFoundError extends AdapterError {
 // Server-backed citation surface for the GEDCOM import pipeline. Only the
 // REST adapter implements it; mock and supabase adapters get null from
 // getCitationApi so the import UI skips citation wiring instead of
-// crashing. Kontraknya mengikuti CitationApplyIO di citationApply.ts.
+// crashing. Its contract follows CitationApplyIO in citationApply.ts.
 
-/** Jenis event pemilik sitasi, selaras dengan kosakata event GEDCOM. */
+/** Event type that owns the citation, aligned with the GEDCOM event vocabulary. */
 export type CitationEventType = 'BIRTH' | 'DEATH' | 'MARRIAGE' | 'DIVORCE';
 
-/** Satu spesifikasi sitasi yang dikirim ke server saat upsert. */
+/** One citation spec sent to the server on upsert. */
 export interface CitationSpec {
   sourceId: string;
   sourcePointer: string;
@@ -601,17 +626,18 @@ export interface CitationSpec {
 }
 
 /**
- * Permukaan sitasi ala AccountAdminApi: API berdiri sendiri, tidak
- * menambah apa pun ke DataAdapter. Implementasi tidak pernah melempar
- * pada kegagalan jaringan; pemanggil menerima bentuk kosong yang valid.
+ * Citation surface in the style of AccountAdminApi: the API stands alone and
+ * adds nothing to DataAdapter. The implementation never throws on a network
+ * failure; the caller receives a valid empty shape instead.
  */
 export interface CitationApi {
-  /** Upsert satu sumber dan kembalikan id-nya; pointer diteruskan verbatim. */
+  /** Upsert one source and return its id; the pointer is passed through verbatim. */
   upsertSource(treeId: string, pointer: string): Promise<string>;
+  /** Upsert one place by display name and return its id; lang opsional. */
   upsertPlace(treeId: string, displayName: string, lang?: string): Promise<string>;
-  /** Upsert satu sitasi; id dikembalikan, void saat server melewatkannya. */
+  /** Upsert one citation; returns the id, or void when the server skips it. */
   upsertCitation(treeId: string, spec: CitationSpec): Promise<string | void>;
-  /** Upsert LifeEvent minimal agar sitasi punya event pemilik. */
+  /** Upsert a minimal LifeEvent so the citation has an owning event. */
   upsertLifeEvent(
     treeId: string,
     memberId: string,
@@ -621,42 +647,42 @@ export interface CitationApi {
   ): Promise<string>;
 }
 
-// ─── Upcoming anniversaries (v277 fase ii) ────────────────
+// ─── Upcoming anniversaries (v277 phase ii) ─────────────────────────
 // Server-backed read-only surface for upcoming wedding anniversaries.
 // Data lives behind GET /api/v1/trees/:treeId/stats/anniversaries/upcoming
 // (server v275). Only the REST adapter implements it; mock and supabase
 // adapters get null from getStatsApi so the sidebar skips the section
-// instead of computing from client store. DTO didefinisikan lokal;
-// berkas ini dilarang meng-import tipe dari src/lib/stats.
+// instead of computing from client store. DTOs are defined locally;
+// this file must not import types from src/lib/stats.
 
-/** Satu baris peringatan pernikahan dari server, sudah jadi dan terurut. */
+/** One wedding-anniversary row from the server, already computed and sorted. */
 export interface UpcomingAnniversaryDto {
-  /** Id pasangan stabil, dua memberId terurut leksikal dipisah titik dua. */
+  /** Stable couple id: the two memberIds sorted lexically and joined by a colon. */
   pairId: string;
-  /** Nama kedua pasangan, urutan mengikuti pasangan pada server. */
+  /** Names of both partners, in the order the server orders the couple. */
   partnerNames: [string, string];
-  /** Tanggal pernikahan asli, format YYYY-MM-DD. */
+  /** Original marriage date, format YYYY-MM-DD. */
   marriageDate: string;
-  /** Peringatan berikutnya terdekat, format YYYY-MM-DD. */
+  /** Nearest upcoming anniversary, format YYYY-MM-DD. */
   nextAnniversary: string;
-  /** Hari menuju peringatan berikutnya, 0 berarti hari ini. */
+  /** Days until the next anniversary; 0 means today. */
   daysUntil: number;
-  /** Jumlah tahun pernikahan yang dirayakan. */
+  /** Number of married years being celebrated. */
   yearsMarried: number;
 }
 
 /**
- * Agregat jumlah generasi satu pohon dari endpoint stats/generations
- * server v284. Non-PII: respons hanya memuat satu angka.
+ * Generation-count aggregate for one tree from the stats/generations
+ * endpoint (server v284). Non-PII: the response carries a single number.
  */
 export interface GenerationsCountDto {
-  /** Jumlah generasi pada pohon, 0 bila belum ada relasi keluarga. */
+  /** Number of generations in the tree; 0 when no family relationships exist yet. */
   generationCount: number;
 }
 
 /**
- * Agregat ukuran keluarga satu pohon dari endpoint stats/family-size
- * server v288. Non-PII: hanya angka agregat dan bucket distribusi.
+ * Family-size aggregate for one tree from the stats/family-size
+ * endpoint (server v288). Non-PII: only aggregate numbers and distribution buckets.
  */
 export interface FamilySizeStatsDto {
   average: number | null;
@@ -673,28 +699,39 @@ export interface FamilySizeStatsDto {
 }
 
 /**
- * Permukaan statistik server ala ActivityFeedApi: API berdiri sendiri,
- * tidak menambah apa pun ke DataAdapter. Implementasi membiarkan error
- * jaringan atau respons non-OK naik ke pemanggil tanpa penangkap.
+ * One row of the oldest-living-members ranking (v302). Non-PII: only id and
+ * age in whole years; the server never sends name or birth date.
+ */
+export interface OldestLivingEntryDto {
+  /** Member id, explicitly allowed for an authorized client-side join. */
+  id: string;
+  /** Age in whole years at query time (anniversary-aware). */
+  ageYears: number;
+}
+
+/**
+ * Server stats surface in the style of ActivityFeedApi: the API stands alone
+ * and adds nothing to DataAdapter. The implementation lets network errors or
+ * non-OK responses propagate to the caller without a catch.
  */
 export interface StatsApi {
-  /** Ambil daftar peringatan pernikakan mendatang; days opsional, default server 30. */
+  /** Fetch upcoming wedding anniversaries; days is optional, server default 30. */
   listUpcomingAnniversaries(treeId: string, days?: number): Promise<UpcomingAnniversaryDto[]>;
-  /** Ambil agregat jumlah generasi pohon; read-only, respons non-PII satu angka. */
+  /** Fetch the tree's generation-count aggregate; read-only, a single non-PII number. */
   getGenerationsCount(treeId: string): Promise<GenerationsCountDto>;
-  /** Ambil agregat ukuran keluarga pohon; read-only, non-PII, average dan median null bila nihil keluarga. */
+  /** Fetch the tree's family-size aggregate; read-only, non-PII, average and median are null when there are no families. */
   getFamilySizeStats(treeId: string): Promise<FamilySizeStatsDto>;
-  /** Ambil peringkat anggota hidup tertua pohon; read-only, non-PII: id dan ageYears tanpa nama. */
+  /** Fetch the tree's oldest-living ranking; read-only, non-PII: id and ageYears without a name. */
   getOldestLiving(treeId: string): Promise<OldestLivingEntryDto[]>;
-  /** Ambil titik agregat peta sebaran place (v399); read-only, non-PII murni lat/lng/count. */
+  /** Fetch aggregate place-distribution map points (v399); read-only, pure non-PII lat/lng/count. */
   getPlaceDistribution(treeId: string): Promise<PlaceDistributionDto>;
-  /** Ambil agregat sebaran negara/wilayah (v413); read-only, non-PII, lolos suppression k=3 di server. */
+  /** Fetch the country/region distribution aggregate (v413); read-only, non-PII, passes the server's k=3 suppression. */
   getFamilyDistribution(treeId: string): Promise<FamilyDistributionDto>;
 }
 
 /**
- * Titik agregat peta sebaran place (v399). Non-PII: pembulatan 2
- * desimal, tanpa nama place, tanpa identitas anggota.
+ * Aggregate place-distribution map point (v399). Non-PII: rounded to 2
+ * decimals, no place name, no member identity.
  */
 export interface PlaceDistributionPointDto {
   lat: number;
@@ -703,8 +740,8 @@ export interface PlaceDistributionPointDto {
 }
 
 /**
- * Payload route places/distribution (v399): titik agregat murni plus
- * dua hitungan audit non-identitas.
+ * places/distribution route payload (v399): pure aggregate points plus
+ * two non-identifying audit counts.
  */
 export interface PlaceDistributionDto {
   points: PlaceDistributionPointDto[];
@@ -712,34 +749,34 @@ export interface PlaceDistributionDto {
   excludedNoCoords: number;
 }
 
-// ─── Family distribution (v413 fase 1) ───────────────────
-// Agregat sebaran anggota per negara dan wilayah admin dari endpoint
-// stats/distribution server v413. Non-PII: hanya nama negara dan
-// wilayah hasil generalisasi dua level plus hitungan yang lolos
-// suppression k-anonymity k = 3 di server; tanpa koordinat, tanpa
-// nama place presisi, tanpa identitas anggota.
+// ─── Family distribution (v413 phase 1) ───────────────────
+// Member distribution aggregate per country and admin region from the
+// stats/distribution endpoint (server v413). Non-PII: only country and
+// region names after two-level generalization plus counts that pass the
+// server's k-anonymity suppression k = 3; no coordinates, no precise
+// place names, no member identity.
 
-/** Baris wilayah admin di bawah satu negara, count sudah lolos ambang k. */
+/** One admin region row under a country; count already passes the k threshold. */
 export interface FamilyDistributionRegionDto {
-  /** Nama wilayah hasil token sebelum negara, lowercase. */
+  /** Region name from the token before the country, lowercase. */
   region: string;
-  /** Jumlah anggota pada wilayah ini setelah suppression. */
+  /** Number of members in this region after suppression. */
   count: number;
 }
 
-/** Baris negara beserta wilayah-wilayahnya yang lolos ambang k. */
+/** One country row with its regions that pass the k threshold. */
 export interface FamilyDistributionCountryDto {
-  /** Nama negara hasil token terakhir setelah koma, lowercase. */
+  /** Country name from the last token after the comma, lowercase. */
   country: string;
-  /** Jumlah anggota pada negara ini setelah suppression. */
+  /** Number of members in this country after suppression. */
   count: number;
-  /** Wilayah pada negara ini yang count-nya memenuhi ambang k. */
+  /** Regions in this country whose count meets the k threshold. */
   regions: FamilyDistributionRegionDto[];
 }
 
 /**
- * Payload route stats/distribution (v413): hierarki negara lalu wilayah
- * plus dua hitungan audit agregat yang boleh tampil tanpa suppression.
+ * stats/distribution route payload (v413): a country-then-region hierarchy
+ * plus two aggregate audit counts that may be shown without suppression.
  */
 export interface FamilyDistributionDto {
   countries: FamilyDistributionCountryDto[];
@@ -747,7 +784,7 @@ export interface FamilyDistributionDto {
   excludedNoPlace: number;
 }
 
-/** Kandidat duplikat anggota existing untuk satu calon anggota baru (v388). */
+/** Duplicate candidates among existing members for one prospective new member (v388). */
 export interface DuplicateCandidateDto {
   memberId: string;
   score: number;
@@ -755,12 +792,12 @@ export interface DuplicateCandidateDto {
 }
 
 /**
- * Permukaan cek duplikat saat entri anggota (v388): API berdiri sendiri
- * ala StatsApi, read-only. Adapter tanpa server (mock, supabase) lewat
- * getDuplicateCheckApi mendapat null dan UI melompati pemeriksaan.
+ * Duplicate check surface used when entering a member (v388): the API stands
+ * alone like StatsApi and is read-only. Adapters without a server (mock,
+ * supabase) get null from getDuplicateCheckApi and the UI skips the check.
  */
 export interface DuplicateCheckApi {
-  /** Bandingkan satu calon anggota dengan anggota existing tree; name wajib, birthDate dan marga opsional. */
+  /** Compare one prospective member with the tree's existing members; name is required, birthDate and marga are optional. */
   checkDuplicateCandidates(
     treeId: string,
     params: { name: string; birthDate?: string; marga?: string },
@@ -768,22 +805,22 @@ export interface DuplicateCheckApi {
 }
 
 /**
- * Permukaan merge anggota terpandu (v390 fase 1): satu POST per eksekusi
- * dengan konfirmasi nama primary. Adapter tanpa server (mock, supabase)
- * lewat getMergeApi mendapat null dan UI menyembunyikan aksi merge.
+ * Guided member merge surface (v390 phase 1): one POST per execution with
+ * primary-name confirmation. Adapters without a server (mock, supabase)
+ * get null from getMergeApi and the UI hides the merge action.
  */
 export interface MergeApi {
-  /** Gabungkan anggota duplikat (duplicateId) ke primary; confirmName wajib cocok nama primary. */
+  /** Merge duplicate members (duplicateId) into the primary; confirmName must match the primary name. */
   mergeMember(
     treeId: string,
     duplicateId: string,
     params: { targetId: string; confirmName: string },
   ): Promise<MergeMemberResult>;
-  /** Balikkan merge dari jurnal (v391); 422 bila belum merged, tanpa jurnal, atau state tak cocok. */
+  /** Reverse a merge from the journal (v391); 422 when not merged, no journal, or state mismatch. */
   unmergeMember(treeId: string, duplicateId: string): Promise<{ unmerged: boolean; duplicateId: string }>;
-  /** Daftar approval merge tree (v392 AC6); status opsional untuk saring PENDING. */
+  /** List the tree's merge approvals (v392 AC6); status is optional to filter to PENDING. */
   listMergeApprovals(treeId: string, params?: { status?: string }): Promise<MergeApprovalRecord[]>;
-  /** Putuskan approval: approve mengeksekusi merge, reject nihil eksekusi. */
+  /** Decide an approval: approve executes the merge, reject executes nothing. */
   decideMergeApproval(
     treeId: string,
     approvalId: string,
@@ -791,19 +828,19 @@ export interface MergeApi {
   ): Promise<MergeApprovalDecision>;
 }
 
-/** Hasil merge v392: 200 merged langsung, atau 202 antrian persetujuan berisi reasons. */
+/** Merge result (v392): 200 merged immediately, or 202 approval queued with reasons. */
 export type MergeMemberResult =
   | { merged: true; primaryId: string }
   | { merged: false; needsApproval: true; approvalId: string; reasons: MergeRiskReasonView[] };
 
-/** Satu alasan merge berisiko (v392), tampil di dialog dan panel approval. */
+/** One risky-merge reason (v392), shown in the dialog and approval panel. */
 export interface MergeRiskReasonView {
   code: 'RELATION_REWIRE' | 'RELATION_DELETE' | 'FACTS_MOVED' | 'GENERATION_BOTH_CONNECTED';
   actual: number;
   threshold: number;
 }
 
-/** Baris approval merge (v392 AC6) dari GET merge-approvals. */
+/** Merge approval row (v392 AC6) from GET merge-approvals. */
 export interface MergeApprovalRecord {
   id: string;
   treeId: string;
@@ -818,7 +855,7 @@ export interface MergeApprovalRecord {
   expiresAt: string;
 }
 
-/** Hasil keputusan approval (approve = EXECUTED, reject = REJECTED). */
+/** Approval decision result (approve = EXECUTED, reject = REJECTED). */
 export interface MergeApprovalDecision {
   approvalId: string;
   status: 'EXECUTED' | 'REJECTED';
@@ -827,34 +864,34 @@ export interface MergeApprovalDecision {
   primaryId?: string;
 }
 
-/** Permukaan token feed ICS kalender keluarga (v394 AC5). */
+/** Family calendar ICS feed token surface (v394 AC5). */
 export interface CalendarFeedApi {
-  /** Buat token baru (token lama mati); token penuh hanya ada di respons ini. */
+  /** Create a new token (the old one dies); the full token exists only in this response. */
   rotateCalendarToken(treeId: string): Promise<{ token: string }>;
-  /** Cabut token feed (set null); feed menjawab 404 setelah revoke. */
+  /** Revoke the feed token (set null); the feed answers 404 after revoke. */
   revokeCalendarToken(treeId: string): Promise<{ revoked: boolean }>;
 }
 
-/** Hasil unggah foto anggota (v398). */
+/** Member photo upload result (v398). */
 export interface MemberPhotoUploadResult {
   ok: boolean;
   photoUrl: string;
   member: FamilyMemberRecord;
 }
 
-/** Permukaan foto anggota (v398): unggah dan hapus foto profil. */
+/** Member photo surface (v398): upload and delete a profile photo. */
 export interface MemberPhotoApi {
   /**
-   * Unggah foto anggota. bytes WAJIB hasil re-encode canvas (AC2: strip
-   * metadata EXIF termasuk GPS terjadi di client sebelum kirim).
+   * Upload a member photo. bytes MUST be the result of a canvas re-encode
+   * (AC2: EXIF metadata including GPS is stripped client-side before sending).
    */
   uploadMemberPhoto(memberId: string, bytes: Uint8Array, mime: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<MemberPhotoUploadResult>;
-  /** Hapus foto anggota (file fisik + kolom photoUrl dikosongkan). */
+  /** Delete a member photo (physical file removed + photoUrl column cleared). */
   deleteMemberPhoto(memberId: string): Promise<{ ok: boolean; member: FamilyMemberRecord }>;
   /**
-   * Muat byte foto berotorisasi untuk dirender via object URL (elemen img
-   * tidak bisa membawa header Authorization, sehingga sajian berotorisasi
-   * dilakukan lewat fetch + blob).
+   * Load authorized photo bytes for rendering via an object URL (an img
+   * element cannot carry an Authorization header, so authorized serving
+   * happens through fetch + blob).
    */
   fetchMemberPhoto(memberId: string): Promise<Uint8Array>;
 }
@@ -885,24 +922,24 @@ export interface CommentApi {
   deleteComment(commentId: string): Promise<void>;
 }
 // --- GEDCOM import surface (v461) --------------------------
-// Client wiring untuk route server /trees/:treeId/gedcom/preview,
-// /apply, dan /undo (v417-v418). Hanya adapter REST yang bicara ke
-// server; mock dan supabase dapat null dari getGedcomImportApi dan
-// UI menyembunyikan alur import server, pola getMergeApi.
+// Client wiring for the server routes /trees/:treeId/gedcom/preview,
+// /apply, and /undo (v417-v418). Only the REST adapter talks to the
+// server; mock and supabase get null from getGedcomImportApi and the
+// UI hides the server import flow, the getMergeApi pattern.
 
-/** Ringkasan dry-run yang server hitung dari pipeline import. */
+/** Dry-run summary the server computes from the import pipeline. */
 export interface GedcomPreviewSummary {
   total: number;
   new: number;
   matchCandidate: number;
   skipped: number;
-  /** Jumlah baris tertolak import-gate. */
+  /** Number of rows rejected by the import gate. */
   gateRejectCount: number;
-  /** Anggota rencana import yang tersarankan living. */
+  /** Planned import members suggested as living. */
   livingAffected: number;
 }
 
-/** Satu entri merge plan pada respons preview (maks 200 entri). */
+/** One merge-plan entry in the preview response (max 200 entries). */
 export interface GedcomPreviewPlanItem {
   source: 'INDI' | 'FAM';
   incomingXref?: string;
@@ -913,14 +950,14 @@ export interface GedcomPreviewPlanItem {
   skipReason?: string;
 }
 
-/** Satu baris tertolak import-gate yang diteruskan server. */
+/** One import-gate-rejected row that the server passes through. */
 export interface GedcomGateRejectView {
   line: number;
   structureUri: string;
   reason: 'unknown_structure' | 'cardinality_violated';
 }
 
-/** Respons POST /trees/:treeId/gedcom/preview (dry-run murni). */
+/** POST /trees/:treeId/gedcom/preview response (pure dry-run). */
 export interface GedcomPreviewResult {
   ok: boolean;
   dryRun: boolean;
@@ -933,7 +970,7 @@ export interface GedcomPreviewResult {
   parseWarningCount: number;
 }
 
-/** Laporan apply atomik dari server (mirror ImportApplyReport). */
+/** Atomic apply report from the server (mirrors ImportApplyReport). */
 export interface GedcomApplyReport {
   createdMembers: { xref?: string; id: string }[];
   duplicateXrefs: (string | undefined)[];
@@ -941,35 +978,35 @@ export interface GedcomApplyReport {
   createdRelations: number;
   skippedRelations: { memberXref: string; relatedXref: string; reason: string }[];
   failedRelations: { memberXref: string; relatedXref: string; error: string }[];
-  /** Peringatan per member ('duplicate-xref', 'no-xref'); bukan kegagalan. */
+  /** Per-member warnings ('duplicate-xref', 'no-xref'); not failures. */
   memberWarnings: { xref?: string; warning: string }[];
 }
 
-/** Respons POST /trees/:treeId/gedcom/apply. */
+/** POST /trees/:treeId/gedcom/apply response. */
 export interface GedcomApplyResult {
   summary: GedcomPreviewSummary;
   applied: GedcomApplyReport;
-  /** Token undo sekali pakai, TTL 24 jam di server. */
+  /** Single-use undo token, 24h TTL on the server. */
   undo: { token: string; expiresAt: string };
 }
 
-/** Respons POST /trees/:treeId/gedcom/undo (sekali pakai). */
+/** POST /trees/:treeId/gedcom/undo response (single use). */
 export interface GedcomUndoResult {
   restored: boolean;
   summary: GedcomPreviewSummary;
 }
 
 /**
- * Permukaan import GEDCOM server-side (v461): preview dry-run, apply
- * atomik dengan token undo, dan undo sekali pakai. Adapter tanpa
- * server (mock, supabase) lewat getGedcomImportApi mendapat null dan
- * UI menyembunyikan alur import server, pola getMergeApi.
+ * Server-side GEDCOM import surface (v461): dry-run preview, atomic apply
+ * with an undo token, and single-use undo. Adapters without a server (mock,
+ * supabase) get null from getGedcomImportApi and the UI hides the server
+ * import flow, the getMergeApi pattern.
  */
 export interface GedcomImportApi {
-  /** Dry-run tanpa tulis DB; bytes file .ged/.gdz maks 10 MB. */
+  /** Dry-run without writing to the DB; .ged/.gdz file bytes max 10 MB. */
   gedcomPreview(treeId: string, bytes: Uint8Array, fileName: string): Promise<GedcomPreviewResult>;
-  /** Apply atomik; respons memuat token undo ber-TTL 24 jam. */
+  /** Atomic apply; the response carries a 24h-TTL undo token. */
   gedcomApply(treeId: string, bytes: Uint8Array, fileName: string): Promise<GedcomApplyResult>;
-  /** Undo sekali pakai dari snapshot apply terakhir. */
+  /** Single-use undo from the latest apply snapshot. */
   gedcomUndo(treeId: string, token: string): Promise<GedcomUndoResult>;
 }

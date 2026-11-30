@@ -1,13 +1,13 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring v402 AC5: ExportControls mendapat aksi Export JSON.
- * Tombol memicu fetch GET /api/v1/trees/:id/export/json dengan
- * credentials include, mode mengikuti state privacy existing (clean
- * default, full hanya setelah checkbox konfirmasi), respons 200
- * diunduh sebagai blob dengan filename dari header Content-Disposition,
- * non-200 menampilkan pesan error tanpa crash, dan tombol disabled
- * saat export berjalan. Pola mock mengikuti ImportControls.csv-wiring.
+ * Wiring test v402 AC5: ExportControls gains an Export JSON action.
+ * The button triggers a GET /api/v1/trees/:id/export/json fetch with
+ * credentials include, mode follows the existing privacy state (clean
+ * default, full only after the confirmation checkbox), a 200 response
+ * is downloaded as a blob with the filename from the Content-Disposition header,
+ * non-200 shows an error message without crashing, and the button is disabled
+ * while an export runs. The mock pattern follows ImportControls.csv-wiring.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
@@ -22,11 +22,11 @@ import { ExportControls } from './ExportControls';
 const mocks = vi.hoisted(() => ({
   currentFamilyTreeId: 'tree-1' as string | null,
   fetchMock: vi.fn(),
-  createObjectURL: vi.fn(() => 'blob:mock-url'),
+  createObjectURL: vi.fn((_blob: Blob) => 'blob:mock-url'),
   revokeObjectURL: vi.fn(),
   anchorClick: vi.fn(),
   adapter: {
-    getTree: vi.fn(async () => ({ id: 'tree-1', name: 'Keluarga Besar' })),
+    getTree: vi.fn(async () => ({ id: 'tree-1', name: 'Big Family' })),
   },
 }));
 
@@ -89,8 +89,8 @@ vi.mock('../../../lib/adapters', () => ({
 }));
 
 /**
- * Stub Response minimal: hanya bagian yang dibaca exportAsJson
- * (ok, status, headers.get, blob). Deterministik tanpa undici.
+ * Minimal Response stub: only the parts read by exportAsJson
+ * (ok, status, headers.get, blob). Deterministic without undici.
  */
 function stubResponse(
   status: number,
@@ -184,14 +184,14 @@ describe('ExportControls JSON wiring (v402)', () => {
     await waitFor(() => {
       expect(mocks.createObjectURL).toHaveBeenCalledTimes(1);
     });
-    const blob = mocks.createObjectURL.mock.calls[0][0] as Blob;
+    const blob = mocks.createObjectURL.mock.calls[0][0];
     expect(blob.type).toContain('application/json');
-    // Filename diambil dari header Content-Disposition, bukan fallback.
+    // The filename is taken from the Content-Disposition header, not the fallback.
     const anchor = mocks.anchorClick.mock
       .instances[0] as HTMLAnchorElement;
     expect(anchor.download).toBe('tree-20261026.json');
     expect(mocks.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
-    // Sukses menutup dropdown; error line tidak tampil.
+    // Success closes the dropdown; the error line does not render.
     expect(screen.queryByTestId('export-json-button')).toBeNull();
     expect(container.querySelector('[data-testid="export-json-error"]')).toBeNull();
   });
@@ -201,7 +201,7 @@ describe('ExportControls JSON wiring (v402)', () => {
     const { container } = render(<ExportControls />);
     openExportMenu();
 
-    // Sebelum konfirmasi: mode tetap clean walau radio full terpilih.
+    // Before confirmation: the mode stays clean even if the full radio is selected.
     unlockFullArchive(container);
     fireEvent.click(screen.getByTestId('export-json-button'));
 
@@ -226,7 +226,7 @@ describe('ExportControls JSON wiring (v402)', () => {
       'export.jsonError'
     );
     expect(mocks.createObjectURL).not.toHaveBeenCalled();
-    // Dropdown tetap terbuka sehingga pesan terlihat.
+    // The dropdown stays open so the message is visible.
     expect(screen.getByTestId('export-json-button')).toBeTruthy();
   });
 

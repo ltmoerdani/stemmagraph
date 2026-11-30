@@ -1,13 +1,13 @@
-// Eksekusi IO backfill payload event: jembatan antara perencana pure
-// planBackfillBatch dan database via Prisma. Modul ini satu-satunya lapisan
-// yang boleh menyentuh IO: query kandidat cursor pagination, transaksi per
-// chunk, dan retry write conflict. Tanpa pencatatan payload maupun materi
-// kunci di mana pun, hanya kode alasan pendek maksimal 120 karakter.
+// Event payload backfill IO execution: the bridge between the pure
+// planBackfillBatch planner and the database via Prisma. This module is the only
+// layer allowed to touch IO: candidate queries with cursor pagination,
+// per-chunk transactions, and write-conflict retries. No payload or key
+// material is ever recorded, only short reason codes of at most 120 characters.
 import { planBackfillBatch, type BackfillRow } from './event-backfill-plan';
 
-// Ringkasan satu run backfill: total baris yang dievaluasi, jumlah yang
-// berhasil dienkripsi, yang dilewati (v2 sehat atau tanpa op), jumlah error,
-// dan detail error per baris berupa kode alasan pendek tanpa payload.
+// Summary of one backfill run: total rows evaluated, how many were
+// successfully encrypted, how many were skipped (healthy v2 or no op), the
+// error count, and per-row error details as short reason codes without payload.
 export type BackfillRunSummary = {
   totalRows: number;
   encrypted: number;
@@ -16,10 +16,10 @@ export type BackfillRunSummary = {
   errorDetails: Array<{ rowId: string; reason: string }>;
 };
 
-// Opsi run: prisma client ditypekan longgar supaya mudah di-mock di test,
-// chunkSize dengan default 200 dan clamp maksimum 999, resolver DEK per
-// keyId untuk planBackfillBatch, resolver kunci tree untuk baris legacy
-// tanpa keyId, dan callback progres yang dipanggil tiap chunk selesai.
+// Run options: the prisma client is typed loosely so it is easy to mock in
+// tests, chunkSize defaults to 200 and is clamped to a maximum of 999, a DEK
+// resolver per keyId for planBackfillBatch, a tree-key resolver for legacy rows
+// without a keyId, and a progress callback invoked after each chunk completes.
 export type BackfillIoOptions = {
   prisma: unknown;
   chunkSize?: number;
@@ -28,22 +28,22 @@ export type BackfillIoOptions = {
   onProgress?: (s: BackfillRunSummary) => void;
 };
 
-// Batas ukuran chunk sesuai spesifikasi: default 200, maksimum 999.
+// Chunk size limits per the spec: default 200, maximum 999.
 const DEFAULT_CHUNK_SIZE = 200;
 const MAX_CHUNK_SIZE = 999;
 
-// Opsi transaksi per chunk sesuai spesifikasi.
+// Per-chunk transaction options per the spec.
 const TX_OPTIONS = { timeout: 30000, maxWait: 5000 };
 
-// Retry manual untuk write conflict Prisma P2034, maksimum 3 percobaan
-// dengan chunk yang sama sebelum chunk dinyatakan gagal.
+// Manual retry for Prisma write conflicts (P2034), at most 3 attempts with the
+// same chunk before the chunk is declared failed.
 const MAX_TX_RETRIES = 3;
 
-// Kode error write conflict Prisma.
+// Prisma write-conflict error code.
 const PRISMA_P2034 = 'P2034';
 
-// Normalisasi chunkSize: default 200 bila tidak valid, clamp ke maks 999,
-// minimal 1 supaya pagination tidak macet.
+// Normalize chunkSize: default 200 when invalid, clamp to a maximum of 999 and
+// a minimum of 1 so pagination does not stall.
 function normalisasiChunkSize(chunkSize: number | undefined): number {
   if (
     typeof chunkSize !== 'number' ||
@@ -55,14 +55,14 @@ function normalisasiChunkSize(chunkSize: number | undefined): number {
   return Math.min(Math.floor(chunkSize), MAX_CHUNK_SIZE);
 }
 
-// Baris Event kandidat hasil findMany, kolom select eksplisit.
+// Candidate Event rows from findMany, with explicit select columns.
 type EventCandidate = {
   id: string;
   familyTreeId: string | null;
   payloadJson: string;
 };
 
-// Baris LifeEvent kandidat hasil findMany, punya kolom memberId.
+// Candidate LifeEvent rows from findMany, which have their own memberId column.
 type LifeEventCandidate = {
   id: string;
   treeId: string | null;
@@ -70,7 +70,7 @@ type LifeEventCandidate = {
   payloadJson: string;
 };
 
-// Unit kerja internal per baris yang sudah lolos validasi awal.
+// Internal unit of work per row that passed the initial validation.
 type RowWork = {
   rowId: string;
   memberId: string;
@@ -78,30 +78,30 @@ type RowWork = {
   stored: string;
 };
 
-// Delegate prisma yang dipakai, ditypekan longgar agar mudah di-mock.
+// The prisma delegate used, typed loosely so it is easy to mock.
 type AnyDelegate = {
   findMany: (args: unknown) => Promise<unknown[]>;
   update: (args: unknown) => unknown;
 };
 
-// Ambil delegate bernama dari objek prisma, error jelas bila tidak ada.
+// Fetch a named delegate from the prisma object, with a clear error when absent.
 function ambilDelegate(prisma: unknown, name: string): AnyDelegate {
   const deleg = (prisma as Record<string, unknown>)[name];
   if (deleg === undefined || deleg === null) {
-    throw new Error(`Prisma delegate ${name} tidak tersedia`);
+    throw new Error(`Prisma delegate ${name} is not available`);
   }
   return deleg as AnyDelegate;
 }
 
-// Hasil ekstraksi memberId dari payload: ok berisi memberId valid,
-// gagal berisi alasan legacy_invalid_json atau memberId_missing.
+// Result of extracting memberId from the payload: ok carries a valid memberId,
+// failure carries the reason legacy_invalid_json or memberId_missing.
 type HasilMemberId =
   | { ok: true; memberId: string }
   | { ok: false; reason: 'legacy_invalid_json' | 'memberId_missing' };
 
-// Ekstrak memberId dari payload JSON string. JSON rusak menjadi
-// legacy_invalid_json, JSON valid tanpa memberId string non-empty menjadi
-// memberId_missing. Tidak pernah throw.
+// Extract memberId from a JSON string payload. Corrupt JSON becomes
+// legacy_invalid_json, valid JSON without a non-empty string memberId becomes
+// memberId_missing. Never throws.
 function ekstrakMemberId(payloadJson: string): HasilMemberId {
   let parsed: unknown;
   try {
@@ -119,9 +119,10 @@ function ekstrakMemberId(payloadJson: string): HasilMemberId {
   return { ok: true, memberId: m };
 }
 
-// Tentukan keyId dari stored: prefix v1 berarti segmen kedua envelope,
-// legacy tanpa prefix berarti kunci aktif tree via resolveTreeKey.
-// Balik null berarti baris tidak bisa diproses dengan alasan tree_missing.
+// Determine the keyId from stored: a v1 prefix means the second envelope
+// segment, a legacy row with no prefix means the tree's active key via
+// resolveTreeKey. Returning null means the row cannot be processed, with
+// reason tree_missing.
 function tentukanKeyId(
   stored: string,
   treeId: string,
@@ -135,9 +136,9 @@ function tentukanKeyId(
   return treeKey.keyId;
 }
 
-// Olah satu chunk kandidat yang sudah ternormalisasi: validasi treeId dan
-// memberId, tentukan keyId, lalu kumpulkan unit kerja. Baris bermasalah
-// dicatat ke errorDetails dan dilewati, tidak pernah melempar.
+// Process one normalized candidate chunk: validate treeId and memberId,
+// determine the keyId, then collect units of work. Problematic rows are
+// recorded in errorDetails and skipped, and it never throws.
 function kumpulkanWorks<T extends { id: string; payloadJson: string }>(
   rows: T[],
   ambilTreeId: (r: T) => string | null,
@@ -149,26 +150,26 @@ function kumpulkanWorks<T extends { id: string; payloadJson: string }>(
   const works: RowWork[] = [];
   for (const r of rows) {
     summary.totalRows += 1;
-    // (a) treeId wajib ada, null atau kosong berarti tree_missing.
+    // (a) treeId is required; null or empty means tree_missing.
     const treeId = ambilTreeId(r);
     if (treeId === null || treeId === '') {
       catatError(r.id, 'tree_missing');
       continue;
     }
-    // (e) v2 yang lolos query secara defensif dihitung skipped, tanpa op.
+    // (e) a v2 row that slipped through the query is defensively counted as skipped, no op.
     if (r.payloadJson.startsWith('v2:')) {
       summary.skipped += 1;
       continue;
     }
-    // (b) memberId wajib string non-empty, JSON rusak dilaporkan
-    // dengan alasan legacy_invalid_json lewat hasil ekstraksi.
+    // (b) memberId must be a non-empty string; corrupt JSON is reported with
+    // reason legacy_invalid_json through the extraction result.
     const hasil = ambilMemberId(r);
     if (!hasil.ok) {
       catatError(r.id, hasil.reason);
       continue;
     }
     const memberId = hasil.memberId;
-    // (c) keyId dari segmen stored v1 atau kunci aktif tree untuk legacy.
+    // (c) keyId from the v1 stored segment, or the tree's active key for legacy rows.
     const keyId = tentukanKeyId(r.payloadJson, treeId, resolveTreeKey);
     if (keyId === null || keyId === '') {
       catatError(r.id, 'tree_missing');
@@ -179,11 +180,11 @@ function kumpulkanWorks<T extends { id: string; payloadJson: string }>(
   return works;
 }
 
-// Maksud utama: satu run backfill atas seluruh Event lalu seluruh LifeEvent
-// dengan cursor pagination (orderBy id asc, cursor id chunk sebelumnya,
-// bukan skip/offset), plan per chunk lewat planBackfillBatch, tulis balik
-// lewat SATU $transaction array per chunk dengan retry P2034 maks 3x,
-// dan ringkasan gabungan untuk kedua tabel.
+// Main intent: one backfill run over all Event rows then all LifeEvent rows
+// with cursor pagination (orderBy id asc, cursor from the previous chunk's id,
+// not skip/offset), plan per chunk via planBackfillBatch, write back through
+// ONE $transaction array per chunk with P2034 retry up to 3x, and a combined
+// summary for both tables.
 export async function runBackfillIo(
   opts: BackfillIoOptions,
 ): Promise<BackfillRunSummary> {
@@ -204,16 +205,16 @@ export async function runBackfillIo(
     errorDetails: [],
   };
 
-  // Catat error satu baris lalu naikkan penghitung. Reason pendek saja.
+  // Record one row's error then bump the counter. Reason code only.
   const catatError = (rowId: string, reason: string): void => {
     summary.errorDetails.push({ rowId, reason });
     summary.errors += 1;
   };
 
-  // Eksekusi satu chunk unit kerja: plan sekaligus seluruh chunk, susun
-  // array update per delegate tabel asal, jalankan SATU transaksi dengan
-  // retry P2034 maks 3x. Kegagalan final dicatat per rowId chunk lalu run
-  // tetap lanjut, tidak gagal.
+  // Execute one chunk of work units: plan the whole chunk at once, assemble the
+  // update array per originating table delegate, run ONE transaction with up to
+  // 3x P2034 retry. A final failure is recorded per rowId of the chunk and the
+  // run continues instead of aborting.
   const eksekusiChunk = async (
     deleg: AnyDelegate,
     works: RowWork[],
@@ -227,14 +228,14 @@ export async function runBackfillIo(
       stored: w.stored,
     }));
 
-    // Satu panggilan plan per chunk, hasil dipetakan 1:1 per baris.
+    // One plan call per chunk; results map 1:1 per row.
     const ops = planBackfillBatch(rows, opts.resolveDek);
 
     const updates: unknown[] = [];
     const rowIdsUpdated: string[] = [];
     for (const op of ops) {
       if (op.kind === 'encrypt') {
-        // Update delegate sesuai asal tabel baris, hanya kolom payloadJson.
+        // Delegate update matching the row's originating table, payloadJson column only.
         updates.push(
           deleg.update({
             where: { id: op.rowId },
@@ -243,15 +244,15 @@ export async function runBackfillIo(
         );
         rowIdsUpdated.push(op.rowId);
       } else {
-        // Op error dari plan: dek_missing, legacy_invalid_json, atau
-        // envelope_corrupt, dicatat tanpa menghentikan run.
+        // Plan error op: dek_missing, legacy_invalid_json, or envelope_corrupt,
+        // recorded without stopping the run.
         catatError(op.rowId, op.reason);
       }
     }
 
     if (updates.length === 0) return;
 
-    // SATU transaksi per chunk, retry manual P2034 maksimal 3 percobaan.
+    // ONE transaction per chunk, manual P2034 retry up to 3 attempts.
     let attempt = 0;
     let committed = false;
     let lastReason = 'tx_failed';
@@ -263,11 +264,11 @@ export async function runBackfillIo(
       } catch (err) {
         const code = (err as { code?: string } | null)?.code;
         if (code === PRISMA_P2034 && attempt < MAX_TX_RETRIES) {
-          // Write conflict: ulangi transaksi sama dengan chunk yang sama.
+          // Write conflict: retry the same transaction with the same chunk.
           continue;
         }
-        // Kegagalan final: reason pendek maks 120 char, tanpa payload
-        // dan tanpa materi kunci, cukup kode error atau potongan pesan.
+        // Final failure: reason at most 120 chars, no payload and no key
+        // material, just the error code or a slice of the message.
         const pesan =
           code !== undefined
             ? `tx_error_${code}`
@@ -281,14 +282,14 @@ export async function runBackfillIo(
       summary.encrypted += rowIdsUpdated.length;
       return;
     }
-    // Gagal transaksi: seluruh rowId yang punya update di chunk ini masuk
-    // errorDetails, run tidak gagal, lanjut ke chunk berikutnya.
+    // Transaction failed: every rowId that had an update in this chunk goes
+    // into errorDetails; the run does not fail and continues to the next chunk.
     for (const rowId of rowIdsUpdated) {
       catatError(rowId, lastReason);
     }
   };
 
-  // Olah satu chunk Event lalu panggil onProgress dengan salinan summary.
+  // Process one Event chunk then call onProgress with a copy of the summary.
   const prosesChunkEvent = async (rows: EventCandidate[]): Promise<void> => {
     const works = kumpulkanWorks(
       rows,
@@ -302,7 +303,7 @@ export async function runBackfillIo(
     opts.onProgress?.({ ...summary, errorDetails: [...summary.errorDetails] });
   };
 
-  // Olah satu chunk LifeEvent: memberId sudah kolom tersendiri.
+  // Process one LifeEvent chunk: memberId is already its own column.
   const prosesChunkLifeEvent = async (
     rows: LifeEventCandidate[],
   ): Promise<void> => {
@@ -310,7 +311,7 @@ export async function runBackfillIo(
       rows,
       (r) => r.treeId,
       (r) => {
-        // LifeEvent memakai kolom memberId, tetap divalidasi non-empty.
+        // LifeEvent uses its own memberId column, still validated non-empty.
         const m = r.memberId;
         if (m === null || m === '') {
           return { ok: false, reason: 'memberId_missing' as const };
@@ -325,7 +326,7 @@ export async function runBackfillIo(
     opts.onProgress?.({ ...summary, errorDetails: [...summary.errorDetails] });
   };
 
-  // Fase 1: semua chunk Event dengan cursor pagination berbasis id.
+  // Phase 1: all Event chunks with id-based cursor pagination.
   let cursor: string | null = null;
   for (;;) {
     const batch = (await eventDelegate.findMany({
@@ -341,7 +342,7 @@ export async function runBackfillIo(
     cursor = batch[batch.length - 1].id;
   }
 
-  // Fase 2: semua chunk LifeEvent pola sama, summary tetap satu gabungan.
+  // Phase 2: all LifeEvent chunks with the same pattern; the summary stays a single combined one.
   cursor = null;
   for (;;) {
     const batch = (await lifeEventDelegate.findMany({

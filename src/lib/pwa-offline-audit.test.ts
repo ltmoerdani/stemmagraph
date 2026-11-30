@@ -1,8 +1,8 @@
-// Audit v264 OFFLINE UX: service worker hasil build wajib memuat app shell
-// di precache manifest, mendaftar fallback navigasi ke index.html, dan
-// manifest web ter-parse sebagai JSON valid dengan ikon lengkap v263.
-// Test-only: nihil perubahan konfigurasi. Artefak dist dihasilkan
-// "npm run build" (gate QA menjalankan build sebelum test, pola CI).
+// Audit v264 OFFLINE UX: the built service worker must include the app shell
+// in the precache manifest, register the navigation fallback to index.html, and the web
+// manifest must parse as valid JSON with the complete v263 icons.
+// Test-only: zero configuration changes. The dist artifact is produced by
+// "npm run build" (the QA gate runs the build before the test, CI pattern).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,14 +14,14 @@ const MANIFEST_PATH = join(DIST, 'manifest.webmanifest');
 
 function loadSw(): string {
   if (!existsSync(SW_PATH)) {
-    throw new Error('dist/sw.js tidak ada: jalankan "npm run build" sebelum test audit PWA');
+    throw new Error('dist/sw.js is missing: run "npm run build" before the PWA audit test');
   }
   return readFileSync(SW_PATH, 'utf8');
 }
 
 function precacheUrls(sw: string): string[] {
   const start = sw.indexOf('precacheAndRoute([');
-  expect(start, 'sw.js wajib memanggil precacheAndRoute').toBeGreaterThanOrEqual(0);
+  expect(start, 'sw.js must call precacheAndRoute').toBeGreaterThanOrEqual(0);
   const urls: string[] = [];
   const re = /url:"([^"]+)"/g;
   let m: RegExpExecArray | null;
@@ -30,27 +30,27 @@ function precacheUrls(sw: string): string[] {
 }
 
 describe('v264 audit: precache app shell', () => {
-  it('dist/sw.js ada (hasil npm run build)', () => {
+  it('dist/sw.js exists (output of npm run build)', () => {
     expect(existsSync(SW_PATH)).toBe(true);
   });
 
-  it('sw.js memuat precacheAndRoute (workbox precache aktif)', () => {
+  it('sw.js includes precacheAndRoute (workbox precache active)', () => {
     expect(loadSw()).toContain('precacheAndRoute');
   });
 
-  it('precache manifest memuat index.html (app shell entry)', () => {
+  it('the precache manifest includes index.html (app shell entry)', () => {
     expect(precacheUrls(loadSw())).toContain('index.html');
   });
 
-  it('precache manifest memuat registerSW.js (wiring plugin PWA live)', () => {
+  it('the precache manifest includes registerSW.js (live PWA plugin wiring)', () => {
     expect(precacheUrls(loadSw())).toContain('registerSW.js');
   });
 
-  it('precache manifest signifikan (minimal 10 entri shell)', () => {
+  it('the precache manifest is significant (at least 10 shell entries)', () => {
     expect(precacheUrls(loadSw()).length).toBeGreaterThanOrEqual(10);
   });
 
-  it('semua entri precache punya revision (string) atau null, format valid', () => {
+  it('every precache entry has a revision (string) or null, with a valid format', () => {
     const sw = loadSw();
     const re = /\{url:"([^"]+)",revision:("[a-f0-9]+"|null)\}/g;
     let count = 0;
@@ -58,50 +58,50 @@ describe('v264 audit: precache app shell', () => {
     expect(count).toBeGreaterThanOrEqual(10);
   });
 
-  it('favicon.svg diprecache (aset shell svg)', () => {
+  it('favicon.svg is precached (svg shell asset)', () => {
     expect(precacheUrls(loadSw())).toContain('favicon.svg');
   });
 
-  it('bundle JS di assets/ diprecache (globPatterns js tercover)', () => {
+  it('the JS bundle under assets/ is precached (js globPatterns covered)', () => {
     expect(precacheUrls(loadSw()).some((u) => u.startsWith('assets/'))).toBe(true);
   });
 });
 
-describe('v264 audit: fallback navigasi offline', () => {
-  it('sw.js memakai NavigationRoute (workbox routing navigasi)', () => {
+describe('v264 audit: offline navigation fallback', () => {
+  it('sw.js uses NavigationRoute (workbox navigation routing)', () => {
     expect(loadSw()).toContain('NavigationRoute');
   });
 
-  it('fallback navigasi terikat ke /index.html (createHandlerBoundToURL)', () => {
+  it('the navigation fallback is bound to /index.html (createHandlerBoundToURL)', () => {
     expect(loadSw()).toContain('createHandlerBoundToURL("/index.html")');
   });
 
-  it('rute navigasi terdaftar via registerRoute', () => {
+  it('the navigation route is registered via registerRoute', () => {
     expect(loadSw()).toContain('registerRoute');
   });
 });
 
-describe('v264 audit: manifest web parse JSON', () => {
+describe('v264 audit: web manifest parses as JSON', () => {
   const manifest: Record<string, unknown> = JSON.parse(
     (() => {
       if (!existsSync(MANIFEST_PATH)) {
-        throw new Error('dist/manifest.webmanifest tidak ada: jalankan "npm run build"');
+        throw new Error('dist/manifest.webmanifest is missing: run "npm run build"');
       }
       return readFileSync(MANIFEST_PATH, 'utf8');
     })(),
   );
 
-  it('manifest ter-parse sebagai JSON murni dengan name dan short_name', () => {
+  it('the manifest parses as pure JSON with name and short_name', () => {
     expect(manifest['name']).toBe('Stemmagraph');
     expect(manifest['short_name']).toBe('Stemmagraph');
   });
 
-  it('start_url dan display standalone (syarat installability)', () => {
+  it('start_url and display standalone (installability requirement)', () => {
     expect(manifest['start_url']).toBe('/');
     expect(manifest['display']).toBe('standalone');
   });
 
-  it('lima ikon lengkap: PNG 192 dan 512 purpose any plus maskable (regresi v263)', () => {
+  it('all five icons are complete: PNG 192 and 512 purpose any plus maskable (v263 regression)', () => {
     const icons = manifest['icons'] as Array<{ src: string; sizes: string; purpose: string }>;
     expect(icons).toHaveLength(5);
     const pngs = icons.filter((i) => i.src.endsWith('.png'));
@@ -110,7 +110,7 @@ describe('v264 audit: manifest web parse JSON', () => {
     expect(pngs.filter((i) => i.purpose === 'maskable').map((i) => i.sizes).sort()).toEqual(['192x192', '512x512']);
   });
 
-  it('empat ikon PNG ikut diprecache via includeAssets (ikon tampil offline)', () => {
+  it('the four PNG icons are also precached via includeAssets (icons show offline)', () => {
     const pngs = precacheUrls(loadSw()).filter((u) => u.startsWith('icons/'));
     expect(pngs.sort()).toEqual([
       'icons/pwa-192.png',

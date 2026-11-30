@@ -2,12 +2,12 @@ import { parseGenealogicalDate, toGedcomDateValue, roundTrip, type GenealogicalD
 import { normalizeGender, toGedcomSex, type Gender } from './gender'
 
 /**
- * Bridge PURE GEDCOM untuk genealogy: tanpa import dari server/, tanpa prisma.
+ * PURE GEDCOM bridge for genealogy: no import from server/, no prisma.
  */
 
 /**
- * Ubah payload string tanggal menjadi JSON GenealogicalDate via parseGenealogicalDate.
- * Return null untuk payload tidak valid, tanpa throw.
+ * Convert a date string payload into GenealogicalDate JSON via parseGenealogicalDate.
+ * Return null for an invalid payload, without throwing.
  */
 export function datePayloadFromGed(payload: string | null | undefined): GenealogicalDate | null {
   if (payload === null || payload === undefined) return null
@@ -21,18 +21,18 @@ export function datePayloadFromGed(payload: string | null | undefined): Genealog
 }
 
 /**
- * Gender ke string SEX GEDCOM 7 via normalizeGender lalu toGedcomSex.
+ * Gender to a GEDCOM 7 SEX string via normalizeGender then toGedcomSex.
  */
 export function sexFromGender(g: Gender | string | null | undefined): string {
   return toGedcomSex(normalizeGender(g))
 }
 
 /**
- * Identitas eksak round-trip: parse -> toGedcomDateValue harus balik
- * identik dengan string input untuk tanggal eksak, FROM-TO, BET-AND,
- * ABT/CAL/EST, dan phrase utuh. Verifikasi makna via roundTrip
- * (parse hasil serialisasi harus tetap berhasil). Return null bila
- * tidak valid atau hasilnya tidak identik.
+ * Exact round-trip identity: parse -> toGedcomDateValue must come back
+ * identical to the input string for exact dates, FROM-TO, BET-AND,
+ * ABT/CAL/EST, and whole phrases. Meaning is verified via roundTrip
+ * (parsing the serialized result must still succeed). Return null when
+ * invalid or when the result is not identical.
  */
 export function roundTripFromGed(payload: string | null | undefined): string | null {
   if (payload === null || payload === undefined) return null
@@ -45,7 +45,7 @@ export function roundTripFromGed(payload: string | null | undefined): string | n
   const reparsed = roundTrip(text)
   if (reparsed === null) return null
 
-  // Phrase utuh: teks asli tersimpan apa adanya, identitas = teks itu sendiri.
+  // Whole phrase: the original text is stored as-is, identity = the text itself.
   if (parsed.phrase !== undefined) {
     return parsed.phrase === text ? text : null
   }

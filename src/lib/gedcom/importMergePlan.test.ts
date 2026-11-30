@@ -1,10 +1,10 @@
-// Unit test pure rencana merge import GEDCOM (v373 GAP #2): remap xref
-// masuk ke ID internal @M<n>@ tanpa tabrakan, peta xrefMap dan remap
-// pointer, prioritas pencocokan durable EXID bertipe lalu UID lalu
-// REFN dengan hasil kandidat tanpa auto-merge, input rusak masuk
-// skipped tanpa melempar, ekstraksi identitas durable dari baris
-// record mentah, dan determinisme pemanggilan ulang. Tanpa DB, tanpa
-// I/O, tanpa Date.
+// Pure unit test for the GEDCOM import merge plan (v373 GAP #2): remap xrefs
+// to new internal IDs @M<n>@ without collisions, the xrefMap and remap
+// pointer, durable matching priority typed EXID then UID then
+// REFN with candidate results but no auto-merge, broken input goes into
+// skipped without throwing, durable identity extraction from raw
+// record lines, and determinism on repeated calls. No DB, no
+// I/O, no Date.
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -27,7 +27,7 @@ function existingIndex(overrides: Partial<ExistingIdentityIndex> = {}): Existing
 }
 
 describe('buildMergePlan remap xref', () => {
-  it('semua xref masuk dapat ID internal baru @M<n>@ berurutan tanpa tabrakan', () => {
+  it('every incoming xref gets a new sequential internal ID @M<n>@ with no collisions', () => {
     const incoming: IncomingRecord[] = [
       { source: 'INDI', xref: 'I1' },
       { source: 'INDI', xref: 'I2' },
@@ -39,7 +39,7 @@ describe('buildMergePlan remap xref', () => {
     expect(plan.entries.every((e) => e.status === 'NEW')).toBe(true)
   })
 
-  it('startCounter non-1 dipakai sebagai nomor awal ID baru', () => {
+  it('a non-1 startCounter is used as the starting number for new IDs', () => {
     const incoming: IncomingRecord[] = [
       { source: 'INDI', xref: 'I1' },
       { source: 'INDI', xref: 'I2' },
@@ -48,7 +48,7 @@ describe('buildMergePlan remap xref', () => {
     expect(plan.xrefMap).toEqual({ I1: '@M5@', I2: '@M6@' })
   })
 
-  it('usedIds existing dihormati, ID baru melompat sampai bebas tabrakan', () => {
+  it('existing usedIds are respected, new IDs jump until they are collision-free', () => {
     const incoming: IncomingRecord[] = [{ source: 'INDI', xref: 'I1' }]
     const plan = buildMergePlan(
       incoming,
@@ -57,7 +57,7 @@ describe('buildMergePlan remap xref', () => {
     expect(plan.xrefMap).toEqual({ I1: '@M4@' })
   })
 
-  it('kecocokan durable tidak mengubah remap: xref tetap dapat ID baru', () => {
+  it('a durable match does not change the remap: the xref still gets a new ID', () => {
     const incoming: IncomingRecord[] = [
       { source: 'INDI', xref: 'I1', uid: 'UID-SAMA' },
     ]
@@ -69,7 +69,7 @@ describe('buildMergePlan remap xref', () => {
     expect(plan.entries[0]?.newInternalId).toBe('@M1@')
   })
 
-  it('xref dengan spasi di trim saat masuk xrefMap', () => {
+  it('an xref with spaces is trimmed when entering the xrefMap', () => {
     const plan = buildMergePlan(
       [{ source: 'INDI', xref: '  I9  ' }],
       existingIndex(),
@@ -79,20 +79,20 @@ describe('buildMergePlan remap xref', () => {
 })
 
 describe('remapPointer', () => {
-  it('pointer terdaftar dipetakan ke ID internal baru', () => {
+  it('a registered pointer is mapped to a new internal ID', () => {
     const map = { I1: '@M1@', F1: '@M3@' }
     expect(remapPointer('I1', map)).toBe('@M1@')
     expect(remapPointer('F1', map)).toBe('@M3@')
   })
 
-  it('pointer tak terdaftar kembali apa adanya, tidak difabrikasi', () => {
+  it('an unregistered pointer comes back as-is, never fabricated', () => {
     const map = { I1: '@M1@' }
     expect(remapPointer('UNKNOWN', map)).toBe('UNKNOWN')
   })
 })
 
-describe('prioritas pencocokan durable', () => {
-  it('EXID bertipe menang atas UID dan REFN', () => {
+describe('durable matching priority', () => {
+  it('typed EXID wins over UID and REFN', () => {
     const plan = buildMergePlan(
       [
         {
@@ -114,7 +114,7 @@ describe('prioritas pencocokan durable', () => {
     expect(plan.entries[0]?.matchedExistingId).toBe('ex-exid')
   })
 
-  it('UID menang atas REFN ketika EXID tidak kena', () => {
+  it('UID wins over REFN when EXID does not match', () => {
     const plan = buildMergePlan(
       [{ source: 'INDI', xref: 'I1', uid: 'UID-ADA', refn: 'REFN-ADA' }],
       existingIndex({
@@ -126,7 +126,7 @@ describe('prioritas pencocokan durable', () => {
     expect(plan.entries[0]?.matchedExistingId).toBe('ex-uid')
   })
 
-  it('REFN dipakai ketika hanya REFN yang kena', () => {
+  it('REFN is used when only REFN matches', () => {
     const plan = buildMergePlan(
       [{ source: 'FAM', xref: 'F1', refn: 'REFN-ADA' }],
       existingIndex({ byRefn: { 'REFN-ADA': 'ex-refn' } }),
@@ -135,7 +135,7 @@ describe('prioritas pencocokan durable', () => {
     expect(plan.entries[0]?.matchedExistingId).toBe('ex-refn')
   })
 
-  it('kecocokan pertama dalam daftar exids yang menang', () => {
+  it('the first match in the exids list wins', () => {
     const plan = buildMergePlan(
       [
         {
@@ -154,17 +154,20 @@ describe('prioritas pencocokan durable', () => {
     expect(plan.entries[0]?.matchedExistingId).toBe('pertama')
   })
 
-  it('hasil kandidat tanpa auto-merge: status hanya dari union yang ada', () => {
+  it('candidate results without auto-merge: status only from the existing union', () => {
     const plan = buildMergePlan(
       [{ source: 'INDI', xref: 'I1', uid: 'UID-SAMA' }],
       existingIndex({ byUid: { 'UID-SAMA': 'internal-77' } }),
     )
-    const statuses = new Set(plan.entries.map((e) => e.status))
+    const statuses = new Set<string>(plan.entries.map((e) => e.status))
     expect(statuses.has('MATCH_CANDIDATE')).toBe(true)
+    // Negative test: 'MERGED' is not a member of the MergeEntryStatus union, and
+    // that is exactly what is proven never to appear. The set is widened to string
+    // so this negative assertion stays type-valid.
     expect(statuses.has('MERGED')).toBe(false)
   })
 
-  it('EXID tanpa TYPE tidak dipakai pencocokan, status NEW', () => {
+  it('an EXID without TYPE is not used for matching, status NEW', () => {
     const plan = buildMergePlan(
       [{ source: 'INDI', xref: 'I1', exids: [{ value: 'NILAI-TANPA-TIPE' }] }],
       existingIndex({
@@ -175,7 +178,7 @@ describe('prioritas pencocokan durable', () => {
     expect(plan.entries[0]?.matchedExistingId).toBeUndefined()
   })
 
-  it('EXID tanpa TYPE tetap bisa MATCH_CANDIDATE lewat jalur UID', () => {
+  it('an EXID without TYPE can still be MATCH_CANDIDATE via the UID path', () => {
     const plan = buildMergePlan(
       [
         {
@@ -191,7 +194,7 @@ describe('prioritas pencocokan durable', () => {
     expect(plan.entries[0]?.matchType).toBe('UID')
   })
 
-  it('struktur tak dikenal ikut extensionPayloads apa adanya', () => {
+  it('unknown structures go into extensionPayloads as-is', () => {
     const plan = buildMergePlan(
       [{ source: 'INDI', xref: 'I1', unknownTags: ['_NEW7', '_CUSTOM'] }],
       existingIndex(),
@@ -200,8 +203,8 @@ describe('prioritas pencocokan durable', () => {
   })
 })
 
-describe('input rusak tanpa melempar', () => {
-  it('incoming bukan array menghasilkan satu entri skipped invalid-input', () => {
+describe('broken input without throwing', () => {
+  it('a non-array incoming yields one skipped entry with invalid-input', () => {
     const plan = buildMergePlan('bukan-array', existingIndex())
     expect(plan.entries).toHaveLength(1)
     expect(plan.entries[0]?.status).toBe('SKIPPED')
@@ -211,7 +214,7 @@ describe('input rusak tanpa melempar', () => {
     expect(plan.xrefMap).toEqual({})
   })
 
-  it('record null dan bukan objek masuk skipped invalid-record, tetap di entries', () => {
+  it('null and non-object records go into skipped as invalid-record, still in entries', () => {
     const plan = buildMergePlan(
       [null, undefined, 42, { source: 'INDI', xref: 'I1' }],
       existingIndex(),
@@ -223,7 +226,7 @@ describe('input rusak tanpa melempar', () => {
     expect(plan.entries[3]?.newInternalId).toBe('@M1@')
   })
 
-  it('source asing masuk skipped unknown-source dengan xref tercatat', () => {
+  it('an unknown source goes into skipped as unknown-source with the xref recorded', () => {
     const plan = buildMergePlan(
       [{ source: 'NOTE', xref: 'N1' } as unknown as IncomingRecord],
       existingIndex(),
@@ -234,7 +237,7 @@ describe('input rusak tanpa melempar', () => {
     expect(plan.skipped).toHaveLength(1)
   })
 
-  it('kombinasi ekstrem tidak pernah melempar', () => {
+  it('extreme combinations never throw', () => {
     expect(() => buildMergePlan(undefined, existingIndex())).not.toThrow()
     expect(() => buildMergePlan(null, existingIndex())).not.toThrow()
     expect(() => buildMergePlan(12345, existingIndex())).not.toThrow()
@@ -243,7 +246,7 @@ describe('input rusak tanpa melempar', () => {
 })
 
 describe('extractDurableIdentity', () => {
-  it('UID level 1 dan REFN level 1 terekstrak dari baris record', () => {
+  it('level 1 UID and level 1 REFN are extracted from the record lines', () => {
     const identity = extractDurableIdentity([
       '0 @I1@ INDI',
       '1 NAME John /Doe/',
@@ -256,7 +259,7 @@ describe('extractDurableIdentity', () => {
     expect(identity.exids).toEqual([])
   })
 
-  it('EXID level 1 dengan TYPE level 2 subordinate menghasilkan exid bertipe', () => {
+  it('a level 1 EXID with a level 2 TYPE subordinate yields a typed exid', () => {
     const identity = extractDurableIdentity([
       '0 @I1@ INDI',
       '1 EXID FS-123',
@@ -267,12 +270,12 @@ describe('extractDurableIdentity', () => {
     ])
   })
 
-  it('EXID tanpa TYPE tetap terekstrak dengan type undefined', () => {
+  it('an EXID without TYPE is still extracted with type undefined', () => {
     const identity = extractDurableIdentity(['1 EXID TANPA-TIPE'])
     expect(identity.exids).toEqual([{ value: 'TANPA-TIPE', type: undefined }])
   })
 
-  it('pendingExidType direset setelah tiap EXID, tidak bocor ke EXID berikut', () => {
+  it('pendingExidType resets after each EXID and does not leak into the next EXID', () => {
     const identity = extractDurableIdentity([
       '1 EXID A-1',
       '2 TYPE tipe-a',
@@ -287,7 +290,7 @@ describe('extractDurableIdentity', () => {
     ])
   })
 
-  it('baris rusak dilewati tanpa melempar: level bukan angka, token kurang, elemen non string', () => {
+  it('broken lines are skipped without throwing: non-numeric level, missing tokens, non-string elements', () => {
     const identity = extractDurableIdentity([
       'BUKAN ANGKA',
       '1',
@@ -300,7 +303,7 @@ describe('extractDurableIdentity', () => {
     expect(() => extractDurableIdentity(['x', 1, null])).not.toThrow()
   })
 
-  it('input bukan array menghasilkan identitas kosong', () => {
+  it('a non-array input yields an empty identity', () => {
     expect(extractDurableIdentity('bukan-array')).toEqual({ exids: [] })
     expect(extractDurableIdentity(null)).toEqual({ exids: [] })
     expect(extractDurableIdentity(undefined)).toEqual({ exids: [] })
@@ -308,23 +311,25 @@ describe('extractDurableIdentity', () => {
 })
 
 describe('firstPreferred', () => {
-  it('nilai pertama yang terisi menang, undefined dan null dilewati', () => {
+  it('the first filled value wins, undefined and null are skipped', () => {
     expect(firstPreferred([undefined, null, 'ketiga', 'keempat'])).toBe('ketiga')
     expect(firstPreferred(['pertama', 'kedua'])).toBe('pertama')
     expect(firstPreferred([undefined, 2, 3])).toBe(2)
   })
 
-  it('semua kosong menghasilkan undefined', () => {
+  it('all empty yields undefined', () => {
     expect(firstPreferred([undefined, null])).toBeUndefined()
     expect(firstPreferred([])).toBeUndefined()
   })
 })
 
-describe('determinisme', () => {
-  it('buildMergePlan dipanggil ulang dengan input sama hasil identik', () => {
-    const incoming: IncomingRecord[] = [
+describe('determinism', () => {
+  it('buildMergePlan called again with the same input yields identical results', () => {
+    const incoming: Array<IncomingRecord | null> = [
       { source: 'INDI', xref: 'I1', uid: 'U1', exids: [{ type: 't', value: 'V' }] },
       { source: 'FAM', xref: 'F1', refn: 'R1' },
+      // Broken lines are inserted deliberately: buildMergePlan(incoming: unknown)
+      // it must tolerate it without throwing.
       null,
       { source: 'INDI', xref: 'I2', unknownTags: ['_X'] },
     ]
@@ -347,7 +352,7 @@ describe('determinisme', () => {
     expect(second.xrefMap).toEqual({ I1: '@M8@', F1: '@M10@', I2: '@M11@' })
   })
 
-  it('extractDurableIdentity dipanggil ulang dengan input sama hasil identik', () => {
+  it('extractDurableIdentity called again with the same input yields identical results', () => {
     const lines = ['1 UID U-1', '1 EXID E-1', '2 TYPE t-1', '1 REFN R-1']
     expect(JSON.stringify(extractDurableIdentity(lines))).toBe(
       JSON.stringify(extractDurableIdentity(lines)),

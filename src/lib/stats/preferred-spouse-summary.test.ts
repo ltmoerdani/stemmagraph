@@ -22,8 +22,18 @@ function fam(
   return { familyId, marriageDate, husbandId, wifeId }
 }
 
+/* Deliberately malformed family: tests runtime validation, so the type is widened. */
+function brokenFam(
+  familyId: unknown,
+  marriageDate: unknown,
+  husbandId: unknown,
+  wifeId: unknown,
+) {
+  return { familyId, marriageDate, husbandId, wifeId }
+}
+
 describe('computePreferredSpouseSummary', () => {
-  it('kasus 1 input kosong: payload nol, averageAgeGapAtMarriage null', () => {
+  it('case 1 empty input: zeroed payload, averageAgeGapAtMarriage null', () => {
     const result = computePreferredSpouseSummary({ individuals: [], families: [] })
     expect(result.individualsTotal).toBe(0)
     expect(result.individualsWithFams).toBe(0)
@@ -33,7 +43,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.averageAgeGapAtMarriage).toBeNull()
   })
 
-  it('kasus 2 individu tanpa FAMS tidak masuk withFams', () => {
+  it('case 2 individuals without FAMS do not enter withFams', () => {
     const result = computePreferredSpouseSummary({
       individuals: [ind('I1', '1980-01-01', [])],
       families: [],
@@ -46,7 +56,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.averageAgeGapAtMarriage).toBeNull()
   })
 
-  it('kasus 3 satu FAMS terisi: resolved, distribusi kunci 1', () => {
+  it('case 3 single FAMS filled: resolved, distribution key 1', () => {
     const result = computePreferredSpouseSummary({
       individuals: [
         ind('I1', '1980-01-01', ['F1']),
@@ -60,7 +70,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.marriageIndexDistribution).toEqual({ '1': 2, '2': 0, '3plus': 0 })
   })
 
-  it('kasus 4 multi FAMS: pasangan prefer dari family terakhir (mirror getCurrentSpouse)', () => {
+  it('case 4 multiple FAMS: the preferred partner comes from the last family (mirrors getCurrentSpouse)', () => {
     const result = computePreferredSpouseSummary({
       individuals: [ind('I1', '1970-01-01', ['F1', 'F2'])],
       families: [
@@ -72,7 +82,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.marriageIndexDistribution).toEqual({ '1': 0, '2': 1, '3plus': 0 })
   })
 
-  it('kasus 5 family terakhir tidak ada di families: unresolved', () => {
+  it('case 5 the last family is absent from families: unresolved', () => {
     const result = computePreferredSpouseSummary({
       individuals: [ind('I1', '1970-01-01', ['F1', 'F9'])],
       families: [fam('F1', '1990-01-01', 'I1', 'I2')],
@@ -83,7 +93,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.marriageIndexDistribution).toEqual({ '1': 0, '2': 0, '3plus': 0 })
   })
 
-  it('kasus 6 individu tidak terdaftar di family terakhir: unresolved', () => {
+  it('case 6 individual not listed in the last family: unresolved', () => {
     const result = computePreferredSpouseSummary({
       individuals: [ind('I1', '1970-01-01', ['F1'])],
       families: [fam('F1', '1990-01-01', 'I2', 'I3')],
@@ -92,7 +102,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.preferredSpouseResolved).toBe(0)
   })
 
-  it('kasus 7 slot pasangan kosong di family terakhir: unresolved', () => {
+  it('case 7 an empty partner slot in the last family: unresolved', () => {
     const result = computePreferredSpouseSummary({
       individuals: [ind('I1', '1970-01-01', ['F1'])],
       families: [fam('F1', '1990-01-01', 'I1', null)],
@@ -101,7 +111,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.preferredSpouseResolved).toBe(0)
   })
 
-  it('kasus 8 invariant resolved plus unresolved sama dengan individualsWithFams', () => {
+  it('case 8 invariant resolved plus unresolved equals individualsWithFams', () => {
     const result = computePreferredSpouseSummary({
       individuals: [
         ind('I1', '1970-01-01', ['F1']),
@@ -122,7 +132,7 @@ describe('computePreferredSpouseSummary', () => {
     )
   })
 
-  it('kasus 9 tiga pernikahan masuk bucket 3plus', () => {
+  it('case 9 three marriages enter bucket 3plus', () => {
     const result = computePreferredSpouseSummary({
       individuals: [ind('I1', '1960-01-01', ['F1', 'F2', 'F3'])],
       families: [
@@ -135,7 +145,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.preferredSpouseResolved).toBe(1)
   })
 
-  it('kasus 10 age gap tahun penuh lalu rata-rata dua pasangan dibulatkan 2 desimal', () => {
+  it('case 10 whole year age gap then the mean of two couples rounded to 2 decimals', () => {
     const result = computePreferredSpouseSummary({
       individuals: [
         ind('I1', '1980-01-15', ['F1']),
@@ -151,7 +161,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.averageAgeGapAtMarriage).toBe(8.5)
   })
 
-  it('kasus 11 age gap null saat salah satu tanggal null', () => {
+  it('case 11 age gap null when either date is null', () => {
     const result = computePreferredSpouseSummary({
       individuals: [
         ind('I1', null, ['F1']),
@@ -163,7 +173,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.averageAgeGapAtMarriage).toBeNull()
   })
 
-  it('kasus 12 age gap null saat pasangan tidak terdaftar sebagai individu', () => {
+  it('case 12 age gap null when the partner is not listed as an individual', () => {
     const result = computePreferredSpouseSummary({
       individuals: [ind('I1', '1980-01-15', ['F1'])],
       families: [fam('F1', '2005-01-15', 'I1', 'I2')],
@@ -172,7 +182,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(result.averageAgeGapAtMarriage).toBeNull()
   })
 
-  it('kasus 13 age gap pakai nilai absolut dan skip usia negatif', () => {
+  it('case 13 age gap uses the absolute value and skips negative ages', () => {
     const gapAbsolut = computePreferredSpouseSummary({
       individuals: [
         ind('I1', '1990-01-15', ['F1']),
@@ -192,7 +202,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(gapNegatif.averageAgeGapAtMarriage).toBeNull()
   })
 
-  it('kasus 14 payload bukan objek dan field salah tipe dilempar', () => {
+  it('case 14 non-object payload and wrongly typed fields throw', () => {
     expect(() => computePreferredSpouseSummary(null)).toThrow()
     expect(() => computePreferredSpouseSummary([])).toThrow()
     expect(() => computePreferredSpouseSummary({})).toThrow()
@@ -219,7 +229,7 @@ describe('computePreferredSpouseSummary', () => {
     ).toThrow()
   })
 
-  it('kasus 15 id individu dan familyId duplikat dilempar', () => {
+  it('case 15 duplicate individual id and familyId throw', () => {
     expect(() =>
       computePreferredSpouseSummary({
         individuals: [ind('I1', null, []), ind('I1', null, [])],
@@ -234,7 +244,7 @@ describe('computePreferredSpouseSummary', () => {
     ).toThrow()
   })
 
-  it('kasus 16 tanggal tidak valid kalender dan format salah dilempar', () => {
+  it('case 16 dates invalid on the calendar and wrong formats throw', () => {
     expect(() =>
       computePreferredSpouseSummary({
         individuals: [],
@@ -250,12 +260,12 @@ describe('computePreferredSpouseSummary', () => {
     expect(() =>
       computePreferredSpouseSummary({
         individuals: [],
-        families: [fam('F1', 20050101, null, null)],
+        families: [brokenFam('F1', 20050101, null, null)],
       }),
     ).toThrow()
   })
 
-  it('kasus 17 determinisme dua kali run identik', () => {
+  it('case 17 determinism, two runs identical', () => {
     const input = {
       individuals: [
         ind('I1', '1980-01-01', ['F1', 'F2']),
@@ -272,7 +282,7 @@ describe('computePreferredSpouseSummary', () => {
     expect(a).toEqual(b)
   })
 
-  it('kasus 18 spousal self slot: individu mencatat dirinya sebagai pasangan tetap resolved namun tanpa age gap bila tak ada data lawan', () => {
+  it('case 18 spousal self slot: an individual listing itself as partner stays resolved but has no age gap when the counterpart holds no data', () => {
     const result = computePreferredSpouseSummary({
       individuals: [ind('I1', '1980-01-01', ['F1'])],
       families: [fam('F1', '2005-01-15', 'I1', 'I1')],

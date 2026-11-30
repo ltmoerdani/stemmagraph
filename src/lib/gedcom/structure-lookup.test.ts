@@ -5,7 +5,7 @@ const INDI = 'https://gedcom.io/terms/v7/record-INDI';
 const FAM = 'https://gedcom.io/terms/v7/record-FAM';
 
 describe('structure-lookup', () => {
-  it('lookupStructure INDI SEX terdefinisi dengan payload type-Enum', () => {
+  it('lookupStructure INDI SEX is defined with an Enum type payload', () => {
     const entry = lookupStructure(INDI, 'SEX');
     expect(entry).toBeDefined();
     expect(entry?.payload).toBe('https://gedcom.io/terms/v7/type-Enum');
@@ -15,7 +15,7 @@ describe('structure-lookup', () => {
     expect(lookupStructure(INDI, 'MARR')).toBeUndefined();
   });
 
-  it('root dokumen HEAD terdefinisi dengan kardinalitas {1:1}', () => {
+  it('the document root HEAD is defined with cardinality {1:1}', () => {
     const entry = lookupStructure('', 'HEAD');
     expect(entry).toBeDefined();
     expect(entry?.cardinality).toBe('{1:1}');
@@ -25,7 +25,7 @@ describe('structure-lookup', () => {
     expect(lookupStructure('', 'SEX')).toBeUndefined();
   });
 
-  it('lookupStructure FAM MARR terdefinisi', () => {
+  it('lookupStructure FAM MARR is defined', () => {
     const entry = lookupStructure(FAM, 'MARR');
     expect(entry).toBeDefined();
     expect(entry?.cardinality).toBe('{0:M}');
@@ -37,7 +37,7 @@ describe('structure-lookup', () => {
     expect(entry?.payload).toBe('Y|<NULL>');
   });
 
-  it('lookupStructure INDI _FOO undefined DAN isExtension true', () => {
+  it('lookupStructure INDI _FOO undefined AND isExtension true', () => {
     expect(lookupStructure(INDI, '_FOO')).toBeUndefined();
     expect(isExtension('_FOO')).toBe(true);
   });
@@ -46,13 +46,13 @@ describe('structure-lookup', () => {
     expect(isExtension('SEX')).toBe(false);
   });
 
-  it('payloadType DATE berisi type-Date', () => {
+  it('the DATE payloadType holds type-Date', () => {
     expect(payloadType('https://gedcom.io/terms/v7/DATE')).toBe(
       'https://gedcom.io/terms/v7/type-Date',
     );
   });
 
-  it('lookupStructure INDI NAME terdefinisi', () => {
+  it('lookupStructure INDI NAME is defined', () => {
     const entry = lookupStructure(INDI, 'NAME');
     expect(entry).toBeDefined();
     expect(entry?.uri).toBe('https://gedcom.io/terms/v7/INDI-NAME');

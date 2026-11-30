@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { computePlaceDistribution } from './place-distribution';
 
 describe('computePlaceDistribution', () => {
-  it('satu negara satu wilayah', () => {
+  it('one country, one region', () => {
     const res = computePlaceDistribution([
       { birthPlace: 'Bandung, Jawa Barat, Indonesia' },
       { birthPlace: 'Depok, Jawa Barat, Indonesia' },
@@ -14,7 +14,7 @@ describe('computePlaceDistribution', () => {
     ]);
   });
 
-  it('multi negara urut count desc, tie-break nama asc, currentLocation dipakai saat birthPlace kosong', () => {
+  it('multiple countries sorted by count desc, name asc tie-break, currentLocation used when birthPlace is empty', () => {
     const res = computePlaceDistribution([
       { birthPlace: 'Munich, Bayern, Jerman' },
       { birthPlace: 'Bandung, Indonesia' },
@@ -29,7 +29,7 @@ describe('computePlaceDistribution', () => {
     expect(res.totalWithPlace).toBe(5);
   });
 
-  it('semua entry tanpa place masuk excludedNoPlace', () => {
+  it('all entries without a place go to excludedNoPlace', () => {
     const res = computePlaceDistribution([
       {},
       { birthPlace: '   ' },
@@ -41,12 +41,12 @@ describe('computePlaceDistribution', () => {
     expect(res.countries).toEqual([]);
   });
 
-  it('token tunggal tanpa koma: negara saja tanpa wilayah', () => {
+  it('single token without a comma: country only, no region', () => {
     const res = computePlaceDistribution([{ birthPlace: 'Indonesia' }]);
     expect(res.countries).toEqual([{ country: 'indonesia', count: 1, regions: [] }]);
   });
 
-  it('wilayah ganda dalam satu negara terakumulasi, urut count desc', () => {
+  it('several regions within one country accumulate, sorted by count desc', () => {
     const res = computePlaceDistribution([
       { birthPlace: 'Bandung, Jawa Barat, Indonesia' },
       { birthPlace: 'Bogor, Jawa Barat, Indonesia' },
@@ -61,13 +61,13 @@ describe('computePlaceDistribution', () => {
 
   it('input null throw', () => {
     expect(() => computePlaceDistribution(null)).toThrowError(
-      /^place-distribution: input harus array/,
+      /^place-distribution: input must be an array/,
     );
   });
 
   it('input objek throw', () => {
     expect(() => computePlaceDistribution({})).toThrowError(
-      /^place-distribution: input harus array/,
+      /^place-distribution: input must be an array/,
     );
   });
 });

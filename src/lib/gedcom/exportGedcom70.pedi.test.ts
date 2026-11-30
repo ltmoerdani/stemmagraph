@@ -1,9 +1,9 @@
-// Tests PEDI export wiring (v159-iv): famPedi pada ExportGedcom70Input
-// ditulis sebagai sub PEDI verbatim di bawah FAMC pada INDI (bukan CHIL;
-// per spec GEDCOM 7 PEDI hanya punya superstructure INDI-FAMC, CHIL hanya
-// mengizinkan PHRASE). Key input: famXref F1 F2 dst sama dengan pointer
-// FAMC. Cakupan: enum verbatim, phrase, byte-identity, keying per
-// pointer, dan ketahanan parse import.
+// PEDI export wiring tests (v159-iv): famPedi on ExportGedcom70Input
+// is written as a verbatim PEDI sub under FAMC on the INDI (not CHIL;
+// per the GEDCOM 7 spec, PEDI only has the INDI-FAMC superstructure, CHIL only
+// allows PHRASE). Input key: famXref F1 F2 etc. matches the pointer
+// FAMC. Coverage: enum verbatim, phrase, byte-identity, keying per
+// pointer, and parse resilience on import.
 
 import { describe, expect, it } from 'vitest'
 import { exportGedcom70 } from './exportGedcom70'
@@ -39,7 +39,7 @@ function rel(
   return { id, treeId: 'tree-1', memberId, relatedId, type }
 }
 
-/** Keluarga couple a+b dengan anak c (jadi F1, anak c = I3). */
+/** Couple family a+b with child c (becomes F1, child c = I3). */
 function familyOfChild(): {
   members: FamilyMemberRecord[]
   relationships: MemberRelationship[]
@@ -58,7 +58,7 @@ function familyOfChild(): {
   }
 }
 
-/** Keluarga single parent d dengan anak yang sama c (jadi F2). */
+/** Single-parent family d with the same child c (becomes F2). */
 function singleParentFamily(): {
   members: FamilyMemberRecord[]
   relationships: MemberRelationship[]
@@ -82,7 +82,7 @@ function indiBlockOf(gedcom: string, xref: string): string[] {
 }
 
 describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
-  it('t1: PEDI BIRTH ditulis verbatim di bawah FAMC pada INDI anak', () => {
+  it('t1: PEDI BIRTH is written verbatim under FAMC on the child INDI', () => {
     const { gedcom } = exportGedcom70({
       ...familyOfChild(),
       exportedAt: EXPORTED_AT,
@@ -91,12 +91,12 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     const indi = indiBlockOf(gedcom, 'I3')
     expect(indi).toContain('1 FAMC @F1@')
     expect(indi).toContain('2 PEDI BIRTH')
-    // CHIL di FAM tidak membawa PEDI (spec: CHIL hanya PHRASE).
+    // CHIL on the FAM carries no PEDI (spec: CHIL only allows PHRASE).
     const fam = blockOf(gedcom, 'FAM', 'F1')
     expect(fam.join('\n')).not.toMatch(/PEDI/)
   })
 
-  it('t2: famPedi absent, kosong, atau tanpa key cocok = byte-identical', () => {
+  it('t2: famPedi absent, empty, or with no matching key = byte-identical', () => {
     const base = exportGedcom70({
       ...familyOfChild(),
       exportedAt: EXPORTED_AT,
@@ -115,7 +115,7 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     expect(noMatch).toBe(base)
   })
 
-  it('t3: anak dua keluarga, PEDI berbeda per pointer FAMC', () => {
+  it('t3: a child in two families, different PEDI per FAMC pointer', () => {
     const { members: m1, relationships: r1 } = familyOfChild()
     const { relationships: r2 } = singleParentFamily()
     const { gedcom } = exportGedcom70({
@@ -133,7 +133,7 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     expect(indi[idxF2 + 1]).toBe('2 PEDI ADOPTED')
   })
 
-  it('t4: enum FOSTER ditulis verbatim tanpa normalisasi', () => {
+  it('t4: the FOSTER enum is written verbatim without normalization', () => {
     const { gedcom } = exportGedcom70({
       ...familyOfChild(),
       exportedAt: EXPORTED_AT,
@@ -142,7 +142,7 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     expect(indiBlockOf(gedcom, 'I3')).toContain('2 PEDI FOSTER')
   })
 
-  it('t5: nilai tak dikenal ditulis raw verbatim tanpa sharpening', () => {
+  it('t5: an unknown value is written raw and verbatim, without sharpening', () => {
     const { gedcom } = exportGedcom70({
       ...familyOfChild(),
       exportedAt: EXPORTED_AT,
@@ -151,7 +151,7 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     expect(indiBlockOf(gedcom, 'I3')).toContain('2 PEDI RADA')
   })
 
-  it('t6: payload kosong nihil emit (byte-identical vs baseline)', () => {
+  it('t6: an empty payload emits nothing (byte-identical vs baseline)', () => {
     const base = exportGedcom70({
       ...familyOfChild(),
       exportedAt: EXPORTED_AT,
@@ -164,7 +164,7 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     expect(withEmpty).toBe(base)
   })
 
-  it('t7: key milik member lain tidak membocorkan PEDI ke anak lain', () => {
+  it('t7: a key owned by another member does not leak PEDI to another child', () => {
     const { gedcom } = exportGedcom70({
       ...familyOfChild(),
       exportedAt: EXPORTED_AT,
@@ -175,20 +175,20 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     expect(indiC).not.toMatch(/PEDI/)
   })
 
-  it('t8: single-parent family, PEDI ditulis di FAMC anak', () => {
+  it('t8: single-parent family, PEDI written on the child FAMC', () => {
     const { gedcom } = exportGedcom70({
       ...singleParentFamily(),
       exportedAt: EXPORTED_AT,
       famPedi: { 'F1:c': 'SEALING' },
     })
-    // Single parent: keluarga d+c menjadi F1 (satu-satunya FAM).
-    // Sort id: c = I1 (anak, pemilik FAMC), d = I2 (orang tua, FAMS).
+    // Single parent: the d+c family becomes F1 (the only FAM).
+    // Id sort: c = I1 (child, FAMC owner), d = I2 (parent, FAMS).
     expect(indiBlockOf(gedcom, 'I1')).toContain('2 PEDI SEALING')
-    // Orang tua tidak membawa PEDI (spec: PEDI hanya di INDI-FAMC).
+    // The parent carries no PEDI (spec: PEDI only on INDI-FAMC).
     expect(indiBlockOf(gedcom, 'I2').join('\n')).not.toMatch(/PEDI/)
   })
 
-  it('t9: komposisi famcStat tidak terganggu, STAT lalu PEDI berurutan', () => {
+  it('t9: famcStat composition unaffected, STAT then PEDI in order', () => {
     const { gedcom } = exportGedcom70({
       ...familyOfChild(),
       exportedAt: EXPORTED_AT,
@@ -201,7 +201,7 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     expect(indi[idxF1 + 2]).toBe('2 PEDI BIRTH')
   })
 
-  it('t10: GEDCOM hasil export tetap ter-import, anak tetap terbaca', () => {
+  it('t10: exported GEDCOM still imports, the child is still read', () => {
     const { gedcom } = exportGedcom70({
       ...familyOfChild(),
       exportedAt: EXPORTED_AT,
@@ -210,8 +210,8 @@ describe('exportGedcom70 PEDI wiring (v159-iv)', () => {
     const fams = importFamilies(gedcom)
     expect(fams).toHaveLength(1)
     expect(fams[0].children).toContain('I3')
-    // Import sisi FAM tidak membaca PEDI dari CHIL (bukan posisi spec);
-    // konsumsi PEDI level INDI-FAMC adalah item koreksi import terpisah.
+    // The FAM side of import does not read PEDI from CHIL (not a spec position);
+    // consuming INDI-FAMC level PEDI is a separate import fix item.
     expect(fams[0].childLinks).toHaveLength(0)
   })
 })

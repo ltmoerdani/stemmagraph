@@ -1,9 +1,9 @@
-// Test lapisan pure RESN level event (v133-i).
+// Pure event-level RESN layer test (v133-i).
 //
-// Nilai uji diambil dari fixture resmi gedcom.io maximal70.ged:
-// record INDI membawa "1 RESN CONFIDENTIAL, LOCKED" (multi-nilai
-// enumset dipisah koma), dan event level MARR/DEAT boleh membawa
-// RESN sendiri sesuai pola webtrees Fact.php (notes/298, 299).
+// Test values are taken from the official gedcom.io fixture maximal70.ged:
+// the INDI record carries "1 RESN CONFIDENTIAL, LOCKED" (multi-value
+// enumset separated by commas), and event-level MARR/DEAT may carry
+// RESN itself follows the webtrees Fact.php pattern (notes/298, 299).
 
 import { describe, expect, it } from 'vitest'
 import {
@@ -13,7 +13,7 @@ import {
   type EventResnInput,
 } from './event-resn'
 
-// Cuplikan nilai dari scripts/fixtures-gedcom70/maximal70.ged.
+// Value snippet from scripts/fixtures-gedcom70/maximal70.ged.
 const RESN_RECORD_INDI = 'CONFIDENTIAL, LOCKED'
 const RESN_MARR_EVENT = 'CONFIDENTIAL, LOCKED'
 const RESN_DEAT_EVENT = 'privacy'
@@ -22,8 +22,8 @@ const marrDenganResn: EventResnInput = { resn: RESN_MARR_EVENT }
 const deatDenganResn: EventResnInput = { resn: RESN_DEAT_EVENT }
 const recordDenganResn: EventResnInput = { resn: RESN_RECORD_INDI }
 
-describe('extractEventResn atas event MARR fixture maximal70', () => {
-  it('multi-nilai enumset dipisah koma diurai penuh', () => {
+describe('extractEventResn on the MARR event in fixture maximal70', () => {
+  it('a comma-separated multi-value enumset is fully parsed', () => {
     expect(extractEventResn(marrDenganResn)).toEqual([
       'CONFIDENTIAL',
       'LOCKED',
@@ -31,19 +31,19 @@ describe('extractEventResn atas event MARR fixture maximal70', () => {
   })
 })
 
-describe('extractEventResn atas event DEAT fixture maximal70', () => {
-  it('nilai lowercase dinormalkan ke bentuk kanonik', () => {
+describe('extractEventResn on the DEAT event in fixture maximal70', () => {
+  it('lowercase values are normalized to the canonical form', () => {
     expect(extractEventResn(deatDenganResn)).toEqual(['PRIVACY'])
   })
 })
 
-describe('effectiveResn precedence event atas record', () => {
-  it('RESN event MARR mengungguli RESN record INDI', () => {
+describe('effectiveResn precedence: event over record', () => {
+  it('event MARR RESN takes precedence over the INDI record RESN', () => {
     const event: EventResnInput = { resn: 'PRIVACY' }
     expect(effectiveResn(event, recordDenganResn)).toEqual(['PRIVACY'])
   })
 
-  it('RESN record dipakai hanya bila event nihil', () => {
+  it('the record RESN is used only when the event has none', () => {
     expect(effectiveResn(null, recordDenganResn)).toEqual([
       'CONFIDENTIAL',
       'LOCKED',
@@ -54,20 +54,20 @@ describe('effectiveResn precedence event atas record', () => {
     ])
   })
 
-  it('event dan record sama-sama nihil mengembalikan null', () => {
+  it('event and record both empty returns null', () => {
     expect(effectiveResn(null, null)).toBeNull()
     expect(effectiveResn({ resn: null }, { resn: undefined })).toBeNull()
   })
 })
 
-describe('normalisasi nilai RESN', () => {
-  it('case-insensitive untuk tiga nilai enumset', () => {
+describe('RESN value normalization', () => {
+  it('case-insensitive for the three enumset values', () => {
     expect(normalizeResnLine('confidential')).toEqual(['CONFIDENTIAL'])
     expect(normalizeResnLine('Privacy')).toEqual(['PRIVACY'])
     expect(normalizeResnLine('locked')).toEqual(['LOCKED'])
   })
 
-  it('nilai tak dikenal dipertahankan raw utuh', () => {
+  it('an unknown value is kept raw and intact', () => {
     expect(normalizeResnLine('RAHASIA KELUARGA')).toEqual([
       'RAHASIA KELUARGA',
     ])
@@ -77,8 +77,8 @@ describe('normalisasi nilai RESN', () => {
   })
 })
 
-describe('kombinasi multi event dalam satu record', () => {
-  it('tiap event diekstrak mandiri, event tanpa RESN nihil', () => {
+describe('multi-event combination in one record', () => {
+  it('each event is extracted independently, an event without RESN yields nothing', () => {
     const marr: EventResnInput = { resn: RESN_MARR_EVENT }
     const deat: EventResnInput = { resn: RESN_DEAT_EVENT }
     const buri: EventResnInput = {}
@@ -88,8 +88,8 @@ describe('kombinasi multi event dalam satu record', () => {
   })
 })
 
-describe('bentuk wire-level payload GEDCOM', () => {
-  it('sub-struktur ber-tag RESN terbaca dari payload parser', () => {
+describe('GEDCOM wire-level payload shape', () => {
+  it('a RESN-tagged sub-structure is read from the parser payload', () => {
     const event: EventResnInput = {
       sub: [
         { tag: 'DATE', value: '1998' },
@@ -99,7 +99,7 @@ describe('bentuk wire-level payload GEDCOM', () => {
     expect(extractEventResn(event)).toEqual(['CONFIDENTIAL', 'LOCKED'])
   })
 
-  it('tag lowercase dari parser alternatif tetap terbaca', () => {
+  it('lowercase tags from an alternative parser are still read', () => {
     const event: EventResnInput = { sub: [{ tag: 'resn', value: 'locked' }] }
     expect(extractEventResn(event)).toEqual(['LOCKED'])
   })

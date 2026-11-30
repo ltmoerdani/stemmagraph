@@ -5,13 +5,14 @@ import {
   type ImportStatsPlan,
   type ImportStatsReport,
 } from './import-merge-statistics'
+import type { ImportApplyReport } from '../gedcom/applyImportPlan'
 
-/** Fixture dasar plan kosong, dipakai ulang tiap kasus. */
+/* Base empty-plan fixture, reused in every case. */
 function emptyPlan(): ImportStatsPlan {
   return { entries: [], skipped: [], xrefMap: {} }
 }
 
-/** Fixture dasar report kosong. */
+/* Base empty report fixture. */
 function emptyReport(): ImportStatsReport {
   return {
     createdMembers: [],
@@ -37,7 +38,7 @@ function basePayload(overrides?: {
 }
 
 describe('computeImportMergeStatistics', () => {
-  it('kasus 1: import kosong valid, output nol, delta 0, treeAfter sama treeBefore', () => {
+  it('case 1: empty import valid, zero output, delta 0, treeAfter equals treeBefore', () => {
     const result = computeImportMergeStatistics(
       basePayload({ treeBefore: { persons: 40, families: 12 } }),
     )
@@ -61,7 +62,7 @@ describe('computeImportMergeStatistics', () => {
     expect(result.delta).toEqual({ persons: 0, families: 0 })
   })
 
-  it('kasus 2: campuran INDI dan FAM NEW dihitung per kategori', () => {
+  it('case 2: mixed INDI and FAM NEW counted per category', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -87,7 +88,7 @@ describe('computeImportMergeStatistics', () => {
     expect(result.xrefsRemapped).toBe(5)
   })
 
-  it('kasus 3: breakdown byEXID byUID byREFN, kunci selalu lengkap walau satu jalur nol', () => {
+  it('case 3: breakdown byEXID byUID byREFN, keys always complete even when a path is zero', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -107,7 +108,7 @@ describe('computeImportMergeStatistics', () => {
     expect(result.matchCandidates.byREFN).toBe(0)
   })
 
-  it('kasus 4: skipped masuk skippedInput byReason dan menambah incoming per source', () => {
+  it('case 4: skipped entries go to skippedInput byReason and add to incoming per source', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -127,7 +128,7 @@ describe('computeImportMergeStatistics', () => {
     expect(result.skippedInput.byReason).toEqual({ 'invalid-input': 2, 'xref-duplicate': 1 })
   })
 
-  it('kasus 5: remap bertumpuk, banyak kunci xrefMap dihitung distinct jumlah kunci', () => {
+  it('case 5: stacked remap, many xrefMap keys counted as a distinct key count', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -151,7 +152,7 @@ describe('computeImportMergeStatistics', () => {
     expect(result.delta).toEqual({ persons: 2, families: 0 })
   })
 
-  it('kasus 6: semua duplikat, duplicatesDetected distinct, created tetap dilaporkan jujur', () => {
+  it('case 6: all duplicates, duplicatesDetected distinct, created still reported honestly', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         report: {
@@ -164,7 +165,7 @@ describe('computeImportMergeStatistics', () => {
     expect(result.relationsCreated).toBe(0)
   })
 
-  it('kasus 7: error parsial, failedMembers sebagian tanpa menggagalkan hitungan created', () => {
+  it('case 7: partial error, failedMembers partially without failing the created count', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -187,7 +188,7 @@ describe('computeImportMergeStatistics', () => {
     expect(result.treeAfter).toEqual({ persons: 7, families: 1 })
   })
 
-  it('kasus 8: distinct counting acuan v372, duplicateXrefs berulang dihitung sekali', () => {
+  it('case 8: distinct counting per v372 reference, repeated duplicateXrefs counted once', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         report: {
@@ -198,7 +199,7 @@ describe('computeImportMergeStatistics', () => {
     expect(result.duplicatesDetected).toBe(2)
   })
 
-  it('kasus 9: invariant personsIncoming = personsNew + candidates + skippedPersons', () => {
+  it('case 9: invariant personsIncoming = personsNew + candidates + skippedPersons', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -221,7 +222,7 @@ describe('computeImportMergeStatistics', () => {
     ).toBe(result.personsIncoming)
   })
 
-  it('kasus 10: invariant familiesIncoming mirror persons', () => {
+  it('case 10: familiesIncoming invariant mirrors persons', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -242,7 +243,7 @@ describe('computeImportMergeStatistics', () => {
     ).toBe(result.familiesIncoming)
   })
 
-  it('kasus 11: delta dan treeAfter konsisten dengan treeBefore plus New', () => {
+  it('case 11: delta and treeAfter consistent with treeBefore plus New', () => {
     const result = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -261,15 +262,20 @@ describe('computeImportMergeStatistics', () => {
     expect(result.delta).toEqual({ persons: 1, families: 1 })
   })
 
-  it('kasus 12: memberWarnings total dan byWarning terurut', () => {
+  it('case 12: memberWarnings total and byWarning sorted', () => {
+    // Real warnings from applyImportPlan carry xref; ImportStatsReport
+    // declares a narrower shape ({ warning } only). A concretely typed
+    // array is used so structural assignment (not excess-property
+    // check on a literal) applies, without dropping the xref field.
+    const warnings: ImportApplyReport['memberWarnings'] = [
+      { xref: 'I1', warning: 'duplicate-xref' },
+      { xref: 'I2', warning: 'no-xref' },
+      { xref: 'I1', warning: 'duplicate-xref' },
+    ]
     const result = computeImportMergeStatistics(
       basePayload({
         report: {
-          memberWarnings: [
-            { xref: 'I1', warning: 'duplicate-xref' },
-            { xref: 'I2', warning: 'no-xref' },
-            { xref: 'I1', warning: 'duplicate-xref' },
-          ],
+          memberWarnings: warnings,
         },
       }),
     )
@@ -284,42 +290,42 @@ describe('computeImportMergeStatistics', () => {
     ])
   })
 
-  it('kasus 13: payload invalid melempar Error ber-index', () => {
-    expect(() => computeImportMergeStatistics(null)).toThrowError(/payload harus objek/)
-    expect(() => computeImportMergeStatistics(undefined)).toThrowError(/payload harus objek/)
-    expect(() => computeImportMergeStatistics([])).toThrowError(/payload harus objek/)
+  it('case 13: invalid payload throws an Error with index', () => {
+    expect(() => computeImportMergeStatistics(null)).toThrowError(/payload must be an object/)
+    expect(() => computeImportMergeStatistics(undefined)).toThrowError(/payload must be an object/)
+    expect(() => computeImportMergeStatistics([])).toThrowError(/payload must be an object/)
     expect(() =>
       computeImportMergeStatistics({ plan: null, report: {}, treeBefore: {} }),
-    ).toThrowError(/plan harus objek/)
+    ).toThrowError(/plan must be an object/)
   })
 
-  it('kasus 14: angka negatif dilempar', () => {
+  it('case 14: negative numbers throw', () => {
     expect(() =>
       computeImportMergeStatistics(
         basePayload({ treeBefore: { persons: -1, families: 0 } }),
       ),
-    ).toThrowError(/harus integer non-negatif/)
+    ).toThrowError(/must be a non-negative integer/)
     expect(() =>
       computeImportMergeStatistics(
         basePayload({ report: { createdRelations: -5 } }),
       ),
-    ).toThrowError(/createdRelations harus integer non-negatif/)
+    ).toThrowError(/createdRelations must be a non-negative integer/)
   })
 
-  it('kasus 15: non-integer dilempar', () => {
+  it('case 15: non-integers throw', () => {
     expect(() =>
       computeImportMergeStatistics(
         basePayload({ treeBefore: { persons: 1.5, families: 0 } }),
       ),
-    ).toThrowError(/harus integer non-negatif/)
+    ).toThrowError(/must be a non-negative integer/)
     expect(() =>
       computeImportMergeStatistics(
         basePayload({ report: { createdRelations: 2.5 } }),
       ),
-    ).toThrowError(/createdRelations harus integer non-negatif/)
+    ).toThrowError(/createdRelations must be a non-negative integer/)
   })
 
-  it('kasus 16: kunci byReason deterministik terurut ASC lintas urutan input', () => {
+  it('case 16: byReason keys deterministic, sorted ASC across input order', () => {
     const a = computeImportMergeStatistics(
       basePayload({
         plan: {
@@ -351,7 +357,7 @@ describe('computeImportMergeStatistics', () => {
     expect(a).toEqual(b)
   })
 
-  it('kasus 17: status invalid, source invalid, matchType invalid, dan MATCH_CANDIDATE tanpa matchType dilempar', () => {
+  it('case 17: invalid status, invalid source, invalid matchType, and MATCH_CANDIDATE without matchType all throw', () => {
     const badEntry = (entry: unknown) =>
       basePayload({
         plan: {
@@ -362,21 +368,21 @@ describe('computeImportMergeStatistics', () => {
       })
     expect(() =>
       computeImportMergeStatistics(badEntry({ source: 'SRC', status: 'NEW' })),
-    ).toThrowError(/source harus INDI atau FAM/)
+    ).toThrowError(/source must be INDI or FAM/)
     expect(() =>
       computeImportMergeStatistics(badEntry({ source: 'INDI', status: 'MERGED' })),
-    ).toThrowError(/status harus NEW/)
+    ).toThrowError(/status must be NEW/)
     expect(() =>
       computeImportMergeStatistics(
         badEntry({ source: 'INDI', status: 'MATCH_CANDIDATE', matchType: 'VIBE' }),
       ),
-    ).toThrowError(/matchType harus EXID, UID, atau REFN/)
+    ).toThrowError(/matchType must be EXID, UID, or REFN/)
     expect(() =>
       computeImportMergeStatistics(badEntry({ source: 'INDI', status: 'MATCH_CANDIDATE' })),
-    ).toThrowError(/MATCH_CANDIDATE wajib punya matchType/)
+    ).toThrowError(/MATCH_CANDIDATE must have a matchType/)
   })
 
-  it('kasus 18: reason, warning, atau error bukan string dilempar', () => {
+  it('case 18: non-string reason, warning, or error throws', () => {
     expect(() =>
       computeImportMergeStatistics(
         basePayload({
@@ -387,20 +393,20 @@ describe('computeImportMergeStatistics', () => {
           },
         }),
       ),
-    ).toThrowError(/reason harus string/)
+    ).toThrowError(/reason must be a string/)
     expect(() =>
       computeImportMergeStatistics(
         basePayload({
           report: { memberWarnings: [{ warning: null as never }] },
         }),
       ),
-    ).toThrowError(/warning harus string/)
+    ).toThrowError(/warning must be a string/)
     expect(() =>
       computeImportMergeStatistics(
         basePayload({
           report: { failedRelations: [{ error: 7 as never }] },
         }),
       ),
-    ).toThrowError(/error harus string/)
+    ).toThrowError(/error must be a string/)
   })
 })

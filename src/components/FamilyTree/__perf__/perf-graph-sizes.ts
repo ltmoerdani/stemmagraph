@@ -1,11 +1,11 @@
 /**
- * Fixture graf perf ukuran besar v442 AC2 (test-only).
+ * Large-size perf graph fixtures v442 AC2 (test-only).
  *
- * Builder member keluarga realistis untuk benchmark 2.000 dan 5.000 node:
- * struktur couples, anak 2-3 per pasangan (deterministik, tanpa random),
- * edge spouse dan parent mengikuti derivasi app (spouseIds + parentIds),
- * plus satu hub node ber-degree tinggi untuk skenario hover AC3.
- * Murni data: tanpa state, tanpa impor berkas produksi selain type.
+ * Realistic family member builder for the 2,000 and 5,000 node benchmarks:
+ * couples structure, 2-3 children per couple (deterministic, no randomness),
+ * spouse and parent edges following the app derivation (spouseIds + parentIds),
+ * plus one high-degree hub node for the hover scenario AC3.
+ * Pure data: no state, no production file imports other than types.
  */
 import type { Edge } from '@xyflow/react';
 import type { FamilyMember } from '../../../types/family';
@@ -13,17 +13,17 @@ import type { FamilyMemberFlowNode } from '../nodes/FamilyMemberNode';
 
 export interface PerfFamilyGraph {
   members: FamilyMember[];
-  /** id member dengan degree edge tertinggi (target skenario hover AC3). */
+  /** The member id with the highest edge degree (hover scenario AC3 target). */
   hubId: string;
-  /** Kedalaman generasi graf hasil builder. */
+  /** Generation depth of the graph produced by the builder. */
   generations: number;
 }
 
 /**
- * Graf keluarga deterministik berukuran tepat `target` member.
- * Pola: root couple, tiap couple punya 3 lalu 2 anak bergantian, anak
- * dipasangkan dua-dua menjadi couple generasi berikutnya. Satu hub
- * (anak root pertama) diberi 24 anak agar ada node ber-edge banyak.
+ * Deterministic family graph with exactly `target` members.
+ * Pattern: a root couple, each couple has 3 then 2 children alternately, children
+ * are paired two by two into the next generation's couples. One hub
+ * (the root's first child) gets 24 children so there is a node with many edges.
  */
 export const buildPerfFamily = (target: number): PerfFamilyGraph => {
   const members: FamilyMember[] = [];
@@ -37,7 +37,7 @@ export const buildPerfFamily = (target: number): PerfFamilyGraph => {
       id,
       name: `Perf Member ${id}`,
       birthDate: '1990-01-01',
-      gender: id.endsWith('1') ? 'F' : 'M',
+      gender: id.endsWith('1') ? 'female' : 'male',
       isAlive: true,
       generation,
       maritalStatus: spouseIds ? 'married' : 'single',
@@ -48,8 +48,8 @@ export const buildPerfFamily = (target: number): PerfFamilyGraph => {
     return member;
   };
 
-  // Hub ditempatkan lebih dulu supaya pasti masuk pada target besar.
-  // Hub = anak pertama root, berpasangan, lalu diberi 24 anak di gen 2.
+  // The hub is placed first so it is guaranteed to be included for large targets.
+  // Hub = the root's first child, paired, then given 24 children in gen 2.
   const HUB_ID = 'perf-hub';
   const HUB_SPOUSE = 'perf-hub-spouse';
   const HUB_CHILDREN = 24;
@@ -66,7 +66,7 @@ export const buildPerfFamily = (target: number): PerfFamilyGraph => {
     push(kid, 2, [HUB_ID, HUB_SPOUSE]);
   }
 
-  // Antrian couple: [suami, istri] per generasi.
+  // Couple queue: [husband, wife] per generation.
   let couples: Array<[string, string]> = [['perf-root', 'perf-root-w']];
   let generation = 1;
   let kidIndex = 0;
@@ -83,7 +83,7 @@ export const buildPerfFamily = (target: number): PerfFamilyGraph => {
         kidsThisGen.push(id);
       }
     }
-    // Pasangkan anak dua-dua menjadi couple generasi berikutnya.
+    // Pair children two by two into the next generation's couples.
     for (let k = 0; k + 1 < kidsThisGen.length; k += 2) {
       const a = kidsThisGen[k];
       const b = kidsThisGen[k + 1];
@@ -103,8 +103,8 @@ export const buildPerfFamily = (target: number): PerfFamilyGraph => {
     generation += 1;
   }
 
-  // Sisa slot: anak tambahan pada couple pertama supaya jumlah tepat
-  // dan struktur tetap valid.
+  // Remaining slots: extra children on the first couple so the count is exact
+  // and the structure stays valid.
   let extra = 0;
   while (members.length < target && couples.length > 0) {
     const id = `perf-x-${extra}`;
@@ -119,7 +119,7 @@ export const buildPerfFamily = (target: number): PerfFamilyGraph => {
   };
 };
 
-/** Node flow setara derivasi app (untuk pengukuran layout engine langsung). */
+/** Flow nodes equivalent to the app derivation (for direct layout engine measurement). */
 export const toFlowNodes = (members: FamilyMember[]): FamilyMemberFlowNode[] =>
   members.map((member) => ({
     id: member.id,
@@ -135,8 +135,8 @@ export const toFlowNodes = (members: FamilyMember[]): FamilyMemberFlowNode[] =>
   }));
 
 /**
- * Edge setara derivasi app (spouse + parentChild). Hanya untuk harness
- * layout engine; render edges sesungguhnya tetap dikerjakan komponen.
+ * Edges equivalent to the app derivation (spouse + parentChild). Only for the
+ * layout engine harness; the actual edge render is still done by the component.
  */
 export const toFlowEdges = (members: FamilyMember[]): Edge[] => {
   const edges: Edge[] = [];

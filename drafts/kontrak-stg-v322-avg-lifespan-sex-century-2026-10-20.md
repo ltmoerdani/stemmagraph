@@ -1,50 +1,50 @@
-# KONTRAK v322-STG-AVG-LIFESPAN-SEX-CENTURY FASE I (2026-10-20)
+# CONTRACT v322-STG-AVG-LIFESPAN-SEX-CENTURY PHASE I (2026-10-20)
 
-PM: Ardi. Eksekutor: fullstack (Raka). Cabang: improve/stg-v322-avg-lifespan-sex-century dari origin/develop 9419863. DILARANG merge sendiri ke develop (pelanggaran proses v318-v320 dicatat: eksekutor TIDAK merge, komit dan push ke cabang task saja, lapor dan tunggu PM).
+PM: Ardi. Executor: fullstack (Raka). Branch: improve/stg-v322-avg-lifespan-sex-century from origin/develop 9419863. Self-merge into develop is FORBIDDEN (the v318-v320 process violations are recorded: the executor does NOT merge, it commits and pushes to the task branch only, then reports and waits for PM).
 
-## Jangkar
-wt_statistic.php baris 473 getAverageLifespanBySexAndCentury(): LineChartPayload, guard minimum sampel 10 (inventaris improver wake-70 dan wake-81, terverifikasi first-hand). Semantik: rerata umur saat kematian per jenis kelamin per kohort abad kelahiran.
+## Anchor
+wt_statistic.php line 473 getAverageLifespanBySexAndCentury(): LineChartPayload, minimum sample guard 10 (improver inventory wake-70 and wake-81, verified first-hand). Semantics: mean age at death per sex per birth-century cohort.
 
 ## Anti-dup
-Grep lifespan di src/lib/stats/ dan server/ (PM first-hand 20 Okt 13:1x): modul hidup hanya living-stats (orang hidup, bukan umur kematian), dependency-ratio, mortality-anomalies (z-score anomali, bukan rerata), birth-heatmap death-heatmap (matriks bulan). v299 age-at-death.ts distribusi band dekade TANPA split sex dan TANPA kohort abad, beda substantif. v322 nihil di GOAL_HISTORY drafts dan src. BERSIH.
+Grep lifespan in src/lib/stats/ and server/ (PM first-hand 20 Oct 13:1x): the only existing modules are living-stats (living people, NOT age at death), dependency-ratio, mortality-anomalies (anomaly z-score, NOT a mean), birth-heatmap death-heatmap (month matrices). v299 age-at-death.ts is a decade-band distribution WITHOUT a sex split and WITHOUT a century cohort, substantively different. v322: NONE in GOAL_HISTORY drafts and src. CLEAN.
 
-## Scope (tepat 3 berkas)
-1. src/lib/stats/avg-lifespan-sex-century.ts (baru, modul PURE: tanpa import server/, tanpa prisma, tanpa fetch)
-2. src/lib/stats/avg-lifespan-sex-century.test.ts (baru, vitest)
-3. drafts/kontrak-stg-v322-avg-lifespan-sex-century-2026-10-20.md (sudah ada di cabang, jangan diubah)
-Lockfile dan package.json DILARANG berubah.
+## Scope (exactly 3 files)
+1. src/lib/stats/avg-lifespan-sex-century.ts (new, PURE module: no server/ imports, no prisma, no fetch)
+2. src/lib/stats/avg-lifespan-sex-century.test.ts (new, vitest)
+3. drafts/kontrak-stg-v322-avg-lifespan-sex-century-2026-10-20.md (already on the branch, do not change it)
+Lockfile and package.json are FORBIDDEN to change.
 
-## Spesifikasi perilaku
-Input: array LifespanEntry { sex: 'M' | 'F' | 'U' | null, birthYear: number | null, deathYear: number | null }.
+## Behaviour specification
+Input: an array LifespanEntry { sex: 'M' | 'F' | 'U' | null, birthYear: number | null, deathYear: number | null }.
 
-Dua lapis pemeriksaan dipisah tegas (pola v308/v318/v319/v320/v321):
-- Parser strict parseLifespanEntries LEMPAR Error dengan nama field dan indeks elemen untuk bentuk payload salah (bukan array, elemen bukan objek, sex di luar enum M F U null, birthYear atau deathYear bukan number/null). DILARANG silent-filter di level parser.
-- Data invalid sah dihitung counter, bukan throw: birthYear null, deathYear null, birthYear <= 0 (guard BCE), deathYear < birthYear (umur negatif), deathYear == birthYear dihitung valid umur 0.
+Two clearly separated inspection layers (v308/v318/v319/v320/v321 pattern):
+- The strict parser parseLifespanEntries THROWS Error with the field name and the element index for a wrong payload shape (not an array, element not an object, sex outside the M F U null enum, birthYear or deathYear not number/null). A silent filter at the parser level is FORBIDDEN.
+- Valid invalid data is counted, not thrown: birthYear null, deathYear null, birthYear <= 0 (BCE guard), deathYear < birthYear (negative age); deathYear == birthYear counts as valid age 0.
 
-Filter kohort: sex 'U' atau null di-skip dari sel dan dihitung excludedUnknown. Umur = deathYear - birthYear (integer tahun sederhana, tanpa koreksi anniversary). Abad kohort dari TAHUN LAHIR: bucket = floor(birthYear / 100) * 100, label "<start>-<start+99>" contoh 1800-1899.
+Cohort filter: sex 'U' or null is skipped from the cells and counted in excludedUnknown. Age = deathYear - birthYear (plain integer years, no anniversary correction). Cohort century from the BIRTH YEAR: bucket = floor(birthYear / 100) * 100, label "<start>-<start+99>", example 1800-1899.
 
-Guard: MIN_SAMPLES = 10 (export const). Sel abad x sex dengan sampleSize < 10 mengembalikan null, bukan rerata.
+Guard: MIN_SAMPLES = 10 (export const). A century x sex cell with sampleSize < 10 returns null, not a mean.
 
 Output AvgLifespanPayload:
-- sexes: tuple tetap ['F', 'M']
-- centuries: array { start: number, label: string } ascending by start, hanya abad berisi minimal 1 sampel valid
-- matrix: (number | null)[][] baris sejajar centuries, kolom index 0 = F, 1 = M; nilai = rerata umur round 1 desimal, null bila sampel di bawah guard
-- sampleSizes: number[][] bentuk sama, hitungan sampel per sel
+- sexes: fixed tuple ['F', 'M']
+- centuries: array { start: number, label: string } ascending by start, only centuries holding at least 1 valid sample
+- matrix: (number | null)[][] rows aligned with centuries, column index 0 = F, 1 = M; value = mean age rounded to 1 decimal, null when the sample is below the guard
+- sampleSizes: number[][] of the same shape, the sample count per cell
 - validLifespans: number, invalidLifespans: number, excludedUnknown: number
 
-Semantik output: input kosong atau semua invalid tetap mengembalikan payload utuh { sexes: ['F','M'], centuries: [], matrix: [], sampleSizes: [], validLifespans: 0, invalidLifespans: N, excludedUnknown: N } tanpa throw.
+Output semantics: an empty input or an all-invalid input still returns the intact payload { sexes: ['F','M'], centuries: [], matrix: [], sampleSizes: [], validLifespans: 0, invalidLifespans: N, excludedUnknown: N } without throw.
 
-Deterministik: centuries urut ascending by start, urutan input tidak mengubah output.
+Deterministic: centuries ordered ascending by start, input order does not change the output.
 
-## Test (target 16 sampai 20 kasus)
-Boundary abad: 1899 (abad 1800-1899), 1900 (abad 1900-1999), 1800; guard: sel 9 sampel null, sel 10 sampel rerata; rerata round 1 desimal; sex M F masuk kolom benar; sex U dan null masuk excludedUnknown; umur negatif invalid; birthYear 0 dan negatif invalid; birthYear atau deathYear null invalid; parser throw bukan array, elemen bukan objek, sex 'X', tipe number salah, dengan nama field dan indeks di pesan; umur 0 valid; multi abad ascending; determinisme dua run urutan acak identik; input kosong payload utuh.
+## Tests (target 16 to 20 cases)
+Century boundaries: 1899 (century 1800-1899), 1900 (century 1900-1999), 1800; guard: a 9-sample cell null, a 10-sample cell the mean; mean rounded to 1 decimal; sexes M and F land in the right columns; sex U and null land in excludedUnknown; negative age invalid; birthYear 0 and negative invalid; birthYear or deathYear null invalid; the parser throws for a non-array, a non-object element, sex 'X', a wrong number type, naming the field and index in the message; age 0 valid; multiple centuries ascending; determinism across two runs with a shuffled order giving an identical result; empty input gives the intact payload.
 
-## Gates (wajib lulus semua)
-1. npx vitest run src/lib/stats/avg-lifespan-sex-century.test.ts : semua lulus
+## Gates (every one mandatory to pass)
+1. npx vitest run src/lib/stats/avg-lifespan-sex-century.test.ts : all pass
 2. npm run build : rc 0
 3. npx tsc --noEmit : rc 0
 4. npx eslint src/lib/stats/avg-lifespan-sex-century.ts src/lib/stats/avg-lifespan-sex-century.test.ts : rc 0
-5. em dash (U+2014) : 0 di kedua berkas baru
-6. git diff vs develop : tepat 3 berkas, lockfile nihil
+5. em dash (U+2014): 0 in both new files
+6. git diff vs develop: exactly 3 files, lockfile NOT changed
 
-Baseline diketahui: regresi paralel penuh 5 testfile fail warisan (lulus serial rerun), wajib tidak bertambah. Komit dini menit 5 sampai 10. Push ke origin cabang eksplisit. Lapor: nama cabang, hash komit, output gates.
+Known baseline: a full parallel regression with 5 inherited failing test files (passing on a serial rerun), mandatory not to grow. Early commit at minute 5 to 10. Explicit push to the origin branch. Report: branch name, commit hash, gates output.

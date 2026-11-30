@@ -1,13 +1,13 @@
 /**
- * v445 fase 2: test scope pengaturan relasi-privasi per keluarga plus
- * privasi pasca-kematian. Semua PURE, tanpa network dan tanpa DB.
+ * v445 phase 2: test scope for per-family relationship-privacy settings plus
+ * posthumous privacy. All PURE, no network and no DB.
  *
- * Cakupan AC6:
- * - N di luar rentang ditolak (validator pure).
- * - Perubahan mode mengubah payload respons (resolver + payload map).
- * - Boundary pasca-kematian tepat N tahun (fungsi pure tanggal).
- * - Non-connected component tetap redact (jarak null).
- * - Graf siklus tidak membuat loop (BFS fase 1 dengan limit settings).
+ * AC6 coverage:
+ * - N out of range is rejected (pure validator).
+ * - Changing the mode changes the response payload (resolver + payload map).
+ * - Posthumous boundary at exactly N years (pure date function).
+ * - A non-connected component stays redacted (null distance).
+ * - A cyclic graph does not loop (phase 1 BFS with the settings limit).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -24,8 +24,8 @@ import { calculateRelationshipDistance } from './relationship-privacy';
 
 const NOW = new Date('2026-06-15T00:00:00Z');
 
-describe('validasi pengaturan (AC1)', () => {
-  it('N di luar rentang ditolak: 0, 13, dan non-integer', () => {
+describe('settings validation (AC1)', () => {
+  it('N out of range is rejected: 0, 13, and non-integer', () => {
     expect(validateRelationshipSteps(0)).not.toBeNull();
     expect(validateRelationshipSteps(13)).not.toBeNull();
     expect(validateRelationshipSteps(2.5)).not.toBeNull();
@@ -33,35 +33,35 @@ describe('validasi pengaturan (AC1)', () => {
     expect(validateRelationshipSteps(null)).not.toBeNull();
   });
 
-  it('N valid diterima: 1 dan 12 tepat di boundary', () => {
+  it('valid N is accepted: 1 and 12 exactly at the boundary', () => {
     expect(validateRelationshipSteps(1)).toBeNull();
     expect(validateRelationshipSteps(12)).toBeNull();
   });
 
-  it('pasca-kematian di luar rentang ditolak: -1, 101, pecahan', () => {
+  it('posthumous out of range is rejected: -1, 101, fractions', () => {
     expect(validatePosthumousYears(-1)).not.toBeNull();
     expect(validatePosthumousYears(101)).not.toBeNull();
     expect(validatePosthumousYears(1.5)).not.toBeNull();
   });
 
-  it('pasca-kematian valid: 0 dan 100 tepat di boundary', () => {
+  it('valid posthumous years: 0 and 100 exactly at the boundary', () => {
     expect(validatePosthumousYears(0)).toBeNull();
     expect(validatePosthumousYears(100)).toBeNull();
   });
 
-  it('mode tak dikenal ditolak, dua mode valid diterima', () => {
+  it('an unknown mode is rejected, both valid modes are accepted', () => {
     expect(validateRelationshipMode('everything')).not.toBeNull();
     expect(validateRelationshipMode('redact-full')).toBeNull();
     expect(validateRelationshipMode('name-only')).toBeNull();
   });
 
-  it('normalisasi partial mengumpulkan semua error sekaligus', () => {
+  it('partial normalization collects all errors at once', () => {
     const res = normalizeFamilyPrivacySettings({ relationshipSteps: 99, relationshipMode: 'x' });
     expect(res.errors).toHaveLength(2);
     expect(res.value).toEqual({});
   });
 
-  it('default tanpa baris: steps 2, mode redact-full, pasca-kematian 30', () => {
+  it('default without a row: steps 2, mode redact-full, posthumous 30', () => {
     const def = defaultFamilyPrivacySettings();
     expect(def.relationshipSteps).toBe(2);
     expect(def.relationshipMode).toBe('redact-full');
@@ -69,44 +69,44 @@ describe('validasi pengaturan (AC1)', () => {
   });
 });
 
-describe('boundary pasca-kematian (AC4)', () => {
+describe('posthumous boundary (AC4)', () => {
   const death = '1996-03-10';
 
-  it('tepat N tahun dianggap publik (inklusif)', () => {
-    // Batas 30 tahun jatuh 2026-03-10; now 2026-06-15 sudah lewat.
+  it('exactly N years counts as public (inclusive)', () => {
+    // The 30-year cutoff falls on 2026-03-10; now 2026-06-15 is already past it.
     expect(isPosthumouslyPublic(death, 30, NOW)).toBe(true);
   });
 
-  it('tepat momen ultah kematian ke-N sudah lolos, satu hari sebelum belum', () => {
+  it('at the Nth death anniversary moment it already passes, one day earlier it does not', () => {
     const atCutoff = new Date('2026-03-10T00:00:00Z');
     expect(isPosthumouslyPublic(death, 30, atCutoff)).toBe(true);
     const dayBefore = new Date('2026-03-09T23:59:59Z');
     expect(isPosthumouslyPublic(death, 30, dayBefore)).toBe(false);
   });
 
-  it('di bawah batas tetap tertahan: sehari sebelum ultah kematian ke-29', () => {
-    // Cutoff N 29 jatuh 2025-03-10; 2025-03-09 masih tertahan.
+  it('below the limit it stays held: the day before the 29th death anniversary', () => {
+    // The N=29 cutoff falls on 2025-03-10; 2025-03-09 is still held.
     const before29 = new Date('2025-03-09T00:00:00Z');
     expect(isPosthumouslyPublic(death, 29, before29)).toBe(false);
     expect(isPosthumouslyPublic(death, 29, NOW)).toBe(true);
   });
 
-  it('deathDate kosong atau rusak diperlakukan living-rule', () => {
+  it('an empty or corrupt deathDate is treated as the living-rule', () => {
     expect(isPosthumouslyPublic(null, 30, NOW)).toBe(false);
     expect(isPosthumouslyPublic(undefined, 30, NOW)).toBe(false);
     expect(isPosthumouslyPublic('', 30, NOW)).toBe(false);
     expect(isPosthumouslyPublic('bukan-tanggal', 30, NOW)).toBe(false);
   });
 
-  it('N 0 berarti langsung publik begitu meninggal', () => {
+  it('N 0 means public as soon as they are deceased', () => {
     expect(isPosthumouslyPublic(death, 0, NOW)).toBe(true);
   });
 });
 
-describe('visibilitas dengan pengaturan (AC2/AC4)', () => {
+describe('visibility with settings (AC2/AC4)', () => {
   const def = defaultFamilyPrivacySettings();
 
-  it('meninggal lewat batas pasca-kematian terbaca full apa pun relasi', () => {
+  it('a deceased member past the posthumous limit reads full regardless of relation', () => {
     expect(
       resolveVisibilityWithSettings(
         { viewerRelation: 'sibling', privacyStatus: 'private', isAlive: false, deathDate: '1990-01-01' },
@@ -123,7 +123,7 @@ describe('visibilitas dengan pengaturan (AC2/AC4)', () => {
     ).toBe('full');
   });
 
-  it('meninggal di bawah batas mengikuti living-rule fase 1', () => {
+  it('a deceased member below the limit follows the phase 1 living-rule', () => {
     expect(
       resolveVisibilityWithSettings(
         { viewerRelation: 'child', privacyStatus: null, isAlive: false, deathDate: '2020-01-01' },
@@ -140,7 +140,7 @@ describe('visibilitas dengan pengaturan (AC2/AC4)', () => {
     ).toBe('hidden');
   });
 
-  it('consent shared tetap full pada meninggal di bawah batas', () => {
+  it('shared consent stays full for a deceased member below the limit', () => {
     expect(
       resolveVisibilityWithSettings(
         { viewerRelation: 'other', privacyStatus: 'shared', isAlive: false, deathDate: '2020-01-01' },
@@ -150,7 +150,7 @@ describe('visibilitas dengan pengaturan (AC2/AC4)', () => {
     ).toBe('full');
   });
 
-  it('hidup: aturan fase 1 tanpa perubahan', () => {
+  it('living: the phase 1 rules unchanged', () => {
     expect(
       resolveVisibilityWithSettings({ viewerRelation: 'sibling', privacyStatus: null, isAlive: true }, def, NOW),
     ).toBe('hidden');
@@ -160,9 +160,9 @@ describe('visibilitas dengan pengaturan (AC2/AC4)', () => {
   });
 });
 
-describe('perubahan mode mengubah payload (AC2)', () => {
-  // Simulasi payload respons route detail member di luar jangkauan,
-  // bentuk eksak sama dengan wiring server/index.ts fase 2.
+describe('mode change alters the payload (AC2)', () => {
+  // Simulates the member-detail route response payload beyond reach, the exact
+  // shape of the server/index.ts phase 2 wiring.
   function outsidePayload(
     member: { id: string; treeId: string; name: string; isAlive: boolean; generation: number | null; gender: string | null },
     mode: 'redact-full' | 'name-only',
@@ -173,31 +173,31 @@ describe('perubahan mode mengubah payload (AC2)', () => {
     return { ...member, name: '' };
   }
 
-  it('mode name-only mengekspos nama, redact-full mengosongkan nama', () => {
+  it('name-only mode exposes the name, redact-full blanks it', () => {
     const m = { id: 'm1', treeId: 't1', name: 'Rahmat', isAlive: true, generation: 3, gender: 'male' };
     expect(outsidePayload(m, 'name-only')['name']).toBe('Rahmat');
     expect(outsidePayload(m, 'redact-full')['name']).toBe('');
   });
 });
 
-describe('jarak relasi dengan settings (AC2/AC6)', () => {
+describe('relationship distance with settings (AC2/AC6)', () => {
   const edges = [
     { memberId: 'a', relatedId: 'b', type: 'parent' },
     { memberId: 'b', relatedId: 'c', type: 'parent' },
     { memberId: 'c', relatedId: 'd', type: 'parent' },
   ];
 
-  it('non-connected tetap redact: jarak null walau N 12', () => {
+  it('non-connected stays redacted: null distance even with N 12', () => {
     expect(calculateRelationshipDistance(edges, 'a', 'z', 12)).toBeNull();
     expect(calculateRelationshipDistance(edges, 'a', 'z', 2)).toBeNull();
   });
 
-  it('N membatasi jangkauan: jarak 3 lolos pada N 12, gagal pada N 2', () => {
+  it('N bounds the reach: distance 3 passes at N 12, fails at N 2', () => {
     expect(calculateRelationshipDistance(edges, 'a', 'd', 12)).toBe(3);
     expect(calculateRelationshipDistance(edges, 'a', 'd', 2)).toBeNull();
   });
 
-  it('graf siklus tidak membuat loop (visited BFS fase 1 utuh)', () => {
+  it('a cyclic graph does not loop (phase 1 BFS visited set intact)', () => {
     const cycle = [
       { memberId: 'x', relatedId: 'y', type: 'spouse' },
       { memberId: 'y', relatedId: 'z', type: 'parent' },

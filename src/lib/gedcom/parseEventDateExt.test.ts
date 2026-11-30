@@ -1,6 +1,6 @@
-// Unit test parseEventDateExt (v459 fase 1): periode FROM/TO, phrase INT,
-// dan jaminan delegasi bahwa bentuk yang sudah ditangani parseEventDate
-// tidak berubah perilaku.
+// parseEventDateExt unit test (v459 phase 1): FROM/TO period, INT phrase,
+// and the delegation guarantee that shapes already handled by parseEventDate
+// do not change behaviour.
 import { describe, it, expect } from 'vitest'
 import {
   parseEventDateExt,
@@ -9,13 +9,13 @@ import {
 } from './parseEventDateExt'
 import type { ParsedEventDateExt as Ext } from './parseEventDateExt'
 
-/** Type guard kecil untuk test CALENDAR. */
+/** Small type guard for CALENDAR tests. */
 function dateKindIsCal(r: Ext): r is ParsedEventDateCal {
   return r.dateKind === 'CALENDAR'
 }
 
-describe('parseEventDateExt: periode FROM/TO', () => {
-  it('FROM x TO y sah menghasilkan PERIOD kedua sisi', () => {
+describe('parseEventDateExt: FROM/TO period', () => {
+  it('FROM x TO y valid, produces a PERIOD on both sides', () => {
     const r = parseEventDateExt('FROM 1900 TO 1910')
     expect(r.dateKind).toBe('PERIOD')
     if (r.dateKind === 'PERIOD') {
@@ -25,7 +25,7 @@ describe('parseEventDateExt: periode FROM/TO', () => {
     }
   })
 
-  it('FROM dengan hari-bulan-tahun penuh', () => {
+  it('FROM with a full day-month-year', () => {
     const r = parseEventDateExt('FROM 12 JAN 1900 TO 3 MAR 1905')
     expect(r.dateKind).toBe('PERIOD')
     if (r.dateKind === 'PERIOD') {
@@ -34,7 +34,7 @@ describe('parseEventDateExt: periode FROM/TO', () => {
     }
   })
 
-  it('FROM saja menghasilkan PERIOD dengan to null', () => {
+  it('FROM only yields a PERIOD with to null', () => {
     const r = parseEventDateExt('FROM 1900')
     expect(r.dateKind).toBe('PERIOD')
     if (r.dateKind === 'PERIOD') {
@@ -43,7 +43,7 @@ describe('parseEventDateExt: periode FROM/TO', () => {
     }
   })
 
-  it('TO saja menghasilkan PERIOD dengan from null', () => {
+  it('TO only yields a PERIOD with from null', () => {
     const r = parseEventDateExt('TO 1910')
     expect(r.dateKind).toBe('PERIOD')
     if (r.dateKind === 'PERIOD') {
@@ -52,7 +52,7 @@ describe('parseEventDateExt: periode FROM/TO', () => {
     }
   })
 
-  it('sisi tak sah (BET di dalam FROM) jatuh ke ABOUT tanpa mengarang', () => {
+  it('an invalid side (BET inside FROM) falls back to ABOUT without inventing', () => {
     const r = parseEventDateExt('FROM BET 1900 AND 1901 TO 1910')
     expect(r.dateKind).toBe('ABOUT')
     if (r.dateKind === 'ABOUT') {
@@ -60,12 +60,12 @@ describe('parseEventDateExt: periode FROM/TO', () => {
     }
   })
 
-  it('tanggal mustahil pada sisi TO jatuh ke ABOUT', () => {
+  it('an impossible date on the TO side falls back to ABOUT', () => {
     const r = parseEventDateExt('FROM 1900 TO 31 FEB 1901')
     expect(r.dateKind).toBe('ABOUT')
   })
 
-  it('kata kunci case-insensitive', () => {
+  it('keywords are case-insensitive', () => {
     const r = parseEventDateExt('from 1900 to 1910')
     expect(r.dateKind).toBe('PERIOD')
     if (r.dateKind === 'PERIOD') {
@@ -76,7 +76,7 @@ describe('parseEventDateExt: periode FROM/TO', () => {
 })
 
 describe('parseEventDateExt: phrase INT', () => {
-  it('INT menghasilkan PHRASE verbatim', () => {
+  it('INT yields PHRASE verbatim', () => {
     const r = parseEventDateExt('INT 2 SEP 1739 (Baptism)')
     expect(r.dateKind).toBe('PHRASE')
     if (r.dateKind === 'PHRASE') {
@@ -85,7 +85,7 @@ describe('parseEventDateExt: phrase INT', () => {
     }
   })
 
-  it('phrase kapitalisasi asli dipertahankan', () => {
+  it('the original phrase capitalization is preserved', () => {
     const r = parseEventDateExt('INT Tahun Tak Diketahui')
     expect(r.dateKind).toBe('PHRASE')
     if (r.dateKind === 'PHRASE') {
@@ -95,7 +95,7 @@ describe('parseEventDateExt: phrase INT', () => {
 })
 
 describe('parseEventDateExt: delegasi ke parseEventDate', () => {
-  it('EXACT tidak berubah', () => {
+  it('EXACT is unchanged', () => {
     const r = parseEventDateExt('12 JAN 1900')
     expect(r.dateKind).toBe('EXACT')
     if (r.dateKind === 'EXACT') {
@@ -105,12 +105,12 @@ describe('parseEventDateExt: delegasi ke parseEventDate', () => {
     }
   })
 
-  it('ABT tetap ABOUT', () => {
+  it('ABT stays ABOUT', () => {
     const r = parseEventDateExt('ABT 1900')
     expect(r.dateKind).toBe('ABOUT')
   })
 
-  it('BET..AND tetap RANGE existing', () => {
+  it('BET..AND stays the existing RANGE', () => {
     const r = parseEventDateExt('BET 1900 AND 1910')
     expect(r.dateKind).toBe('RANGE')
     if (r.dateKind === 'RANGE') {
@@ -119,14 +119,14 @@ describe('parseEventDateExt: delegasi ke parseEventDate', () => {
     }
   })
 
-  it('input sampah jatuh ABOUT tanpa lempar', () => {
+  it('garbage input falls back to ABOUT without throwing', () => {
     const r = parseEventDateExt('tidak jelas')
     expect(r.dateKind).toBe('ABOUT')
   })
 })
 
-describe('parseEventDateExt: kalender, epoch, extTag (v459b AC3)', () => {
-  it('JULIAN dengan escape @#D@ terdeteksi, badan verbatim', () => {
+describe('parseEventDateExt: calendar, epoch, extTag (v459b AC3)', () => {
+  it('JULIAN with the @#D@ escape is detected, body verbatim', () => {
     const r = parseEventDateExt('@#DJULIAN@ 12 JAN 1900')
     expect(r.dateKind).toBe('CALENDAR')
     if (r.dateKind === 'CALENDAR') {
@@ -138,7 +138,7 @@ describe('parseEventDateExt: kalender, epoch, extTag (v459b AC3)', () => {
     }
   })
 
-  it('HEBREW bentuk polos, badan dipertahankan tanpa pemetaan bulan', () => {
+  it('plain-form HEBREW, body kept without month mapping', () => {
     const r = parseEventDateExt('HEBREW TSH 5690')
     expect(r.dateKind).toBe('CALENDAR')
     if (dateKindIsCal(r)) {
@@ -149,7 +149,7 @@ describe('parseEventDateExt: kalender, epoch, extTag (v459b AC3)', () => {
     }
   })
 
-  it('epoch BCE dipisahkan dari badan', () => {
+  it('a BCE epoch is separated from the body', () => {
     const r = parseEventDateExt('@#DJULIAN@ 12 JAN 100 BCE')
     expect(r.dateKind).toBe('CALENDAR')
     if (r.dateKind === 'CALENDAR') {
@@ -160,7 +160,7 @@ describe('parseEventDateExt: kalender, epoch, extTag (v459b AC3)', () => {
     }
   })
 
-  it('kalender extTag underscore ditandai UNKNOWN_CALENDAR tanpa lempar', () => {
+  it('an underscore extTag calendar is flagged UNKNOWN_CALENDAR without throwing', () => {
     const r = parseEventDateExt('_MYCAL 1900')
     expect(r.dateKind).toBe('CALENDAR')
     if (dateKindIsCal(r)) {
@@ -170,7 +170,7 @@ describe('parseEventDateExt: kalender, epoch, extTag (v459b AC3)', () => {
     }
   })
 
-  it('escape kalender tak resmi @#DXTAG@ juga UNKNOWN_CALENDAR', () => {
+  it('an unofficial calendar escape @#DXTAG@ is also UNKNOWN_CALENDAR', () => {
     const r = parseEventDateExt('@#DXTAG@ 1900')
     expect(r.dateKind).toBe('CALENDAR')
     if (dateKindIsCal(r)) {
@@ -179,7 +179,7 @@ describe('parseEventDateExt: kalender, epoch, extTag (v459b AC3)', () => {
     }
   })
 
-  it('kata kunci lain tidak dianggap kalender (regresi FROM/TO/INT)', () => {
+  it('other keywords are not treated as calendars (FROM/TO/INT regression)', () => {
     expect(parseEventDateExt('FROM 1900 TO 1910').dateKind).toBe('PERIOD')
     expect(parseEventDateExt('FROM 1900').dateKind).toBe('PERIOD')
     expect(parseEventDateExt('TO 1910').dateKind).toBe('PERIOD')
@@ -188,18 +188,18 @@ describe('parseEventDateExt: kalender, epoch, extTag (v459b AC3)', () => {
   })
 })
 
-describe('dateSubstructureViolation: TIME pada DatePeriod ditolak (v459b AC4)', () => {
-  it('TIME pada PERIOD menghasilkan pelanggaran terstruktur', () => {
+describe('dateSubstructureViolation: TIME on DatePeriod is rejected (v459b AC4)', () => {
+  it('TIME on a PERIOD yields a structured violation', () => {
     const parsed = parseEventDateExt('FROM 1900 TO 1910')
     expect(dateSubstructureViolation(parsed, true)).toBe('TIME_ON_PERIOD')
   })
 
-  it('TIME pada EXACT sah (DateExact boleh TIME)', () => {
+  it('TIME on EXACT is valid (DateExact may carry TIME)', () => {
     const parsed = parseEventDateExt('12 JAN 1900')
     expect(dateSubstructureViolation(parsed, true)).toBeNull()
   })
 
-  it('tanpa TIME tidak ada pelanggaran apa pun', () => {
+  it('without TIME there is no violation at all', () => {
     const parsed = parseEventDateExt('FROM 1900 TO 1910')
     expect(dateSubstructureViolation(parsed, false)).toBeNull()
   })

@@ -4,10 +4,10 @@
  */
 
 export type CalendarSystem = 
-  | 'GREGORIAN'     // Standar modern (default)
-  | 'JULIAN'        // Kalender Julian (sebelum Gregorian adopt)
-  | 'FRENCH_R'      // Kalender Prancis Revolusioner (1793-1805)
-  | 'HEBREW'        // Kalender Ibrani/Hebrew
+  | 'GREGORIAN'     // Modern standard (default)
+  | 'JULIAN'        // Julian calendar (before Gregorian adoption)
+  | 'FRENCH_R'      // French Revolutionary calendar (1793-1805)
+  | 'HEBREW'        // Hebrew calendar
   | 'DUAL'          // Dual date (e.g., both Julian and Gregorian)
 
 export const CALENDAR_SYSTEMS: CalendarSystem[] = [
@@ -39,6 +39,10 @@ export interface CalendarDate {
  * place: Location verbatim (for round-trip GEDCOM compatibility)
  * calendar: Optional calendar system override (defaults to GREGORIAN)
  * dualDate: Optional secondary date from different calendar (for dual dating)
+ *
+ * @deprecated Third duplicate of GenealogicalEvent. The canonical module is
+ * src/lib/genealogy/genealogical-event.ts; this file remains the single
+ * source for CalendarSystem/CalendarDate only.
  */
 export interface GenealogicalEvent {
   type: string
@@ -103,9 +107,14 @@ export function makeGenealogicalEvent(
     ? normalizeCalendarDate(date, calendar) 
     : (date || null)
   
-  const dualCalendarDate = typeof dualDate === 'string' 
-    ? normalizeCalendarDate(dualDate, calendar || 'GREGORIAN')
-    : (dualDate ? normalizeCalendarDate(dualDate, calendar || 'GREGORIAN') : null)
+// dualDate may be a string (parsed) or an already-structured CalendarDate;
+  // a structured object is passed through as-is. The previous version
+  // normalized objects through the string path so the result was always the
+  // fallback value {year:0,month:1,day:1} (a behavioral bug, not merely a type).
+  const dualCalendarDate =
+    typeof dualDate === 'string'
+      ? normalizeCalendarDate(dualDate, calendar || 'GREGORIAN')
+      : dualDate || null
   
   return {
     type,

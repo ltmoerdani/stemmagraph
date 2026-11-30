@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring v403 AC5: ExportControls mendapat aksi Export Foto ZIP.
- * Tombol memicu fetch GET /api/v1/trees/:id/export/photos dengan
- * credentials include, mode mengikuti state privacy existing (clean
- * default, full hanya setelah checkbox konfirmasi), respons 200
- * diunduh sebagai blob dengan filename dari header Content-Disposition,
- * non-200 menampilkan pesan error tanpa crash. Pola mock mengikuti
+ * Wiring test v403 AC5: ExportControls gains an Export Photos ZIP action.
+ * The button triggers a GET /api/v1/trees/:id/export/photos fetch with
+ * credentials include, mode follows the existing privacy state (clean
+ * default, full only after the confirmation checkbox), a 200 response
+ * is downloaded as a blob with the filename from the Content-Disposition header,
+ * non-200 shows an error message without crashing. The mock pattern follows
  * ExportControls.json-wiring (v402).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -22,11 +22,11 @@ import { ExportControls } from './ExportControls';
 const mocks = vi.hoisted(() => ({
   currentFamilyTreeId: 'tree-1' as string | null,
   fetchMock: vi.fn(),
-  createObjectURL: vi.fn(() => 'blob:mock-url'),
+  createObjectURL: vi.fn((_blob: Blob) => 'blob:mock-url'),
   revokeObjectURL: vi.fn(),
   anchorClick: vi.fn(),
   adapter: {
-    getTree: vi.fn(async () => ({ id: 'tree-1', name: 'Keluarga Besar' })),
+    getTree: vi.fn(async () => ({ id: 'tree-1', name: 'Big Family' })),
   },
 }));
 
@@ -88,7 +88,7 @@ vi.mock('../../../lib/adapters', () => ({
   getAdapter: () => mocks.adapter,
 }));
 
-/** Stub Response minimal: hanya bagian yang dibaca exportAsPhotoZip. */
+/** Minimal Response stub: only the parts read by exportAsPhotoZip. */
 function stubResponse(
   status: number,
   headers: Record<string, string> = {}
@@ -180,13 +180,13 @@ describe('ExportControls photo ZIP wiring (v403)', () => {
     await waitFor(() => {
       expect(mocks.createObjectURL).toHaveBeenCalledTimes(1);
     });
-    const blob = mocks.createObjectURL.mock.calls[0][0] as Blob;
+    const blob = mocks.createObjectURL.mock.calls[0][0];
     expect(blob.type).toContain('application/zip');
     const anchor = mocks.anchorClick.mock
       .instances[0] as HTMLAnchorElement;
     expect(anchor.download).toBe('tree-20261026-photos.zip');
     expect(mocks.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
-    // Sukses menutup dropdown; error line tidak tampil.
+    // Success closes the dropdown; the error line does not render.
     expect(screen.queryByTestId('export-photos-button')).toBeNull();
     expect(
       container.querySelector('[data-testid="export-photos-error"]')
@@ -238,7 +238,7 @@ describe('ExportControls photo ZIP wiring (v403)', () => {
         container.querySelector('[data-testid="export-photos-error"]')
       ).toBeTruthy();
     });
-    // Dropdown tetap terbuka supaya pesan terlihat.
+    // The dropdown stays open so the message is visible.
     expect(screen.queryByTestId('export-photos-button')).toBeTruthy();
     expect(mocks.createObjectURL).not.toHaveBeenCalled();
   });

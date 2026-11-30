@@ -1,12 +1,12 @@
 /**
- * MemberPhotoControls (v398 AC5): unggah/ganti/hapus foto anggota di
- * MemberDetailSidebar, satu titik masuk. Dua langkah: pilih file lalu
- * preview konfirmasi (pola v386/v397) sebelum dikirim. Strip EXIF GPS
- * terjadi di client via preparePhotoForUpload (AC2) sebelum unggah.
+ * MemberPhotoControls (v398 AC5): upload/replace/delete member photos in
+ * MemberDetailSidebar, a single entry point. Two steps: pick a file then a
+ * confirmation preview (v386/v397 pattern) before sending. EXIF GPS stripping
+ * happens on the client via preparePhotoForUpload (AC2) before upload.
  *
- * Adapter tanpa server (getMemberPhotoApi null): kontrol tidak dirender.
- * Guard role otoritatif di server (edit_member); error dirender jujur
- * per kode.
+ * Adapter without a server (getMemberPhotoApi null): the controls are not rendered.
+ * The authoritative role guard is on the server (edit_member); errors render honestly
+ * per code.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,13 +15,13 @@ import { preparePhotoForUpload } from '../../lib/photo/photoClient';
 
 interface Props {
   memberId: string;
-  /** photoUrl eksisting; kehadiran menentukan label ganti vs unggah. */
+  /** Existing photoUrl; its presence decides between the replace and upload label. */
   hasPhoto: boolean;
-  /** Dipanggil setelah unggah/hapus sukses agar store ikut terbarui. */
+  /** Called after a successful upload/delete so the store is updated too. */
   onUpdated: (photoUrl: string | null) => void;
 }
 
-/** Pesan clientError yang jujur untuk UI. */
+/** Honest clientError message for the UI. */
 function clientErrorCode(e: unknown): string {
   const msg = e instanceof Error ? e.message : '';
   const known = ['EMPTY_FILE', 'TOO_LARGE', 'TOO_SMALL', 'NOT_AN_IMAGE'];
@@ -38,7 +38,7 @@ export const MemberPhotoControls: React.FC<Props> = ({ memberId, hasPhoto, onUpd
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Lepas object URL lama tiap preview berganti dan saat unmount (memori).
+  // Release the old object URL each time the preview changes and on unmount (memory).
   useEffect(() => {
     return () => {
       if (objectUrlRef.current !== null) URL.revokeObjectURL(objectUrlRef.current);
@@ -85,10 +85,11 @@ export const MemberPhotoControls: React.FC<Props> = ({ memberId, hasPhoto, onUpd
       setPendingBlob(null);
       onUpdated(result.photoUrl);
     } catch (e) {
+      // Errors from the adapter carry a code property (AdapterError/NotFoundError);
+      // the standard Error shape does not declare it, so it is narrowed locally.
+      const codedError = e as Error & { code?: string };
       const code =
-        e instanceof Error && typeof (e as { code?: string }).code === 'string'
-          ? (e as { code: string }).code
-          : clientErrorCode(e);
+        typeof codedError.code === 'string' ? codedError.code : clientErrorCode(e);
       setError(t(`memberPhoto.${code === 'NOT_FOUND' || code === 'UNAUTHORIZED' ? 'API_ERROR' : code}`));
     } finally {
       setBusy(false);

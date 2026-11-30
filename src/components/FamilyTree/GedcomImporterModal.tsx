@@ -58,12 +58,12 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
 
     const nameLower = file.name.toLowerCase();
     if (!nameLower.endsWith('.ged') && !nameLower.endsWith('.gdz')) {
-      setErrorMsg(t('import.gedcom.errors.invalidExtension', 'Ekstensi file harus .ged atau .gdz'));
+      setErrorMsg(t('import.gedcom.errors.invalidExtension', 'The file extension must be .ged or .gdz'));
       return;
     }
     const MAX_SIZE = 15 * 1024 * 1024;
     if (file.size > MAX_SIZE) {
-      setErrorMsg(t('import.gedcom.errors.tooLarge', 'Ukuran file melebihi batas maksimal 15MB'));
+      setErrorMsg(t('import.gedcom.errors.tooLarge', 'The file exceeds the 15 MB limit'));
       return;
     }
 
@@ -74,7 +74,11 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
         const extracted = extractGedcom(bytes);
         gedcomText = extracted.text;
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Gagal membaca arsip GEDCOM/GEDZIP');
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : t('import.gedcom.errors.archiveUnreadable', 'Failed to read the GEDCOM/GEDZIP archive'),
+        );
         return;
       }
 
@@ -104,13 +108,16 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
             if (level > 0 && parts.length < 2) {
               problemLines.push({
                 line: idx + 1,
-                reason: 'Struktur baris tidak lengkap (level tanpa tag)',
+                reason: t(
+                  'import.gedcom.errors.problemLineStructure',
+                  'Incomplete line structure (level without a tag)',
+                ),
               });
             }
           }
         });
       } catch {
-        setErrorMsg(t('import.gedcom.errors.parseFailed', 'Gagal mem-parsing isi file GEDCOM'));
+        setErrorMsg(t('import.gedcom.errors.parseFailed', 'Failed to parse the GEDCOM file contents'));
         return;
       }
 
@@ -124,7 +131,7 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
         problemLines,
       });
     } catch {
-      setErrorMsg(t('import.gedcom.errors.readFailed', 'Gagal membaca file'));
+      setErrorMsg(t('import.gedcom.errors.readFailed', 'Failed to read the file'));
     }
   };
 
@@ -139,7 +146,7 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
     if (!previewData || !currentFamilyTreeId || isApplying) return;
     setIsApplying(true);
     setErrorMsg(null);
-    setProgressText(t('import.gedcom.progress.parsing', 'Menyiapkan plan impor...'));
+    setProgressText(t('import.gedcom.progress.parsing', 'Preparing the import plan...'));
 
     try {
       const individuals = importIndividuals(previewData.gedcomText);
@@ -147,13 +154,15 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
       const plan = buildImportPlan(individuals, families);
 
       if (plan.members.length === 0) {
-        setErrorMsg(t('import.gedcom.errors.empty', 'Tidak ada individu valid ditemukan dalam file GEDCOM'));
+        setErrorMsg(
+          t('import.gedcom.errors.empty', 'No valid individuals were found in the GEDCOM file'),
+        );
         setIsApplying(false);
         setProgressText('');
         return;
       }
 
-      setProgressText(t('import.gedcom.progress.writing', 'Menerapkan data ke database pohon...'));
+      setProgressText(t('import.gedcom.progress.writing', 'Writing data into the tree database...'));
       const adapter = getAdapter();
       const treeId = currentFamilyTreeId;
 
@@ -175,11 +184,15 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
       });
 
       setApplyReport(report);
-      setProgressText(t('import.gedcom.progress.done', 'Impor selesai dengan sukses!'));
+      setProgressText(t('import.gedcom.progress.done', 'Import finished successfully!'));
       await fetchMembers(treeId);
     } catch (err) {
       console.error('GEDCOM apply failed:', err);
-      setErrorMsg(err instanceof Error ? err.message : 'Terjadi kesalahan saat menerapkan impor');
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : t('import.gedcom.errors.applyFailed', 'An error occurred while applying the import'),
+      );
     } finally {
       setIsApplying(false);
     }
@@ -198,14 +211,14 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
           <div className="flex items-center space-x-2">
             <FileText className="w-5 h-5 text-emerald-600" />
             <h2 id="gedcom-importer-title" className="text-lg font-bold text-gray-900">
-              {t('import.gedcom.title', 'Impor GEDCOM Silsilah (.ged / .gdz)')}
+              {t('import.gedcom.title', 'Import GEDCOM genealogy (.ged / .gdz)')}
             </h2>
           </div>
           <button
             onClick={onClose}
             disabled={isApplying}
             className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50"
-            aria-label={t('common.close', 'Tutup')}
+            aria-label={t('common.close', 'Close')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -232,10 +245,13 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
                 <Upload className="w-8 h-8" />
               </div>
               <h3 className="text-base font-semibold text-gray-900 mb-1">
-                {t('import.gedcom.dropTitle', 'Seret & letakkan file GEDCOM di sini')}
+                {t('import.gedcom.dropTitle', 'Drag and drop the GEDCOM file here')}
               </h3>
               <p className="text-sm text-gray-500 mb-4">
-                {t('import.gedcom.dropSubtitle', 'Mendukung format file .ged dan arsip terkompresi .gdz (maks 15MB)')}
+                {t(
+                  'import.gedcom.dropSubtitle',
+                  'Supports .ged files and compressed .gdz archives (max 15 MB)',
+                )}
               </p>
               <input
                 ref={fileInputRef}
@@ -246,14 +262,14 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
                   const f = e.target.files?.[0];
                   if (f) void handleFileProcess(f);
                 }}
-                aria-label={t('import.gedcom.fileInput', 'Pilih file GEDCOM')}
+                aria-label={t('import.gedcom.fileInput', 'Choose GEDCOM file')}
               />
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl shadow-sm transition-colors focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
               >
-                {t('import.gedcom.browse', 'Pilih dari Komputer')}
+                {t('import.gedcom.browse', 'Choose from Computer')}
               </button>
             </div>
           )}
@@ -269,7 +285,7 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
                     onClick={() => setPreviewData(null)}
                     className="text-xs text-emerald-700 hover:underline font-medium"
                   >
-                    {t('import.gedcom.chooseAnother', 'Ganti File')}
+                    {t('import.gedcom.chooseAnother', 'Choose Another File')}
                   </button>
                 </div>
 
@@ -277,19 +293,19 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
                   <div className="bg-white p-3 rounded-lg border border-emerald-100 shadow-xs">
                     <div className="text-2xl font-bold text-emerald-700">{previewData.individualsCount}</div>
                     <div className="text-xs text-gray-500 uppercase tracking-wider font-medium mt-0.5">
-                      {t('import.gedcom.stats.individuals', 'Individu')}
+                      {t('import.gedcom.stats.individuals', 'Individuals')}
                     </div>
                   </div>
                   <div className="bg-white p-3 rounded-lg border border-emerald-100 shadow-xs">
                     <div className="text-2xl font-bold text-emerald-700">{previewData.familiesCount}</div>
                     <div className="text-xs text-gray-500 uppercase tracking-wider font-medium mt-0.5">
-                      {t('import.gedcom.stats.families', 'Famili')}
+                      {t('import.gedcom.stats.families', 'Families')}
                     </div>
                   </div>
                   <div className="bg-white p-3 rounded-lg border border-emerald-100 shadow-xs">
                     <div className="text-2xl font-bold text-emerald-700">{previewData.notesCount}</div>
                     <div className="text-xs text-gray-500 uppercase tracking-wider font-medium mt-0.5">
-                      {t('import.gedcom.stats.notes', 'Catatan')}
+                      {t('import.gedcom.stats.notes', 'Notes')}
                     </div>
                   </div>
                   <div className="bg-white p-3 rounded-lg border border-emerald-100 shadow-xs">
@@ -297,7 +313,7 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
                       {previewData.problemLines.length}
                     </div>
                     <div className="text-xs text-gray-500 uppercase tracking-wider font-medium mt-0.5">
-                      {t('import.gedcom.stats.problems', 'Baris Bermasalah')}
+                      {t('import.gedcom.stats.problems', 'Problem lines')}
                     </div>
                   </div>
                 </div>
@@ -306,12 +322,14 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
               {previewData.problemLines.length > 0 && (
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
                   <div className="text-xs font-bold text-amber-900 uppercase tracking-wider">
-                    {t('import.gedcom.problemsTitle', 'Peringatan Struktur Baris')}
+                    {t('import.gedcom.problemsTitle', 'Line Structure Warnings')}
                   </div>
                   <ul className="text-xs text-amber-800 space-y-1 max-h-24 overflow-y-auto">
                     {previewData.problemLines.map((p, i) => (
                       <li key={i} className="flex items-center space-x-2">
-                        <span className="font-mono bg-amber-200/60 px-1.5 py-0.5 rounded text-[11px]">Baris {p.line}</span>
+                        <span className="font-mono bg-amber-200/60 px-1.5 py-0.5 rounded text-[11px]">
+                          {t('import.gedcom.problemLine', { line: p.line })}
+                        </span>
                         <span>{p.reason}</span>
                       </li>
                     ))}
@@ -337,14 +355,14 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
                     onClick={() => setPreviewData(null)}
                     className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-xl transition-colors"
                   >
-                    {t('common.cancel', 'Batal')}
+                    {t('import.gedcom.cancel', 'Cancel')}
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleApplyImport()}
                     className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-xl shadow-sm transition-colors flex items-center space-x-2 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   >
-                    <span>{t('import.gedcom.applyButton', 'Terapkan Impor ke Pohon')}</span>
+                    <span>{t('import.gedcom.applyButton', 'Apply Import to Tree')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -358,19 +376,22 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
                 <CheckCircle2 className="w-8 h-8" />
               </div>
               <h3 className="text-lg font-bold text-gray-900">
-                {t('import.gedcom.successTitle', 'Impor Silsilah Berhasil!')}
+                {t('import.gedcom.successTitle', 'Genealogy Import Succeeded!')}
               </h3>
               <p className="text-sm text-gray-500 max-w-sm mx-auto">
-                {t('import.gedcom.successSubtitle', 'Data silsilah telah berhasil dimasukkan ke dalam basis data pohon aktif.')}
+                {t(
+                  'import.gedcom.successSubtitle',
+                  'The genealogy data has been written to the database of the active tree.',
+                )}
               </p>
 
               <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 max-w-md mx-auto text-left text-sm space-y-2">
                 <div className="flex justify-between">
-                  <span className="text-gray-600">Individu Dibuat:</span>
+                  <span className="text-gray-600">{t('import.gedcom.createdMembers', 'Individuals created:')}</span>
                   <span className="font-bold text-gray-900">{applyReport.createdMembers.length}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-600">Relasi Dibuat:</span>
+                  <span className="text-gray-600">{t('import.gedcom.createdRelations', 'Relationships created:')}</span>
                   <span className="font-bold text-gray-900">{applyReport.createdRelations}</span>
                 </div>
               </div>
@@ -381,7 +402,7 @@ export const GedcomImporterModal: React.FC<GedcomImporterModalProps> = ({ isOpen
                   onClick={onClose}
                   className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-xl shadow-sm transition-colors"
                 >
-                  {t('common.done', 'Selesai')}
+                  {t('common.done', 'Done')}
                 </button>
               </div>
             </div>

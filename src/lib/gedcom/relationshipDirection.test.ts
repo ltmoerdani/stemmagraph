@@ -1,26 +1,27 @@
-// Regresi kelas bug S-14: arah relasi tipe child (S-15 AC-4d).
+// S-14 bug class regression: child-type relation direction (S-15 AC-4d).
 //
-// Konteks: lima varian tipe UI anak (biological_child, step_child,
-// adopted_child, grandchild, great_grandchild) oleh addMemberWithRelationship
-// disimpan sebagai edge 'parent' dengan memberId = orang tua sasaran dan
-// relatedId = anggota baru (pembalikan arah, fix QA put-1 Temuan-2), supaya
-// hidrasi dan ekspor membentuk parentChild dengan benar.
+// Context: five variants of the UI child type (biological_child, step_child,
+// adopted_child, grandchild, great_grandchild) by addMemberWithRelationship
+// stored as a 'parent' edge with memberId = the target parent and
+// relatedId = the new member (direction reversal, QA put-1 Finding-2 fix), so
+// hydration and export build parentChild correctly.
 //
-// Batasan yang dicatat jujur: fungsi pemetaan varian UI ke tipe adapter
-// (mapRelationshipType) dan offset generasinya hidup sebagai fungsi internal
-// src/store/familyStore.ts, tidak diekspor, dan modul itu menempel zustand
-// plus adapter sehingga bukan modul murni yang sah diimpor unit test node.
-// Sesuai arahan task, store TIDAK direfactor demi test. Jalur end-to-end
-// arah relasi sudah dijaga permanen oleh harness scripts/verify-s14-roundtrip.mjs
-// (bagian npm run verify). Di file ini yang diuji murni adalah kontrak
-// inversi arah pada lapisan konsumen akhir yang terimpor: mapper GEDCOM.
+// Honest recorded limitation: the function mapping UI variants to adapter types
+// (mapRelationshipType) and its generation offset live as an internal function in
+// src/store/familyStore.ts, is not exported, and that module is coupled to zustand
+// plus adapters so it is not a pure module that a node unit test may import.
+// Per the task direction, the store is NOT refactored for tests. The end-to-end
+// relation direction path is already permanently guarded by the
+// scripts/verify-s14-roundtrip.mjs harness
+// (npm run verify part). What is tested purely in this file is the direction
+// inversion contract at the final consumer layer that is imported: the GEDCOM mapper.
 //
-// Dua invariant:
-// 1. Edge 'parent' (memberId ortu, relatedId anak) yang ditulis fix S-14
-//    dikenali mapper: anak menjadi CHIL dengan FAMC, orang tua FAMS.
-// 2. Edge 'child' terbalik (memberId anak, relatedId ortu) menghasilkan
-//    keluaran byte identik dengan edge 'parent' searah: dua arah tulisan
-//    yang sama maknanya tidak boleh menghasilkan topologi berbeda.
+// Two invariants:
+// 1. A 'parent' edge (memberId = parent, relatedId = child) written by the S-14
+//    fix is recognized by the mapper: the child becomes CHIL with FAMC, the parent FAMS.
+// 2. The reversed 'child' edge (memberId = child, relatedId = parent) produces
+//    byte-identical output to the same-direction 'parent' edge: two write
+//    directions with the same meaning must not yield different topology.
 
 import { describe, expect, it } from 'vitest'
 import { exportGedcom70 } from './exportGedcom70'
@@ -28,7 +29,7 @@ import type { FamilyMemberRecord, MemberRelationship } from '../adapters/types'
 
 const EXPORTED_AT = new Date('2026-08-22T00:00:00Z')
 
-/** Kelima varian tipe UI yang fix S-14 balik arahnya menjadi edge parent. */
+/** The five UI type variants that the S-14 fix reverses into a parent edge. */
 const CHILD_UI_VARIANTS = [
   'biological_child',
   'step_child',
@@ -42,8 +43,8 @@ function twoPersonTree(members: FamilyMemberRecord[], relationships: MemberRelat
 }
 
 function parentChildMembers(): FamilyMemberRecord[] {
-  // Id dipilih supaya urutan sort menempatkan orang tua sebagai I1 dan
-  // anak sebagai I2 (xref INDI diberi nomor urut id menaik).
+  // Ids chosen so the sort order places the parent as I1 and
+  // the child as I2 (INDI xrefs are numbered by ascending id).
   return [
     {
       id: 'a',
@@ -68,13 +69,13 @@ function parentChildMembers(): FamilyMemberRecord[] {
   ]
 }
 
-describe('kontrak arah relasi anak (regresi S-14)', () => {
+describe('child relation direction contract (S-14 regression)', () => {
   it.each(CHILD_UI_VARIANTS)(
-    'varian %s: edge parent ortu->anak membentuk CHIL dengan FAMC pada anak',
+    'variant %s: a parent->child parent edge forms CHIL with FAMC on the child',
     (variant) => {
       const members = parentChildMembers()
-      // Bentuk edge yang ditulis store setelah fix S-14 untuk varian ini:
-      // arah dibalik, memberId selalu orang tua sasaran.
+      // The edge shape the store writes after the S-14 fix for this variant:
+      // direction reversed, memberId is always the target parent.
       const relationships: MemberRelationship[] = [
         { id: `rel-${variant}`, treeId: 'tree-1', memberId: 'a', relatedId: 'b', type: 'parent' },
       ]
@@ -88,7 +89,7 @@ describe('kontrak arah relasi anak (regresi S-14)', () => {
     },
   )
 
-  it('edge child (anak->ortu) ekuivalen byte dengan edge parent (ortu->anak)', () => {
+  it('child edge (child->parent) is byte-equivalent to the parent edge (parent->child)', () => {
     const members = parentChildMembers()
     const forward = twoPersonTree(members, [
       { id: 'r-forward', treeId: 'tree-1', memberId: 'a', relatedId: 'b', type: 'parent' },
@@ -100,7 +101,7 @@ describe('kontrak arah relasi anak (regresi S-14)', () => {
     expect(inverse.stats).toEqual(forward.stats)
   })
 
-  it('edge child dan parent yang sama pasangannya tidak menduplikasi FAM', () => {
+  it('child and parent edges of the same couple do not duplicate the FAM', () => {
     const members = parentChildMembers()
     const { gedcom, stats } = twoPersonTree(members, [
       { id: 'r-parent', treeId: 'tree-1', memberId: 'a', relatedId: 'b', type: 'parent' },
@@ -111,7 +112,7 @@ describe('kontrak arah relasi anak (regresi S-14)', () => {
     expect((gedcom.match(/1 CHIL @I2@/g) ?? []).length).toBe(1)
   })
 
-  it('relasi antar anggota sama sendiri (self loop) tidak membentuk FAM', () => {
+  it('a relation between a member and itself (self loop) forms no FAM', () => {
     const members = parentChildMembers()
     const { stats } = twoPersonTree(members, [
       { id: 'r-self', treeId: 'tree-1', memberId: 'a', relatedId: 'a', type: 'parent' },

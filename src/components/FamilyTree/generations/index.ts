@@ -1,6 +1,6 @@
 /**
- * Logika generasi canvas (S-09): batas generasi default-on (AC2) dan
- * keputusan onlyRenderVisibleElements (AC3). Pure functions, tanpa React.
+ * Canvas generation logic (S-09): default-on generation limit (AC2) and
+ * the onlyRenderVisibleElements decision (AC3). Pure functions, no React.
  */
 export {
   DEFAULT_GENERATION_LIMIT,

@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * Test wiring XLSX v397 (AC4/AC5): file .xlsx yang dipilih via input
- * import dikenali dari magic bytes ZIP (PK), grid-nya dipreview lewat
- * pipeline v386 yang sama, konfirmasi memanggil adapter.createMember
- * per baris valid, dan file rusak mendapat pesan error jujur khusus
- * xlsx. Fixture xlsx dibangun deterministik via fflate zipSync.
- * Pola mock mengikuti ImportControls.csv-wiring.test.tsx.
+ * XLSX wiring test v397 (AC4/AC5): a .xlsx file chosen through the import
+ * input is recognized from its ZIP magic bytes (PK), its grid is previewed through the
+ * same v386 pipeline, confirmation calls adapter.createMember
+ * per valid row, and a broken file gets an honest xlsx-specific error
+ * message. The xlsx fixture is built deterministically via fflate zipSync.
+ * The mock pattern follows ImportControls.csv-wiring.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
@@ -18,13 +18,15 @@ import {
 } from '@testing-library/react';
 import { ImportControls } from './ImportControls';
 import { buildXlsx, type FixtureCell } from '../../../lib/importxlsx/fixture';
+import type { CreateMemberInput } from '../../../lib/adapters';
 
 const mocks = vi.hoisted(() => ({
   currentFamilyTreeId: 'tree-1' as string | null,
   fetchMembers: vi.fn(async () => undefined),
   adapter: {
     listMembers: vi.fn(async () => [] as Array<{ id: string }>),
-    createMember: vi.fn(async () => ({ id: 'db-x' })),
+    // Real arity so mock.calls[i][1] has content (the member input).
+    createMember: vi.fn(async (_treeId: string, _input: CreateMemberInput) => ({ id: 'db-x' })),
   },
 }));
 
@@ -71,7 +73,7 @@ const HEADER_CELLS: FixtureCell[] = [
   { ref: 'J1', value: 'test' },
 ];
 
-/** Header J1 harus 'maritalStatus' agar kontrak 10 kolom terpenuhi. */
+/** The J1 header must be 'maritalStatus' for the 10-column contract to hold. */
 HEADER_CELLS[9].value = 'maritalStatus';
 
 const ROW2_CELLS: FixtureCell[] = [
@@ -98,7 +100,7 @@ describe('ImportControls XLSX wiring (v397)', () => {
 
   afterEach(() => { cleanup(); });
 
-  it('preview xlsx valid lalu impor saat konfirmasi (serial tanggal ikut)', async () => {
+  it('valid xlsx preview then import on confirmation (date serial included)', async () => {
     render(<ImportControls />);
     fireEvent.click(screen.getByTestId('import-button'));
     const bytes = buildXlsx([...HEADER_CELLS, ...ROW2_CELLS], 2, {
@@ -127,7 +129,7 @@ describe('ImportControls XLSX wiring (v397)', () => {
     await waitFor(() => expect(mocks.fetchMembers).toHaveBeenCalledWith('tree-1'));
   });
 
-  it('file xlsx rusak (bukan zip) mendapat pesan error xlsxUnreadable jujur', async () => {
+  it('a broken xlsx file (not a zip) gets the honest xlsxUnreadable error message', async () => {
     render(<ImportControls />);
     fireEvent.click(screen.getByTestId('import-button'));
     const bogus = new Uint8Array([0x50, 0x4b, 1, 2, 3, 4]);
@@ -141,7 +143,7 @@ describe('ImportControls XLSX wiring (v397)', () => {
     );
   });
 
-  it('CSV teks biasa tetap jalan lewat jalur CSV (regresi magic bytes)', async () => {
+  it('plain text CSV still works through the CSV path (magic bytes regression)', async () => {
     render(<ImportControls />);
     fireEvent.click(screen.getByTestId('import-button'));
     const csv = [

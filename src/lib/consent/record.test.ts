@@ -17,7 +17,7 @@ function grantedState(): ConsentState {
 }
 
 describe('consent record', () => {
-  it('grant pertama OK dan granted true', () => {
+  it('first grant is OK and granted is true', () => {
     const record = createRecord('m1', 'grant', 'newsletter', T0);
     const state = applyRecord(initState(), record);
     expect(state.granted).toBe(true);
@@ -25,19 +25,19 @@ describe('consent record', () => {
     expect(state.records[0]?.action).toBe('grant');
   });
 
-  it('revoke tanpa grant ditolak', () => {
+  it('revoke without a grant is rejected', () => {
     const record = createRecord('m1', 'revoke', 'newsletter', T0);
     expect(() => applyRecord(initState(), record)).toThrow(Error);
   });
 
-  it('revoke setelah grant OK dan granted false', () => {
+  it('revoke after grant is OK and granted becomes false', () => {
     const revoke = createRecord('m1', 'revoke', 'newsletter', T1);
     const state = applyRecord(grantedState(), revoke);
     expect(state.granted).toBe(false);
     expect(state.records).toHaveLength(2);
   });
 
-  it('regrant setelah revoke OK', () => {
+  it('regrant after revoke is OK', () => {
     const revoke = createRecord('m1', 'revoke', 'newsletter', T1);
     const revoked = applyRecord(grantedState(), revoke);
     const regrant = createRecord('m1', 'regrant', 'newsletter', T2);
@@ -46,46 +46,46 @@ describe('consent record', () => {
     expect(state.records).toHaveLength(3);
   });
 
-  it('note 281 karakter ditolak', () => {
+  it('a 281-character note is rejected', () => {
     const note = 'a'.repeat(281);
     expect(() => createRecord('m1', 'grant', 'newsletter', T0, note)).toThrow(
       Error,
     );
   });
 
-  it('dua record timestamp sama ditolak (monotonic)', () => {
+  it('two records with the same timestamp are rejected (monotonic)', () => {
     const revoke = createRecord('m1', 'revoke', 'newsletter', T0);
     expect(() => applyRecord(grantedState(), revoke)).toThrow(/monotonic/);
   });
 
   describe('ConsentLedgerError (S-06e AC3)', () => {
-    it('revoke tanpa grant tercatat melempar ConsentLedgerError', () => {
+    it('revoke without a recorded grant throws ConsentLedgerError', () => {
       const record = createRecord('m1', 'revoke', 'newsletter', T0);
       try {
         applyRecord(initState(), record);
-        expect.unreachable('applyRecord harus melempar ConsentLedgerError');
+        expect.unreachable('applyRecord must throw ConsentLedgerError');
       } catch (e) {
         expect(e).toBeInstanceOf(ConsentLedgerError);
         expect((e as Error).name).toBe('ConsentLedgerError');
       }
     });
 
-    it('regrant saat granted melempar ConsentLedgerError', () => {
+    it('regrant while granted throws ConsentLedgerError', () => {
       const record = createRecord('m1', 'regrant', 'newsletter', T1);
       try {
         applyRecord(grantedState(), record);
-        expect.unreachable('applyRecord harus melempar ConsentLedgerError');
+        expect.unreachable('applyRecord must throw ConsentLedgerError');
       } catch (e) {
         expect(e).toBeInstanceOf(ConsentLedgerError);
         expect((e as Error).name).toBe('ConsentLedgerError');
       }
     });
 
-    it('timestamp non-monotonic melempar ConsentLedgerError', () => {
+    it('a non-monotonic timestamp throws ConsentLedgerError', () => {
       const revoke = createRecord('m1', 'revoke', 'newsletter', T0);
       try {
         applyRecord(grantedState(), revoke);
-        expect.unreachable('applyRecord harus melempar ConsentLedgerError');
+        expect.unreachable('applyRecord must throw ConsentLedgerError');
       } catch (e) {
         expect(e).toBeInstanceOf(ConsentLedgerError);
         expect((e as Error).name).toBe('ConsentLedgerError');

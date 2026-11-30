@@ -11,7 +11,7 @@ import {
 } from './leksikon-search-bridge';
 import type { SearchMember } from './search-filter';
 
-// Jangkar data: seed bank (Batang tanpa alias, Kali Lumut alias Eik Simawangon).
+// Data anchor: seed bank (Batang without aliases, Kali Lumut with alias Eik Simawangon).
 beforeEach(() => {
   resetLeksikonBank();
 });
@@ -31,31 +31,31 @@ function member(partial: Partial<SearchMember> & { id: string; name: string }): 
 }
 
 describe('expandQueryWithLeksikon', () => {
-  it('kasus 1: query kosong dan spasi saja menghasilkan array kosong', () => {
+  it('case 1: an empty query and a whitespace-only query yield an empty array', () => {
     expect(expandQueryWithLeksikon('')).toEqual([]);
     expect(expandQueryWithLeksikon('   ')).toEqual([]);
   });
 
-  it('kasus 2: query tak dikenal hanya mengembalikan query asli', () => {
+  it('case 2: an unknown query returns only the original query', () => {
     expect(expandQueryWithLeksikon('Sihaporas')).toEqual(['Sihaporas']);
   });
 
-  it('kasus 3: lemma dikenal tanpa alias tidak menduplikasi query asli', () => {
+  it('case 3: a known lemma without aliases does not duplicate the original query', () => {
     expect(expandQueryWithLeksikon('Batang')).toEqual(['Batang']);
   });
 
-  it('kasus 4: query lemma menghasilkan lemma plus alias tanpa duplikat', () => {
+  it('case 4: a lemma query yields the lemma plus the alias without duplicates', () => {
     expect(expandQueryWithLeksikon('Kali Lumut')).toEqual(['Kali Lumut', 'Eik Simawangon']);
   });
 
-  it('kasus 5: query alias menghasilkan query asli di indeks 0 lalu lemma', () => {
+  it('case 5: an alias query yields the original query at index 0, then the lemma', () => {
     expect(expandQueryWithLeksikon('Eik Simawangon')).toEqual([
       'Eik Simawangon',
       'Kali Lumut',
     ]);
   });
 
-  it('kasus 6: ejaan pra-1947 Loemoet mengembalikan query asli plus bentuk bank', () => {
+  it('case 6: the pre-1947 spelling Loemoet returns the original query plus the bank form', () => {
     expect(expandQueryWithLeksikon('Loemoet')).toEqual([
       'Loemoet',
       'Kali Lumut',
@@ -63,7 +63,7 @@ describe('expandQueryWithLeksikon', () => {
     ]);
   });
 
-  it('kasus 7: hasil AMBIGUOUS hanya mengembalikan query asli (tanpa pilihan senyap)', () => {
+  it('case 7: an AMBIGUOUS result returns only the original query (no silent choice)', () => {
     const kembar: LeksikonEntry = {
       lemma: 'Lumut Baru',
       alias: ['Eik Simawangon'],
@@ -75,16 +75,16 @@ describe('expandQueryWithLeksikon', () => {
     expect(expandQueryWithLeksikon('Eik Simawangon')).toEqual(['Eik Simawangon']);
   });
 
-  it('kasus 8: dedup case-insensitive, query asli tetap verbatim di indeks 0', () => {
-    // Query asli dipertahankan apa adanya di indeks 0; lemma 'Kali Lumut' dianggap
-    // duplikat key dari asli sehingga hanya alias yang ditambahkan.
+  it('case 8: case-insensitive dedup, the original query stays verbatim at index 0', () => {
+    // The original query is kept as is at index 0; the lemma 'Kali Lumut' counts as
+    // a key duplicate of the original, so only the alias is added.
     expect(expandQueryWithLeksikon('  kali lumut ')).toEqual([
       '  kali lumut ',
       'Eik Simawangon',
     ]);
   });
 
-  it('kasus 9: hasil ekspansi salinan dalam, mutasi tidak merusak bank', () => {
+  it('case 9: expansion results are deep copies, mutation does not damage the bank', () => {
     const terms = expandQueryWithLeksikon('Kali Lumut');
     terms.push('racun');
     expect(getLeksikonBank()).toHaveLength(7);
@@ -99,29 +99,29 @@ describe('searchMembersWithLeksikon', () => {
     member({ id: 'm3', name: 'Budi Simatupang', gender: 'M' }),
   ];
 
-  it('kasus 10: pencarian menemukan anggota lewat alias ekspansi yang tidak kena query asli', () => {
-    // 'Kali Lumut' tidak ada di teks m2, tapi alias hasil ekspansi 'Eik Simawangon' kena nickname.
+  it('case 10: the search finds a member through an expanded alias the original query misses', () => {
+    // 'Kali Lumut' does not occur in the m2 text, but the expanded alias 'Eik Simawangon' matches the nickname.
     const result = searchMembersWithLeksikon(members, 'Kali Lumut');
     expect(result.map((m) => m.id)).toEqual(['m2']);
   });
 
-  it('kasus 11: anggota yang cocok beberapa term ekspansi tetap muncul satu kali (dedup by id)', () => {
+  it('case 11: a member matching several expansion terms still appears once (dedup by id)', () => {
     const ganda = member({ id: 'm4', name: 'Kali Lumut', nickname: 'Eik Simawangon' });
     const result = searchMembersWithLeksikon([...members, ganda], 'Kali Lumut');
     expect(result.filter((m) => m.id === 'm4')).toHaveLength(1);
   });
 
-  it('kasus 12: query kosong berperilaku persis searchWithAliases, filter terstruktur tetap berlaku', () => {
+  it('case 12: an empty query behaves exactly like searchWithAliases, structured filters still apply', () => {
     const result = searchMembersWithLeksikon(members, '', { gender: 'M' });
     expect(result.map((m) => m.id)).toEqual(['m3']);
   });
 
-  it('kasus 13: query tak dikenal berperilaku pencarian biasa (substring)', () => {
+  it('case 13: an unknown query behaves like an ordinary search (substring)', () => {
     const result = searchMembersWithLeksikon(members, 'budi');
     expect(result.map((m) => m.id)).toEqual(['m3']);
   });
 
-  it('kasus 14: kondisi AMBIGUOUS mematikan ekspansi sehingga anggota alias tidak ditemukan', () => {
+  it('case 14: the AMBIGUOUS condition disables expansion so the alias member is not found', () => {
     const kembar: LeksikonEntry = {
       lemma: 'Lumut Baru',
       alias: ['Eik Simawangon'],
@@ -133,7 +133,7 @@ describe('searchMembersWithLeksikon', () => {
     expect(result.map((m) => m.id)).toEqual(['m2']);
   });
 
-  it('kasus 15: filter isAlive tetap dievaluasi pada hasil ekspansi', () => {
+  it('case 15: the isAlive filter is still evaluated on expansion results', () => {
     const almarhum = member({
       id: 'm5',
       name: 'Almarhum Toru',
@@ -145,7 +145,7 @@ describe('searchMembersWithLeksikon', () => {
     expect(result.map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('kasus 16: urutan hasil deterministik mengikuti term pertama dilihat', () => {
+  it('case 16: result order is deterministic, following the first term seen', () => {
     const result = searchMembersWithLeksikon(members, 'Loemoet');
     expect(result.map((m) => m.id)).toEqual(['m2']);
   });

@@ -50,3 +50,18 @@ tsconfig.node.tsbuildinfo
 *.db-journal
 
 .keys-data/
+
+# Session scratch / diagnostic artifacts (never part of the source tree).
+# Already-tracked copies must be removed with `git rm -r --cached`.
+.qa-archive/
+.qa-worktree/
+.probe-wake/
+.scratch-*/
+.tmp-*/
+tmp-*/
+.worktrees/
+test-results/
+playwright-report/
+blob-report/
+coverage/
+*.pid

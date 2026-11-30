@@ -1,69 +1,69 @@
 import { describe, expect, it } from 'vitest'
 import { aliasNoteForPhrase, aliasDisplay } from './kinship-alias-note'
 
-describe('aliasNoteForPhrase (kasus inti, commit dini)', () => {
-  it('aki Sunda menjadi istilah regional untuk kakek nenek', () => {
-    expect(aliasNoteForPhrase('aki')).toBe('istilah regional untuk kakek nenek')
+describe('aliasNoteForPhrase (core cases, early commit)', () => {
+  it('aki Sundanese becomes a regional term for kakek nenek', () => {
+    expect(aliasNoteForPhrase('aki')).toBe('regional term for kakek nenek')
   })
 
-  it('eyang hormat Jawa menjadi istilah hormat untuk kakek nenek', () => {
-    expect(aliasNoteForPhrase('eyang')).toBe('istilah hormat (Jawa) untuk kakek nenek')
+  it('eyang Javanese honorific becomes an honorific term for kakek nenek', () => {
+    expect(aliasNoteForPhrase('eyang')).toBe('honorific term (Jawa) for kakek nenek')
   })
 
-  it('frasa tak dikenali mengembalikan null', () => {
+  it('an unrecognized phrase returns null', () => {
     expect(aliasNoteForPhrase('bukan alias')).toBeNull()
   })
 })
 
-describe('aliasNoteForPhrase (fase ii, AC penuh v176-ii)', () => {
-  it('ninik hormat Melayu/Minangkabau memuat region di catatan', () => {
+describe('aliasNoteForPhrase (phase ii, full AC v176-ii)', () => {
+  it('ninik Malay/Minangkabau honorific carries the region in the note', () => {
     expect(aliasNoteForPhrase('ninik')).toBe(
-      'istilah hormat (Melayu/Minangkabau) untuk kakek nenek'
+      'honorific term (Melayu/Minangkabau) for kakek nenek'
     )
   })
 
-  it('nini multi region tanpa register hormat menjadi istilah regional', () => {
-    expect(aliasNoteForPhrase('nini')).toBe('istilah regional untuk kakek nenek')
+  it('nini multi-region without honorific register becomes a regional term', () => {
+    expect(aliasNoteForPhrase('nini')).toBe('regional term for kakek nenek')
   })
 
-  it('mbah Jawa tanpa register hormat menjadi istilah regional', () => {
-    expect(aliasNoteForPhrase('mbah')).toBe('istilah regional untuk kakek nenek')
+  it('mbah Javanese without honorific register becomes a regional term', () => {
+    expect(aliasNoteForPhrase('mbah')).toBe('regional term for kakek nenek')
   })
 
-  it('opa Betawi cak menjadi istilah regional tanpa region di teks', () => {
-    expect(aliasNoteForPhrase('opa')).toBe('istilah regional untuk kakek nenek')
+  it('opa Betawi cak becomes a regional term without region in the text', () => {
+    expect(aliasNoteForPhrase('opa')).toBe('regional term for kakek nenek')
   })
 
-  it('misan Sunda memetakan ke label baku sepupu', () => {
-    expect(aliasNoteForPhrase('misan')).toBe('istilah regional untuk sepupu')
+  it('misan Sundanese maps to the standard label sepupu', () => {
+    expect(aliasNoteForPhrase('misan')).toBe('regional term for sepupu')
   })
 
-  it('entri kolektif tanpa metadata regional mengembalikan null', () => {
+  it('a collective entry without regional metadata returns null', () => {
     expect(aliasNoteForPhrase('karuhun')).toBeNull()
     expect(aliasNoteForPhrase('nenek moyang')).toBeNull()
   })
 
-  it('label baku nasional mengembalikan null', () => {
+  it('the national standard label returns null', () => {
     expect(aliasNoteForPhrase('anak')).toBeNull()
     expect(aliasNoteForPhrase('sepupu')).toBeNull()
   })
 
-  it('normalisasi spasi dan kapital tetap dikenali', () => {
-    expect(aliasNoteForPhrase('  Eyang  ')).toBe('istilah hormat (Jawa) untuk kakek nenek')
+  it('space and capital normalization is still recognized', () => {
+    expect(aliasNoteForPhrase('  Eyang  ')).toBe('honorific term (Jawa) for kakek nenek')
   })
 })
 
-describe('aliasDisplay (fase ii)', () => {
-  it('alias regional: label baku utama plus catatan dan metadata', () => {
+describe('aliasDisplay (phase ii)', () => {
+  it('regional alias: main standard label plus note and metadata', () => {
     expect(aliasDisplay('eyang')).toEqual({
       label: 'kakek nenek',
-      note: 'istilah hormat (Jawa) untuk kakek nenek',
+      note: 'honorific term (Jawa) for kakek nenek',
       region: 'Jawa',
       register: 'hormat',
     })
   })
 
-  it('label baku: label utama, catatan nihil, metadata nihil', () => {
+  it('standard label: main label, null note, null metadata', () => {
     expect(aliasDisplay('anak')).toEqual({
       label: 'anak',
       note: null,
@@ -72,11 +72,11 @@ describe('aliasDisplay (fase ii)', () => {
     })
   })
 
-  it('frasa tak dikenali mengembalikan null', () => {
+  it('an unrecognized phrase returns null', () => {
     expect(aliasDisplay('bukan alias')).toBeNull()
   })
 
-  it('catatan homonim non regional tetap tampil lewat entry.note', () => {
+  it('a non-regional homograph note still shows via entry.note', () => {
     expect(aliasDisplay('datuk')).toEqual({
       label: 'kakek nenek',
       note: 'homonim: makna 2 leluhur saat konteks naik jauh',
@@ -86,20 +86,20 @@ describe('aliasDisplay (fase ii)', () => {
   })
 })
 
-describe('aliasDisplay locale en (fase ii)', () => {
-  it('eyang di locale en berlabel grandparent', () => {
+describe('aliasDisplay locale en (phase ii)', () => {
+  it('eyang in locale en is labeled grandparent', () => {
     const disp = aliasDisplay('eyang', 'en')
     expect(disp?.label).toBe('grandparent')
     expect(disp?.region).toBe('Jawa')
   })
 
-  it('anak di locale en berlabel child', () => {
+  it('anak in locale en is labeled child', () => {
     expect(aliasDisplay('anak', 'en')?.label).toBe('child')
   })
 })
 
-describe('determinisme (fase ii)', () => {
-  it('panggilan berulang menghasilkan output identik', () => {
+describe('determinism (phase ii)', () => {
+  it('repeated calls produce identical output', () => {
     expect(aliasDisplay('aki')).toEqual(aliasDisplay('aki'))
     expect(aliasNoteForPhrase('eyang')).toBe(aliasNoteForPhrase('eyang'))
     expect(JSON.stringify(aliasDisplay('nini'))).toBe(JSON.stringify(aliasDisplay('nini')))

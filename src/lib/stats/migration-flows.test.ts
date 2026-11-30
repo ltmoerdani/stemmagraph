@@ -5,7 +5,7 @@ import {
 } from './migration-flows';
 
 describe('computeMigrationFlows', () => {
-  it('kasus 1: records kosong menghasilkan result nol tanpa throw', () => {
+  it('case 1: empty records yield a zeroed result without throw', () => {
     expect(computeMigrationFlows([], { topLinks: 5 })).toEqual({
       links: [],
       totalPersons: 0,
@@ -14,7 +14,7 @@ describe('computeMigrationFlows', () => {
     });
   });
 
-  it('kasus 2: satu arus lintas negara', () => {
+  it('case 2: a single cross-country flow', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'Amsterdam, Netherlands', deathPlace: 'Bandung, Indonesia' },
     ];
@@ -26,7 +26,7 @@ describe('computeMigrationFlows', () => {
     });
   });
 
-  it('kasus 3: agregasi bobot dua record pasangan sama menjadi value 2', () => {
+  it('case 3: weight aggregation of two identical pair records into value 2', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'Italy', deathPlace: 'France' },
       { id: 'p2', birthPlace: 'Rome, Italy', deathPlace: 'Paris, France' },
@@ -36,7 +36,7 @@ describe('computeMigrationFlows', () => {
     expect(result.withBothCountries).toBe(2);
   });
 
-  it('kasus 4: same-country dibuang dari links dan dihitung droppedSameCountry', () => {
+  it('case 4: same-country flows dropped from links and counted in droppedSameCountry', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'Bandung, Indonesia', deathPlace: 'Jakarta, Indonesia' },
     ];
@@ -47,7 +47,7 @@ describe('computeMigrationFlows', () => {
     expect(result.totalPersons).toBe(1);
   });
 
-  it('kasus 5: birthPlace null dikecualikan tanpa throw', () => {
+  it('case 5: null birthPlace excluded without throw', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: null, deathPlace: 'Indonesia' },
     ];
@@ -57,7 +57,7 @@ describe('computeMigrationFlows', () => {
     expect(result.totalPersons).toBe(1);
   });
 
-  it('kasus 6: deathPlace null dikecualikan tanpa throw', () => {
+  it('case 6: null deathPlace excluded without throw', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'Indonesia', deathPlace: null },
     ];
@@ -66,7 +66,7 @@ describe('computeMigrationFlows', () => {
     expect(result.withBothCountries).toBe(0);
   });
 
-  it('kasus 7: string kosong dikecualikan, tidak masuk withBothCountries', () => {
+  it('case 7: empty strings excluded, not counted in withBothCountries', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: '   ', deathPlace: 'Indonesia' },
       { id: 'p2', birthPlace: 'Italy', deathPlace: '' },
@@ -77,7 +77,7 @@ describe('computeMigrationFlows', () => {
     expect(result.totalPersons).toBe(2);
   });
 
-  it('kasus 8: token terakhir setelah koma dipakai sebagai negara', () => {
+  it('case 8: the last token after the comma is used as the country', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'Springfield, IL, USA', deathPlace: 'Denpasar, Bali, Indonesia' },
     ];
@@ -86,7 +86,7 @@ describe('computeMigrationFlows', () => {
     ]);
   });
 
-  it('kasus 9: tanpa koma seluruh string dipakai sebagai negara', () => {
+  it('case 9: without a comma the whole string is used as the country', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'Norway', deathPlace: 'Sweden' },
     ];
@@ -95,7 +95,7 @@ describe('computeMigrationFlows', () => {
     ]);
   });
 
-  it('kasus 10: lowercase menyatukan varian kapitalisasi', () => {
+  it('case 10: lowercasing unifies capitalisation variants', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'ITALY', deathPlace: 'SPAIN' },
       { id: 'p2', birthPlace: 'Italy', deathPlace: 'Spain' },
@@ -106,7 +106,7 @@ describe('computeMigrationFlows', () => {
     ]);
   });
 
-  it('kasus 11: topLinks memotong daftar terurut value DESC', () => {
+  it('case 11: topLinks truncates the list sorted by value DESC', () => {
     const records: MigrationRecord[] = [
       { id: 'a1', birthPlace: 'x1', deathPlace: 'y1' },
       { id: 'a2', birthPlace: 'x1', deathPlace: 'y1' },
@@ -122,7 +122,7 @@ describe('computeMigrationFlows', () => {
     ]);
   });
 
-  it('kasus 12: tie value diurutkan source ASC lalu target ASC', () => {
+  it('case 12: value ties sorted by source ASC then target ASC', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'b', deathPlace: 'z' },
       { id: 'p2', birthPlace: 'a', deathPlace: 'z' },
@@ -136,31 +136,33 @@ describe('computeMigrationFlows', () => {
     ]);
   });
 
-  it('kasus 13: topLinks 0 throw', () => {
+  it('case 13: topLinks 0 throws', () => {
     expect(() => computeMigrationFlows([], { topLinks: 0 })).toThrow('migration-flows');
   });
 
-  it('kasus 14: topLinks pecahan 1.5 throw', () => {
+  it('case 14: fractional topLinks 1.5 throws', () => {
     expect(() => computeMigrationFlows([], { topLinks: 1.5 })).toThrow('migration-flows');
   });
 
-  it('kasus 15: id kosong throw ber-index', () => {
+  it('case 15: empty id throws with index', () => {
     const records = [{ id: '', birthPlace: 'a', deathPlace: 'b' }];
     expect(() => computeMigrationFlows(records, { topLinks: 5 })).toThrow(
       'migration-flows: record index 0',
     );
   });
 
-  it('kasus 16: birthPlace number throw', () => {
+  it('case 16: numeric birthPlace throws', () => {
+    // Deliberately malformed payload: tests runtime validation, so the type is widened
+    // through unknown (same pattern as the non-array case below).
     const records = [
       { id: 'p1', birthPlace: 42, deathPlace: 'b' },
-    ];
+    ] as unknown as MigrationRecord[];
     expect(() => computeMigrationFlows(records, { topLinks: 5 })).toThrow(
       'migration-flows: record index 0',
     );
   });
 
-  it('kasus tambahan validasi: topLinks NaN dan non-number, records non-array, entri non-objek, deathPlace number semuanya throw', () => {
+  it('extra validation case: topLinks NaN and non-number, non-array records, non-object entry, numeric deathPlace all throw', () => {
     expect(() => computeMigrationFlows([], { topLinks: Number.NaN })).toThrow('migration-flows');
     expect(() => computeMigrationFlows([], { topLinks: '3' as unknown as number })).toThrow(
       'migration-flows',
@@ -179,7 +181,7 @@ describe('computeMigrationFlows', () => {
     ).toThrow('migration-flows');
   });
 
-  it('kasus tambahan: trim dan spasi sekitar koma ditangani, negara hasil parsing kosong dikecualikan', () => {
+  it('extra case: surrounding whitespace and spaces around the comma handled, an empty parsed country excluded', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: '  Oslo , Norway  ', deathPlace: '  Denmark ' },
       { id: 'p2', birthPlace: 'Oslo, ', deathPlace: 'Denmark' },
@@ -189,7 +191,7 @@ describe('computeMigrationFlows', () => {
     expect(result.withBothCountries).toBe(1);
   });
 
-  it('kasus tambahan: determinisme, dua panggilan identik menghasilkan deep equal', () => {
+  it('extra case: determinism, two identical calls yield deep equality', () => {
     const records: MigrationRecord[] = [
       { id: 'p1', birthPlace: 'A, x', deathPlace: 'B, y' },
       { id: 'p2', birthPlace: 'A, x', deathPlace: 'B, y' },

@@ -49,7 +49,7 @@ export function projectConsentNotifications(
   if (!validateConsentEvent(event.payload)) {
     throw new Error('projectConsentNotifications refuses an envelope whose payload fails validateConsentEvent');
   }
-  // Const agar narrowing tipe event.type bertahan sampai callback map.
+  // Const so the event.type narrowing survives into the map callback.
   const notificationType: 'CONSENT_GRANTED' | 'CONSENT_REVOKED' = event.type;
   const payloadJson = JSON.stringify(event.payload);
   return audience.treeOwners

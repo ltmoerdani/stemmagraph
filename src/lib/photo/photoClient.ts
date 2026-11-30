@@ -1,14 +1,14 @@
 /**
- * v398 AC2: persiapan gambar di CLIENT sebelum unggah.
+ * v398 AC2: client-side image preparation before upload.
  *
- * Re-encode via canvas offscreen + toBlob: dekode gambar membuang semua
- * metadata termasuk EXIF (GPS) karena canvas hanya menyimpan piksel, dan
- * hasil encode browser tidak menulis ulang metadata asli. Tanpa
- * dependency baru; sharp tidak tersedia di project ini.
+ * Re-encode via an offscreen canvas + toBlob: decoding the image discards all
+ * metadata including EXIF (GPS) because the canvas only keeps pixels, and
+ * the browser's encode output does not rewrite the original metadata. No
+ * new dependency; sharp is not available in this project.
  *
- * Validasi awal client: tipe allowlist dan dimensi minimum, supaya file
- * jelas salah ditolak sebelum jaringan; validasi otoritatif tetap di
- * server (magic bytes, ukuran).
+ * Client-side pre-validation: allowlisted types and a minimum dimension, so that
+ * clearly wrong files are rejected before the network; authoritative validation stays
+ * on the server (magic bytes, size).
  */
 
 export const PHOTO_CLIENT_MAX_BYTES = 10 * 1024 * 1024;
@@ -22,7 +22,7 @@ export type ClientPhotoError =
   | 'NOT_AN_IMAGE'
   | 'TOO_SMALL';
 
-/** Deteksi MIME kasar di client dari magic bytes (bukan nama file). */
+/** Coarse client-side MIME detection from magic bytes (not the file name). */
 export function sniffImageMime(bytes: Uint8Array): ClientPhotoMime | null {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return 'image/jpeg';
@@ -44,9 +44,9 @@ export function sniffImageMime(bytes: Uint8Array): ClientPhotoMime | null {
 }
 
 /**
- * Dekode gambar ke bitmap via createImageBitmap lalu gambar ke canvas
- * offscreen dan encode ulang via toBlob (default image/jpeg dipertahankan
- * untuk kompatibilitas; PNG/WebP diteruskan sebagai tipe asal).
+ * Decode the image into a bitmap via createImageBitmap, then draw it to an
+ * offscreen canvas and re-encode via toBlob (image/jpeg is kept as the default
+ * for compatibility; PNG/WebP are forwarded as their original type).
  */
 export async function reencodeImageStripMetadata(
   bytes: Uint8Array,
@@ -70,9 +70,9 @@ export async function reencodeImageStripMetadata(
 }
 
 /**
- * Pipeline lengkap client: validasi ukuran + magic bytes, re-encode strip
- * metadata, kembalikan blob siap unggah. Melempar Error dengan pesan kode
- * ClientPhotoError agar UI bisa memetakan ke i18n.
+ * Full client pipeline: size + magic byte validation, metadata-stripping
+ * re-encode, and return an upload-ready blob. Throws an Error carrying a
+ * ClientPhotoError code message so the UI can map it to i18n.
  */
 export async function preparePhotoForUpload(bytes: Uint8Array): Promise<{
   blob: Blob;
@@ -83,8 +83,8 @@ export async function preparePhotoForUpload(bytes: Uint8Array): Promise<{
   const mime = sniffImageMime(bytes);
   if (mime === null) throw new Error('NOT_AN_IMAGE');
   if (typeof createImageBitmap !== 'function') {
-    // Environment tanpa API gambar browser (node test): tidak bisa
-    // diproses di client, tolak jujur alih-alih kirim file tak terverifikasi.
+    // Environment without the browser image API (node tests): cannot
+    // process on the client, so reject honestly instead of sending an unverified file.
     throw new Error('NOT_AN_IMAGE');
   }
   const bitmapProbe = await createImageBitmap(new Blob([bytes as BlobPart], { type: mime })).catch(

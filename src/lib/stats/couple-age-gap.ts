@@ -1,35 +1,35 @@
 /**
- * Couple age-gap distribution (v318 fase i): modul PURE untuk histogram
- * dua sisi selisih usia pasangan, pilar 2 VISION-stemmagraph. Jangkar:
- * wt_statistic.php getCoupleAgeGapDistribution (MarriageRepository::
- * ageGapDistribution), band magnitude dua arah (left suami lebih tua,
- * right istri lebih tua). Tanpa import server/, tanpa prisma, tanpa
- * fetch: murni transformasi array pasangan menjadi histogram.
+ * Couple age-gap distribution (v318 phase i): pure module for the two-sided
+ * histogram of the spouses' age difference, pillar 2 of VISION-stemmagraph.
+ * Anchor: wt_statistic.php getCoupleAgeGapDistribution
+ * (MarriageRepository::ageGapDistribution), two-way magnitude bands (left
+ * husband older, right wife older). No server/ imports, no prisma, no fetch:
+ * a pure transformation of a pair array into a histogram.
  *
- * DEFINISI: gap = selisih mutlak tahun lahir kedua pasangan (EXACT
- * lengkap y+m+d, kedua tahun > 0). Tahun lahir sama masuk field equal
- * di band '0-2', bukan left/right, supaya bentuk {left,right,equal}
- * seragam di semua band dan konsumen UI fase iii tidak perlu guard.
+ * DEFINITION: gap = absolute birth-year difference of the two spouses (fully
+ * EXACT y+m+d, both years > 0). The same birth year goes into the equal field
+ * of band '0-2', not left/right, so the shape {left,right,equal} is uniform
+ * across all bands and phase iii UI consumers need no guard.
  *
- * Penyaringan PER PASANGAN (bukan per pohon):
- *   - Salah satu birthDate null, atau dateKind bukan EXACT, atau ada
- *     komponen y/m/d null: pasangan di-skip.
- *   - yearStart salah satu <= 0: pasangan di-skip (guard domain BCE).
+ * Filtering PER PAIR (not per tree):
+ *   - Either birthDate is null, or dateKind is not EXACT, or a y/m/d
+ *   component is null: the pair is skipped.
+ *   - Either yearStart <= 0: the pair is skipped (BCE domain guard).
  *
- * Semantik output: nihil pasangan valid tetap mengembalikan objek
- * 6 band dengan semua count 0 (histogram, bukan scalar null).
+ * Output semantics: zero valid pairs still returns the 6-band object with
+ * every count 0 (a histogram, not a scalar null).
  *
- * Parser strict (pola v308): parseCoupleAgeGapPairs LEMPAR Error
- * dengan indeks dan nama field saat payload salah, DILARANG
- * silent-filter.
+ * Strict parser (pattern v308): parseCoupleAgeGapPairs THROWS an Error with
+ * the index and field name on a malformed payload, silent filtering is
+ * FORBIDDEN.
  *
- * Deterministik: agregasi setelah sort pairId ascending sehingga
- * urutan input tidak mengubah hasil.
+ * Deterministic: aggregation happens after sorting by pairId ascending so
+ * input order does not change the result.
  */
 
-/** Tanggal terstruktur ala kolom PartialDate (subset yang relevan). */
+/** Structured date in the style of the PartialDate column (the relevant subset). */
 export interface CoupleAgeGapDate {
-  /** "EXACT" untuk tanggal pasti; kind lain mengecualikan pasangan. */
+  /** "EXACT" for a definite date; any other kind excludes the pair. */
   dateKind: string
   yearStart: number | null
   monthStart: number | null
@@ -48,15 +48,15 @@ export interface CoupleAgeGapPair {
 }
 
 export interface CoupleAgeGapBucket {
-  /** Pasangan dengan suami (spouseA) lahir LEBIH AWAL (lebih tua). */
+  /** Pair where the husband (spouseA) was born EARLIER (older). */
   left: number
-  /** Pasangan dengan istri (spouseB) lahir LEBIH AWAL (lebih tua). */
+  /** Pair where the wife (spouseB) was born EARLIER (older). */
   right: number
-  /** Pasangan dengan tahun lahir sama persis; hanya terisi di '0-2'. */
+  /** Pairs with exactly the same birth year; only filled in '0-2'. */
   equal: number
 }
 
-/** Kunci band urut sesuai kontrak; bentuk output stabil. */
+/** Band keys ordered per the contract; stable output shape. */
 export const COUPLE_AGE_GAP_BANDS = [
   '0-2',
   '3-5',
@@ -70,7 +70,7 @@ export type CoupleAgeGapBand = (typeof COUPLE_AGE_GAP_BANDS)[number]
 
 export type CoupleAgeGapDistribution = Record<CoupleAgeGapBand, CoupleAgeGapBucket>
 
-/** Tanggal EXACT dengan komponen kalender lengkap dan tahun > 0. */
+/** EXACT date with complete calendar components and year > 0. */
 function exactBirthYear(date: CoupleAgeGapDate | null): number | null {
   if (date === null) return null
   if (date.dateKind !== 'EXACT') return null
@@ -82,7 +82,7 @@ function exactBirthYear(date: CoupleAgeGapDate | null): number | null {
   return yearStart
 }
 
-/** Band magnitude untuk gap > 0 (equal ditangani terpisah). */
+/** Magnitude band for gap > 0 (equal is handled separately). */
 function bandForGap(gap: number): CoupleAgeGapBand {
   if (gap <= 2) return '0-2'
   if (gap <= 5) return '3-5'
@@ -104,8 +104,8 @@ function emptyDistribution(): CoupleAgeGapDistribution {
 }
 
 /**
- * Histogram dua sisi selisih usia pasangan. Deterministik: pasangan
- * diproses terurut pairId ascending.
+ * Two-sided histogram of the spouses' age difference. Deterministic: pairs
+ * are processed in ascending pairId order.
  */
 export function computeCoupleAgeGapDistribution(
   pairs: CoupleAgeGapPair[],
@@ -131,14 +131,14 @@ export function computeCoupleAgeGapDistribution(
   return distribution
 }
 
-/** Validasi satu pasangan; lempar Error dengan indeks dan field. */
+/** Validate one pair; throw an Error with the index and field. */
 function assertPair(raw: unknown, index: number): CoupleAgeGapPair {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`couple age gap pair[${index}]: bukan objek`)
+    throw new Error(`couple age gap pair[${index}]: not an object`)
   }
   const record = raw as Record<string, unknown>
   if (typeof record.pairId !== 'string') {
-    throw new Error(`couple age gap pair[${index}].pairId: hilang atau bukan string`)
+    throw new Error(`couple age gap pair[${index}].pairId: missing or not a string`)
   }
   return {
     pairId: record.pairId,
@@ -149,32 +149,32 @@ function assertPair(raw: unknown, index: number): CoupleAgeGapPair {
 
 function assertSpouse(raw: unknown, index: number, role: string): CoupleAgeGapSpouse {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error(`couple age gap pair[${index}].${role}: hilang atau bukan objek`)
+    throw new Error(`couple age gap pair[${index}].${role}: missing or not an object`)
   }
   const record = raw as Record<string, unknown>
   if (typeof record.id !== 'string') {
-    throw new Error(`couple age gap pair[${index}].${role}.id: hilang atau bukan string`)
+    throw new Error(`couple age gap pair[${index}].${role}.id: missing or not a string`)
   }
   const birthDate = record.birthDate
   if (birthDate === null) {
     return { id: record.id, birthDate: null }
   }
   if (typeof birthDate !== 'object') {
-    throw new Error(`couple age gap pair[${index}].${role}.birthDate: bukan objek atau null`)
+    throw new Error(`couple age gap pair[${index}].${role}.birthDate: not an object or null`)
   }
   const dateRecord = birthDate as Record<string, unknown>
   for (const field of ['dateKind', 'yearStart', 'monthStart', 'dayStart'] as const) {
     if (!(field in dateRecord)) {
-      throw new Error(`couple age gap pair[${index}].${role}.birthDate.${field}: hilang`)
+      throw new Error(`couple age gap pair[${index}].${role}.birthDate.${field}: missing`)
     }
   }
   if (typeof dateRecord.dateKind !== 'string') {
-    throw new Error(`couple age gap pair[${index}].${role}.birthDate.dateKind: bukan string`)
+    throw new Error(`couple age gap pair[${index}].${role}.birthDate.dateKind: not a string`)
   }
   for (const field of ['yearStart', 'monthStart', 'dayStart'] as const) {
     const value = dateRecord[field]
     if (value !== null && typeof value !== 'number') {
-      throw new Error(`couple age gap pair[${index}].${role}.birthDate.${field}: bukan number atau null`)
+      throw new Error(`couple age gap pair[${index}].${role}.birthDate.${field}: must be a number or null`)
     }
   }
   return {
@@ -189,21 +189,21 @@ function assertSpouse(raw: unknown, index: number, role: string): CoupleAgeGapSp
 }
 
 /**
- * Parser strict: menerima array objek atau string JSON berisi array.
- * Payload hilang atau tipe salah LEMPAR Error dengan indeks dan nama
- * field (pola v308), tidak pernah silent-filter.
+ * Strict parser: accepts an array of objects or a JSON string holding an
+ * array. A missing payload or wrong type THROWS an Error with the index and
+ * field name (pattern v308), never a silent filter.
  */
 export function parseCoupleAgeGapPairs(payload: unknown): CoupleAgeGapPair[] {
   let raw: unknown[]
   if (typeof payload === 'string') {
     const parsed: unknown = JSON.parse(payload)
     if (!Array.isArray(parsed)) {
-      throw new Error('couple age gap: payload JSON bukan array')
+      throw new Error('couple age gap: JSON payload is not an array')
     }
     raw = parsed
   } else {
     if (!Array.isArray(payload)) {
-      throw new Error('couple age gap: payload bukan array')
+      throw new Error('couple age gap: payload is not an array')
     }
     raw = payload
   }

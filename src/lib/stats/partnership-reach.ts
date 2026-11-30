@@ -1,34 +1,37 @@
 /**
- * Partnership reach (v356 fase i): modul PURE statistik graph kemitraan,
- * pilar 2 VISION-stemmagraph. Jangkar open-source magicsunday/webtrees-statistics
- * PartnershipChains.php (riset 084, diakses 22 Okt 2026): connected components
- * graph pasangan dengan ambang 3 orang, edges = jumlah degree dibagi 2, hub
- * degree dengan tie-break id terkecil, dan diameter path via double BFS
- * deterministik dengan normalisasi orientasi leksikografis.
+ * Partnership reach (v356 phase i): pure module for partnership graph
+ * statistics, pillar 2 of VISION-stemmagraph. Open-source anchor
+ * magicsunday/webtrees-statistics PartnershipChains.php (research 084,
+ * accessed 22 Oct 2026): connected components of the couple graph with a
+ * 3-person threshold, edges = degree divided by 2, hub by degree with
+ * smallest-id tie-break, and path diameter via a deterministic double BFS
+ * with lexicographic orientation normalization.
  *
- * Tanpa import eksternal, tanpa I/O, tanpa Date.now, tanpa random:
- * murni transformasi array pasangan menjadi statistik. Urutan input tidak
- * mengubah hasil: traversal selalu mulai dari id byte-order terkecil dan
- * setiap tie dipecah dengan urutan byte naik.
+ * No external imports, no I/O, no Date.now, no random: a pure transformation
+ * of a couple array into statistics. Input order does not change the result:
+ * traversal always starts from the smallest id in byte order and every tie is
+ * broken by ascending byte order.
  *
- * Semantik:
- *   Parser strict ber-prefiks partnership-reach ber-index (pola v355):
- *   payload bukan array, pair bukan objek, pairId atau a atau b bukan string,
- *   a sama dengan b, atau pairId duplikat LEMPAR Error. Duplikasi edge sama
- *   (a-b sama tanpa peduli urutan) didedupe diam-diam.
+ * Semantics:
+ *   Strict indexed parser with prefix partnership-reach (pattern v355):
+ *   payload not an array, pair not an object, pairId or a or b not a string,
+ *   a equal to b, or a duplicate pairId THROWS an Error. Duplicate identical
+ *   edges (the same a-b regardless of order) are silently deduped.
  *
- *   Connected components: BFS iteratif explicit queue, hanya komponen dengan
- *   minimal MIN_GROUP_SIZE 3 orang dilaporkan (pasangan tunggal bukan rantai,
- *   pola jangkar). Members komponen terurut byte-order naik, daftar komponen
- *   terurut member count menurun, tie-break xref terkecil.
+ *   Connected components: iterative BFS with an explicit queue, only
+ *   components with at least MIN_GROUP_SIZE 3 people are reported (a single
+ *   couple is not a chain, anchor pattern). Component members are sorted by
+ *   ascending byte order, the component list is sorted by member count
+ *   descending, tie-break smallest xref.
  *
- *   longestChain: diameter komponen terbesar via double BFS. BFS pertama dari
- *   member terkecil mencari endpoint terjauh (tie-break id terkecil), BFS
- *   kedua dari endpoint itu, semua kandidat path pada jarak maksimum
- *   direkonstruksi lewat parent map, dinormalisasi orientasi (path dibanding
- *   dengan reverse-nya, simpan urutan leksikografis lebih kecil), antar
- *   kandidat sepanjang sama pilih urutan id terkecil. Cap MAX_CHAIN 100
- *   sebagai pengaman rekonstruksi.
+ *   longestChain: the diameter of the largest component via double BFS. The
+ *   first BFS from the smallest member finds the farthest endpoint (tie-break
+ *   smallest id), the second BFS runs from that endpoint, every path
+ *   candidate at the maximum distance is reconstructed through a parent map,
+ *   orientation is normalized (the path is compared with its reverse, keep
+ *   the lexicographically smaller order), and among equal-length candidates
+ *   the smallest id order is chosen. Cap MAX_CHAIN 100 as a reconstruction
+ *   safety limit.
  */
 
 export interface PartnershipPair {
@@ -50,10 +53,10 @@ export interface PartnershipReachResult {
   componentCount: number
 }
 
-/** Ambang minimal anggota komponen agar dilaporkan (jangkar MIN_GROUP_SIZE). */
+/** Minimum component member threshold to be reported (anchor MIN_GROUP_SIZE). */
 const MIN_GROUP_SIZE = 3
 
-/** Cap panjang path sebagai pengaman rekonstruksi (jangkar MAX_CHAIN). */
+/** Path length cap as a reconstruction safeguard (anchor MAX_CHAIN). */
 const MAX_CHAIN = 100
 
 interface Adjacency {
@@ -62,7 +65,7 @@ interface Adjacency {
 
 function buildAdjacency(pairs: PartnershipPair[]): Adjacency {
   if (!Array.isArray(pairs)) {
-    throw new Error('partnership-reach[0]: input harus array pasangan')
+    throw new Error('partnership-reach[0]: input must be an array of pairs')
   }
 
   const neighbors = new Map<string, string[]>()
@@ -81,14 +84,14 @@ function buildAdjacency(pairs: PartnershipPair[]): Adjacency {
   for (let i = 0; i < pairs.length; i += 1) {
     const pair = pairs[i] as unknown
     if (pair === null || typeof pair !== 'object') {
-      throw new Error(`partnership-reach[${i}]: pair bukan objek`)
+      throw new Error(`partnership-reach[${i}]: pair is not an object`)
     }
     const { pairId, a, b } = pair as Record<string, unknown>
     if (typeof pairId !== 'string' || typeof a !== 'string' || typeof b !== 'string') {
-      throw new Error(`partnership-reach[${i}]: pairId, a, dan b wajib string`)
+      throw new Error(`partnership-reach[${i}]: pairId, a, and b must be strings`)
     }
     if (a === b) {
-      throw new Error(`partnership-reach[${i}]: a dan b tidak boleh sama`)
+      throw new Error(`partnership-reach[${i}]: a and b must not be equal`)
     }
     if (seenPairIds.has(pairId)) {
       throw new Error(`partnership-reach[${i}]: pairId duplikat`)
@@ -112,7 +115,7 @@ function degreeOf(adjacency: Adjacency, id: string): number {
   return adjacency.neighbors.get(id)?.length ?? 0
 }
 
-/** Kumpulkan satu komponen via BFS iteratif, balikan members terurut byte naik. */
+/** Collect one component via iterative BFS, return members sorted by ascending bytes. */
 function collectComponent(
   adjacency: Adjacency,
   startId: string,
@@ -137,7 +140,7 @@ function collectComponent(
   return members
 }
 
-/** Semua komponen lolos ambang, urut member count menurun tie xref terkecil. */
+/** All components passing the threshold, ordered member count descending, tie smallest xref. */
 function qualifyingComponents(adjacency: Adjacency): string[][] {
   const visited = new Set<string>()
   const components: string[][] = []
@@ -168,7 +171,7 @@ interface BfsResult {
   farthest: string
 }
 
-/** BFS deterministik: tetangga dikunjungi byte naik, farthest tie id terkecil. */
+/** Deterministic BFS: neighbours are visited in ascending byte order, farthest tie smallest id. */
 function bfsDistances(adjacency: Adjacency, startId: string): BfsResult {
   const distance = new Map<string, number>([[startId, 0]])
   const parent = new Map<string, string>()
@@ -210,7 +213,7 @@ function comparePaths(left: string[], right: string[]): number {
   return 0
 }
 
-/** Normalisasi orientasi: path dibanding dengan reverse-nya, simpan yang lebih kecil. */
+/** Orientation normalization: the path is compared with its reverse, keep the smaller one. */
 function orientPath(path: string[]): string[] {
   const reversed = [...path].reverse()
   return comparePaths(reversed, path) < 0 ? reversed : path
@@ -231,7 +234,7 @@ function reconstructPath(
   return reversed
 }
 
-/** Diameter path satu komponen via double BFS deterministik pola jangkar. */
+/** Diameter path of one component via a deterministic double BFS following the anchor pattern. */
 function componentDiameterPath(adjacency: Adjacency, members: string[]): string[] {
   const firstSweep = bfsDistances(adjacency, members[0] ?? '')
   const secondSweep = bfsDistances(adjacency, firstSweep.farthest)
@@ -276,10 +279,10 @@ function buildGroup(adjacency: Adjacency, members: string[]): PartnershipGroup {
 }
 
 /**
- * Statistik partnership reach: komponen kemitraan terbesar beserta hub dan
- * rantai terpanjangnya, plus jumlah semua komponen yang lolos ambang. Input
- * kosong atau nihil komponen lolos ambang mengembalikan largestGroup null
- * dan componentCount 0 tanpa throw.
+ * Partnership reach statistics: the largest partnership component together
+ * with its hub and longest chain, plus the count of all components that pass
+ * the threshold. An empty input or no component passing the threshold returns
+ * largestGroup null and componentCount 0 without throwing.
  */
 export function computePartnershipReach(pairs: PartnershipPair[]): PartnershipReachResult {
   const adjacency = buildAdjacency(pairs)

@@ -1,30 +1,30 @@
-# ADR 0013: Erasure flow fase I sebagai pure library
+# ADR 0013: Erasure flow Phase I as a pure library
 
 ## Status
 
-Proposed (2026-09-17). Bagian S-09b-i di cabang `improve/stg-s09b-i-erasure`.
+Proposed (2026-09-17). Part S-09b-i on the `improve/stg-s09b-i-erasure` branch.
 
-## Konteks
+## Context
 
-Visi 0.8 menempatkan privacy sebagai pilar produk: keluarga memegang kendali penuh atas data orang hidup di dalam graf. Dua regulasi menegaskan kewajiban itu. UU PDP 27/2022 memberi subjek data hak penghapusan, GDPR Art. 17 menamainya right to erasure, dan keduanya menuntut pemenuhan dalam 30 hari sejak permintaan diterima.
+Vision 0.8 places privacy as a product pillar: the family holds full control over the data of living people inside the graph. Two regulations assert that obligation. Law PDP 27/2022 gives the data subject a right to erasure, GDPR Art. 17 names it the right to erasure, and both demand fulfilment within 30 days of the request being received.
 
-Saat ini consent ledger (S-06a, src/lib/consent) mencatat pemberian dan pencabutan persetujuan, dan ADR 0012 membuat setiap keputusan consent masuk ke event store sebagai fakta audit. Yang belum ada adalah mekanisme untuk permintaan yang lebih dalam: menghapus jejak identitas orang hidup dari graf sambil menjaga kegunaan graf bagi keluarga lain.
+Today the consent ledger (S-06a, src/lib/consent) records the granting and withdrawal of consent, and ADR 0012 puts every consent decision into the event store as an audit fact. What is still missing is a mechanism for a deeper request: removing the identity trace of a living person from the graph while keeping the graph useful for the rest of the family.
 
-Pelajaran S-09a menunjukkan risiko utama task sebelumnya ada di lapisan wiring: integration test yang butuh app.listen memblokir dan memperlambat umpan balik. Fase erasure ini sengaja dipisah supaya logika inti bisa diverifikasi cepat tanpa menyentuh server.
+The S-09a lesson showed that the main risk of the previous task sat in the wiring layer: integration tests that need app.listen block and slow the feedback loop. This erasure phase is deliberately separated so the core logic can be verified quickly without touching the server.
 
-## Keputusan
+## Decision
 
-Fase I menghasilkan pure library di src/lib/consent/erasure.ts, tanpa import eksternal dan tanpa IO, satu pola dengan modul consent lain:
+Phase I produces a pure library in src/lib/consent/erasure.ts, with no external imports and no IO, the same pattern as the other consent modules:
 
-- State machine `ErasureRequest`: REQUESTED lalu COMPLETED atau CANCELLED. Dua status terakhir bersifat final; pelanggaran transisi melempar `ErasureError`, pemisahan dari Error biasa mengikuti pola `ConsentLedgerError` agar endpoint fase II bisa memetakan kode respons berbeda.
-- `createErasureRequest` menghitung `dueAt` tepat 30 hari setelah `requestedAt`. `assertErasureDeadline` menolak dueAt yang melampaui tenggat, sehingga penundaan melampaui janji regulasi tidak pernah bisa tersimpan.
-- `isErasureDue` menandai permintaan yang melewati tenggat; tepat pada dueAt masih dihitung dalam tenggat.
-- `computeErasurePlan` menyusun rencana redaksi untuk orang hidup: nama dan tanggal hidup diredaksi, foto dihapus, relasi tetap dipertahankan sebagai graf anonim. Argumen `ErasureMemberFacts` membolehkan pemanggil menyatakan field yang tidak ada; default kosong dianggap semua field ada (konservatif).
+- `ErasureRequest` state machine: REQUESTED then COMPLETED or CANCELLED. The last two states are final; a transition violation throws `ErasureError`, kept separate from the plain Error following the `ConsentLedgerError` pattern so the Phase II endpoint can map different response codes.
+- `createErasureRequest` computes `dueAt` exactly 30 days after `requestedAt`. `assertErasureDeadline` rejects a dueAt that exceeds the deadline, so a delay beyond the regulatory promise can never be stored.
+- `isErasureDue` flags requests that pass the deadline; exactly at dueAt still counts as within the deadline.
+- `computeErasurePlan` assembles the redaction plan for a living person: name and life dates are redacted, the photo is removed, relationships are kept as an anonymous graph. The `ErasureMemberFacts` argument lets the caller declare fields that do not exist; the empty default assumes all fields exist (conservative).
 
-Fase II (wiring endpoint, task terpisah) yang akan memetakan state machine ke endpoint, mengeksekusi plan ke storage, dan menghubungkan ke event store. Fase II wajib menjaga dua larangan: nol perubahan schema.prisma sampai keputusan penyimpanan jelas, dan integration test tanpa app.listen.
+Phase II (endpoint wiring, a separate task) will map the state machine to endpoints, execute the plan against storage, and connect to the event store. Phase II must honour two prohibitions: zero schema.prisma changes until the storage decision is clear, and integration tests without app.listen.
 
-Konsisten dengan ADR 0012: permintaan erasure yang selesai nantinya layak menjadi fakta audit tersendiri di event store, tetapi vocabulary-nya tidak dibuka di fase ini supaya kontraknya matang dulu di lapisan pure.
+Consistent with ADR 0012: a completed erasure request will later deserve its own audit fact in the event store, but its vocabulary is not opened in this phase so the contract matures first in the pure layer.
 
-## Konsekuensi
+## Consequences
 
-Logika keputusan erasure kini bisa dites cepat (22 kasus vitest, milidetik per run) dan dipakai ulang oleh endpoint, CLI, maupun job background tanpa duplikasi aturan. Harga yang dibayar: fase II tetap harus dibangun sebelum ada nilai produk nyata, dan plan hasil `computeErasurePlan` baru berupa kontrak, belum eksekusi. Karena deadline 30 hari dan daftar aksinya terkunci di satu modul, perubahan regulasi cukup menyentuh satu file.
+Erasure decision logic can now be tested quickly (22 vitest cases, milliseconds per run) and reused by endpoints, CLI, or background jobs without duplicating rules. The price paid: Phase II still has to be built before there is real product value, and the plan produced by `computeErasurePlan` is only a contract, not yet an execution. Because the 30 day deadline and the list of actions are locked in one module, a regulatory change only touches one file.

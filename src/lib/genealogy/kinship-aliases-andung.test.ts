@@ -10,13 +10,13 @@ import { expandAliasQuery } from './search-filter'
 
 /**
  * v253-xii: andung (nenek Melayu/Minangkabau, kind grandparent depth 1,
- * dua sumber, kontrak PM v253-xii ANDUNG). Entri masuk map GLOBAL dengan
- * region Melayu/Minangkabau, pola inyik; blok
- * KINSHIP_ALIASES_REGIONAL tidak dibuat karena inyik live di global.
- * Total key global naik PERSIS 1 (88 jadi 89).
+ * TWO SOURCES, PM contract v253-xii ANDUNG). Entry enters global map with
+ * region Melayu/Minangkabau, pattern inyik; block
+ * KINSHIP_ALIASES_REGIONAL not created because inyik live in global.
+ * Total global key up exactly 1 (88 becomes 89).
  */
 describe('kinship-aliases andung (v253-xii, grandparent depth 1 Melayu/Minangkabau)', () => {
-  it('1. entri live: andung di map global, kind grandparent, depth 1, qualifier mk, region Melayu/Minangkabau', () => {
+  it('1. live entry: andung in global map, kind grandparent, depth 1, qualifier mk, region Melayu/Minangkabau', () => {
     const e = KINSHIP_ALIASES['andung']
     expect(e).toBeDefined()
     expect(e.kind).toBe('grandparent')
@@ -26,7 +26,7 @@ describe('kinship-aliases andung (v253-xii, grandparent depth 1 Melayu/Minangkab
     expect(e.register).toBeUndefined()
   })
 
-  it('2. resolveAlias andung positif tanpa region, dengan region Melayu/Minangkabau sama arah', () => {
+  it('2. resolveAlias andung positive without a region, with region Melayu/Minangkabau same direction', () => {
     const r = resolveAlias('andung')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
@@ -36,25 +36,25 @@ describe('kinship-aliases andung (v253-xii, grandparent depth 1 Melayu/Minangkab
     expect(rr?.region).toBe('Melayu/Minangkabau')
   })
 
-  it('3. resolveAlias region lain tetap resolve via global (semantik resolver aktual: regional prioritas, global fallback)', () => {
+  it('3. resolveAlias other region remains resolve via global (actual resolver semantics: regional priority, global fallback)', () => {
     const r = resolveAlias('andung', 'Jawa')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('grandparent')
     expect(r?.region).toBe('Melayu/Minangkabau')
   })
 
-  it('4. kinshipAliasPhrase id dan en untuk key baru: kakek nenek depth 1', () => {
+  it('4. kinshipAliasPhrase id and en for new key: kakek nenek depth 1', () => {
     expect(kinshipAliasPhrase('andung', 'id')).toBe('kakek nenek (1 generasi)')
     expect(kinshipAliasPhrase('andung', 'en')).toBe('grandparent (1 generations)')
   })
 
-  it('5. expandAliasQuery dari search-filter memuat andung', () => {
+  it('5. expandAliasQuery from search-filter contains andung', () => {
     const ex = expandAliasQuery('andung')
     expect(ex).toContain('andung')
     expect(ex.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('6. note memuat dua sumber, revid 1299035, dan guard homonim pohon Bakumpai', () => {
+  it('6. note contains TWO SOURCES, revid 1299035, and the guard covers the Bakumpai tree homonym', () => {
     const note = resolveAlias('andung')?.note ?? ''
     expect(note).toContain('DUA SUMBER')
     expect(note).toContain('kbbi.kemendikdasmen.go.id/entri/andung')
@@ -65,19 +65,19 @@ describe('kinship-aliases andung (v253-xii, grandparent depth 1 Melayu/Minangkab
     expect(note).toContain('Deli/Langkat')
   })
 
-  it('7. kasus negatif homonim: andung Bakumpai nama pohon nihil, andung tetap grandparent', () => {
+  it('7. negative homonym case: andung Bakumpai tree name pohon absent, andung remains grandparent', () => {
     expect(KINSHIP_ALIASES['andung (pohon)']).toBeUndefined()
     expect(resolveAlias('andung Bakumpai')).toBeNull()
     expect(resolveAlias('andung')?.kind).toBe('grandparent')
   })
 
-  it('8. negatif: typo nihil, normalisasi huruf besar dan spasi pinggir sama dengan andung', () => {
+  it('8. negative: typo none, normalization uppercase and edge whitespace equal to andung', () => {
     expect(resolveAlias('andungg')).toBeNull()
     expect(resolveAlias('ANDUNG')).toEqual(resolveAlias('andung'))
     expect(resolveAlias('  Andung ')).toEqual(resolveAlias('andung'))
   })
 
-  it('9. non-regresi tetangga gugus grandparent regional: inyik dan komposit ompung suhut kind tetap', () => {
+  it('9. non-regression neighbor grandparent group regional: inyik and compound ompung suhut kind remains', () => {
     expect(resolveAlias('inyik')?.kind).toBe('grandparent')
     expect(resolveAlias('inyik')?.qualifier).toBe('mk')
     expect(resolveAlias('inyik')?.register).toBe('hormat')
@@ -88,12 +88,12 @@ describe('kinship-aliases andung (v253-xii, grandparent depth 1 Melayu/Minangkab
     expect(resolveAlias('nenek')?.kind).toBe('grandparent')
   })
 
-  it('10. guard bump total key: Object.keys(KINSHIP_ALIASES) PERSIS 100 pasca v253-xviii', () => {
+  it('10. guard bump total key: Object.keys(KINSHIP_ALIASES) exactly 100 after v253-xviii', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('11. daftar key gugus grandparent global toEqual pasca v253xxx gelombang sebelas (18 key, atuk menyisip setelah atok sebelum opa, simbah menyisip setelah embah sebelum engkong)', () => {
+  it('11. list key grandparent group global toEqual after v253xxx wave eleven (18 keys, atuk inserted after atok before opa, simbah inserted after embah before engkong)', () => {
     const gp = Object.keys(KINSHIP_ALIASES).filter(
       (k) => KINSHIP_ALIASES[k]?.kind === 'grandparent'
     )
@@ -120,7 +120,7 @@ describe('kinship-aliases andung (v253-xii, grandparent depth 1 Melayu/Minangkab
     expect(gp).toHaveLength(18)
   })
 
-  it('12. anti-dup: andung tepat satu kali, nihil di blok regional mana pun', () => {
+  it('12. anti-dup: andung exactly once, none in any other regional block', () => {
     const all = Object.keys(KINSHIP_ALIASES)
     expect(all.filter((k) => k === 'andung')).toHaveLength(1)
     for (const region of Object.keys(KINSHIP_ALIASES_REGIONAL)) {
@@ -128,7 +128,7 @@ describe('kinship-aliases andung (v253-xii, grandparent depth 1 Melayu/Minangkab
     }
   })
 
-  it('13. blok regional tidak dibuat: nihil region baru KINSHIP_ALIASES_REGIONAL pasca v253-xii', () => {
+  it('13. regional block not created: none region new KINSHIP_ALIASES_REGIONAL after v253-xii', () => {
     expect(KINSHIP_ALIASES_REGIONAL['Melayu/Minangkabau']).toBeUndefined()
     expect(Object.keys(KINSHIP_ALIASES_REGIONAL)).not.toContain('Melayu/Minangkabau')
   })

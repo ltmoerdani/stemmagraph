@@ -1,18 +1,18 @@
 /**
- * Benchmark interaksi pointer v452 (test-only, fase 2 v447).
+ * Pointer interaction benchmark v452 (test-only, v447 phase 2).
  *
- * Mengukur biaya pemrosesan event pointer (hover dan drag) atas data
- * graf keluarga, biaya dominan sebelum commit React. Environment test
- * node murni tanpa DOM: PointerEvent constructor tidak tersedia di
- * node v20 (terverifikasi wake-318), sehingga harness dua jalur:
- * native PointerEvent bila ada (runner browser), fallback Event
- * sintetis dengan field pointer di-assign via Object.assign dan cast
- * tipe eksplisit. tsconfig aplikasi tidak disentuh.
+ * Measures the cost of processing pointer events (hover and drag) over family
+ * graph data, the dominant cost before the React commit. The test environment
+ * is pure node without a DOM: the PointerEvent constructor is not available in
+ * node v20 (verified wake-318), so the harness has two paths:
+ * a native PointerEvent when present (browser runner), otherwise a synthetic
+ * Event with the pointer fields assigned via Object.assign and an explicit
+ * type cast. The application tsconfig is not touched.
  *
- * Metodologi mengikuti v447: 100 frame terukur per repetisi, 3
- * repetisi per ukuran, warmup 3 frame, User Timing mark/measure,
- * long task di atas 50 ms, dataset seed tetap (LCG seed konstanta)
- * supaya lintas run comparable dengan baseline v447.
+ * Methodology follows v447: 100 measured frames per repetition, 3
+ * repetitions per size, 3 warmup frames, User Timing mark/measure,
+ * long task above 50 ms, fixed seed dataset (constant LCG seed)
+ * so runs are comparable with the v447 baseline.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -31,9 +31,9 @@ interface PerfGraph {
 }
 
 /**
- * Fixture graf bercabang tiga per generasi, identik pola baseline
- * v447 (edges = nodes - 1) supaya angka pointer comparable dengan
- * angka render baseline.
+ * Graph fixture branching three ways per generation, identical to the v447
+ * baseline pattern (edges = nodes - 1) so pointer numbers are comparable with
+ * the baseline render numbers.
  */
 const buildLargeGraph = (total: number, prefix: string): PerfGraph => {
   const nodes: PerfGraph['nodes'] = [buildPerfNode(`${prefix}-0`, 0)];
@@ -59,9 +59,9 @@ const buildLargeGraph = (total: number, prefix: string): PerfGraph => {
 };
 
 /**
- * LCG deterministik (seed konstanta 42): koordinat lompat pointer
- * reproducible lintas run dan lintas mesin, syarat perbandingan delta
- * sebelum dan sesudah optimasi.
+ * Deterministic LCG (constant seed 42): pointer jump coordinates are
+ * reproducible across runs and machines, a requirement for the delta comparison
+ * before and after optimization.
  */
 const makeRng = (seed: number): (() => number) => {
   let state = seed >>> 0;
@@ -71,7 +71,7 @@ const makeRng = (seed: number): (() => number) => {
   };
 };
 
-/** Field pointer minimal yang dibaca pipeline interaksi. */
+/** Minimal pointer fields read by the interaction pipeline. */
 interface PointerInit {
   pointerId: number;
   pointerType: string;
@@ -88,9 +88,9 @@ interface NativePointerEventCtor {
 }
 
 /**
- * Dua jalur konstruksi event: native bila runner menyediakan
- * PointerEvent (browser), fallback Event sintetis di node (constructor
- * undefined di node v20 murni). Cast via unknown, bukan any lepas.
+ * Two event construction paths: native when the runner provides
+ * PointerEvent (browser), otherwise a synthetic Event in node (the constructor
+ * is undefined in pure node v20). Cast via unknown, not a loose any.
  */
 const createPointerEvent = (type: string, init: PointerInit): PointerEventLike => {
   const Ctor = (globalThis as unknown as { PointerEvent?: NativePointerEventCtor })
@@ -104,9 +104,9 @@ const createPointerEvent = (type: string, init: PointerInit): PointerEventLike =
 };
 
 /**
- * Guard getCoalescedEvents: limited availability (MDN), wajib cek
- * fungsi sebelum dipanggil. Bila ada, batch coalesced ikut diproses
- * (pola pointer pipeline nyata); bila tidak, event tunggal.
+ * getCoalescedEvents guard: limited availability (MDN), the function must be
+ * checked before being called. When present, the coalesced batch is also
+ * processed (real pointer pipeline pattern); when absent, the single event.
  */
 const coalescedOf = (ev: PointerEventLike): PointerEventLike[] => {
   const getter = (ev as unknown as {
@@ -119,7 +119,7 @@ const coalescedOf = (ev: PointerEventLike): PointerEventLike[] => {
   return [ev];
 };
 
-/** Hit test O(n): node terdekat ke koordinat pointer (kuadrat jarak). */
+/** O(n) hit test: node nearest to the pointer coordinate (squared distance). */
 const hitTestNearest = (graph: PerfGraph, x: number, y: number): number => {
   let best = -1;
   let bestDist = Number.POSITIVE_INFINITY;
@@ -137,9 +137,9 @@ const hitTestNearest = (graph: PerfGraph, x: number, y: number): number => {
 };
 
 /**
- * Pass hover satu frame: pointermove ke koordinat baru, hit test,
- * proses handler enter/leave node terdampak (baca field data member,
- * pola cost handler UI ringan).
+ * Hover pass for one frame: pointermove to a new coordinate, hit test, then
+ * process the enter/leave handlers of the affected node (reads member data
+ * fields, the lightweight UI handler cost pattern).
  */
 const hoverFrame = (graph: PerfGraph, rng: () => number, state: { hovered: number; sink: number }): void => {
   const x = (rng() - 0.5) * 3000;
@@ -166,9 +166,9 @@ const hoverFrame = (graph: PerfGraph, rng: () => number, state: { hovered: numbe
 };
 
 /**
- * Pass drag satu frame: pointermove dengan lompatan koordinat,
- * posisi node ter-drag diperbarui, edge yang menyentuhnya dihitung
- * ulang (panjang id source dan target, pola cost recompute layout).
+ * Drag pass for one frame: pointermove with a coordinate jump, the dragged
+ * node position is updated, edges touching it are recomputed
+ * (source and target id lengths, the layout recompute cost pattern).
  */
 const dragFrame = (graph: PerfGraph, rng: () => number, dragged: number, sinkBox: { sink: number }): void => {
   const ev = createPointerEvent('pointermove', {
@@ -199,7 +199,7 @@ interface ScenResult {
 }
 
 const FRAMES = 100;
-const REPETISI = 3;
+const REPETITIONS = 3;
 const SEED = 42;
 
 const logResult = (tag: string, rep: number, res: RenderBenchmarkResult): void => {
@@ -213,7 +213,7 @@ const runScenario = async (total: number, prefix: string): Promise<ScenResult> =
   const graph = buildLargeGraph(total, prefix);
 
   const hover: RenderBenchmarkResult[] = [];
-  for (let rep = 1; rep <= REPETISI; rep += 1) {
+  for (let rep = 1; rep <= REPETITIONS; rep += 1) {
     const rng = makeRng(SEED);
     const state = { hovered: -1, sink: 0 };
     const res = await runRenderBenchmark({
@@ -226,7 +226,7 @@ const runScenario = async (total: number, prefix: string): Promise<ScenResult> =
   }
 
   const drag: RenderBenchmarkResult[] = [];
-  for (let rep = 1; rep <= REPETISI; rep += 1) {
+  for (let rep = 1; rep <= REPETITIONS; rep += 1) {
     const rng = makeRng(SEED + 1);
     const sinkBox = { sink: 0 };
     const dragged = hitTestNearest(graph, 0, 0);
@@ -242,7 +242,7 @@ const runScenario = async (total: number, prefix: string): Promise<ScenResult> =
   return { hover, drag };
 };
 
-const expectWaras = (res: RenderBenchmarkResult, frames: number): void => {
+const expectSane = (res: RenderBenchmarkResult, frames: number): void => {
   expect(res.measureCount).toBe(frames);
   expect(res.frameTimesMs).toHaveLength(frames);
   for (const t of res.frameTimesMs) {
@@ -257,36 +257,36 @@ const expectWaras = (res: RenderBenchmarkResult, frames: number): void => {
 
 describe('v452 pointer interaction benchmark [perf]', () => {
   it(
-    'hover dan drag 2000 node: ' +
-      String(REPETISI) +
-      ' repetisi x ' +
+    'hover and drag 2000 nodes: ' +
+      String(REPETITIONS) +
+      ' repetitions x ' +
       String(FRAMES) +
-      ' frame, statistik waras',
+      ' frames, sane statistics',
     async () => {
       const { hover, drag } = await runScenario(2000, 'v452-n2000');
-      expect(hover).toHaveLength(REPETISI);
-      expect(drag).toHaveLength(REPETISI);
-      for (const r of hover) expectWaras(r, FRAMES);
-      for (const r of drag) expectWaras(r, FRAMES);
+      expect(hover).toHaveLength(REPETITIONS);
+      expect(drag).toHaveLength(REPETITIONS);
+      for (const r of hover) expectSane(r, FRAMES);
+      for (const r of drag) expectSane(r, FRAMES);
     }
   );
 
   it(
-    'hover dan drag 5000 node: ' +
-      String(REPETISI) +
-      ' repetisi x ' +
+    'hover and drag 5000 nodes: ' +
+      String(REPETITIONS) +
+      ' repetitions x ' +
       String(FRAMES) +
-      ' frame, statistik waras',
+      ' frames, sane statistics',
     async () => {
       const { hover, drag } = await runScenario(5000, 'v452-n5000');
-      expect(hover).toHaveLength(REPETISI);
-      expect(drag).toHaveLength(REPETISI);
-      for (const r of hover) expectWaras(r, FRAMES);
-      for (const r of drag) expectWaras(r, FRAMES);
+      expect(hover).toHaveLength(REPETITIONS);
+      expect(drag).toHaveLength(REPETITIONS);
+      for (const r of hover) expectSane(r, FRAMES);
+      for (const r of drag) expectSane(r, FRAMES);
     }
   );
 
-  it('guard event: jalur sintetis dan native setara, coalesced guard aman', async () => {
+  it('event guard: synthetic and native paths equivalent, coalesced guard safe', async () => {
     const graph = buildLargeGraph(15, 'v452-guard');
     const ev = createPointerEvent('pointermove', {
       pointerId: 7,
@@ -301,7 +301,7 @@ describe('v452 pointer interaction benchmark [perf]', () => {
     expect(ev.clientX).toBe(12);
     expect(ev.clientY).toBe(34);
     expect(ev.type).toBe('pointermove');
-    // Guard limited availability: fungsi atau tidak ada, dua-duanya sah.
+    // Limited availability guard: whether the function exists or not, both are valid.
     const batch = coalescedOf(ev);
     expect(batch.length).toBeGreaterThanOrEqual(1);
 

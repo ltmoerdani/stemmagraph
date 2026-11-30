@@ -5,8 +5,17 @@ import {
   parseGedcomDocument,
 } from './tagLinePayload';
 
-describe('tagLinePayload: payload kosong dan delimiter spasi (STG v465 unit B)', () => {
-  it("baris '1 SOUR' tanpa payload sah dengan payload undefined", () => {
+/**
+ * Fails hard when parse returns null. Vitest 4 does not export the
+ * `fail` helper and this config does not use globals, so a local helper
+ * replaces the use of `fail()` below.
+ */
+function fail(): never {
+  throw new Error('parseTagLine mengembalikan null tak terduga');
+}
+
+describe('tagLinePayload: empty payload and space delimiter (STG v465 unit B)', () => {
+  it("the line '1 SOUR' without a payload is valid with payload undefined", () => {
     const parsed = parseTagLine('1 SOUR');
     expect(parsed).not.toBeNull();
     expect(parsed?.level).toBe(1);
@@ -14,7 +23,7 @@ describe('tagLinePayload: payload kosong dan delimiter spasi (STG v465 unit B)',
     expect(parsed?.payload).toBeUndefined();
   });
 
-  it("baris '1 SOUR  ' spasi ekor adalah delimiter plus payload kosong", () => {
+  it("the line '1 SOUR  ' with trailing spaces is a delimiter plus an empty payload", () => {
     const parsed = parseTagLine('1 SOUR  ');
     expect(parsed).not.toBeNull();
     expect(parsed?.level).toBe(1);
@@ -22,7 +31,7 @@ describe('tagLinePayload: payload kosong dan delimiter spasi (STG v465 unit B)',
     expect(parsed?.payload).toBeUndefined();
   });
 
-  it("baris '1  SOUR' spasi ganda lenient, dicoalesce satu delimiter", () => {
+  it("line '1  SOUR' with double spaces is lenient, coalesced into one delimiter", () => {
     const parsed = parseTagLine('1  SOUR');
     expect(parsed).not.toBeNull();
     expect(parsed?.level).toBe(1);
@@ -30,20 +39,20 @@ describe('tagLinePayload: payload kosong dan delimiter spasi (STG v465 unit B)',
     expect(parsed?.payload).toBeUndefined();
   });
 
-  it('spasi di dalam payload dipertahankan, hanya delimiter yang coalesce', () => {
+  it('spaces inside the payload are kept, only the delimiter coalesces', () => {
     const parsed = parseTagLine('1 NOTE  dua  spasi');
     expect(parsed).not.toBeNull();
     expect(parsed?.tag).toBe('NOTE');
     expect(parsed?.payload).toBe('dua  spasi');
   });
 
-  it('baris level saja tanpa tag pulang null, tanpa error', () => {
+  it('a level-only line without a tag returns null, no error', () => {
     expect(parseTagLine('1')).toBeNull();
     expect(parseTagLine('bukan baris gedcom')).toBeNull();
     expect(parseTagLine('')).toBeNull();
   });
 
-  it('roundtrip baris tag tanpa payload tidak merusak struktur', () => {
+  it('a tag-line round trip without a payload does not break the structure', () => {
     expect(formatTagLine(parseTagLine('1 SOUR') ?? fail())).toBe('1 SOUR');
     expect(formatTagLine(parseTagLine('1 SOUR  ') ?? fail())).toBe('1 SOUR');
     expect(formatTagLine(parseTagLine('1  SOUR') ?? fail())).toBe('1 SOUR');
@@ -52,7 +61,7 @@ describe('tagLinePayload: payload kosong dan delimiter spasi (STG v465 unit B)',
     );
   });
 
-  it('regresi: dokumen kecil HEAD + satu individu + TRLR roundtrip identik', () => {
+  it('regression: small HEAD + one individual + TRLR document round-trips identically', () => {
     const doc = [
       '0 HEAD',
       '1 SOUR',

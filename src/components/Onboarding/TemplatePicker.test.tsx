@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Test TemplatePicker (GOAL v154 fase ii): render kartu seed template di
- * onboarding. Fokus perilaku kontrak: jumlah kartu default, testid unik per
- * templateId, onSelect tepat satu kali dengan objek template, kartu invalid
- * disabled dengan title berisi alasan validasi, dukungan props custom.
- * Asersi fungsional saja, tanpa asersi class layout agar tahan refactor.
+ * TemplatePicker tests (GOAL v154 phase ii): render seed-template cards during
+ * onboarding. Contract behaviour focus: default card count, unique testid per
+ * templateId, onSelect called exactly once with the template object, invalid
+ * card disabled with a validation reason in its title, custom props support.
+ * Functional assertions only, no layout-class assertions so it survives refactors.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
@@ -14,8 +14,8 @@ import { SEED_TEMPLATES, type SeedTemplate } from '../../lib/onboarding/seedTemp
 
 const invalidTemplate: SeedTemplate = {
   templateId: 'invalid-1',
-  nama: 'Template Invalid',
-  deskripsi: 'Contoh struktur rusak untuk kasus disabled.',
+  nama: 'Invalid Template',
+  deskripsi: 'Sample broken structure for the disabled case.',
   persons: [
     { id: 'x1', nama: 'A', gender: 'M', parentLinks: ['takada'], childLinks: [], pasangan: null },
   ],
@@ -26,16 +26,16 @@ describe('TemplatePicker', () => {
     cleanup();
   });
 
-  it('merender 3 kartu default dari SEED_TEMPLATES', () => {
+  it('renders the 3 default cards from SEED_TEMPLATES', () => {
     const { container } = render(<TemplatePicker onSelect={vi.fn()} />);
     const cards = container.querySelectorAll('[data-testid^="template-card-"]');
     expect(cards).toHaveLength(3);
-    expect(screen.getByText('Keluarga Inti')).toBeTruthy();
+    expect(screen.getByText('Nuclear Family')).toBeTruthy();
     expect(screen.getByText('Tarombo (Batak)')).toBeTruthy();
-    expect(screen.getByText('Zupu (Silsilah Klan)')).toBeTruthy();
+    expect(screen.getByText('Zupu (Clan Genealogy)')).toBeTruthy();
   });
 
-  it('memberi data-testid unik per templateId', () => {
+  it('gives every templateId a unique data-testid', () => {
     const { container } = render(<TemplatePicker onSelect={vi.fn()} />);
     const ids = Array.from(container.querySelectorAll('[data-testid^="template-card-"]')).map(
       (el) => el.getAttribute('data-testid'),
@@ -47,7 +47,7 @@ describe('TemplatePicker', () => {
     expect(ids).toContain('template-card-zupu');
   });
 
-  it('klik kartu memanggil onSelect tepat satu kali dengan objek template', () => {
+  it('clicking a card calls onSelect exactly once with the template object', () => {
     const onSelect = vi.fn();
     render(<TemplatePicker onSelect={onSelect} />);
     fireEvent.click(screen.getByTestId('template-card-keluarga-inti'));
@@ -55,26 +55,26 @@ describe('TemplatePicker', () => {
     expect(onSelect.mock.calls[0][0]).toBe(SEED_TEMPLATES[0]);
   });
 
-  it('tidak memanggil onSelect sebelum ada klik', () => {
+  it('does not call onSelect before any click', () => {
     const onSelect = vi.fn();
     render(<TemplatePicker onSelect={onSelect} />);
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it('template dengan validasi tidak kosong dirender disabled', () => {
+  it('renders a template with non-empty validation as disabled', () => {
     render(<TemplatePicker templates={[invalidTemplate]} onSelect={vi.fn()} />);
     const card = screen.getByTestId('template-card-invalid-1') as HTMLButtonElement;
     expect(card.disabled).toBe(true);
   });
 
-  it('klik kartu disabled tidak memanggil onSelect', () => {
+  it('clicking a disabled card does not call onSelect', () => {
     const onSelect = vi.fn();
     render(<TemplatePicker templates={[invalidTemplate]} onSelect={onSelect} />);
     fireEvent.click(screen.getByTestId('template-card-invalid-1'));
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it('props templates custom dirender sesuai jumlah', () => {
+  it('renders custom templates prop with the right count', () => {
     const custom: SeedTemplate[] = [SEED_TEMPLATES[0], invalidTemplate];
     const { container } = render(<TemplatePicker templates={custom} onSelect={vi.fn()} />);
     const cards = container.querySelectorAll('[data-testid^="template-card-"]');
@@ -83,11 +83,11 @@ describe('TemplatePicker', () => {
     expect(screen.getByTestId('template-card-invalid-1')).toBeTruthy();
   });
 
-  it('title kartu invalid berisi pesan alasan validasi', () => {
+  it('the invalid card title carries the validation reason', () => {
     render(<TemplatePicker templates={[invalidTemplate]} onSelect={vi.fn()} />);
     const card = screen.getByTestId('template-card-invalid-1');
     const title = card.getAttribute('title') ?? '';
-    expect(title).toContain('tak dikenal');
+    expect(title).toContain('unknown id');
     expect(title).toContain('x1');
   });
 });

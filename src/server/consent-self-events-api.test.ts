@@ -1,11 +1,12 @@
 /**
- * Test dedikasi v411 AC1: route read riwayat penuh consent self-service.
+ * Dedicated v411 AC1 tests: full consent history self-service read route.
  *
- * Cakupan: GET /api/v1/members/:memberId/consent/self/events (200 array
- * ledger urut at ascending, 403 SELF_ONLY, 404 NOT_FOUND, 401 tanpa JWT).
- * Pola persis consent-self-read-api.test.ts (v409): prisma di-mock penuh
- * lewat vi.hoisted, server express asli di port ephemeral, JWT dev
- * secret, fetch native.
+ * Coverage: GET /api/v1/members/:memberId/consent/self/events (200 with the
+ * ledger array ordered by at ascending, 403 SELF_ONLY, 404 NOT_FOUND, 401
+ * without JWT).
+ * Mirrors consent-self-read-api.test.ts (v409): prisma is fully mocked via
+ * vi.hoisted, the real express server listens on an ephemeral port, with the
+ * dev JWT secret and native fetch.
  *
  * @vitest-environment node
  */
@@ -66,7 +67,7 @@ beforeAll(async () => {
   for (;;) {
     try { await fetch(`${BASE}/`); break; }
     catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -88,7 +89,7 @@ async function getSelfEvents(memberId: string, withAuth = true): Promise<Res> {
 }
 
 describe('GET /api/v1/members/:memberId/consent/self/events (v411 AC1)', () => {
-  it('200 array records urut at ascending dengan bentuk baris ledger', async () => {
+  it('200 an array of records ordered by at ascending with the ledger row shape', async () => {
     prismaMock.consentRecord.findMany.mockImplementation(async (args: { where: { memberId: string }; orderBy: { at: string } }) => {
       expect(args.where.memberId).toBe(MEMBER_ID);
       expect(args.orderBy.at).toBe('asc');
@@ -111,7 +112,7 @@ describe('GET /api/v1/members/:memberId/consent/self/events (v411 AC1)', () => {
     }
   });
 
-  it('403 SELF_ONLY bukan subjek data, identik semua alasan', async () => {
+  it('403 SELF_ONLY when not the data subject, identical for every reason', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue({
       id: 'm-lain',
       treeId: TREE_ID,
@@ -126,14 +127,14 @@ describe('GET /api/v1/members/:memberId/consent/self/events (v411 AC1)', () => {
     expect(prismaMock.consentRecord.findMany).not.toHaveBeenCalled();
   });
 
-  it('404 NOT_FOUND member tidak ada', async () => {
+  it('404 NOT_FOUND when the member does not exist', async () => {
     prismaMock.familyMember.findUnique.mockResolvedValue(null);
     const r = await getSelfEvents('m-hilang');
     expect(r.status).toBe(404);
     expect(r.json.code).toBe('NOT_FOUND');
   });
 
-  it('401 tanpa JWT', async () => {
+  it('401 without JWT', async () => {
     const r = await getSelfEvents(MEMBER_ID, false);
     expect(r.status).toBe(401);
   });

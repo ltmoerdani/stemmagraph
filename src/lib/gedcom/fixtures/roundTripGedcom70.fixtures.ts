@@ -1,23 +1,23 @@
 // Fixture suite round-trip GEDCOM 7.0 (v118-a, improve/stg-v118-a-rt-fixture).
 //
-// Sumber kebenaran: evidence riset tercatat untuk 11 kelas kasus GEDCOM 7:
-// eksak DATE, rentang FROM-TO, BET-AND struktur penuh, ABT, CAL, EST,
-// phrase utuh, SEX M/F/X/U, @VOID@ CONT/CONC, FAMC dua level plus urutan
-// CHIL kronologis, dan FAMS/FAMC back-reference dua arah.
+// Source of truth: recorded research evidence for 11 GEDCOM 7 case classes:
+// EXACT DATE, FROM-TO range, full BET-AND structure, ABT, CAL, EST,
+// intact phrase, SEX M/F/X/U, @VOID@ CONT/CONC, FAMC two levels plus
+// chronological CHIL, and the FAMS/FAMC two-way back-reference.
 //
-// Setiap fixture adalah dokumen GEDCOM 7.0 minimal yang sengaja kecil agar
-// invariant round-trip bisa ditegakkan per kelas tanpa noise. Payload tetap
-// byte-exact: pengujian membandingkan bentuk kanonik baris, bukan hasil
-// re-render bebas.
+// Each fixture is a minimal GEDCOM 7.0 document, deliberately small so
+// round-trip invariants can be enforced per class without noise. Payloads stay
+// byte-exact: tests compare the canonical line shape, not the produced
+// free re-render.
 
 export interface RoundTripFixture {
-  /** Slug kelas kasus, dipakai test untuk memilih fixture. */
+  /** Case class slug, used by tests to select a fixture. */
   readonly id: string
-  /** Label kelas kasus sesuai daftar evidence riset. */
+  /** Case class label per the research evidence list. */
   readonly kelas: string
-  /** Dokumen GEDCOM 7.0 lengkap, diakhiri baris baru. */
+  /** Complete GEDCOM 7.0 document, terminated by a newline. */
   readonly gedcom: string
-  /** Substring yang wajib tetap ada setelah round-trip. */
+  /** Substring that must still exist after the round trip. */
   readonly invariant: readonly string[]
 }
 
@@ -27,7 +27,7 @@ const TRLR = '0 TRLR\n'
 export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   {
     id: 'date-eksak',
-    kelas: 'eksak DATE',
+    kelas: 'EXACT DATE',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Eksak /Kasus/\n1 SEX M\n1 BIRT\n2 DATE 2 OCT 1889\n' +
@@ -36,7 +36,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'date-from-to',
-    kelas: 'rentang FROM-TO',
+    kelas: 'FROM-TO range',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Rentang /Kasus/\n1 SEX F\n1 RESI\n2 DATE FROM 1900 TO 1910\n' +
@@ -45,7 +45,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'date-bet-and',
-    kelas: 'BET-AND struktur penuh',
+    kelas: 'full BET-AND structure',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Bet /Kasus/\n1 SEX U\n1 BIRT\n2 DATE BET 1 JAN 1900 AND 31 DEC 1900\n' +
@@ -81,7 +81,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'date-phrase',
-    kelas: 'phrase utuh',
+    kelas: 'intact phrase',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Phrase /Kasus/\n1 SEX U\n1 BIRT\n2 DATE (menurut batu nisan, terbaca samar)\n' +
@@ -115,7 +115,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'famc-dua-level-chil-kronologis',
-    kelas: 'FAMC dua level plus urutan CHIL kronologis',
+    kelas: 'FAMC two levels plus chronological CHIL order',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Kakek /Kasus/\n1 SEX M\n1 FAMS @F2@\n' +
@@ -130,7 +130,7 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
   {
     id: 'fams-famc-dua-arah',
-    kelas: 'FAMS/FAMC back-reference dua arah',
+    kelas: 'FAMS/FAMC two-way back-reference',
     gedcom:
       HEAD +
       '0 @I1@ INDI\n1 NAME Suami /Kasus/\n1 SEX M\n1 FAMS @F1@\n' +
@@ -142,5 +142,5 @@ export const ROUND_TRIP_FIXTURES: readonly RoundTripFixture[] = [
   },
 ]
 
-/** Jumlah kelas kasus wajib 11 sesuai evidence riset tercatat. */
+/** Total case classes required: 11 per the recorded research evidence. */
 export const JUMLAH_KELAS_KASUS = 11

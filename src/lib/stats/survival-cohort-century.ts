@@ -1,45 +1,42 @@
 /**
- * Survival cohort century (v328 fase i): modul PURE untuk kurva
- * kelangsungan hidup per kohort ABAD kelahiran, pilar deret
- * demografi VISION-stemmagraph. Jangkar: magicsunday/webtrees-statistics
- * LifeSpanRepository baris 856 (tab Life span, kurva per abad
- * kelahiran). Metodologi kohort mengikuti lx tables Human Mortality
- * Database. Tanpa import server/, tanpa prisma, tanpa fetch, tanpa
- * jaringan: murni transformasi array member menjadi angka.
+ * Survival cohort century (v328 phase i): pure module for the survival curve
+ * per birth CENTURY cohort, demographic series pillar of VISION-stemmagraph.
+ * Anchor: magicsunday/webtrees-statistics LifeSpanRepository line 856 (Life
+ * span tab, curve per birth century). The cohort methodology follows the lx
+ * tables of the Human Mortality Database. No server/ imports, no prisma, no
+ * fetch, no network: a pure transformation of the member array into numbers.
  *
- * Kontrak: computeSurvivalCohortCentury(members) mengelompokkan
- * anggota per abad kelahiran. Kunci kohort "1800s", "1900s", dst
- * dari floor(birthYear/100)*100. Tahun kecil (0000 sampai 0099)
- * jatuh ke kohort "0s"; aturan floor ini konsisten juga sebagai
- * lower bound bila suatu saat mempersoalkan tahun BCE negatif.
- * Kohort tanpa anggota tidak masuk output; century ASC; grid umur ASC.
+ * Contract: computeSurvivalCohortCentury(members) groups members per birth
+ * century. Cohort keys "1800s", "1900s", etc from floor(birthYear/100)*100. A
+ * small year (0000 to 0099) falls into the "0s" cohort; this floor rule also
+ * holds as a lower bound should a negative BCE year ever be raised. A cohort
+ * without members does not enter the output; century ASC; age grid ASC.
  *
- * Grid umur dinamis per kohort: 0,10,20,... kelipatan 10 sampai
- * titik kelipatan 10 terbesar yang masih <= umur maksimum kohort
- * (pola survival-curve.ts, bedanya batas atas mengikuti kohort).
- * Kohort tanpa satu pun kematian memakai grid satu titik [0].
+ * Dynamic age grid per cohort: 0, 10, 20, ... multiples of 10 up to the
+ * largest multiple of 10 still <= the cohort's maximum age (survival-curve.ts
+ * pattern, except the upper bound follows the cohort). A cohort without any
+ * death uses the single-point grid [0].
  *
- * Semantik selamat pada tanda umur A (whole years anniversary-aware,
- * pola v301/v307: belum ulang tahun tahun itu tidak naik):
- *   meninggal sebelum umur A = tidak selamat pada A;
- *   hidup, atau meninggal pada atau sesudah umur A = selamat pada A.
+ * Survival semantics at age mark A (whole years anniversary-aware, pattern
+ * v301/v307: without a birthday in that year the age does not advance):
+ *   died before age A = not alive at A;
+ *   living, or died at or after age A = alive at A.
  *
- * Catatan metodologi jujur (censored right): anggota yang masih
- * hidup dihitung selamat di SEMUA titik grid. Data tidak memberi
- * tahu apakah mereka nanti mencapai umur tinggi, sehingga fraksi
- * survival berpotensi dioverestimasi di umur tinggi. Pilihan ini
- * konsisten dengan jangkar Life span dan realita data silsilah yang
- * tidak memiliki tanggal kematian untuk anggota hidup.
+ * Honest methodology note (right censored): members still living count as
+ * alive at EVERY grid point. The data does not say whether they will later
+ * reach an old age, so the survival fraction may be overestimated at high
+ * ages. This choice is consistent with the Life span anchor and the reality
+ * of genealogy data that has no death date for living members.
  *
- * Parsing strict YYYY-MM-DD pola v301/v307: format salah atau
- * tanggal tidak valid kalender (termasuk kabisat, 1900-02-29 gugur,
- * 2000-02-29 sah) DILEMPAR Error, TANPA silent-filter.
- * deathDate sebelum birthDate DIBUANG dari kohort (pola v310).
+ * Strict YYYY-MM-DD parsing pattern v301/v307: a wrong format or a
+ * calendar-invalid date (including leap years, 1900-02-29 fails, 2000-02-29
+ * is valid) THROWS an Error, WITHOUT a silent filter. A deathDate before
+ * birthDate is DROPPED from the cohort (pattern v310).
  *
- * Deterministik murni: nihil randomness, nihil I/O, nihil jam
- * sistem di jalur data. Agregasi hitung per kunci abad sehingga
- * urutan input tidak memengaruhi output. survivalFraction
- * dibulatkan 2 desimal; cohortSize integer.
+ * Purely deterministic: no randomness, no I/O, no system clock on the data
+ * path. Count aggregation per century key so input order does not affect the
+ * output. survivalFraction is rounded to 2 decimals; cohortSize is an
+ * integer.
  */
 
 export interface SurvivalCohortMember {
@@ -69,7 +66,7 @@ interface ParsedDate {
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 
-/** Step grid umur: kelipatan 10 (pola survival-curve.ts). */
+/** Age grid step: multiples of 10 (survival-curve.ts pattern). */
 const AGE_STEP = 10
 
 function isLeapYear(year: number): boolean {
@@ -98,7 +95,7 @@ function parseStrictIsoDate(raw: string, field: 'birthDate' | 'deathDate'): Pars
   return { iso: raw, year, month, day, serial }
 }
 
-/** Umur penuh anniversary-aware: belum ulang tahun tahun itu tidak naik (pola v301). */
+/** Full age anniversary-aware: without a birthday in that year the age does not advance (pattern v301). */
 function wholeYearsAt(birth: ParsedDate, at: ParsedDate): number {
   const years = at.year - birth.year
   const reachedAnniversary =
@@ -161,7 +158,9 @@ export function computeSurvivalCohortCentury(
     const topAge = Math.floor(maxAgeAtDeath / AGE_STEP) * AGE_STEP
     const survivorsAtAges: SurvivalCenturyPoint[] = []
     for (let age = 0; age <= topAge; age += AGE_STEP) {
-      const aliveCount = cohort.reduce(
+      // Explicit generic: an element of type number | null makes the reduce
+      // overload pick a number | null accumulator without this annotation.
+      const aliveCount = cohort.reduce<number>(
         (count, ageAtDeath) =>
           ageAtDeath === null || ageAtDeath >= age ? count + 1 : count,
         0,

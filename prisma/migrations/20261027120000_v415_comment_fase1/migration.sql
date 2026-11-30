@@ -1,7 +1,7 @@
--- v415: Komentar Profil Fase 1 (Pilar 2 kolaborasi keluarga).
--- Additive only: satu tabel baru Comment, tanpa drop atau ubah kolom lain.
--- SQLite dialect. FK cascade: komentar mengikuti anggota saat anggota
--- dihapus, dan mengikuti akun user saat akun dihapus.
+-- v415: Profile Comments Phase 1 (Pillar 2 family collaboration).
+-- Additive only: one new Comment table, no drop or change to other columns.
+-- SQLite dialect. FK cascade: comments follow the member when the member is
+-- deleted, and follow the user account when the account is deleted.
 
 -- CreateTable
 CREATE TABLE "Comment" (

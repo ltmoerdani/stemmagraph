@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { computeResidencesByCountry } from './residences-by-country';
 
 describe('computeResidencesByCountry', () => {
-  it('menghitung distribusi dasar multi negara', () => {
+  it('computes the basic multi-country distribution', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: ['Indonesia'] },
       { personId: 'p2', residences: ['Malaysia'] },
@@ -17,7 +17,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(3);
   });
 
-  it('memasukkan satu orang tiga negara ke ketiganya', () => {
+  it('counts one person with three countries in all three', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: ['Jerman', 'Amerika Serikat', 'Prancis'] },
     ]);
@@ -30,7 +30,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(3);
   });
 
-  it('mendedupe pasangan sama orang sama negara sama dua entri dihitung 1', () => {
+  it('dedupes the same person and country pair, two entries counted 1', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: ['Indonesia'] },
       { personId: 'p1', residences: ['Indonesia'] },
@@ -41,7 +41,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(1);
   });
 
-  it('mendedupe negara ganda di residences satu orang', () => {
+  it('dedupes a repeated country within one person residences', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: ['Indonesia', 'Indonesia', 'Malaysia', 'Indonesia'] },
     ]);
@@ -52,7 +52,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(2);
   });
 
-  it('menghasilkan hasil identik saat urutan input diacak', () => {
+  it('yields an identical result when input order is shuffled', () => {
     const urut = computeResidencesByCountry([
       { personId: 'p1', residences: ['Indonesia', 'Malaysia'] },
       { personId: 'p2', residences: ['Indonesia'] },
@@ -66,7 +66,7 @@ describe('computeResidencesByCountry', () => {
     expect(acak).toEqual(urut);
   });
 
-  it('menghitung totalEntries dan uniquePersons dengan tepat', () => {
+  it('counts totalEntries and uniquePersons exactly', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: ['Indonesia'] },
       { personId: 'p1', residences: ['Malaysia'] },
@@ -77,7 +77,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.uniquePersons).toBe(3);
   });
 
-  it('menyamakan totalResidences dengan jumlah count countries', () => {
+  it('equates totalResidences with the sum of country counts', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: ['A', 'B', 'C'] },
       { personId: 'p2', residences: ['A', 'A'] },
@@ -88,7 +88,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(5);
   });
 
-  it('mengurutkan countries alfabetis naik', () => {
+  it('sorts countries alphabetically ascending', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: ['zambia', 'brazil', 'argentina', 'brazil'] },
     ]);
@@ -99,7 +99,7 @@ describe('computeResidencesByCountry', () => {
     ]);
   });
 
-  it('mengembalikan negara kosong untuk input kosong', () => {
+  it('returns no countries for empty input', () => {
     const res = computeResidencesByCountry([]);
     expect(res.countries).toEqual([]);
     expect(res.totalEntries).toBe(0);
@@ -107,7 +107,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(0);
   });
 
-  it('memperlakukan string kosong sebagai negara valid', () => {
+  it('treats an empty string as a valid country', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: [''] },
       { personId: 'p2', residences: [''] },
@@ -117,7 +117,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(2);
   });
 
-  it('memperlakukan residences array kosong sebagai entri tanpa negara', () => {
+  it('treats an empty residences array as an entry without a country', () => {
     const res = computeResidencesByCountry([
       { personId: 'p1', residences: [] },
     ]);
@@ -127,7 +127,7 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(0);
   });
 
-  it('memisahkan pasangan saat personId mengandung karakter khusus', () => {
+  it('separates pairs when personId contains special characters', () => {
     const res = computeResidencesByCountry([
       { personId: 'a:b', residences: ['X'] },
       { personId: 'a', residences: ['b:X'] },
@@ -143,57 +143,57 @@ describe('computeResidencesByCountry', () => {
     expect(res.totalResidences).toBe(2);
   });
 
-  it('melempar Error saat input bukan array', () => {
+  it('throws an Error when input is not an array', () => {
     expect(() => computeResidencesByCountry('bukan array')).toThrowError(
-      'residences-by-country: input harus array',
+      'residences-by-country: input must be an array',
     );
     expect(() => computeResidencesByCountry(undefined)).toThrowError(
-      'residences-by-country: input harus array',
+      'residences-by-country: input must be an array',
     );
   });
 
-  it('melempar Error ber-index saat entri bukan objek termasuk null dan array', () => {
+  it('throws an Error with index when an entry is not an object, including null and arrays', () => {
     expect(() =>
       computeResidencesByCountry([
         { personId: 'p1', residences: ['Indonesia'] },
         null,
       ]),
-    ).toThrowError('residences-by-country: entri index 1 harus objek');
+    ).toThrowError('residences-by-country: entry at index 1 must be an object');
     expect(() => computeResidencesByCountry([[1, 2]])).toThrowError(
-      'residences-by-country: entri index 0 harus objek',
+      'residences-by-country: entry at index 0 must be an object',
     );
   });
 
-  it('melempar Error ber-index saat personId hilang atau bukan string', () => {
+  it('throws an Error with index when personId is missing or not a string', () => {
     expect(() => computeResidencesByCountry([{ residences: ['X'] }])).toThrowError(
-      'residences-by-country: entri index 0 personId harus string',
+      'residences-by-country: entry at index 0 personId must be a string',
     );
     expect(() =>
       computeResidencesByCountry([{ personId: 7, residences: ['X'] }]),
-    ).toThrowError('residences-by-country: entri index 0 personId harus string');
+    ).toThrowError('residences-by-country: entry at index 0 personId must be a string');
   });
 
-  it('melempar Error ber-index saat residences hilang atau bukan array', () => {
+  it('throws an Error with index when residences is missing or not an array', () => {
     expect(() => computeResidencesByCountry([{ personId: 'p1' }])).toThrowError(
-      'residences-by-country: entri index 0 residences harus array',
+      'residences-by-country: entry at index 0 residences must be an array',
     );
     expect(() =>
       computeResidencesByCountry([{ personId: 'p1', residences: 'X' }]),
-    ).toThrowError('residences-by-country: entri index 0 residences harus array');
+    ).toThrowError('residences-by-country: entry at index 0 residences must be an array');
   });
 
-  it('melempar Error ber-index ganda saat elemen residences bukan string', () => {
+  it('throws an Error with a double index when a residences element is not a string', () => {
     expect(() =>
       computeResidencesByCountry([
         { personId: 'p1', residences: ['Indonesia'] },
         { personId: 'p2', residences: ['Malaysia', 42] },
       ]),
     ).toThrowError(
-      'residences-by-country: entri index 1 residences[1] harus string',
+      'residences-by-country: entry at index 1 residences[1] must be a string',
     );
   });
 
-  it('melempar semua Error dengan prefiks residences-by-country via regex', () => {
+  it('throws every Error with the residences-by-country prefix via regex', () => {
     const cases: Array<() => unknown> = [
       () => computeResidencesByCountry(42),
       () => computeResidencesByCountry([null]),

@@ -1,3 +1,3 @@
--- v405: ASSO asosiasi antar individu fase 1 (round-trip GEDCOM 7).
--- Additive only: satu kolom JSON baru di FamilyMember, tanpa drop apa pun.
+-- v405: ASSO associations between individuals, phase 1 (GEDCOM 7 round-trip).
+-- Additive only: one new JSON column on FamilyMember, no drop of any kind.
 ALTER TABLE "FamilyMember" ADD COLUMN "associations" JSON;

@@ -1,17 +1,17 @@
 /**
  * Import privacy gate (pure module).
  *
- * Menilai apakah seorang individu dari berkas GEDCOM impor sebaiknya
- * diperlakukan sebagai living. Modul ini PURE: tidak menyentuh
- * applyImportPlan, importPipeline, schema, server, UI, store, maupun lockfile.
+ * Assesses whether an individual from an imported GEDCOM file should
+ * be treated as living. This module is PURE: it does not touch
+ * applyImportPlan, importPipeline, schema, server, UI, store, or lockfile.
  *
- * Aturan (safe default, konsisten dengan isLiving di exportPrivacyGate):
- * - Ada deathDate: bukan living.
- * - Tanpa deathDate: living (true), apa pun kondisi birthDate.
- *   Tidak ada penalaran usia; birthDate hanya turut diteruskan bila perlu.
- * - RESN CONFIDENTIAL/PRIVACY/LOCKED tidak difilter dan tidak diubah di sini;
- *   penilaian living tetap berjalan normal dan resn diteruskan utuh
- *   oleh pemanggil (applyResnToPrivacyStatus di resn-import.ts).
+ * Rules (safe default, consistent with isLiving in exportPrivacyGate):
+ * - A deathDate exists: not living.
+ * - No deathDate: living (true), whatever the birthDate state.
+ *   No age reasoning; birthDate is only passed along when needed.
+ * - RESN CONFIDENTIAL/PRIVACY/LOCKED is not filtered or modified here;
+ *   the living assessment still runs normally and resn is passed through intact
+ *   by the caller (applyResnToPrivacyStatus in resn-import.ts).
  */
 
 export interface ImportPrivacyInput {
@@ -27,11 +27,11 @@ export interface ImportPrivacyAssessment {
 }
 
 export interface AssessImportPrivacyOptions {
-  /** Paksa hasil living; menang atas penilaian dari deathDate. */
+  /** Forces the living result; wins over the deathDate assessment. */
   livingOverride?: boolean;
 }
 
-/** Nilai dianggap ada bila bukan undefined/null/string kosong. */
+/** A value counts as present when it is not undefined/null/empty string. */
 function hasValue(value: unknown): boolean {
   return value !== undefined && value !== null && value !== '';
 }

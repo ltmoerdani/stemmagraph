@@ -1,12 +1,12 @@
 {
-  // Konfigurasi TS khusus benchmark perf v447 (test-only).
-  // Opsi compiler mewarisi aplikasi supaya strict sama, kecuali
-  // paths alias yang dikosongkan: import @/ diarahkan ke stub tipe
-  // ambient perf-fixtures.d.ts, bukan ke src/ (ratusan error type
-  // pra-eksisting di luar cakupan baseline, dilarang disentuh).
-  // Saat runtime vitest alias @ tetap hidup lewat vitest.perf.config.ts
-  // sehingga fixture asli yang dipakai benchmark. Artefak v442
-  // pra-eksisting (harness Playwright + host) dikecualikan.
+  // TS configuration dedicated to the v447 perf benchmark (test-only).
+  // Compiler options inherit the app so strictness matches, except for
+  // the emptied paths alias: @/ imports are pointed at the ambient type stub
+  // perf-fixtures.d.ts, not at src/ (hundreds of pre-existing type errors
+  // outside the baseline scope, which must not be touched).
+  // At vitest runtime the @ alias stays live through vitest.perf.config.ts
+  // so the real fixtures are used by the benchmark. The pre-existing v442
+  // artifacts (Playwright harness + host) are excluded.
   "extends": "../../tsconfig.app.json",
   "compilerOptions": {
     "paths": {}

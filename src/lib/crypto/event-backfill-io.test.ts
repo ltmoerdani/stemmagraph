@@ -1,25 +1,25 @@
-// Test runBackfillIo dengan prisma mock tanpa DB nyata: event.findMany dan
-// lifeEvent.findMany dibuat mengembalikan baris sintetis, $transaction
-// menerima array update lalu sukses atau reject sesuai skenario. Envelope
-// v1 dibuat nyata lewat encryptEventPayload supaya planBackfillBatch yang
-// asli bisa mendekripsi dan menaikkan kelas ke v2.
+// Test runBackfillIo with a mock prisma and no real DB: event.findMany and
+// lifeEvent.findMany are made to return synthetic rows, $transaction takes the
+// update array then succeeds or rejects per scenario. The v1 envelope is built
+// for real via encryptEventPayload so the real planBackfillBatch can decrypt it
+// and upgrade it to v2.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runBackfillIo } from './event-backfill-io';
 import { encryptEventPayload } from './event-payload-cipher';
 
-// DEK sintetis 32 byte untuk resolveDek dan resolveTreeKey.
+// Synthetic 32-byte DEK for resolveDek and resolveTreeKey.
 const dek = Buffer.alloc(32, 7);
 
-// Payload legacy JSON yang valid, siap dienkripsi ulang ke v2.
+// A valid legacy JSON payload, ready to be re-encrypted to v2.
 const legacy = (memberId: string): string => JSON.stringify({ memberId });
 
-// Envelope v1 nyata: plaintext JSON berisi memberId, dienkripsi dengan dek
-// dan keyId yang sama seperti yang dibalas resolver di test.
+// A real v1 envelope: JSON plaintext containing memberId, encrypted with the
+// same dek and keyId the test resolvers hand back.
 const v1Nyata = (keyId: string, memberId: string): string =>
   encryptEventPayload(dek, keyId, { memberId });
 
-// State mock prisma: antrian balasan findMany per delegate dan perilaku
-// transaksi yang bisa diatur per test.
+// Mock prisma state: per-delegate findMany reply queues and transaction
+// behavior that each test can configure.
 type MockState = {
   eventRows: unknown[][];
   lifeEventRows: unknown[][];
@@ -46,7 +46,7 @@ function buatPrisma(state: MockState): unknown {
   };
 }
 
-// Resolver standar: keyId berformat k<n> tersedia, selain itu null.
+// Default resolver: keyIds formatted k<n> are available, others are null.
 const resolveDek = (keyId: string): Buffer | null =>
   /^k\d+$/.test(keyId) ? dek : null;
 const resolveTreeKey = (): { dek: Buffer; keyId: string } | null => ({
@@ -54,7 +54,7 @@ const resolveTreeKey = (): { dek: Buffer; keyId: string } | null => ({
   keyId: 'k1',
 });
 
-// Bantuan ambil delegate dari mock prisma untuk inspeksi panggilan.
+// Helper to get a delegate from the mock prisma for call inspection.
 function deleg(
   prisma: unknown,
   name: string,
@@ -62,7 +62,7 @@ function deleg(
   return (prisma as Record<string, unknown>)[name] as never;
 }
 
-// Bantuan ambil mock $transaction untuk hitung panggilan.
+// Helper to get the $transaction mock for call counting.
 function txMock(prisma: unknown): ReturnType<typeof vi.fn> {
   return (prisma as Record<string, unknown>).$transaction as ReturnType<
     typeof vi.fn
@@ -74,9 +74,9 @@ describe('runBackfillIo', () => {
     vi.restoreAllMocks();
   });
 
-  it('kasus 1: campuran 3 v1 + 2 legacy + 1 v2, encrypted 5 dan skipped 1', async () => {
-    // Tiga baris v1 diletakkan di LifeEvent yang punya kolom memberId,
-    // dua legacy dan satu v2 di Event yang ekstraksi memberId dari JSON.
+  it('case 1: mix of 3 v1 + 2 legacy + 1 v2, encrypted 5 and skipped 1', async () => {
+    // Three v1 rows live in LifeEvent which has its own memberId column, two
+    // legacy and one v2 in Event where memberId is extracted from the JSON.
     const lifeEventRows = [
       {
         id: 'l1',
@@ -117,7 +117,7 @@ describe('runBackfillIo', () => {
     expect(summary.skipped).toBe(1);
     expect(summary.errors).toBe(0);
     expect(summary.errorDetails).toEqual([]);
-    // Update terkirim via $transaction: satu transaksi per chunk tabel.
+    // Updates sent via $transaction: one transaction per chunk table.
     expect(txMock(prisma)).toHaveBeenCalledTimes(2);
     const txEvent = txMock(prisma).mock.calls[0][0] as unknown[];
     const txLife = txMock(prisma).mock.calls[1][0] as unknown[];
@@ -127,7 +127,7 @@ describe('runBackfillIo', () => {
     expect(deleg(prisma, 'lifeEvent').update).toHaveBeenCalledTimes(3);
   });
 
-  it('kasus 2: dek null menghasilkan dek_missing tanpa throw', async () => {
+  it('case 2: a null dek yields dek_missing without throwing', async () => {
     const state: MockState = {
       eventRows: [
         [{ id: 'e1', familyTreeId: 't1', payloadJson: legacy('m1') }],
@@ -146,7 +146,7 @@ describe('runBackfillIo', () => {
     ]);
   });
 
-  it('kasus 3: legacy JSON rusak jadi legacy_invalid_json tanpa throw', async () => {
+  it('case 3: corrupt legacy JSON becomes legacy_invalid_json without throwing', async () => {
     const state: MockState = {
       eventRows: [
         [{ id: 'e1', familyTreeId: 't1', payloadJson: '{bukan json' }],
@@ -164,9 +164,9 @@ describe('runBackfillIo', () => {
     ]);
   });
 
-  it('kasus 4: envelope v1 rusak jadi envelope_corrupt tanpa throw', async () => {
-    // Envelope dengan keyId benar tapi segmen cipher tidak valid sehingga
-    // planBackfillBatch asli gagal dekripsi dan menandai envelope_corrupt.
+  it('case 4: a corrupt v1 envelope becomes envelope_corrupt without throwing', async () => {
+    // An envelope with the right keyId but an invalid cipher segment, so the
+    // real planBackfillBatch fails to decrypt it and flags envelope_corrupt.
     const state: MockState = {
       lifeEventRows: [
         [
@@ -191,7 +191,7 @@ describe('runBackfillIo', () => {
     ]);
   });
 
-  it('kasus 5: $transaction reject P2034, chunk itu error, chunk lain sukses', async () => {
+  it('case 5: $transaction rejects P2034, that chunk errors, the other chunk succeeds', async () => {
     const eventRows = [
       { id: 'e1', familyTreeId: 't1', payloadJson: legacy('m1') },
       { id: 'e2', familyTreeId: 't1', payloadJson: legacy('m2') },
@@ -208,8 +208,8 @@ describe('runBackfillIo', () => {
           },
         ],
       ],
-      // Hanya transaksi chunk Event yang selalu konflik, chunk LifeEvent
-      // sukses supaya terlihat run tetap lanjut saat satu chunk gagal.
+      // Only the Event chunk transaction always conflicts; the LifeEvent chunk
+      // succeeds so you can see the run continue when one chunk fails.
       txImpl: async (updates) => {
         const first = (updates as Array<{ tag?: string }>)[0];
         if (first && first.tag === 'event') {
@@ -225,19 +225,19 @@ describe('runBackfillIo', () => {
       resolveDek,
       resolveTreeKey,
     });
-    // Event chunk gagal setelah 3 retry, dua rowId-nya masuk errorDetails,
-    // LifeEvent chunk tetap sukses sehingga encrypted 1.
+    // The Event chunk fails after 3 retries, its two rowIds go into
+    // errorDetails; the LifeEvent chunk still succeeds so encrypted is 1.
     expect(summary.encrypted).toBe(1);
     expect(summary.errors).toBe(2);
     expect(summary.errorDetails).toEqual([
       { rowId: 'e1', reason: 'tx_error_P2034' },
       { rowId: 'e2', reason: 'tx_error_P2034' },
     ]);
-    // Event chunk retry 3x, LifeEvent chunk 1x, total 4 panggilan.
+    // Event chunk retried 3x, LifeEvent chunk 1x, 4 calls in total.
     expect(txMock(prisma)).toHaveBeenCalledTimes(4);
   });
 
-  it('kasus 6: rerun idempoten, semua baris v2, encrypted 0', async () => {
+  it('case 6: idempotent re-run, all rows v2, encrypted 0', async () => {
     const state: MockState = {
       eventRows: [
         [
@@ -256,12 +256,12 @@ describe('runBackfillIo', () => {
     expect(summary.encrypted).toBe(0);
     expect(summary.skipped).toBe(2);
     expect(summary.errors).toBe(0);
-    // Tanpa baris untuk diproses berarti tidak ada transaksi sama sekali.
+    // No rows to process means no transaction at all.
     expect(txMock(prisma)).not.toHaveBeenCalled();
   });
 
-  it('kasus 7: onProgress terpanggil tiap selesai chunk', async () => {
-    // Dua chunk Event dengan chunkSize 2: total 4 baris legacy.
+  it('case 7: onProgress is called after each chunk completes', async () => {
+    // Two Event chunks with chunkSize 2: 4 legacy rows in total.
     const eventRows = [
       { id: 'e1', familyTreeId: 't1', payloadJson: legacy('m1') },
       { id: 'e2', familyTreeId: 't1', payloadJson: legacy('m2') },
@@ -281,7 +281,7 @@ describe('runBackfillIo', () => {
       resolveTreeKey,
       onProgress,
     });
-    // Dipanggil sekali per chunk yang berisi baris, salinan summary berjalan.
+    // Called once per chunk that holds rows, with a copy of the running summary.
     expect(onProgress).toHaveBeenCalledTimes(2);
     const pertama = onProgress.mock.calls[0][0];
     const kedua = onProgress.mock.calls[1][0];
@@ -290,11 +290,11 @@ describe('runBackfillIo', () => {
     expect(kedua.totalRows).toBe(4);
     expect(kedua.encrypted).toBe(4);
     expect(summary.encrypted).toBe(4);
-    // Salinan tidak berubah saat summary utama maju.
+    // The copy does not change as the main summary advances.
     expect(pertama.totalRows).toBe(2);
   });
 
-  it('kasus 8: Event tanpa memberId di payload jadi memberId_missing', async () => {
+  it('case 8: an Event with no memberId in the payload becomes memberId_missing', async () => {
     const state: MockState = {
       eventRows: [
         [
@@ -319,7 +319,7 @@ describe('runBackfillIo', () => {
     expect(summary.errors).toBe(1);
   });
 
-  it('kasus 9: treeId null jadi tree_missing untuk kedua tabel', async () => {
+  it('case 9: a null treeId becomes tree_missing for both tables', async () => {
     const state: MockState = {
       eventRows: [
         [{ id: 'e1', familyTreeId: null, payloadJson: legacy('m1') }],

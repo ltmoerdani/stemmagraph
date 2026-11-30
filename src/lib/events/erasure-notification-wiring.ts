@@ -1,67 +1,67 @@
 /**
- * Modul pure wiring notifikasi erasure (GOAL v421, SLICE 1).
- * Menerjemahkan satu kejadian erasure menjadi draft notifikasi per
- * pemilik pohon keluarga: aktor tidak diberi tahu tentang aksinya
- * sendiri, setiap owner lain mendapat satu draft ERASURE_OWNER_NOTICE
- * dengan payload JSON berisi memberId, action, eventType, dan evidence.
- * Tanpa IO: tanpa database, tanpa HTTP, tanpa import server, konsisten
- * dengan gaya consent-wiring.ts. Lapisan endpoint tinggal menyuntikkan
- * sink createNotifications sehingga alur penuh bisa diuji tanpa server.
+ * Pure erasure notification wiring module (GOAL v421, SLICE 1).
+ * Translates one erasure event into notification drafts per family tree
+ * owner: the actor is not notified about their own action, and every other owner
+ * receives one ERASURE_OWNER_NOTICE draft with a JSON payload containing
+ * memberId, action, eventType, and evidence.
+ * No IO: no database, no HTTP, no server imports, consistent
+ * with the consent-wiring.ts style. The endpoint layer only needs to inject a
+ * createNotifications sink so the full flow can be tested without a server.
  */
 
-/** Aksi notifikasi erasure yang diumumkan ke owner. */
+/** Erasure notification action announced to owners. */
 export type ErasureNotifyAction = 'requested' | 'cancelled' | 'purged';
 
-/** Isi payload notifikasi; empat kunci kontrak yang diterima owner. */
+/** Notification payload content; the four contract keys owners receive. */
 export interface ErasureOwnerNoticePayload {
-  /** Member yang datanya menjadi subjek erasure. */
+  /** The member whose data is the subject of the erasure. */
   memberId: string;
-  /** Aksi yang sedang diumumkan. */
+  /** The action being announced. */
   action: ErasureNotifyAction;
-  /** Tipe event ledger asal, dipertahankan apa adanya. */
+  /** The originating ledger event type, preserved as-is. */
   eventType: string;
-  /** Keterangan bukti atau referensi audit yang melengkapi notifikasi. */
+  /** Evidence description or audit reference completing the notification. */
   evidence: string;
 }
 
-/** Bentuk draft yang diserahkan ke lapisan persistensi; id, readAt, dan createdAt milik store. */
+/** Draft shape handed to the persistence layer; id, readAt, and createdAt belong to the store. */
 export interface ErasureOwnerNoticeDraft {
   userId: string;
   type: 'ERASURE_OWNER_NOTICE';
   payloadJson: string;
 }
 
-/** Input proyeksi: fakta kejadian erasure plus audiens owner pohon. */
+/** Projection input: erasure event facts plus the tree owner audience. */
 export interface ErasureNotificationInput {
-  /** Member yang datanya menjadi subjek erasure. */
+  /** The member whose data is the subject of the erasure. */
   memberId: string;
-  /** Aksi yang sedang diumumkan. */
+  /** The action being announced. */
   action: ErasureNotifyAction;
-  /** Tipe event ledger asal, dipertahankan apa adanya di payload. */
+  /** The originating ledger event type, preserved as-is in the payload. */
   eventType: string;
-  /** Keterangan bukti atau referensi audit yang melengkapi notifikasi. */
+  /** Evidence description or audit reference completing the notification. */
   evidence: string;
-  /** Akun yang merekam kejadian; ia tidak menerima notifikasi. */
+  /** The account that recorded the event; it receives no notification. */
   actorUserId: string;
-  /** Audiens notifikasi: pemilik pohon tempat member terdaftar. */
+  /** Notification audience: owners of the tree where the member is registered. */
   treeOwners: readonly { id: string }[];
 }
 
 /**
- * Kontrak minimal lapisan penyimpanan notifikasi. Server mengikatnya
- * ke tabel Notification; test mengikatnya ke spy. Pemisahan ini yang
- * membuat alur penuh bisa dijalankan tanpa server yang hidup.
+ * Minimal contract of the notification storage layer. The server binds it
+ * to the Notification table; tests bind it to a spy. This separation is what
+ * lets the full flow run without a live server.
  */
 export interface ErasureNotificationSink {
   createNotifications(drafts: readonly ErasureOwnerNoticeDraft[]): Promise<unknown>;
 }
 
 /**
- * Petakan tipe event ledger erasure ke aksi notifikasi. Hanya
- * erasure.requested dan erasure.cancelled yang dipetakan eksplisit;
- * semua tipe lain, termasuk erasure.completed dan erasure.purged,
- * jatuh ke purged karena itulah kabar terakhir yang perlu dikabarkan
- * ke owner: data member sudah dihapus dari pohon.
+ * Map an erasure ledger event type to a notification action. Only
+ * erasure.requested and erasure.cancelled are mapped explicitly;
+ * all other types, including erasure.completed and erasure.purged,
+ * fall back to purged because that is the last news owners need to hear:
+ * the member's data has been removed from the tree.
  */
 export function erasureNotifyActionFromEvent(eventType: string): ErasureNotifyAction {
   if (eventType === 'erasure.requested') return 'requested';
@@ -70,13 +70,13 @@ export function erasureNotifyActionFromEvent(eventType: string): ErasureNotifyAc
 }
 
 /**
- * Proyeksi murni dari satu kejadian erasure menjadi daftar draft
- * notifikasi, satu per owner selain aktor. Aktor sengaja dikecualikan
- * karena ia sudah tahu aksi yang baru saja ia rekam, mirip fan-out
- * consent dan change-review. payloadJson diserialisasi satu kali agar
- * semua owner menerima fakta yang identik sehingga proyeksi tidak bisa
- * menyimpang dari kejadian yang dicatat di ledger. Validasi ketat
- * payload tetap menjadi tugas lapisan endpoint dan ledger.
+ * Pure projection of one erasure event into a list of notification drafts,
+ * one per owner other than the actor. The actor is deliberately excluded
+ * because they already know the action they just recorded, similar to the consent
+ * and change-review fan-out. payloadJson is serialized once so that
+ * all owners receive identical facts and the projection cannot
+ * drift from the event recorded in the ledger. Strict payload
+ * validation remains the job of the endpoint and ledger layers.
  */
 export function projectErasureNotifications(input: ErasureNotificationInput): ErasureOwnerNoticeDraft[] {
   const payload: ErasureOwnerNoticePayload = {

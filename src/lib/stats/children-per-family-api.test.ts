@@ -1,18 +1,18 @@
 /**
- * Test dedikasi route children-per-family v306 fase ii
+ * Dedicated test for the children-per-family route v306 phase ii
  * (GET /api/v1/trees/:treeId/stats/children-per-family).
  *
- * Pola preseden src/lib/stats/living-stats-api.test.ts: prisma di-mock
- * penuh lewat vi.hoisted supaya server/index.ts bisa diimpor tanpa
- * DATABASE_URL dan tanpa generated prisma client. Server express asli
- * dilisten di port ephemeral (API_PORT) lalu diakses via fetch native,
- * tanpa dependency baru.
+ * Pattern precedent src/lib/stats/living-stats-api.test.ts: prisma is mocked
+ * fully through vi.hoisted so server/index.ts can be imported without
+ * DATABASE_URL and without the generated prisma client. The real express
+ * server listens on an ephemeral port (API_PORT) and is reached via native
+ * fetch, with no new dependency.
  *
- * AC kontrak v306: 401 tanpa auth, 403 non-anggota, 404 tree nihil,
- * 200 payload distribusi penuh (bucket children asc, average 1 desimal),
- * tree tanpa relasi anak (family key B spouse childIds kosong), tree
- * kosong, dedup relasi dobel, 304 via If-None-Match dengan Cache-Control
- * terbawa, 500 CHILDREN_PER_FAMILY_ERROR, tanpa field PII di body.
+ * v306 contract AC: 401 without auth, 403 non-member, 404 empty tree,
+ * 200 full distribution payload (children buckets asc, average 1 decimal),
+ * tree without child relations (family key B spouse childIds empty), empty
+ * tree, double relation dedupe, 304 via If-None-Match with Cache-Control
+ * carried over, 500 CHILDREN_PER_FAMILY_ERROR, no PII fields in the body.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -47,7 +47,7 @@ beforeAll(async () => {
   const port = 39900 + (process.pid % 600);
   BASE = `http://127.0.0.1:${port}`;
   process.env['API_PORT'] = String(port);
-  // Tangkap instance http.Server hasil app.listen agar bisa ditutup di afterAll.
+  // Capture the http.Server instance returned by app.listen so it can be closed in afterAll.
   const proto = (express as unknown as { application: { listen: (...a: unknown[]) => import('node:http').Server } }).application;
   const origListen = proto.listen;
   proto.listen = function (this: unknown, ...args: unknown[]) {
@@ -55,14 +55,14 @@ beforeAll(async () => {
     return serverHandle;
   } as typeof proto.listen;
   await import('../../../server/index');
-  // Tunggu server siap menerima koneksi (maks 5 detik).
+  // Wait until the server can accept connections (max 5 seconds).
   const deadline = Date.now() + 5000;
   for (;;) {
     try {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 5 detik');
+      if (Date.now() > deadline) throw new Error('test server not ready within 5 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -86,9 +86,9 @@ function mockAuthLolos(): void {
   prismaMock.treeMember.findUnique.mockResolvedValue(null);
 }
 
-// Keluarga A (p1+p2): c1,c2,c3; keluarga B (p3+p4): c4,c5; keluarga C
-// (p5 tunggal): c6,c7. Total 7 anak di 3 keluarga, average 7/3 dibulatkan
-// 2.3; bucket children asc: dua keluarga 2 anak, satu keluarga 3 anak.
+// Family A (p1+p2): c1,c2,c3; family B (p3+p4): c4,c5; family C
+// (p5 alone): c6,c7. 7 children in 3 families, average 7/3 rounded
+// // 2.3; children buckets asc: two families with 2 children, one family with 3 children.
 const RELS_MULTI = [
   { memberId: 'c1', relatedId: 'p1', type: 'child' },
   { memberId: 'c1', relatedId: 'p2', type: 'child' },
@@ -105,13 +105,13 @@ const RELS_MULTI = [
 ];
 
 describe('v306 children-per-family endpoint', () => {
-  it('401 tanpa Authorization header', async () => {
+  it('401 without an Authorization header', async () => {
     mockAuthLolos();
     const { status } = await get(PATH);
     expect(status).toBe(401);
   });
 
-  it('403 untuk user non-anggota tree', async () => {
+  it('403 for a user who is not a member of the tree', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ ...USER, role: 'member' });
     prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
     prismaMock.treeMember.findUnique.mockResolvedValue(null);
@@ -120,7 +120,7 @@ describe('v306 children-per-family endpoint', () => {
     expect(body['code']).toBe('FORBIDDEN_TREE');
   });
 
-  it('404 ketika tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -128,7 +128,7 @@ describe('v306 children-per-family endpoint', () => {
     expect(body['code']).toBe('NOT_FOUND');
   });
 
-  it('200 payload penuh: bucket children asc, familyCount per bucket, average 1 desimal', async () => {
+  it('200 full payload: children buckets asc, familyCount per bucket, average 1 decimal', async () => {
     mockAuthLolos();
     prismaMock.familyRelationship.findMany.mockResolvedValue(RELS_MULTI);
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -141,7 +141,7 @@ describe('v306 children-per-family endpoint', () => {
     expect(body['average']).toBe(2.3);
   });
 
-  it('tree tanpa relasi anak: spouse family key B childIds kosong, average 0', async () => {
+  it('tree without child relations: spouse family key B childIds empty, average 0', async () => {
     mockAuthLolos();
     prismaMock.familyRelationship.findMany.mockResolvedValue([
       { memberId: 's1', relatedId: 's2', type: 'spouse' },
@@ -153,7 +153,7 @@ describe('v306 children-per-family endpoint', () => {
     expect(body['average']).toBe(0);
   });
 
-  it('tree kosong menghasilkan payload nol dari modul', async () => {
+  it('empty tree yields a zeroed payload from the module', async () => {
     mockAuthLolos();
     prismaMock.familyRelationship.findMany.mockResolvedValue([]);
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -161,7 +161,7 @@ describe('v306 children-per-family endpoint', () => {
     expect(body).toEqual({ distribution: [], familyCount: 0, average: 0 });
   });
 
-  it('relasi dobel tetap dedup: bucket tidak menggembung', async () => {
+  it('duplicate relations still deduped: the bucket does not inflate', async () => {
     mockAuthLolos();
     prismaMock.familyRelationship.findMany.mockResolvedValue([
       { memberId: 'c1', relatedId: 'p1', type: 'child' },
@@ -177,7 +177,7 @@ describe('v306 children-per-family endpoint', () => {
     expect(body['average']).toBe(1);
   });
 
-  it('If-None-Match cocok dijawab 304 dengan Cache-Control terbawa', async () => {
+  it('matching If-None-Match answered 304 with Cache-Control carried over', async () => {
     mockAuthLolos();
     prismaMock.familyRelationship.findMany.mockResolvedValue(RELS_MULTI);
     const first = await fetch(`${BASE}${PATH}`, { headers: { authorization: authHeader('user-1') } });
@@ -194,16 +194,16 @@ describe('v306 children-per-family endpoint', () => {
     await second.text();
   });
 
-  it('500 saat prisma reject dengan code CHILDREN_PER_FAMILY_ERROR', async () => {
+  it('500 when prisma rejects with code CHILDREN_PER_FAMILY_ERROR', async () => {
     mockAuthLolos();
-    prismaMock.familyRelationship.findMany.mockRejectedValue(new Error('db mati'));
+    prismaMock.familyRelationship.findMany.mockRejectedValue(new Error('db down'));
     const { status, body } = await get(PATH, { authorization: authHeader('user-1') });
     expect(status).toBe(500);
     expect(body['code']).toBe('CHILDREN_PER_FAMILY_ERROR');
-    expect(body['message']).toBe('db mati');
+    expect(body['message']).toBe('db down');
   });
 
-  it('body TIDAK memuat field PII: kunci payload dan kunci bucket terbatas', async () => {
+  it('body does NOT carry PII fields: payload keys and bucket keys stay limited', async () => {
     mockAuthLolos();
     prismaMock.familyRelationship.findMany.mockResolvedValue(RELS_MULTI);
     const { body } = await get(PATH, { authorization: authHeader('user-1') });
@@ -216,7 +216,7 @@ describe('v306 children-per-family endpoint', () => {
     expect(JSON.stringify(body)).not.toContain('p1');
   });
 
-  it('select prisma minimal: hanya memberId, relatedId, type', async () => {
+  it('minimal prisma select: only memberId, relatedId, type', async () => {
     mockAuthLolos();
     prismaMock.familyRelationship.findMany.mockResolvedValue([]);
     await get(PATH, { authorization: authHeader('user-1') });

@@ -17,7 +17,10 @@ const MemberCardImpl: React.FC<MemberCardProps> = ({
   showConnections = true,
   size = 'medium'
 }) => {
-  const { setSelectedMember, selectedMember } = useFamilyStore();
+  // The selected member id from the store is used to highlight the card; the
+  // selection action still goes through setSelectedMember.
+  const selectedMemberId = useFamilyStore((s) => s.selectedMember?.id ?? null);
+  const setSelectedMember = useFamilyStore((s) => s.setSelectedMember);
 
   const handleClick = () => {
     setSelectedMember(member);
@@ -31,7 +34,7 @@ const MemberCardImpl: React.FC<MemberCardProps> = ({
   };
 
   const getBirthYear = () => {
-    return new Date(member.birthDate).getFullYear();
+    return new Date(member.birthDate ?? '').getFullYear();
   };
 
   const getDeathYear = () => {
@@ -221,7 +224,7 @@ const MemberCardImpl: React.FC<MemberCardProps> = ({
     </div>
   );
 };
-// v446 M-01: kartu dibungkus memo agar perubahan satu kartu tidak
-// memicu re-render seluruh kartu di canvas.
+// v446 M-01: cards are wrapped in memo so a change to one card does not
+// trigger a re-render of every card in the canvas.
 export const MemberCard = memo(MemberCardImpl);
 MemberCard.displayName = 'MemberCard';

@@ -5,7 +5,7 @@ import {
 } from './children-per-family';
 
 describe('computeChildrenPerFamilyDistribution', () => {
-  it('happy path multi keluarga menghasilkan bucket children ASC', () => {
+  it('happy path multiple families yields children buckets ASC', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: ['c1', 'c2', 'c3'] },
       { familyId: 'f2', childIds: ['c1'] },
@@ -23,7 +23,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     });
   });
 
-  it('keluarga tanpa anak masuk bucket children 0 di posisi awal', () => {
+  it('family without children lands in children bucket 0 at the first position', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: ['c1', 'c2'] },
       { familyId: 'f2', childIds: [] },
@@ -41,7 +41,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     });
   });
 
-  it('childIds ganda dalam satu keluarga dihitung sekali (dedup Set)', () => {
+  it('duplicate childIds within one family counted once (Set dedupe)', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: ['x', 'x', 'y', 'x', 'z'] },
     ];
@@ -53,7 +53,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     });
   });
 
-  it('dedup berlaku per keluarga, bukan lintas keluarga', () => {
+  it('dedupe applies per family, not across families', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: ['a', 'a'] },
       { familyId: 'f2', childIds: ['a', 'b'] },
@@ -69,7 +69,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     });
   });
 
-  it('average dibulatkan 1 desimal (2 dibagi 3 menjadi 0.7)', () => {
+  it('average rounded to 1 decimal (2 divided by 3 becomes 0.7)', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: ['c1'] },
       { familyId: 'f2', childIds: ['c1'] },
@@ -79,7 +79,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     expect(computeChildrenPerFamilyDistribution(input).average).toBe(0.7);
   });
 
-  it('average 1.5 untuk total 3 anak dari 2 keluarga', () => {
+  it('average 1.5 for 3 children from 2 families', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: ['c1', 'c2'] },
       { familyId: 'f2', childIds: ['c1'] },
@@ -88,7 +88,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     expect(computeChildrenPerFamilyDistribution(input).average).toBe(1.5);
   });
 
-  it('input kosong menghasilkan average 0 dan distribution kosong', () => {
+  it('empty input yields average 0 and an empty distribution', () => {
     expect(computeChildrenPerFamilyDistribution([])).toEqual({
       distribution: [],
       familyCount: 0,
@@ -96,7 +96,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     });
   });
 
-  it('single family menghasilkan satu bucket dan average sama childCount', () => {
+  it('single family yields one bucket and an average equal to childCount', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'only', childIds: ['c1', 'c2', 'c3', 'c4'] },
     ];
@@ -108,7 +108,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     });
   });
 
-  it('familyCount menghitung semua keluarga termasuk yang 0 anak', () => {
+  it('familyCount counts every family including those with 0 children', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: [] },
       { familyId: 'f2', childIds: [] },
@@ -124,7 +124,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     ]);
   });
 
-  it('semua keluarga tanpa anak menghasilkan average 0 dan hanya bucket 0', () => {
+  it('all families without children yield average 0 and only bucket 0', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: [] },
       { familyId: 'f2', childIds: [] },
@@ -137,7 +137,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     });
   });
 
-  it('bucket tanpa data nyata tidak muncul di antara bucket lain', () => {
+  it('bucket without real data does not appear between other buckets', () => {
     const input: FamilyChildrenInput[] = [
       { familyId: 'f1', childIds: ['c1'] },
       { familyId: 'f2', childIds: ['c1', 'c2', 'c3', 'c4'] },
@@ -151,7 +151,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     ]);
   });
 
-  it('urutan input diacak memberi hasil sama persis (deterministik)', () => {
+  it('shuffled input order yields exactly the same result (deterministic)', () => {
     const base: FamilyChildrenInput[] = [
       { familyId: 'a', childIds: ['1', '2', '3'] },
       { familyId: 'b', childIds: ['1'] },
@@ -165,7 +165,7 @@ describe('computeChildrenPerFamilyDistribution', () => {
     );
   });
 
-  it('input dan childIds tidak dimutasi', () => {
+  it('input and childIds are not mutated', () => {
     const childIds = ['c2', 'c1', 'c2'];
     const input: FamilyChildrenInput[] = [{ familyId: 'f1', childIds }];
     const snapshot: FamilyChildrenInput[] = JSON.parse(JSON.stringify(input));

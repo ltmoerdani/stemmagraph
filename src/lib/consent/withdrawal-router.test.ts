@@ -12,7 +12,7 @@ const T0 = '2026-09-17T00:00:00.000Z';
 const T1 = '2026-09-18T00:00:00.000Z';
 const PATH = '/api/v1/members/:memberId/withdrawal';
 
-/** Mock router kecil: simpan handler terdaftar, sediakan helper invoke. */
+/** Tiny mock router: keeps registered handlers and exposes an invoke helper. */
 type RegisteredRoute = {
   method: 'get' | 'post' | 'delete';
   path: string;
@@ -38,7 +38,7 @@ function createMockRouter() {
   function find(method: RegisteredRoute['method'], path: string): RegisteredRoute {
     const route = routes.find((r) => r.method === method && r.path === path);
     if (!route) {
-      throw new Error(`route tidak terdaftar: ${method} ${path}`);
+      throw new Error(`route not registered: ${method} ${path}`);
     }
     return route;
   }
@@ -52,7 +52,7 @@ function createMockRouter() {
   return { router, routes, find, invoke };
 }
 
-/** Deps in-memory: ledger event per memberId, tanpa IO apa pun. */
+/** In-memory deps: ledger event per memberId, with no IO at all. */
 function createMockDeps(seed: WithdrawalEvent[] = [], seedMemberId = 'm-1', nowIso = T1) {
   const byMember = new Map<string, WithdrawalEvent[]>();
   byMember.set(seedMemberId, [...seed]);
@@ -60,7 +60,7 @@ function createMockDeps(seed: WithdrawalEvent[] = [], seedMemberId = 'm-1', nowI
     listEvents: async (memberId: string): Promise<WithdrawalEvent[]> => {
       const rows = byMember.get(memberId);
       if (!rows) {
-        throw new Error(`member ${memberId} tidak ditemukan di ledger`);
+        throw new Error(`member ${memberId} not found in ledger`);
       }
       return rows;
     },
@@ -83,24 +83,24 @@ function setupHarness(seed: WithdrawalEvent[] = [], nowIso = T1) {
   return { ...mock, deps };
 }
 
-describe('registrasi route withdrawal', () => {
-  it('mendaftarkan tepat 3 route di path yang sama', () => {
+describe('withdrawal route registration', () => {
+  it('registers exactly 3 routes on the same path', () => {
     const { routes } = setupHarness();
     expect(routes).toHaveLength(3);
     expect(routes.map((r) => r.method).sort()).toEqual(['delete', 'get', 'post']);
     expect(routes.every((r) => r.path === PATH)).toBe(true);
   });
 
-  it('invoke pada path yang tidak terdaftar melempar error', async () => {
+  it('invoking an unregistered path throws an error', async () => {
     const { invoke } = setupHarness();
     await expect(
       invoke('delete', '/api/v1/other/withdrawal', callCtx()),
-    ).rejects.toThrow('route tidak terdaftar');
+    ).rejects.toThrow('route not registered');
   });
 });
 
 describe('POST action request', () => {
-  it('POST request sah: 201 write dengan stage pending', async () => {
+  it('valid POST request: 201 write with pending stage', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('post', PATH, callCtx());
     expect(result.status).toBe(201);
@@ -112,14 +112,14 @@ describe('POST action request', () => {
     }
   });
 
-  it('POST body invalid (extend tanpa reason): 400 invalid_body', async () => {
+  it('POST invalid body (extend without reason): 400 invalid_body', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('post', PATH, callCtx({ body: { action: 'extend' } }));
     expect(result.status).toBe(400);
     expect(result.code).toBe('invalid_body');
   });
 
-  it('POST request saat pending: 409 WITHDRAWAL_INVALID_TRANSITION', async () => {
+  it('POST request while pending: 409 WITHDRAWAL_INVALID_TRANSITION', async () => {
     const { invoke } = setupHarness([{ type: 'request', at: T0, dueAt: T1 }]);
     const result = await invoke('post', PATH, callCtx());
     expect(result.status).toBe(409);
@@ -131,14 +131,14 @@ describe('POST action request', () => {
 });
 
 describe('GET replay state', () => {
-  it('GET tanpa event: 404 not_found', async () => {
+  it('GET without events: 404 not_found', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('get', PATH, callCtx());
     expect(result.status).toBe(404);
     expect(result.code).toBe('not_found');
   });
 
-  it('GET dengan event request: 200 get dan state pending', async () => {
+  it('GET with a request event: 200 get and pending state', async () => {
     const { invoke } = setupHarness([{ type: 'request', at: T0, dueAt: T1 }]);
     const result = await invoke('get', PATH, callCtx());
     expect(result.status).toBe(200);
@@ -152,7 +152,7 @@ describe('GET replay state', () => {
 });
 
 describe('POST action extend', () => {
-  it('extend saat pending: 200 write dan dueAt bergeser +30 hari', async () => {
+  it('extend while pending: 200 write and dueAt shifts by +30 days', async () => {
     const { invoke } = setupHarness([{ type: 'request', at: T0, dueAt: T1 }]);
     const result = await invoke('post', PATH, callCtx({ body: { action: 'extend', reason: 'dokumen tambahan' } }));
     expect(result.status).toBe(200);
@@ -163,7 +163,7 @@ describe('POST action extend', () => {
     }
   });
 
-  it('extend saat stage none: 409 WITHDRAWAL_INVALID_TRANSITION', async () => {
+  it('extend while stage none: 409 WITHDRAWAL_INVALID_TRANSITION', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('post', PATH, callCtx({ body: { action: 'extend', reason: 'x' } }));
     expect(result.status).toBe(409);
@@ -172,32 +172,32 @@ describe('POST action extend', () => {
 });
 
 describe('POST action refuse', () => {
-  it('refuse wajib membawa complaintInfo: tanpa itu 400 invalid_body', async () => {
+  it('refuse must carry complaintInfo: without it 400 invalid_body', async () => {
     const { invoke } = setupHarness([{ type: 'request', at: T0, dueAt: T1 }]);
-    const result = await invoke('post', PATH, callCtx({ body: { action: 'refuse', reason: 'tidak lengkap' } }));
+    const result = await invoke('post', PATH, callCtx({ body: { action: 'refuse', reason: 'incomplete' } }));
     expect(result.status).toBe(400);
     expect(result.code).toBe('invalid_body');
   });
 
-  it('refuse sah: 200 write stage refused dengan complaintInfo tersimpan', async () => {
+  it('valid refuse: 200 write with refused stage and stored complaintInfo', async () => {
     const { invoke } = setupHarness([{ type: 'request', at: T0, dueAt: T1 }]);
     const result = await invoke(
       'post',
       PATH,
-      callCtx({ body: { action: 'refuse', reason: 'data tidak teridentifikasi', complaintInfo: 'hubung AWP' } }),
+      callCtx({ body: { action: 'refuse', reason: 'data not identifiable', complaintInfo: 'contact DPA' } }),
     );
     expect(result.status).toBe(200);
     expect(result.code).toBe('write');
     if (result.code === 'write') {
       expect(result.payload.stage).toBe('refused');
-      expect(result.payload.refusalReason).toBe('data tidak teridentifikasi');
-      expect(result.payload.complaintInfo).toBe('hubung AWP');
+      expect(result.payload.refusalReason).toBe('data not identifiable');
+      expect(result.payload.complaintInfo).toBe('contact DPA');
     }
   });
 });
 
-describe('POST action resolve dan DELETE', () => {
-  it('resolve saat pending: 200 write stage resolved', async () => {
+describe('POST action resolve and DELETE', () => {
+  it('resolve while pending: 200 write with resolved stage', async () => {
     const { invoke } = setupHarness([{ type: 'request', at: T0, dueAt: T1 }]);
     const result = await invoke('post', PATH, callCtx({ body: { action: 'resolve' } }));
     expect(result.status).toBe(200);
@@ -207,14 +207,14 @@ describe('POST action resolve dan DELETE', () => {
     }
   });
 
-  it('resolve saat stage none: 404 not_found', async () => {
+  it('resolve while stage none: 404 not_found', async () => {
     const { invoke } = setupHarness();
     const result = await invoke('post', PATH, callCtx({ body: { action: 'resolve' } }));
     expect(result.status).toBe(404);
     expect(result.code).toBe('not_found');
   });
 
-  it('DELETE atas withdrawal resolved: 409 WITHDRAWAL_CONFLICT', async () => {
+  it('DELETE on a resolved withdrawal: 409 WITHDRAWAL_CONFLICT', async () => {
     const { invoke } = setupHarness([
       { type: 'request', at: T0, dueAt: T1 },
       { type: 'resolve', at: T1 },
@@ -228,12 +228,12 @@ describe('POST action resolve dan DELETE', () => {
   });
 });
 
-describe('kegagalan deps', () => {
-  it('listEvents melempar error umum: 500 internal', async () => {
+describe('deps failures', () => {
+  it('listEvents throws a generic error: 500 internal', async () => {
     const mock = createMockRouter();
     registerWithdrawalRoutes(mock.router, {
       listEvents: async () => {
-        throw new Error('koneksi ledger putus');
+        throw new Error('ledger connection dropped');
       },
       appendEvent: async () => undefined,
       now: () => T1,
@@ -242,7 +242,25 @@ describe('kegagalan deps', () => {
     expect(result.status).toBe(500);
     expect(result.code).toBe('internal');
     if (result.code === 'internal') {
-      expect(result.message).toContain('koneksi ledger putus');
+      expect(result.message).toContain('ledger connection dropped');
     }
+  });
+});
+
+describe('withdrawal ledger actor', () => {
+  it('route context userId is forwarded to appendEvent as the third argument', async () => {
+    const mock = createMockRouter();
+    const seen: Array<string | undefined> = [];
+    registerWithdrawalRoutes(mock.router, {
+      listEvents: async () => [],
+      appendEvent: async (_memberId: string, _event: WithdrawalEvent, actorUserId?: string) => {
+        seen.push(actorUserId);
+      },
+      now: () => T1,
+    });
+
+    await mock.invoke('post', PATH, callCtx({ userId: 'u-aktor' }));
+
+    expect(seen).toEqual(['u-aktor']);
   });
 });

@@ -1,15 +1,15 @@
 /**
  * @vitest-environment jsdom
  *
- * Test UI marga v242i-ui-tests: input marga di UnifiedMemberModal (label,
- * helper, prefill, trim, nilai kosong) dan tampilan kondisional di
- * MemberDetailSidebar. Teks i18n dibaca dari locale asli lewat mock
- * react-i18next; store dan adapter di-mock. Asersi fungsional saja.
+ * Marga UI test v242i-ui-tests: the marga input in UnifiedMemberModal (label,
+ * helper, prefill, trim, empty value) and the conditional display in
+ * MemberDetailSidebar. The i18n text is read from the real locales through the
+ * react-i18next mock; the store and adapter are mocked. Functional assertions only.
  *
- * Kontrak komponen (baca first-hand dari UnifiedMemberModal.tsx): modal tanpa
- * callback onCreate/onUpdate, jalur tambah memanggil addMember store, jalur
- * edit pemilik memanggil updateMember store. Label nama di modal hardcoded
- * "Full Name" (bukan lewat i18n), tombol submit "SAVE" atau "UPDATE".
+ * Component contract (read first-hand from UnifiedMemberModal.tsx): the modal has no
+ * onCreate/onUpdate callback, the add path calls the store addMember, the
+ * owner edit path calls the store updateMember. The name label in the modal is hardcoded
+ * "Full Name" (not via i18n), the submit button is "SAVE" or "UPDATE".
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -44,15 +44,22 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+// Selector-aware: the sidebar derives a state slice through
+// useFamilyStore((s) => s.members), so the mock must return the full state
+// when called with a selector (not just the modal action object).
 vi.mock('../../store/familyStore', () => ({
-  useFamilyStore: () => ({
-    addMember: mocks.addMember,
-    updateMember: mocks.updateMember,
-    addMemberWithRelationship: mocks.addMemberWithRelationship,
-    currentFamilyTreeId: 'tree-1',
-    selectedMember: mocks.selectedMember,
-    setSelectedMember: vi.fn(),
-  }),
+  useFamilyStore: (selector?: (state: unknown) => unknown) => {
+    const state = {
+      members: [],
+      addMember: mocks.addMember,
+      updateMember: mocks.updateMember,
+      addMemberWithRelationship: mocks.addMemberWithRelationship,
+      currentFamilyTreeId: 'tree-1',
+      selectedMember: mocks.selectedMember,
+      setSelectedMember: vi.fn(),
+    };
+    return typeof selector === 'function' ? selector(state) : state;
+  },
 }));
 
 vi.mock('../../store/dashboardStore', () => ({
@@ -60,9 +67,22 @@ vi.mock('../../store/dashboardStore', () => ({
     selector({ familyTrees: [{ id: 'tree-1', role: 'owner' }] }),
 }));
 
-vi.mock('../../lib/adapters', () => ({
-  getChangeReviewApi: () => ({ createChangeProposal: mocks.createChangeProposal }),
-}));
+// Partial mock: the original module is spread so the other adapter surfaces used by
+// the sidebar (comment, stats, photo, merge) still exist. Without this the
+// MemberDetailSidebar render fails because exports are not defined in the mock.
+vi.mock('../../lib/adapters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/adapters')>();
+  return {
+    ...actual,
+    getChangeReviewApi: () => ({ createChangeProposal: mocks.createChangeProposal }),
+    // The modal path calls the duplicate check on create and the merge/unmerge
+    // dialog. null = not available (non-server path), so the old
+    // flow still runs.
+    getDuplicateCheckApi: () => null,
+    getMergeApi: () => null,
+    getMemberPhotoApi: () => null,
+  };
+});
 
 vi.mock('../../hooks/useKinshipGraph', () => ({
   useKinshipGraph: () => ({ graph: null, selectedMember: null }),
@@ -71,7 +91,7 @@ vi.mock('../../hooks/useKinshipGraph', () => ({
 function anggota(override: Partial<FamilyMember> = {}): FamilyMember {
   return {
     id: 'm1',
-    name: 'Anak Uji',
+    name: 'Test Child',
     gender: 'male',
     birthDate: '1990-01-01',
     isAlive: true,
@@ -81,7 +101,7 @@ function anggota(override: Partial<FamilyMember> = {}): FamilyMember {
   } as unknown as FamilyMember;
 }
 
-function isiNamaDanSubmit(nama = 'Budi') {
+function isiNamaDanSubmit(nama = 'John') {
   fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: nama } });
   fireEvent.submit(document.querySelector('form')!);
 }
@@ -101,7 +121,7 @@ afterEach(() => {
 });
 
 describe('marga UI: UnifiedMemberModal', () => {
-  it('1. mode tambah menampilkan label marga dan helper dari i18n', () => {
+  it('1. add mode shows the marga label and helper from i18n', () => {
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     expect(screen.getByLabelText(idCommon.form.margaLabel)).toBeTruthy();
     expect(screen.getByText(idCommon.form.margaHelper)).toBeTruthy();
@@ -111,14 +131,14 @@ describe('marga UI: UnifiedMemberModal', () => {
     expect(idCommon.form.margaHelper).toContain('fam');
   });
 
-  it('2. locale en memakai label Clan name', () => {
+  it('2. locale en uses the Clan name label', () => {
     mocks.language = 'en';
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     expect(screen.getByLabelText(enCommon.form.margaLabel)).toBeTruthy();
     expect(enCommon.form.margaLabel).toBe('Clan name');
   });
 
-  it('3. mode edit prefilled dengan nilai marga editingMember', () => {
+  it('3. edit mode is prefilled with the editingMember marga value', () => {
     render(
       <UnifiedMemberModal isOpen onClose={vi.fn()} editingMember={anggota({ marga: 'Simanjuntak' })} />,
     );
@@ -126,13 +146,13 @@ describe('marga UI: UnifiedMemberModal', () => {
     expect(input.value).toBe('Simanjuntak');
   });
 
-  it('4. mode tambah tanpa marga: input mulai kosong', () => {
+  it('4. add mode without marga: the input starts empty', () => {
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     const input = screen.getByLabelText(idCommon.form.margaLabel) as HTMLInputElement;
     expect(input.value).toBe('');
   });
 
-  it('5. submit tambah dengan marga ber-spasi: dikirim trim', async () => {
+  it('5. add submit with a marga containing spaces: sent trimmed', async () => {
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(idCommon.form.margaLabel), {
       target: { value: '  Marga X  ' },
@@ -143,7 +163,7 @@ describe('marga UI: UnifiedMemberModal', () => {
     expect(payload.marga).toBe('Marga X');
   });
 
-  it('6. submit tambah marga kosong: field marga undefined', async () => {
+  it('6. add submit with an empty marga: the marga field is undefined', async () => {
     render(<UnifiedMemberModal isOpen onClose={vi.fn()} />);
     isiNamaDanSubmit();
     await waitFor(() => expect(mocks.addMember).toHaveBeenCalled());
@@ -151,9 +171,9 @@ describe('marga UI: UnifiedMemberModal', () => {
     expect(payload.marga).toBeUndefined();
   });
 
-  it('7. submit edit pemilik dengan marga kosong: updateMember menerima undefined', async () => {
+  it('7. owner edit submit with an empty marga: updateMember receives undefined', async () => {
     render(
-      <UnifiedMemberModal isOpen onClose={vi.fn()} editingMember={anggota({ marga: 'Lama' })} />,
+      <UnifiedMemberModal isOpen onClose={vi.fn()} editingMember={anggota({ marga: 'Old' })} />,
     );
     fireEvent.change(screen.getByLabelText(idCommon.form.margaLabel), { target: { value: '   ' } });
     isiNamaDanSubmit();
@@ -164,13 +184,13 @@ describe('marga UI: UnifiedMemberModal', () => {
 });
 
 describe('marga UI: MemberDetailSidebar', () => {
-  it('8. marga terisi: nilai marga tampil di sidebar', () => {
+  it('8. marga filled: the marga value renders in the sidebar', () => {
     mocks.selectedMember = anggota({ marga: 'Simanjuntak' });
     render(<MemberDetailSidebar />);
     expect(screen.getByText('Simanjuntak')).toBeTruthy();
   });
 
-  it('9. marga nihil: baris marga tidak dirender', () => {
+  it('9. marga empty: the marga row does not render', () => {
     mocks.selectedMember = anggota({});
     render(<MemberDetailSidebar />);
     expect(screen.queryByText('Simanjuntak')).toBeNull();

@@ -9,21 +9,21 @@ import { kinshipAliasPhrase } from './kinship-alias-phrase'
 import { expandAliasQuery } from './search-filter'
 
 /**
- * v253-xv: makcik (Indonesia umum register akr, kind parent-sibling depth 1,
- * dual-source, nihil di src sbg key sebelum entri). Entri masuk map GLOBAL
- * pola tante pakde; blok KINSHIP_ALIASES_REGIONAL tidak dibuat. Total key
- * global naik PERSIS 1 (91 jadi 92).
+ * v253-xv: makcik (Indonesia general register akr, kind parent-sibling depth 1,
+ * dual-source, absent in src as key before the entry). Entry enters global map
+ * pattern tante pakde; block KINSHIP_ALIASES_REGIONAL not created. Total key
+ * global up exactly 1 (91 becomes 92).
  *
- * Dua sumber: KBBI III daring mirror kbbi.web.id/makcik (mak.cik n mak kecil;
- * bibi, tunggal nihil homograf, akses 12 Okt 2026) plus Wiktionary ID revid
- * 1217714 via api.php (blok bahasa Indonesia nomina mak kecil; bibi,
- * konvergen). JANGKAR KBBI EDISI III: entri nihil di KBBI VI, jangkar edisi
- * III dicatat jujur di header ini. Guard: blok jax Melayu Jambi (adik
- * perempuan dari bapak, tag rfv) tidak dipetakan; key pakcik tetap tidak
- * dibuat; glosa makcik pada entri etek dan bibi Karo adalah glos saja.
+ * TWO SOURCES: KBBI III online mirror kbbi.web.id/makcik (mak.cik n mak small;
+ * bibi, single, no homograph, accessed 12 Oct 2026) plus Wiktionary ID revid
+ * 1217714 via api.php (Indonesian-language noun block mak small; bibi,
+ * converges). anchor KBBI third edition: entry absent from KBBI VI, anchor edisi
+ * III recorded honestly in header this. Guard: block jax Melayu Jambi (younger sibling
+ * woman from father, tag rfv) not mapped; key pakcik remains not
+ * created; gloss makcik on entry etek and bibi Karo is glos only.
  */
-describe('kinship-aliases makcik (v253-xv, parent-sibling depth 1, register akr Indonesia umum)', () => {
-  it('1. entri live: makcik di map global, kind parent-sibling, depth 1, tanpa qualifier tanpa region tanpa register', () => {
+describe('kinship-aliases makcik (v253-xv, parent-sibling depth 1, register akr Indonesia general)', () => {
+  it('1. live entry: makcik in global map, kind parent-sibling, depth 1, without a qualifier without region and without register', () => {
     const e = KINSHIP_ALIASES['makcik']
     expect(e).toBeDefined()
     expect(e.kind).toBe('parent-sibling')
@@ -33,32 +33,32 @@ describe('kinship-aliases makcik (v253-xv, parent-sibling depth 1, register akr 
     expect(e.register).toBeUndefined()
   })
 
-  it('2. resolveAlias makcik positif dua arah setara aunt', () => {
+  it('2. resolveAlias makcik positive bidirectional equivalent aunt', () => {
     const r = resolveAlias('makcik')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('parent-sibling')
     expect(r?.depth).toBe(1)
   })
 
-  it('3. kinshipAliasPhrase id dan en untuk makcik: om atau tante 1 generasi', () => {
+  it('3. kinshipAliasPhrase id and en for makcik: om or tante 1 generation', () => {
     expect(kinshipAliasPhrase('makcik', 'id')).toBe('om atau tante (1 generasi)')
     expect(kinshipAliasPhrase('makcik', 'en')).toBe('uncle or aunt (1 generations)')
   })
 
-  it('4. expandAliasQuery dari search-filter memuat makcik dan label kanoniknya', () => {
+  it('4. expandAliasQuery from search-filter contains makcik and label kanoniknya', () => {
     const ex = expandAliasQuery('makcik')
     expect(ex).toContain('makcik')
     expect(ex).toContain('om atau tante (1 generasi)')
     expect(ex.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('5. pakcik kini live pasca v253-xix; guard kontrak pakde diperbarui jadi positif', () => {
+  it('5. pakcik now live after v253-xix; guard contract pakde updated becomes positive', () => {
     expect(resolveAlias('pakcik')).not.toBeNull()
     expect(KINSHIP_ALIASES['pakcik']).toBeDefined()
     expect(Object.keys(KINSHIP_ALIASES)).toContain('pakcik')
   })
 
-  it('6. guard blok jax Wiktionary tidak dipetakan sbg key', () => {
+  it('6. guard block jax Wiktionary not mapped as key', () => {
     expect(resolveAlias('adik perempuan dari bapak')).toBeNull()
     expect(Object.keys(KINSHIP_ALIASES)).not.toContain('adik perempuan dari bapak')
     const note = resolveAlias('makcik')?.note ?? ''
@@ -66,7 +66,7 @@ describe('kinship-aliases makcik (v253-xv, parent-sibling depth 1, register akr 
     expect(note).toContain('BUKAN blok bahasa Indonesia')
   })
 
-  it('7. guard jangkar KBBI III di note: nihil entri KBBI VI dicatat jujur, dual sumber dan revid tercantum', () => {
+  it('7. guard anchor KBBI III in the note: none entry KBBI VI recorded honestly, dual source and revid listed', () => {
     const note = resolveAlias('makcik')?.note ?? ''
     expect(note).toContain('kbbi.web.id/makcik')
     expect(note).toContain('KBBI III')
@@ -75,7 +75,7 @@ describe('kinship-aliases makcik (v253-xv, parent-sibling depth 1, register akr 
     expect(note).toContain('1217714')
   })
 
-  it('8. non-regresi tetangga: tante, paklik, etek, pakde tetap live kind sama; om kini live pasca v253-xix', () => {
+  it('8. non-regression neighbor: tante, paklik, etek, pakde remains live kind same; om now live after v253-xix', () => {
     expect(resolveAlias('tante')?.kind).toBe('parent-sibling')
     expect(resolveAlias('paklik')?.kind).toBe('parent-sibling')
     expect(resolveAlias('etek')?.kind).toBe('parent-sibling')
@@ -83,12 +83,12 @@ describe('kinship-aliases makcik (v253-xv, parent-sibling depth 1, register akr 
     expect(resolveAlias('om')?.kind).toBe('parent-sibling')
   })
 
-  it('9. guard bump total key: Object.keys(KINSHIP_ALIASES) dan aliasKinds PERSIS 100 pasca v253-xviii', () => {
+  it('9. guard bump total key: Object.keys(KINSHIP_ALIASES) and aliasKinds exactly 100 after v253-xviii', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('10. anti-dup: makcik tepat satu kali, nihil di blok regional mana pun', () => {
+  it('10. anti-dup: makcik exactly once, none in any other regional block', () => {
     const all = Object.keys(KINSHIP_ALIASES)
     expect(all.filter((k) => k === 'makcik')).toHaveLength(1)
     for (const region of Object.keys(KINSHIP_ALIASES_REGIONAL)) {
@@ -96,13 +96,13 @@ describe('kinship-aliases makcik (v253-xv, parent-sibling depth 1, register akr 
     }
   })
 
-  it('11. negatif typo dan normalisasi kapital dan spasi pinggir', () => {
+  it('11. negative typo and normalization capitalization and edge whitespace', () => {
     expect(resolveAlias('makcikk')).toBeNull()
     expect(resolveAlias('MAKCIK')).toEqual(resolveAlias('makcik'))
     expect(resolveAlias('  Makcik ')).toEqual(resolveAlias('makcik'))
   })
 
-  it('12. posisi sisip alfabetis blok parent-sibling: antara mama dan mamak, gugus lengkap 11 key', () => {
+  it('12. alphabetical position insertion block parent-sibling: between mama and mamak, group complete 11 keys', () => {
     const ps = Object.keys(KINSHIP_ALIASES)
       .filter((k) => KINSHIP_ALIASES[k]?.kind === 'parent-sibling')
       .sort()
@@ -133,7 +133,7 @@ describe('kinship-aliases makcik (v253-xv, parent-sibling depth 1, register akr 
     expect(ps).toHaveLength(23)
   })
 
-  it('13. glosa makcik pada entri etek dan bibi Karo tetap glos, bibi kini live di map global pasca v253-xix', () => {
+  it('13. gloss makcik on entry etek and bibi Karo remains glos, bibi now live in global map after v253-xix', () => {
     const note = resolveAlias('makcik')?.note ?? ''
     expect(note).toContain('GLOS saja tidak diubah')
     expect(KINSHIP_ALIASES['bibi']).toBeDefined()

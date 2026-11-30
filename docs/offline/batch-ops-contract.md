@@ -1,16 +1,16 @@
-# Kontrak Batch Ops Outbox (v112, slice 2A)
+# Batch Ops Outbox Contract (v112, slice 2A)
 
-Status: interface-only. Dokumen ini mengikat bentuk endpoint untuk konsumsi
-outbox batch, tanpa implementasi server. Eksekusi server menyusul di goal
-terpisah. Sumber tipe TypeScript: `src/lib/offline/contract.ts`.
+Status: interface-only. This document binds the endpoint shape for batch outbox
+consumption, without a server implementation. Server execution follows in a
+separate goal. TypeScript type source: `src/lib/offline/contract.ts`.
 
-## 1. Tujuan
+## 1. Purpose
 
-Mendefinisikan kontrak endpoint batch ops outbox agar klien (modul offline:
-outbox, flush, reconnect) dan server punya kesepakatan bentuk request,
-respons, dan semantik error sebelum implementasi. Status dokumen:
-interface-only, tanpa implementasi server. Eksekusi server menyusul di goal
-terpisah.
+Define the batch ops outbox endpoint contract so the client (offline modules:
+outbox, flush, reconnect) and the server share an agreed shape for requests,
+responses, and error semantics before implementation. Document status:
+interface-only, without a server implementation. Server execution follows in a
+separate goal.
 
 ## 2. Endpoint
 
@@ -19,9 +19,9 @@ POST /api/trees/:treeId/members/batch
 Idempotency-Key: <UUID RFC 9562>
 ```
 
-Header `Idempotency-Key` wajib, berisi UUID v4 (RFC 9562). Satu key mewakili
-satu batch, nilainya sama dengan `batchKey` di modul outbox klien
-(`beginBatch()` menghasilkan `crypto.randomUUID()`).
+Header `Idempotency-Key` is MANDATORY and holds a UUID v4 (RFC 9562). One key
+represents one batch, and its value equals the `batchKey` in the client outbox
+module (`beginBatch()` produces `crypto.randomUUID()`).
 
 ## 3. Request Body
 
@@ -35,40 +35,41 @@ satu batch, nilainya sama dengan `batchKey` di modul outbox klien
 }
 ```
 
-`kind` terbatas pada `member.add`, `member.update`, `member.remove` (tipe
-`OutboxOpKind`). Field `data` opsional, tidak dikirim untuk `member.remove`.
+`kind` is limited to `member.add`, `member.update`, `member.remove` (the
+`OutboxOpKind` type). The `data` field is optional and is not sent for
+`member.remove`.
 
-## 4. Semantik Error
+## 4. Error Semantics
 
-Body error mengikuti RFC 9457 `application/problem+json`.
+The error body follows RFC 9457 `application/problem+json`.
 
-| Status | Konstanta | Kasus |
+| Status | Constant | Case |
 | ------ | --------- | ----- |
-| 400 | `BATCH_ERR_MISSING_KEY` | Header `Idempotency-Key` hilang atau kosong |
-| 422 | `BATCH_ERR_KEY_REUSE` | Key dipakai ulang untuk payload berbeda (fingerprint tidak cocok) |
-| 409 | `BATCH_ERR_CONCURRENT` | Ada request lain dengan key sama yang masih outstanding |
+| 400 | `BATCH_ERR_MISSING_KEY` | `Idempotency-Key` header missing or empty |
+| 422 | `BATCH_ERR_KEY_REUSE` | Key reused for a different payload (fingerprint does not match) |
+| 409 | `BATCH_ERR_CONCURRENT` | Another request with the same key is still outstanding |
 
-Contoh problem+json per kasus:
+problem+json example per case:
 
-400, header hilang:
+400, missing header:
 
 ```json
 {
   "type": "https://stemmagraph.example/problems/missing-idempotency-key",
   "title": "Idempotency-Key header missing",
   "status": 400,
-  "detail": "Header Idempotency-Key wajib diisi UUID RFC 9562."
+  "detail": "Header Idempotency-Key is MANDATORY and must hold an RFC 9562 UUID."
 }
 ```
 
-422, key dipakai ulang untuk payload berbeda:
+422, key reused for a different payload:
 
 ```json
 {
   "type": "https://stemmagraph.example/problems/idempotency-key-reuse",
   "title": "Idempotency-Key reused with different payload",
   "status": 422,
-  "detail": "Key ini sudah tercatat untuk fingerprint payload lain."
+  "detail": "This key is already recorded for a different payload fingerprint."
 }
 ```
 
@@ -79,48 +80,49 @@ Contoh problem+json per kasus:
   "type": "https://stemmagraph.example/problems/idempotency-key-concurrent",
   "title": "Request with this key is still in progress",
   "status": 409,
-  "detail": "Tunggu request sebelumnya selesai sebelum mengirim ulang."
+  "detail": "Wait for the previous request to finish before resending."
 }
 ```
 
-### Aturan Retry
+### Retry Rules
 
-Hanya kegagalan transport (exception jaringan, request tak pernah sampai ke
-aplikasi) yang di-retry klien. Semua jawaban HTTP, termasuk 4xx dan 5xx, adalah
-jawaban final dan tidak di-retry. Preseden: Workbox background sync, `fetchDidFail`
-hanya terpicu exception jaringan, bukan status response.
+Only transport failures (network exception, request never reaching the
+application) are retried by the client. All HTTP answers, including 4xx and 5xx,
+are final and are not retried. Precedent: Workbox background sync, where
+`fetchDidFail` is triggered only by a network exception, not by a response status.
 
 ## 5. Replay Semantics
 
-Request yang sudah selesai lalu dikirim ulang dengan key sama dan fingerprint
-payload sama dijawab ulang dengan respons asli yang tersimpan. Bentuk respons:
+A completed request that is resent with the same key and the same payload
+fingerprint is answered again with the stored original response. Response shape:
 
 ```json
 { "applied": 3, "replay": true }
 ```
 
-`applied` = jumlah op yang diterapkan pada eksekusi asli. `replay: true`
-menandakan jawaban lama untuk key yang sudah selesai (semantik draft-08 IETF,
+`applied` = number of ops applied in the original execution. `replay: true`
+indicates an old answer for a key that has already completed (draft-08 IETF
+semantics,
 https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/).
-Eksekusi baru mengembalikan `replay: false`.
+A new execution returns `replay: false`.
 
-## 6. Ordering dan At-least-once
+## 6. Ordering and At-least-once
 
-Klien mengirim batch secara berurutan per `createdAt` (modul `flush.ts`),
-satu batch konfirmasi sukses baru lanjut batch berikutnya. Di jaringan tidak
-stabil, pengiriman ulang membuat sifat pengiriman menjadi at-least-once.
-Duplikasi akibat kirim ulang dicegah server lewat `Idempotency-Key`, sehingga
-efek bersih di server setara exactly-once.
+The client sends batches in order by `createdAt` (module `flush.ts`), only
+moving on to the next batch after one batch is confirmed successful. On an
+unstable network, resending makes the delivery semantics at-least-once.
+Duplication from resends is prevented by the server via `Idempotency-Key`, so the
+net effect on the server is equivalent to exactly-once.
 
 ## 7. Conflict Resolution
 
-Server adalah pemutus konflik akhir. Penerapan op tetap memakai LWW existing
-plus revision, mengikuti pola `putTreeLww` di `src/lib/offline/idb.ts`
-(LWW berbasis `savedAt` + slot backup satu generasi). Klien tidak melakukan
-resolusi konflik sendiri; jawaban server final untuk batch tersebut.
+The server is the final conflict decider. Op application still uses the existing
+LWW plus revision, following the `putTreeLww` pattern in `src/lib/offline/idb.ts`
+(LWW based on `savedAt` + a one-generation backup slot). The client does not
+resolve conflicts itself; the server answer is final for that batch.
 
-## Referensi
+## References
 
-- Draft IETF idempotency key header: https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/
-  (terakhir dicek 30 Okt 2026, masih -08, belum ada -09)
+- IETF idempotency key header draft: https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/
+  (last checked 30 Oct 2026, still -08, no -09 yet)
 - RFC 9457 (problem details), RFC 9562 (UUID)

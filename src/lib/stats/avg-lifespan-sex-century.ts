@@ -1,30 +1,31 @@
 /**
- * Rerata umur kematian per jenis kelamin per kohort abad kelahiran
- * (v322 fase i): modul PURE di atas array LifespanEntry, pilar 2
- * VISION-stemmagraph. Jangkar: wt_statistic.php baris 473
- * getAverageLifespanBySexAndCentury() dengan guard minimum sampel 10.
+ * Mean age at death per sex per birth-century cohort (v322 phase i): pure
+ * module over an array of LifespanEntry, pillar 2 of VISION-stemmagraph.
+ * Anchor: wt_statistic.php line 473 getAverageLifespanBySexAndCentury() with
+ * a minimum sample guard of 10.
  *
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan:
- * murni transformasi array menjadi payload agregat.
+ * No server/ imports, no prisma, no fetch, no network: a pure transformation
+ * of the array into an aggregate payload.
  *
- * Dua lapis pemeriksaan dipisah tegas (pola v308 s.d. v321):
- *   1. Parser strict parseLifespanEntries LEMPAR Error dengan nama
- *      field dan indeks elemen untuk bentuk payload salah (bukan
- *      array, elemen bukan objek, sex di luar enum, tahun bukan
- *      number/null). Tidak ada silent-filter di level parser.
- *   2. Data invalid sah dihitung counter, bukan throw: tahun null,
- *      birthYear <= 0 (guard BCE), deathYear < birthYear. Umur 0
- *      (deathYear == birthYear) tetap valid.
+ * Two layers of checking are kept strictly separate (pattern v308 through
+ * v321):
+ *   1. The strict parser parseLifespanEntries THROWS an Error with the field
+ *   name and element index for a malformed payload (not an array, element not
+ *   an object, sex outside the enum, year not a number/null). There is no
+ *   silent filter at the parser level.
+ *   2. Valid-shape but invalid data is counted in counters, not thrown: null
+ *   year, birthYear <= 0 (BCE guard), deathYear < birthYear. Age 0 (deathYear
+ *   == birthYear) stays valid.
  *
- * Filter kohort: sex 'U' atau null di-skip dari sel dan dihitung
- * excludedUnknown. Umur = deathYear - birthYear (integer tahun
- * sederhana, tanpa koreksi anniversary). Abad kohort dari tahun
- * lahir: floor(birthYear / 100) * 100, label "<start>-<start+99>".
+ * Cohort filter: sex 'U' or null is skipped from the cells and counted in
+ * excludedUnknown. Age = deathYear - birthYear (plain integer years, no
+ * anniversary correction). Cohort century from the birth year:
+ * floor(birthYear / 100) * 100, label "<start>-<start+99>".
  *
- * Guard: sel abad x sex dengan sampel di bawah MIN_SAMPLES
- * mengembalikan null, bukan rerata. Input kosong atau semua invalid
- * tetap mengembalikan payload utuh tanpa throw. Deterministik:
- * centuries urut ascending, urutan input tidak mengubah output.
+ * Guard: a century x sex cell with fewer than MIN_SAMPLES samples returns
+ * null instead of a mean. An empty input, or all records invalid, still
+ * returns the full payload without throwing. Deterministic: centuries in
+ * ascending order, input order does not change the output.
  */
 
 export const MIN_SAMPLES = 10;
@@ -66,40 +67,40 @@ function round1(value: number): number {
 }
 
 /**
- * Parser strict: bentuk payload salah melempar Error dengan nama
- * field dan indeks elemen di pesan. Isi data yang valid bentuknya
- * diterima apa adanya; kelayakan angka (BCE, umur negatif) dinilai
- * di lapis compute sebagai counter invalid, bukan di sini.
+ * Strict parser: a malformed payload throws an Error with the field name and
+ * element index in the message. Data whose shape is valid is accepted as is;
+ * numeric acceptability (BCE, negative age) is judged in the compute layer as
+ * invalid counters, not here.
  */
 export function parseLifespanEntries(payload: unknown): LifespanEntry[] {
   if (!Array.isArray(payload)) {
     throw new Error(
-      'parseLifespanEntries: payload harus array, diterima ' + typeof payload,
+      'parseLifespanEntries: payload must be an array, received ' + typeof payload,
     );
   }
   return payload.map((item, index) => {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) {
       throw new Error(
-        'parseLifespanEntries: elemen[' + index + '] harus objek, diterima ' +
+        'parseLifespanEntries: element[' + index + '] must be an object, received ' +
         (item === null ? 'null' : typeof item),
       );
     }
     const raw = item as Record<string, unknown>;
     if (!isSex(raw.sex) && raw.sex !== null) {
       throw new Error(
-        'parseLifespanEntries: elemen[' + index + '].sex harus "M", "F", "U", atau null, diterima ' +
+        'parseLifespanEntries: element[' + index + '].sex must be "M", "F", "U", or null, received ' +
         JSON.stringify(raw.sex),
       );
     }
     if (raw.birthYear !== null && typeof raw.birthYear !== 'number') {
       throw new Error(
-        'parseLifespanEntries: elemen[' + index + '].birthYear harus number atau null, diterima ' +
+        'parseLifespanEntries: element[' + index + '].birthYear must be a number or null, received ' +
         typeof raw.birthYear,
       );
     }
     if (raw.deathYear !== null && typeof raw.deathYear !== 'number') {
       throw new Error(
-        'parseLifespanEntries: elemen[' + index + '].deathYear harus number atau null, diterima ' +
+        'parseLifespanEntries: element[' + index + '].deathYear must be a number or null, received ' +
         typeof raw.deathYear,
       );
     }
@@ -120,8 +121,8 @@ function cellValue(samples: number[]): number | null {
 }
 
 /**
- * Hitung payload rerata umur per sex per abad kelahiran. Menerima
- * unknown supaya jalur parser strict ikut teruji dari pintu utama.
+ * Compute the mean-age payload per sex per birth century. Accepts unknown so
+ * the strict parser path is also exercised through the main entry point.
  */
 export function computeAvgLifespanBySexCentury(payload: unknown): AvgLifespanPayload {
   const entries = parseLifespanEntries(payload);

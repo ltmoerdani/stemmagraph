@@ -1,49 +1,49 @@
-// Modul pure FAMC-STAT passthrough GEDCOM 7 (STG v125 fase i, T0d round-trip
+// Pure FAMC-STAT passthrough module for GEDCOM 7 (STG v125 phase i, T0d round-trip
 // fidelity).
 //
-// GEDCOM 7 mendefinisikan STAT sebagai substructure level +2 di bawah FAMC
-// (https://gedcom.io/terms/v7/FAMC-STAT) dengan payload Enum tepat 3 nilai:
-//   CHALLENGED : hubungan anak-orang tua diragukan
-//   DISPROVEN  : hubungan terbukti salah
-//   PROVEN     : hubungan terbukti sah
-// Kardinalitas FAMC.STAT adalah {0:1} (maksimum satu per FAMC).
+// GEDCOM 7 defines STAT as a level +2 substructure under FAMC
+// (https://gedcom.io/terms/v7/FAMC-STAT) with an Enum payload of exactly 3 values:
+//   CHALLENGED : the child-parent relationship is disputed
+//   DISPROVEN  : the relationship is proven wrong
+//   PROVEN     : the relationship is proven valid
+// FAMC.STAT cardinality is {0:1} (at most one per FAMC).
 //
-// Kontrak perilaku (gaya parseEventDate/mapGender):
-//   - Murni fungsi: tanpa fs/network/db, tanpa efek samping, tanpa state.
-//     Satu-satunya import adalah struct vendor gedcstruct, lapisan data yang
-//     sama dipakai importIndividuals/exportGedcom70.
-//   - Nilai payload di luar ketiga enum, termasuk string kosong, DIABAIKAN:
-//     kembali sebagai nihil plus warning 'invalid-stat'. Nilai invalid tidak
-//     pernah dipetakan ke status relasi lain (tanpa sharpen).
-//   - STAT lebih dari satu pada satu FAMC: nilai yang PERTAMA dipakai,
-//     sisanya warning 'duplicate-stat'.
-//   - FAMC tanpa STAT kembali sebagai nihil, tanpa warning.
-//   - Tidak pernah melempar error.
+// Behaviour contract (parseEventDate/mapGender style):
+//   - Pure functions: no fs/network/db, no side effects, no state.
+//     The only import is the vendor gedcstruct struct, the same data
+//     layer used by importIndividuals/exportGedcom70.
+//   - Payload values outside the three enums, including the empty string, are
+//     IGNORED: they come back as nil plus an 'invalid-stat' warning. Invalid
+//     values are never mapped to another relationship status (no sharpening).
+//   - More than one STAT on a single FAMC: the FIRST value is used,
+//     the rest produce a 'duplicate-stat' warning.
+//   - A FAMC without STAT comes back as nil, without a warning.
+//   - Never throws an error.
 
 import { GEDCStruct } from './vendor/gedcstruct.js'
 
-/** Nilai enum FAMC.STAT menurut spesifikasi GEDCOM 7. */
+/** FAMC.STAT enum values per the GEDCOM 7 specification. */
 export type FamcStatValue = 'CHALLENGED' | 'DISPROVEN' | 'PROVEN'
 
-/** Warning terstruktur dari urai FAMC.STAT. */
+/** Structured warning produced while parsing FAMC.STAT. */
 export interface FamcStatWarning {
-  /** Tag substructure yang memicu warning ('STAT'). */
+  /** Substructure tag that triggered the warning ('STAT'). */
   tag: 'STAT'
-  /** Kode warning: 'invalid-stat' atau 'duplicate-stat'. */
+  /** Warning code: 'invalid-stat' or 'duplicate-stat'. */
   warning: 'invalid-stat' | 'duplicate-stat'
-  /** Payload mentah yang memicu warning, tanpa perubahan (kecuali trim). */
+  /** Raw payload that triggered the warning, unchanged (except trimming). */
   raw: string
 }
 
-/** Hasil urai FAMC.STAT: nilai enum atau nihil, plus warning. */
+/** FAMC.STAT parse result: the enum value or nil, plus warnings. */
 export interface FamcStatResult {
-  /** Nilai enum sah, atau undefined bila nihil atau invalid. */
+  /** Valid enum value, or undefined when nil or invalid. */
   value: FamcStatValue | undefined
-  /** Warning urai, urut baris dokumen. */
+  /** Parse warnings, in document line order. */
   warnings: FamcStatWarning[]
 }
 
-/** Tabel enum eksplisit; payload harus sama persis setelah trim. */
+/** Explicit enum table; the payload must match exactly after trimming. */
 const FAMC_STAT_ENUM: Readonly<Record<string, FamcStatValue>> = {
   CHALLENGED: 'CHALLENGED',
   DISPROVEN: 'DISPROVEN',
@@ -51,10 +51,10 @@ const FAMC_STAT_ENUM: Readonly<Record<string, FamcStatValue>> = {
 }
 
 /**
- * Urai substructure STAT level +2 di bawah satu struct FAMC.
- * Hanya substructure langsung FAMC yang diperiksa (kedalaman tepat +2 dari
- * INDI, level +1 dari FAMC). Nilai di luar enum diabaikan dan dicatat
- * warning; tidak pernah dipetakan ke status relasi lain.
+ * Parse the STAT substructure at level +2 under one FAMC struct.
+ * Only sub-structures directly under FAMC are inspected (exactly +2 deep
+ * from INDI, +1 level from FAMC). Values outside the enum are ignored and
+ * reported as warnings; they are never mapped to another relationship status.
  */
 export function parseFamcStat(famc: GEDCStruct | undefined): FamcStatResult {
   const warnings: FamcStatWarning[] = []
@@ -81,9 +81,9 @@ export function parseFamcStat(famc: GEDCStruct | undefined): FamcStatResult {
 }
 
 /**
- * Hasilkan lini STAT GEDCOM dari satu nilai enum.
- * Bila value undefined, kembali undefined sehingga pemanggil tidak pernah
- * menulis lini STAT; output file tanpa STAT tidak berubah apa pun.
+ * Produces a GEDCOM STAT line from one enum value.
+ * When value is undefined it returns undefined so the caller never writes a
+ * STAT line; file output without STAT stays byte-identical.
  */
 export function serializeFamcStat(
   value: FamcStatValue | undefined,
@@ -94,11 +94,11 @@ export function serializeFamcStat(
 }
 
 /**
- * Pasangan struct pada sisi export: bila value tersedia, hasilkan satu
- * struct STAT dengan payload enum di bawah sup; bila nihil, kembali
- * undefined dan pemanggil tidak menambahkan substructure apa pun (tanpa
- * STAT, tanpa sub lain). Fungsi murni, tanpa efek samping selain
- * relasi induk-anak struct vendor yang jadi tujuannya.
+ * Struct counterpart on the export side: when value is present, produce one
+ * STAT struct with the enum payload under sup; when nil, return undefined so
+ * the caller adds no sub-structure at all (no STAT, no other sub). Pure
+ * function, with no side effects beyond the vendor struct parent-child
+ * relationship of its target.
  */
 export function serializeFamcStatStruct(
   value: FamcStatValue | undefined,

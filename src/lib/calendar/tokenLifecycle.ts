@@ -1,28 +1,28 @@
-// Pure ICS feed token lifecycle math (v400 Rotasi Otomatis Token dengan
-// Grace Period, Pilar 6 Privasi lanjutan v394/v396).
+// Pure ICS feed token lifecycle math (v400 automatic token rotation with
+// a grace period, Pillar 6 privacy continuation v394/v396).
 //
-// Modul ini sengaja bebas I/O: tanpa database, tanpa HTTP, tanpa React.
-// Ia menjawab tiga pertanyaan yang dipakai bersama oleh handler feed,
-// route rotate/revoke, dan scheduler rotasi otomatis, supaya ketiga
-// permukaan itu tidak mungkin berbeda interpretasi soal umur dan grace:
-// (1) kapan umur sebuah token dihitung dimulai, (2) apakah token aktif
-// sudah cukup tua untuk dirotasi otomatis, (3) apakah token prev masih
-// dalam masa grace. Pola jam sama dengan src/lib/digest/window.ts:
-// nilai tanggal rusak tidak diam-diam dianggap valid.
+// This module is deliberately I/O free: no database, no HTTP, no React.
+// It answers the three questions shared by the feed handler,
+// the rotate/revoke routes, and the automatic rotation scheduler, so those three
+// surfaces cannot interpret age and grace differently:
+// (1) when a token's age starts counting, (2) whether the active token
+// is old enough for automatic rotation, (3) whether the prev token is still
+// within its grace period. The clock pattern matches src/lib/digest/window.ts:
+// a broken date value is never silently treated as valid.
 
 const DAY_MS = 86_400_000;
 
-/** Lama URL lama (token prev) masih dijawab 200 setelah rotasi. */
+/** How long the old URL (the prev token) is still answered with 200 after rotation. */
 export const ICS_TOKEN_GRACE_DAYS = 7;
 
-/** Umur maksimum token aktif sebelum dirotasi otomatis oleh scheduler. */
+/** Maximum age of the active token before the scheduler rotates it automatically. */
 export const ICS_TOKEN_MAX_AGE_DAYS = 90;
 
-/** Umur token dihitung dari sini: rotatedAt, fallback createdAt. */
+/** Token age counts from here: rotatedAt, falling back to createdAt. */
 export interface TokenAgeInput {
-  /** Momen rotasi terakhir; null pada token yang belum pernah dirotasi. */
+  /** Moment of the last rotation; null on a token that was never rotated. */
   readonly rotatedAt: Date | string | null;
-  /** Momen tree dibuat; kolom NOT NULL, jadi fallback yang selalu ada. */
+  /** Moment the tree was created; a NOT NULL column, so an always-present fallback. */
   readonly createdAt: Date | string;
 }
 
@@ -31,11 +31,11 @@ function toDate(value: Date | string): Date {
 }
 
 /**
- * Titik awal hitung umur token: rotatedAt bila valid, selain itu
- * createdAt. Nilai null atau rusak pada rotatedAt jatuh ke createdAt;
- * createdAt rusak melempar TypeError karena umur token dari jam yang
- * rusak berarti keputusan rotasi yang salah (fail closed, pola
- * weeklyWindow). Uji lewat test modul pure.
+ * Start point for computing token age: rotatedAt when valid, otherwise
+ * createdAt. A null or broken rotatedAt falls back to createdAt;
+ * a broken createdAt throws a TypeError because a token age from a broken
+ * clock means a wrong rotation decision (fail closed, the
+ * weeklyWindow pattern). Verified through pure module tests.
  */
 export function tokenAgeStart(token: TokenAgeInput): Date {
   const rotated = token.rotatedAt === null ? null : toDate(token.rotatedAt);
@@ -48,10 +48,10 @@ export function tokenAgeStart(token: TokenAgeInput): Date {
 }
 
 /**
- * Guard rotasi otomatis scheduler: benar hanya bila umur token sejak
- * tokenAgeStart SUDAH LEWAT 90 hari penuh (age > max, tepat 90 hari
- * masih dipelihara). Satu pass idempoten: dipanggil berulang pada jam
- * yang sama menghasilkan keputusan yang sama.
+ * Scheduler auto-rotation guard: true only when the token age since
+ * tokenAgeStart has ALREADY EXCEEDED 90 full days (age > max; exactly 90 days
+ * is still retained). One idempotent pass: calling it repeatedly on the same
+ * clock yields the same decision.
  */
 export function isTokenDueForRotation(token: TokenAgeInput, now: Date | string): boolean {
   const at = toDate(now);
@@ -63,10 +63,10 @@ export function isTokenDueForRotation(token: TokenAgeInput, now: Date | string):
 }
 
 /**
- * Guard grace di handler feed: token prev hanya sah bila rotatedAt ada
- * dan usia sejak rotasi BELUM MELEWATI 7 hari (tepat 7 hari masih
- * sah, sesudahnya 404). rotatedAt null atau rusak gagal tertutup:
- * token prev tanpa cap waktu yang bisa dipercaya tidak pernah disetujui.
+ * Grace guard in the feed handler: the prev token is only valid when rotatedAt exists
+ * and the age since rotation has NOT YET EXCEEDED 7 days (exactly 7 days is still
+ * valid, after that 404). A null or broken rotatedAt fails closed:
+ * a prev token without a trustworthy timestamp is never approved.
  */
 export function isPrevTokenWithinGrace(
   rotatedAt: Date | string | null,

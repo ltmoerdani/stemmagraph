@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
-// Konfigurasi vitest khusus benchmark perf v447 (test-only).
-// Terpisah dari vitest.config.ts supaya suite utama (src/**) tidak
-// ikut ter-load saat menjalankan baseline tests/perf, dan sebaliknya
-// baseline perf tidak ikut saat `vitest run` suite utama.
+// Vitest configuration dedicated to the v447 perf benchmark (test-only).
+// Separate from vitest.config.ts so the main suite (src/**) is not
+// loaded when running the tests/perf baseline, and vice versa the
+// perf baseline is not loaded by `vitest run` of the main suite.
 export default defineConfig({
   resolve: {
     alias: {

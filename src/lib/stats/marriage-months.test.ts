@@ -1,16 +1,16 @@
 /**
- * Test dedikasi v283 fase i: computeMarriageMonths
- * (src/lib/stats/marriage-months.ts). Test-only, pure: nihil DB, nihil
- * jaringan, nihil jam nyata.
+ * Dedicated test v283 phase i: computeMarriageMonths
+ * (src/lib/stats/marriage-months.ts). Test-only, pure: no DB, no
+ * network, no real clock.
  *
- * 14 kasus kontrak kukuh v283 (18 Okt 2026): kosong; satu pasangan Jan;
- * 12 bulan lengkap tiap bucket 1; dedup orang dua FAM terhitung sekali di
- * bulan terawal; tahun-only gugur; MARR tanpa bulan gugur; ABT dengan bulan
- * masuk; RANGE dengan bulan masuk; dua pasangan orang sama satu masuk satu
- * gugur; pasangan kedua gugur karena satu orang sudah menikah lebih awal;
- * monthStart 13 dan 0 gugur; monthStart pecahan gugur; urutan input acak
- * identik plus tie pairId deterministik; dateKind kosong dengan bulan masuk.
- */
+ * 14 firm contract cases v283 (18 Oct 2026): empty; one January couple;
+ * 12 full months, each bucket 1; a person in two FAMs counted once in the
+ * earliest month; year-only dropped; MARR without a month dropped; ABT with a
+ * month included; RANGE with a month included; two couples of the same person,
+ * one included and one dropped; the second couple dropped because one person
+ * already married earlier; monthStart 13 and 0 dropped; fractional monthStart
+ * dropped; shuffled input order identical plus a deterministic pairId tie; empty
+ * dateKind with a month included. */
 import { describe, expect, it } from 'vitest';
 import {
   computeMarriageMonths,
@@ -60,8 +60,8 @@ function zeroCounts(): Record<string, number> {
   return out;
 }
 
-describe('v283 computeMarriageMonths fase i', () => {
-  it('kasus 1: input kosong, 12 kunci tetap ada semua bernilai 0', () => {
+describe('v283 computeMarriageMonths phase i', () => {
+  it('case 1: empty input, all 12 keys present with value 0', () => {
     const r = computeMarriageMonths([]);
     expect(Object.keys(r.countsByMonth)).toEqual(ALL_MONTHS);
     expect(r.countsByMonth).toEqual(zeroCounts());
@@ -69,7 +69,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(0);
   });
 
-  it('kasus 2: satu pasangan Januari masuk bucket JAN', () => {
+  it('case 2: one January couple lands in bucket JAN', () => {
     const r = computeMarriageMonths([
       pair('p1', 'A', 'B', 'EXACT', 1900, 1, 15),
     ]);
@@ -80,7 +80,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(0);
   });
 
-  it('kasus 3: 12 pasangan sebulan sekali, tiap bucket tepat 1', () => {
+  it('case 3: 12 couples one per month, each bucket exactly 1', () => {
     const pairs: MarriagePairInput[] = [];
     for (let i = 1; i <= 12; i += 1) {
       pairs.push(
@@ -105,8 +105,8 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(0);
   });
 
-  it('kasus 4: orang menikah di dua FAM terhitung sekali di bulan terawal', () => {
-    // f1 disebut lebih dulu di input, tapi f2 (1890) lebih awal secara tanggal.
+  it('case 4: a person married in two FAMs counted once in the earliest month', () => {
+    // f1 appears first in the input, but f2 (1890) is earlier by date.
     const r = computeMarriageMonths([
       pair('f1', 'A', 'B', 'EXACT', 1900, 5, 10),
       pair('f2', 'A', 'C', 'EXACT', 1890, 1, 20),
@@ -119,7 +119,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(0);
   });
 
-  it('kasus 5: tahun-only (monthStart null) gugur, excludedCount naik', () => {
+  it('case 5: year-only (monthStart null) dropped, excludedCount rises', () => {
     const r = computeMarriageMonths([
       pair('p1', 'A', 'B', 'EXACT', 1888, null, null),
     ]);
@@ -128,7 +128,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(1);
   });
 
-  it('kasus 6: MARR dengan monthStart null gugur', () => {
+  it('case 6: MARR with monthStart null dropped', () => {
     const r = computeMarriageMonths([
       pair('p1', 'A', 'B', 'MARR', 1871, null, 10),
     ]);
@@ -136,7 +136,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(1);
   });
 
-  it('kasus 7: ABT dengan bulan terisi masuk bucket bulan itu', () => {
+  it('case 7: ABT with a month filled enters that month bucket', () => {
     const r = computeMarriageMonths([
       pair('p1', 'A', 'B', 'ABT', 1902, 7, null),
     ]);
@@ -147,7 +147,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(0);
   });
 
-  it('kasus 8: RANGE dengan bulan terisi masuk bucket bulan itu', () => {
+  it('case 8: RANGE with a month filled enters that month bucket', () => {
     const r = computeMarriageMonths([
       pair('p1', 'A', 'B', 'RANGE', 1899, 11, null),
     ]);
@@ -157,8 +157,8 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.marriageCount).toBe(1);
   });
 
-  it('kasus 9: dua pasangan orang sama persis, satu masuk satu gugur', () => {
-    // Tanggal identik, tie dipecah pairId ascending: t-a masuk, t-b gugur.
+  it('case 9: two couples of the exact same person, one included one dropped', () => {
+    // Identical dates, the tie broken by ascending pairId: t-a wins, t-b dropped.
     const r = computeMarriageMonths([
       pair('t-b', 'A', 'B', 'EXACT', 1900, 3, 5),
       pair('t-a', 'A', 'B', 'EXACT', 1900, 3, 5),
@@ -170,7 +170,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(0);
   });
 
-  it('kasus 10: pasangan kedua gugur karena satu orang sudah menikah lebih awal', () => {
+  it('case 10: the second couple dropped because one person already married earlier', () => {
     const r = computeMarriageMonths([
       pair('m1', 'A', 'B', 'EXACT', 1890, 2, 1),
       pair('m2', 'C', 'A', 'EXACT', 1895, 9, 30),
@@ -183,7 +183,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(0);
   });
 
-  it('kasus 11: monthStart 13 dan 0 gugur filter', () => {
+  it('case 11: monthStart 13 and 0 dropped by the filter', () => {
     const r = computeMarriageMonths([
       pair('p1', 'A', 'B', 'EXACT', 1901, 13, 1),
       pair('p2', 'C', 'D', 'EXACT', 1902, 0, 1),
@@ -193,7 +193,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(2);
   });
 
-  it('kasus 12: monthStart pecahan gugur, hanya integer 1 sampai 12 sah', () => {
+  it('case 12: fractional monthStart dropped, only integers 1 to 12 valid', () => {
     const r = computeMarriageMonths([
       pair('p1', 'A', 'B', 'EXACT', 1903, 6.5, 1),
       pair('p2', 'C', 'D', 'EXACT', 1904, 6, 1),
@@ -205,7 +205,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(r.excludedCount).toBe(1);
   });
 
-  it('kasus 13: urutan input acak identik dengan hasil urut, tie pairId deterministik', () => {
+  it('case 13: shuffled input order identical to sorted input, pairId tie deterministic', () => {
     const base: MarriagePairInput[] = [
       pair('d01', 'A', 'B', 'EXACT', 1900, 3, 5),
       pair('d02', 'C', 'D', 'ABT', 1900, 3, null),
@@ -218,7 +218,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     const expected = zeroCounts();
     expected.MAR = 2;
     expected.DEC = 1;
-    // t-c (1899) masuk duluan sehingga E kena seen; t-a dan t-b gugur dedup.
+    // t-c (1899) arrives first so E is already seen; t-a and t-b dropped by dedupe.
     const expectedMain = {
       countsByMonth: expected,
       marriageCount: 3,
@@ -235,7 +235,7 @@ describe('v283 computeMarriageMonths fase i', () => {
     expect(rotated).toEqual(expectedMain);
   });
 
-  it('kasus 14: dateKind kosong tidak melarang, bulan terisi tetap masuk', () => {
+  it('case 14: empty dateKind does not forbid, a filled month still counts', () => {
     const r = computeMarriageMonths([pair('p1', 'A', 'B', '', 1905, 4, 2)]);
     const expected = zeroCounts();
     expected.APR = 1;

@@ -1,8 +1,8 @@
 /**
- * Runner backup SQLite: salin database aktif ke file ber-stempel waktu
- * di folder backup, lalu terapkan retensi (hapus file tertua melewati
- * keep). Error ditangkap dan dilog, tidak pernah throw, agar kegagalan
- * backup tidak menjatuhkan proses server.
+ * SQLite backup runner: copy the live database into a timestamped file in
+ * the backup folder, then apply retention (delete the oldest files beyond
+ * `keep`). Errors are caught and logged, never thrown, so a backup failure
+ * never takes down the server process.
  */
 import { mkdirSync, readdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
@@ -17,14 +17,15 @@ export interface RunBackupResult {
 }
 
 /**
- * Sumber tunggal konfigurasi folder backup. Dipakai runner dan route
- * daftar backup supaya keduanya tidak mungkin memakai folder berbeda.
+ * Single source of truth for backup folder configuration. Used by the
+ * runner and the backup listing route so the two can never disagree on
+ * the folder.
  */
 export function resolveBackupDir(): string {
   return process.env.BACKUP_DIR ?? "data/backups";
 }
 
-/** Hapus satu per satu file hasil retensi; gagal individual dilog saja. */
+/** Delete retention files one by one; individual failures are only logged. */
 function pruneFiles(toDelete: string[], backupDir: string): string[] {
   const pruned: string[] = [];
   for (const name of toDelete) {
@@ -33,7 +34,7 @@ function pruneFiles(toDelete: string[], backupDir: string): string[] {
       pruned.push(name);
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
-      console.error(`[backup] retensi gagal hapus ${name}: ${error}`);
+      console.error(`[backup] retention failed to delete ${name}: ${error}`);
     }
   }
   return pruned;
@@ -48,7 +49,7 @@ export async function runBackup(opts?: {
     const rawDb = opts?.dbPath ?? process.env.DATABASE_URL ?? "";
     const dbPath = rawDb.startsWith("file:") ? rawDb.slice("file:".length) : rawDb;
     if (!dbPath) {
-      const error = "DATABASE_URL tidak tersedia";
+      const error = "DATABASE_URL is not available";
       console.error(`[backup] ${error}`);
       return { ok: false, error };
     }
@@ -69,7 +70,7 @@ export async function runBackup(opts?: {
     return { ok: true, path: destPath, pruned };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    console.error(`[backup] gagal: ${error}`);
+    console.error(`[backup] failed: ${error}`);
     return { ok: false, error };
   }
 }

@@ -1,17 +1,17 @@
 /**
- * Enforcement tiga level RESN GEDCOM 7 (GOAL v423 AC2).
+ * Three-level RESN GEDCOM 7 enforcement (GOAL v423 AC2).
  *
- * Modul PURE: tanpa I/O, tanpa DB, tanpa jam, tanpa dependensi selain
- * resolver komposit AC1 (resn.ts) dan parser daftar (resn-list.ts).
- * Pemanggil nyata hanya wiring server: path baca menyaring CONFIDENTIAL
- * (hidden), path mutasi menolak LOCKED (403), dan PRIVACY tidak menambah
- * logika apa pun di luar gerbang ekspor existing (exportPrivacyGate).
+ * A PURE module: no I/O, no DB, no clock, no dependencies other than the AC1
+ * composite resolver (resn.ts) and the list parser (resn-list.ts).
+ * The only real callers are the server wiring: the read path filters out
+ * CONFIDENTIAL (hidden), the mutation path rejects LOCKED (403), and PRIVACY
+ * adds no logic beyond the existing export gate (exportPrivacyGate).
  *
- * Kontrak QA PM (adopsi evidence):
- *   - nilai RESN tak dikenal diperlakukan paling membatasi;
- *   - assert pakai toStrictEqual (bukan toEqual);
- *   - baseline snapshot pakai structuredClone;
- *   - guard no-mutasi pakai deepFreeze (Object.freeze shallow).
+ * QA PM contract (adopted evidence):
+ *   - an unknown RESN value is treated as the most restrictive;
+ *   - assertions use toStrictEqual (not toEqual);
+ *   - baseline snapshots use structuredClone;
+ *   - the no-mutation guard uses deepFreeze (Object.freeze is shallow).
  */
 
 import type { ResnLevel } from './resn.js'
@@ -19,25 +19,24 @@ import { parseResnList } from './resn-list.js'
 import { resolveResnComposite } from './resn.js'
 
 /**
- * Keputusan enforcement satu record:
- *   hidden: true berarti record tidak muncul di path baca normal;
- *   locked: true berarti edit/delete ditolak dengan error jelas.
+ * Enforcement decision for one record:
+ *   hidden: true means the record does not appear on the normal read path;
+ *   locked: true means edit/delete is rejected with a clear error.
  */
 export interface ResnEnforcementDecision {
   hidden: boolean
   locked: boolean
 }
 
-/** Masukan enforcement: kolom verbatim DB satu record. */
+/** Enforcement input: the verbatim DB column of one record. */
 export interface ResnEnforcementInput {
-  /** Kolom verbatim DB; NULL/undefined/empty berarti tidak ada RESN. */
+  /** The verbatim DB column; NULL/undefined/empty means no RESN. */
   resnVerbatim: string | null | undefined
 }
 
 /**
- * Guard no-mutasi dari kontrak QA PM: Object.freeze shallow untuk
- * membekukan hasil komposit sebelum dikembalikan, tanpa menyentuh
- * struktur milik pemanggil.
+ * No-mutation guard from the QA PM contract: a shallow Object.freeze to freeze
+ * the composite result before returning it, without touching the caller's structure.
  */
 function deepFreeze<T extends Record<string, unknown>>(value: T): T {
   Object.freeze(value)
@@ -45,16 +44,16 @@ function deepFreeze<T extends Record<string, unknown>>(value: T): T {
 }
 
 /**
- * Keputusan enforcement satu record dari kolom verbatim.
+ * Enforcement decision for one record from the verbatim column.
  *
- * Verbatim absen (null/undefined/whitespace) bukan nilai tak dikenal:
- * menghasilkan hidden false locked false, perilaku baseline v422 tetap
- * utuh (semua member tanpa RESN tidak berubah). Token dikenal diurai
- * lewat parseResnList (toleran case) lalu komposit dihitung resolver
- * OR dua axis AC1 (resolveResnComposite): CONFIDENTIAL = hidden saja,
- * PRIVACY = tidak keduanya, LOCKED = hidden dan locked. Seluruh token
- * tak dikenal diperlakukan paling membatasi (kontrak QA PM): hidden
- * dan locked sekaligus, data malformed tidak pernah melebarkan akses.
+ * An absent verbatim (null/undefined/whitespace) is not an unknown value: it
+ * yields hidden false, locked false, keeping the v422 baseline intact (members
+ * without RESN are unchanged). Known tokens are parsed via parseResnList
+ * (case tolerant), then the two-axis OR composite from resolver AC1
+ * (resolveResnComposite) is computed: CONFIDENTIAL = hidden only,
+ * PRIVACY = neither, LOCKED = hidden and locked. Any unknown token is treated
+ * as the most restrictive (QA PM contract): hidden and locked at once, so
+ * malformed data never widens access.
  */
 export function resolveResnEnforcement(
   input: ResnEnforcementInput,
@@ -65,23 +64,23 @@ export function resolveResnEnforcement(
   }
   const levels: ResnLevel[] = parseResnList(raw)
   if (levels.length === 0) {
-    // Seluruh token tak dikenal: paling membatasi.
+    // Every token unknown: most restrictive.
     return deepFreeze({ hidden: true, locked: true })
   }
   return resolveResnComposite(levels)
 }
 
 /**
- * Keputusan axis baca (AC2a): CONFIDENTIAL (dan LOCKED, karena LOCKED
- * meliputi axis hidden) menyembunyikan record dari path baca normal.
+ * Read-axis decision (AC2a): CONFIDENTIAL (and LOCKED, because LOCKED includes
+ * the hidden axis) hides the record from the normal read path.
  */
 export function isResnHidden(input: ResnEnforcementInput): boolean {
   return resolveResnEnforcement(input).hidden
 }
 
 /**
- * Keputusan axis mutasi (AC2b): LOCKED (dan verbatim tak dikenal)
- * menolak edit dan delete.
+ * Mutation-axis decision (AC2b): LOCKED (and unknown verbatim) rejects edit and
+ * delete.
  */
 export function isResnLocked(input: ResnEnforcementInput): boolean {
   return resolveResnEnforcement(input).locked

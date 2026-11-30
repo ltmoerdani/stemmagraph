@@ -38,7 +38,7 @@ const memberDenganSumber = () => ({
 })
 
 describe('makeSource (v419 AC2)', () => {
-  it('membuat sumber lengkap dengan id, title, category, reference, dan author', () => {
+  it('creates a complete source with id, title, category, reference, and author', () => {
     const source = sumberAkta()
     expect(source).toEqual({
       id: 'src-akta-01',
@@ -50,26 +50,26 @@ describe('makeSource (v419 AC2)', () => {
     })
   })
 
-  it('default category other bila tidak diberikan', () => {
+  it('defaults category to other when not provided', () => {
     const source = makeSource({ id: 'src-x', title: 'Catatan keluarga' })
     expect(source.category).toBe('other')
   })
 
-  it.each(['', '   ', undefined])('menolak id kosong %j', (id) => {
-    expect(() => makeSource({ id: id as string, title: 'Judul' })).toThrow(/id sumber wajib/i)
+  it.each(['', '   ', undefined])('rejects an empty id %j', (id) => {
+    expect(() => makeSource({ id: id as string, title: 'Judul' })).toThrow(/source id is required/i)
   })
 
-  it.each(['', '   ', undefined])('menolak title kosong %j', (title) => {
-    expect(() => makeSource({ id: 'src-y', title: title as string })).toThrow(/title sumber wajib/i)
+  it.each(['', '   ', undefined])('rejects an empty title %j', (title) => {
+    expect(() => makeSource({ id: 'src-y', title: title as string })).toThrow(/source title is required/i)
   })
 
-  it('menolak category di luar SOURCE_CATEGORIES dengan pesan jelas', () => {
+  it('rejects a category outside SOURCE_CATEGORIES with a clear message', () => {
     expect(() =>
       makeSource({ id: 'src-z', title: 'Judul', category: 'arsip-langka' as never }),
-    ).toThrow(/category sumber tidak dikenal/)
+    ).toThrow(/unknown source category/)
   })
 
-  it('SOURCE_CATEGORIES berisi 6 kategori tanpa kode komersial', () => {
+  it('SOURCE_CATEGORIES contains 6 categories without a commercial code', () => {
     expect(SOURCE_CATEGORIES).toHaveLength(6)
     expect(isSourceCategory('census')).toBe(true)
     expect(isSourceCategory('CENSUS')).toBe(false)
@@ -77,7 +77,7 @@ describe('makeSource (v419 AC2)', () => {
 })
 
 describe('makeCitation (v419 AC2)', () => {
-  it('membuat sitasi lengkap dengan quay eksplisit', () => {
+  it('creates a complete citation with explicit quay', () => {
     const citation = makeCitation({
       id: 'cit-1',
       sourceId: 'src-akta-01',
@@ -99,7 +99,7 @@ describe('makeCitation (v419 AC2)', () => {
     })
   })
 
-  it('default quay 3 (bukti langsung) bila tidak diberikan', () => {
+  it('defaults quay to 3 (direct evidence) when not provided', () => {
     const citation = makeCitation({
       id: 'cit-2',
       sourceId: 'src-akta-01',
@@ -110,7 +110,7 @@ describe('makeCitation (v419 AC2)', () => {
     expect(citation.quay).toBe(3)
   })
 
-  it.each(['BIRT', 'DEAT', 'MARR'] as const)('menerima eventKind %s', (kind) => {
+  it.each(['BIRT', 'DEAT', 'MARR'] as const)('accepts eventKind %s', (kind) => {
     const citation = makeCitation({
       id: 'cit-k-' + kind,
       sourceId: 'src-akta-01',
@@ -121,7 +121,7 @@ describe('makeCitation (v419 AC2)', () => {
     expect(citation.eventKind).toBe(kind)
   })
 
-  it('menolak eventKind di luar EVENT_KINDS', () => {
+  it('rejects an eventKind outside EVENT_KINDS', () => {
     expect(() =>
       makeCitation({
         id: 'cit-bad',
@@ -130,10 +130,10 @@ describe('makeCitation (v419 AC2)', () => {
         eventId: 'evt-x',
         eventKind: 'BAPM',
       }),
-    ).toThrow(/eventKind sitasi tidak dikenal/)
+    ).toThrow(/unknown citation eventKind/)
   })
 
-  it.each([4, -1, 1.5, NaN])('menolak quay tidak valid %j', (quay) => {
+  it.each([4, -1, 1.5, NaN])('rejects an invalid quay %j', (quay) => {
     expect(() =>
       makeCitation({
         id: 'cit-q',
@@ -143,10 +143,10 @@ describe('makeCitation (v419 AC2)', () => {
         eventKind: 'MARR',
         quay: quay as never,
       }),
-    ).toThrow(/quay sitasi/)
+    ).toThrow(/citation quay/)
   })
 
-  it.each(['', '   ', undefined])('menolak sourceId kosong %j', (sourceId) => {
+  it.each(['', '   ', undefined])('rejects an empty sourceId %j', (sourceId) => {
     expect(() =>
       makeCitation({
         id: 'cit-s',
@@ -155,10 +155,10 @@ describe('makeCitation (v419 AC2)', () => {
         eventId: 'evt-x',
         eventKind: 'BIRT',
       }),
-    ).toThrow(/sourceId sitasi wajib/i)
+    ).toThrow(/citation sourceId is required/i)
   })
 
-  it('QUAY_LEVELS tepat 0 sampai 3 dan isQuayLevel konsisten', () => {
+  it('QUAY_LEVELS is exactly 0 to 3 and isQuayLevel is consistent', () => {
     expect(QUAY_LEVELS).toEqual([0, 1, 2, 3])
     expect(isQuayLevel(0)).toBe(true)
     expect(isQuayLevel(3)).toBe(true)
@@ -167,7 +167,7 @@ describe('makeCitation (v419 AC2)', () => {
 })
 
 describe('buildCitationsForMember (v419 AC2)', () => {
-  it('memetakan event BIRT/DEAT/MARR dikali sourceId valid menjadi citation', () => {
+  it('maps BIRT/DEAT/MARR events times valid sourceIds into citations', () => {
     const citations = buildCitationsForMember(
       memberDenganSumber(),
       [eventBirt(), eventDeat(), eventMarr()],
@@ -180,7 +180,7 @@ describe('buildCitationsForMember (v419 AC2)', () => {
     expect(citations[0]?.id).toBe('cit-mem-001-birt-src-akta-01')
   })
 
-  it('melewatkan sourceId yang tidak ada di katalog sources (tanpa citation menggantung)', () => {
+  it('skips sourceIds absent from the sources catalog (no dangling citation)', () => {
     const citations = buildCitationsForMember(
       memberDenganSumber(),
       [eventBirt()],
@@ -190,12 +190,12 @@ describe('buildCitationsForMember (v419 AC2)', () => {
     expect(citations[0]?.id).toBe('cit-mem-001-birt-src-akta-01')
   })
 
-  it('member tanpa sourceIds menghasilkan daftar kosong tanpa error', () => {
+  it('a member without sourceIds yields an empty list without error', () => {
     const citations = buildCitationsForMember({ id: 'mem-002' }, [eventBirt()], [sumberAkta()])
     expect(citations).toEqual([])
   })
 
-  it('options.quay diteruskan ke semua citation hasil', () => {
+  it('passes options.quay to all resulting citations', () => {
     const citations = buildCitationsForMember(
       memberDenganSumber(),
       [eventDeat()],
@@ -205,7 +205,7 @@ describe('buildCitationsForMember (v419 AC2)', () => {
     expect(citations[0]?.quay).toBe(1)
   })
 
-  it('sourQuayLines menghasilkan baris pola SOUR/QUAY GEDCOM 7, PAGE hanya bila ada', () => {
+  it('sourQuayLines produces SOUR/QUAY GEDCOM 7 pattern lines, PAGE only when present', () => {
     const denganPage = makeCitation({
       id: 'cit-p',
       sourceId: 'src-akta-01',

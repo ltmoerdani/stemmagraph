@@ -1,13 +1,13 @@
-// v112 slice 3: unit test maybeAutoFlush (bagian C).
-// Lingkungan node, semua deps in-memory, pola reconnect.test.ts
-// (flush async pakai macrotask setTimeout 0, tanpa fake timers).
+// v112 slice 3: unit tests for maybeAutoFlush (part C).
+// Node environment, all deps in-memory, the reconnect.test.ts pattern
+// (async flush uses a macrotask setTimeout 0, with no fake timers).
 import { describe, expect, it, vi } from 'vitest';
 import { maybeAutoFlush } from './autoFlush';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe('maybeAutoFlush', () => {
-  it('(1) count 0: return diam, confirm tidak terpanggil', async () => {
+  it('(1) count 0: returns quietly, confirm is not called', async () => {
     const countOutbox = vi.fn().mockResolvedValue(0);
     const confirm = vi.fn().mockResolvedValue(true);
     const flush = vi.fn().mockResolvedValue(undefined);
@@ -21,7 +21,7 @@ describe('maybeAutoFlush', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('(2) konfirmasi ditolak: onDone declined, outbox tetap (flush tidak terpanggil)', async () => {
+  it('(2) confirmation declined: onDone declined, the outbox is untouched (flush is not called)', async () => {
     const countOutbox = vi.fn().mockResolvedValue(3);
     const confirm = vi.fn().mockResolvedValue(false);
     const flush = vi.fn().mockResolvedValue(undefined);
@@ -34,7 +34,7 @@ describe('maybeAutoFlush', () => {
     expect(onDone).toHaveBeenCalledWith('declined', 3);
   });
 
-  it('(3) konfirmasi diterima: flush terpanggil, onDone flushed 0', async () => {
+  it('(3) confirmation accepted: flush is called, onDone flushed 0', async () => {
     const countOutbox = vi.fn().mockResolvedValue(2);
     const confirm = vi.fn().mockResolvedValue(true);
     const flush = vi.fn().mockResolvedValue(undefined);
@@ -46,7 +46,7 @@ describe('maybeAutoFlush', () => {
     expect(onDone).toHaveBeenCalledWith('flushed', 0);
   });
 
-  it('(4) flush throw: onDone failed dengan count awal', async () => {
+  it('(4) flush throws: onDone failed with the initial count', async () => {
     const countOutbox = vi.fn().mockResolvedValue(4);
     const confirm = vi.fn().mockResolvedValue(true);
     const flush = vi.fn().mockRejectedValue(new Error('network down'));
@@ -58,10 +58,12 @@ describe('maybeAutoFlush', () => {
     expect(onDone).toHaveBeenCalledWith('failed', 4);
   });
 
-  it('(5) double invoke bersamaan: hanya satu confirm dan satu flush (inFlight guard)', async () => {
-    let releaseConfirm: ((ok: boolean) => void) | null = null;
+  it('(5) concurrent double invoke: only one confirm and one flush (inFlight guard)', async () => {
+    // Object holder: a `let` would be narrowed by TS to null because the assignment
+    // happens inside the promise executor, not on the main flow.
+    const gate: { release: ((ok: boolean) => void) | null } = { release: null };
     const confirmGate = new Promise<boolean>((res) => {
-      releaseConfirm = res;
+      gate.release = res;
     });
 
     const countOutbox = vi.fn().mockResolvedValue(5);
@@ -75,7 +77,7 @@ describe('maybeAutoFlush', () => {
     await tick();
     expect(confirm).toHaveBeenCalledTimes(1);
 
-    releaseConfirm?.(true);
+    gate.release?.(true);
     await Promise.all([first, second]);
 
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -83,7 +85,7 @@ describe('maybeAutoFlush', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledWith('flushed', 0);
 
-    // Guard dilepas: siklus berikutnya jalan normal.
+    // Guard released: the next cycle runs as usual.
     await maybeAutoFlush({ countOutbox, confirm, flush, onDone });
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(flush).toHaveBeenCalledTimes(2);

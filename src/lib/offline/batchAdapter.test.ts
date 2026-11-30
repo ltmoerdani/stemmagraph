@@ -1,6 +1,6 @@
-// v112 slice 3: unit test createBatchSender (bagian B).
-// fetch di-mock penuh; store familyStore di-mock ringan untuk menyediakan
-// currentFamilyTreeId. Lingkungan node, tanpa IndexedDB.
+// v112 slice 3: unit tests for createBatchSender (part B).
+// fetch is fully mocked; the familyStore store is lightly mocked to provide
+// currentFamilyTreeId. Node environment, no IndexedDB.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const treeIdHolder = { value: 't1' };
@@ -27,7 +27,8 @@ function makeEntry(overrides: Partial<OutboxEntry> = {}): OutboxEntry {
   };
 }
 
-const fetchMock = vi.fn<[], Promise<Response>>();
+// Vitest 4: vi.fn accepts only one type argument (the function type).
+const fetchMock = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>();
 
 function jsonResponse(status: number): Response {
   return new Response('{}', { status, headers: { 'Content-Type': 'application/json' } });
@@ -43,7 +44,7 @@ describe('createBatchSender', () => {
     vi.restoreAllMocks();
   });
 
-  it('(1) 200: resolve, URL path, header, dan body sesuai kontrak', async () => {
+  it('(1) 200: resolves, URL path, headers, and body match the contract', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200));
     const send = createBatchSender({ fetchImpl: fetchMock as unknown as typeof fetch });
     const entries = [
@@ -68,7 +69,7 @@ describe('createBatchSender', () => {
     });
   });
 
-  it('(2) 400: throw berlabel kontrak, tanpa retry (fetch tepat satu panggilan)', async () => {
+  it('(2) 400: throws with the contract label, no retry (exactly one fetch call)', async () => {
     fetchMock.mockResolvedValue(jsonResponse(400));
     const send = createBatchSender({ fetchImpl: fetchMock as unknown as typeof fetch });
 
@@ -76,32 +77,32 @@ describe('createBatchSender', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('(3) 422: throw berlabel kontrak', async () => {
+  it('(3) 422: throws with the contract label', async () => {
     fetchMock.mockResolvedValue(jsonResponse(422));
     const send = createBatchSender({ fetchImpl: fetchMock as unknown as typeof fetch });
 
     await expect(send([makeEntry()], 'b1')).rejects.toThrow(BATCH_CONTRACT_ERROR_LABEL);
   });
 
-  it('(4) 409: throw berlabel kontrak', async () => {
+  it('(4) 409: throws with the contract label', async () => {
     fetchMock.mockResolvedValue(jsonResponse(409));
     const send = createBatchSender({ fetchImpl: fetchMock as unknown as typeof fetch });
 
     await expect(send([makeEntry()], 'b1')).rejects.toThrow(BATCH_CONTRACT_ERROR_LABEL);
   });
 
-  it('(5) fetch reject (jaringan): throw tanpa label kontrak, pemanggil boleh retry', async () => {
+  it('(5) fetch rejects (network): throws without the contract label, the caller may retry', async () => {
     fetchMock.mockRejectedValue(new TypeError('network down'));
     const send = createBatchSender({ fetchImpl: fetchMock as unknown as typeof fetch });
 
-    await expect(send([makeEntry()], 'b1')).rejects.toThrow(/kegagalan jaringan/);
+    await expect(send([makeEntry()], 'b1')).rejects.toThrow(/network failure/);
     await expect(send([makeEntry()], 'b1')).rejects.not.toThrow(BATCH_CONTRACT_ERROR_LABEL);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  // v113 QA fix: jawaban server diberi nama ContractError agar isContractError
-  // di flushOutbox mengenainya sebagai jawaban final (tidak di-retry transport).
-  it('(6) 400: error punya name ContractError', async () => {
+  // v113 QA fix: server answers are named ContractError so isContractError
+  // in flushOutbox recognizes them as final answers (not retried as transport).
+  it('(6) 400: the error has name ContractError', async () => {
     fetchMock.mockResolvedValue(jsonResponse(400));
     const send = createBatchSender({ fetchImpl: fetchMock as unknown as typeof fetch });
 
@@ -116,7 +117,7 @@ describe('createBatchSender', () => {
     expect(caught?.message).toContain(BATCH_CONTRACT_ERROR_LABEL);
   });
 
-  it('(7) 500: error juga punya name ContractError (jawaban final, tidak di-retry)', async () => {
+  it('(7) 500: the error also has name ContractError (final answer, not retried)', async () => {
     fetchMock.mockResolvedValue(jsonResponse(500));
     const send = createBatchSender({ fetchImpl: fetchMock as unknown as typeof fetch });
 
@@ -131,7 +132,7 @@ describe('createBatchSender', () => {
     expect(caught?.message).toContain('status 500');
   });
 
-  it('(8) kegagalan jaringan: error TIDAK punya name ContractError', async () => {
+  it('(8) network failure: the error does NOT have name ContractError', async () => {
     fetchMock.mockRejectedValue(new TypeError('network down'));
     const send = createBatchSender({ fetchImpl: fetchMock as unknown as typeof fetch });
 

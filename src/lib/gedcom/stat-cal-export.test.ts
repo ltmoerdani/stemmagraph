@@ -1,8 +1,8 @@
-// Unit test wiring STAT FAMC dan kalender DATE pada export GEDCOM 7
-// (GOAL v125 sub-fase C). Fokus: STAT enum dan raw extTag keluar apa
-// adanya di wire, tag kalender dan PHRASE dipertahankan utuh tanpa
-// konversi, FROM-TO dan BET-AND tetap dua semantik berbeda, dan NIHIL
-// perubahan output saat input tidak membawa famcStat maupun kalender.
+// Unit test for STAT FAMC and DATE calendar wiring on GEDCOM 7 export
+// (GOAL v125 sub-phase C). Focus: STAT enum and raw extTag presence on the wire,
+// calendar tags and PHRASE kept intact without
+// conversion, FROM-TO and BET-AND stay two different semantics, and NO
+// output change when the input carries neither famcStat nor a calendar.
 
 import { describe, expect, it } from 'vitest'
 import { exportGedcom70 } from './exportGedcom70'
@@ -56,7 +56,7 @@ function findLine(text: string, needle: string): string | undefined {
 }
 
 describe('stat-cal export wiring (v125-ii-c)', () => {
-  it('menulis STAT enum PROVEN apa adanya di wire di bawah FAMC', () => {
+  it('writes a PROVEN STAT enum as-is on the wire under FAMC', () => {
     const { members, relationships } = coupleWithChild()
     const { gedcom } = exportGedcom70({
       members,
@@ -67,7 +67,7 @@ describe('stat-cal export wiring (v125-ii-c)', () => {
     expect(findLine(gedcom, '2 STAT PROVEN')).toBeDefined()
   })
 
-  it('menulis STAT raw extTag utuh tanpa normalisasi', () => {
+  it('writes a raw extTag STAT intact without normalization', () => {
     const { members, relationships } = coupleWithChild()
     const { gedcom } = exportGedcom70({
       members,
@@ -78,7 +78,7 @@ describe('stat-cal export wiring (v125-ii-c)', () => {
     expect(findLine(gedcom, '2 STAT _CUSTOM_thing')).toBeDefined()
   })
 
-  it('menulis DATE berkalender utuh tanpa konversi', () => {
+  it('writes a calendar DATE intact without conversion', () => {
     const { members, relationships } = coupleWithChild()
     const withCal = members.map((m) =>
       m.id === 'c' ? { ...m, birthDate: '@#DGREGORIAN@ 15 APR 1900' } : m,
@@ -93,7 +93,7 @@ describe('stat-cal export wiring (v125-ii-c)', () => {
     expect(dateLine?.includes('DATE')).toBe(true)
   })
 
-  it('menulis PHRASE utuh di payload DATE', () => {
+  it('writes an intact PHRASE in the DATE payload', () => {
     const { members, relationships } = coupleWithChild()
     const withPhrase = members.map((m) =>
       m.id === 'c'
@@ -110,7 +110,7 @@ describe('stat-cal export wiring (v125-ii-c)', () => {
     expect(dateLine?.includes('DATE')).toBe(true)
   })
 
-  it('FROM-TO keluar utuh dan BET-AND tetap BET..AND, tak tertukar', () => {
+  it('FROM-TO comes out intact and BET-AND stays BET..AND, not swapped', () => {
     const { members, relationships } = coupleWithChild()
     const withFrom = members.map((m) =>
       m.id === 'c' ? { ...m, birthDate: 'FROM 1900 TO 1910' } : m,
@@ -136,7 +136,7 @@ describe('stat-cal export wiring (v125-ii-c)', () => {
     expect(findLine(gedcomBet, 'FROM 1900 TO 1910')).toBeUndefined()
   })
 
-  it('output identik baseline saat input nihil famcStat dan nihil kalender', () => {
+  it('output identical to baseline when the input has no famcStat and no calendar', () => {
     const { members, relationships } = coupleWithChild()
     const base = exportGedcom70({
       members,
@@ -152,7 +152,7 @@ describe('stat-cal export wiring (v125-ii-c)', () => {
     expect(withExplicitEmpty.gedcom).toBe(base.gedcom)
   })
 
-  it('tanpa famcStat nihil STAT ditulis (regresi)', () => {
+  it('without famcStat no STAT is written (regression)', () => {
     const { members, relationships } = coupleWithChild()
     const { gedcom } = exportGedcom70({
       members,

@@ -1,26 +1,26 @@
 # RESN Export Privacy Parity (v135-ii)
 
-## Arti flag
+## Flag Meaning
 
-`exportPrivacyParity` adalah opsi boolean opsional pada `ExportGedcom70Input` (dan otomatis pada `ExportGedzipInput`) dengan nilai default `false`.
+`exportPrivacyParity` is an optional boolean option on `ExportGedcom70Input` (and automatically on `ExportGedzipInput`) with a default value of `false`.
 
-- `false` atau tidak diisi: perilaku ekspor sama persis dengan kondisi merged v135. Byte output identik, sudah dibuktikan test byte-identity.
-- `true`: nilai RESN level PRIVACY ikut dibuang dari output. Penanda pembatasan privasi tidak ikut dalam arsip yang dibagikan, sesuai semangat spesifikasi GEDCOM tentang penghapusan data.
-- CONFIDENTIAL selalu dibuang apa pun nilai flag, karena rantai penghapusan data tidak boleh bocor ke hasil ekspor. LOCKED selalu lolos karena menandai data yang tidak boleh diubah, bukan data yang disembunyikan.
+- `false` or unset: export behavior is exactly the same as the merged v135 state. Output bytes are identical, already proven by the byte-identity test.
+- `true`: PRIVACY-level RESN values are also stripped from the output. The privacy restriction markers are not included in the shared archive, in line with the spirit of the GEDCOM specification on removing data.
+- CONFIDENTIAL is always stripped whatever the flag value, because the data-removal chain must not leak into the export result. LOCKED always passes through because it marks data that must not be modified, not data that is hidden.
 
-Implementasi mendelegasikan normalisasi enum, precedence event atas record, dan pembuangan CONFIDENTIAL ke modul `resn-export-filter.ts` (`resolveExportResn` dan `filterResnForExport`). Flag hanya menyaring tambahan pada hasil yang sudah ternormalisasi, tanpa menduplikasi logika enum.
+The implementation delegates enum normalization, event-over-record precedence, and CONFIDENTIAL stripping to the `resn-export-filter.ts` module (`resolveExportResn` and `filterResnForExport`). The flag only applies an extra filter on the already-normalized result, without duplicating the enum logic.
 
-## Rekomendasi spec g7:enumset-RESN
+## Recommendation for the g7:enumset-RESN Spec
 
-Enumset RESN pada GEDCOM 7 mendefinisikan nilai pembatasan akses: CONFIDENTIAL, LOCKED, PRIVACY (lihat katalog struktur RESN, g7:enumset-RESN). Nilai-nilai itu sah tertulis di berkas, tetapi penerima arsip tidak selalu berhak melihat penandanya. Rekomendasi kami:
+The RESN enumset in GEDCOM 7 defines access restriction values: CONFIDENTIAL, LOCKED, PRIVACY (see the RESN structure catalog, g7:enumset-RESN). Those values are valid to be written in a file, but the archive recipient is not always entitled to see the markers. Our recommendation:
 
-1. Pembuat arsip untuk dibagikan (share-ready) mengaktifkan flag ini supaya PRIVACY tidak tercetak, sesuai paragraf 1.6 Removing data: penghapusan strukturnya benar-benar dilakukan, bukan sekadar disembunyikan di tampilan.
-2. Arsip privat (private archive) mempertahankan perilaku lama dengan flag nonaktif, supaya penerima arsip privat tetap melihat penanda pembatasan RESN.
-3. Aplikasi penerima dilarang mengasumsikan ketiadaan tag RESN berarti data bebas pembatasan; ketiadaan tag bisa berarti penandanya sengaja dihapus saat ekspor.
+1. A share-ready archive builder enables this flag so PRIVACY is not printed, per section 1.6 Removing data: the structural removal is actually performed, not merely hidden in the display.
+2. A private archive keeps the old behavior with the flag disabled, so the private archive recipient still sees the RESN restriction markers.
+3. A receiving application is FORBIDDEN to assume that the absence of a RESN tag means the data is unrestricted; the absence of the tag can mean the marker was deliberately removed at export time.
 
-## Rujukan
+## References
 
-Spesifikasi FamilySearch GEDCOM 7.0, bagian 1.6 Removing data:
+FamilySearch GEDCOM 7.0 specification, section 1.6 Removing data:
 https://gedcom.io/specifications/FamilySearchGEDCOMv7.html
 
-Bagian tersebut mengatur cara yang benar menghapus data dari berkas GEDCOM, termasuk struktur RESN dan arti penghapusannya bagi rantai distribusi data.
+That section governs the correct way to remove data from a GEDCOM file, including the RESN structure and the meaning of its removal for the data distribution chain.

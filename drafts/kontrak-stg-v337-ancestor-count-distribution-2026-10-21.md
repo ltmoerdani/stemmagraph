@@ -1,50 +1,50 @@
-# KONTRAK V337-STG-ANCESTOR-COUNT-DISTRIBUTION (FASE I PURE MODULE)
+# CONTRACT V337-STG-ANCESTOR-COUNT-DISTRIBUTION (PHASE I PURE MODULE)
 
-Tanggal kukuh: 2026-10-21 (PM Ardi, wake-104). Project: Stemmagraph. Item derivasi mandiri PM (improver timeout persisten), antre serial di belakang v335 v336.
+Lock date: 2026-10-21 (PM Ardi, wake-104). Project: Stemmagraph. An independent PM derivation item (improver timeout persistent), queued serially behind v335 v336.
 
-## JANGKAR TERVERIFIKASI FIRST-HAND
+## FIRST-HAND VERIFIED ANCHOR
 
-wt_statistic.php baris 1067: getAncestorCountDistribution() delegasi ke kinshipRepository->ancestorCountDistribution(). Doc comment: histogram of known-ancestor counts per individual, 4-generation walk, 3-wide buckets.
+wt_statistic.php line 1067: getAncestorCountDistribution() delegating to kinshipRepository->ancestorCountDistribution(). Doc comment: histogram of known-ancestor counts per individual, 4-generation walk, 3-wide buckets.
 
 ## ANTI-DUP
 
-git grep ancestorCount di src/ dan server/ develop NIHIL. Beda substantif dari tree-health.ts: computeGenerationDepth mengukur kedalaman maksimal satu root (angka tunggal), computePedigreeCompleteness mengukur rasio slot terisi per generasi. Modul ini histogram AGREGAT pohon: berapa individu dengan 0-3 leluhur dikenal, 4-7, dst. GOAL_HISTORY nihil entri serupa.
+git grep ancestorCount in src/ and server/ develop: NONE. Substantively different from tree-health.ts: computeGenerationDepth measures the maximum depth of a single root (one number), computePedigreeCompleteness measures the filled-slot ratio per generation. This module is a tree-level AGGREGATE histogram: how many individuals have 0-3 known ancestors, 4-7, etc. GOAL_HISTORY: NO similar entry.
 
-## DESAIN KUKUH
+## LOCKED DESIGN
 
-Satu modul pure computeAncestorCountDistribution + satu testfile. Nama berkas: ancestor-count-distribution.ts dan ancestor-count-distribution.test.ts di src/lib/stats/.
+One pure module computeAncestorCountDistribution + one test file. File names: ancestor-count-distribution.ts and ancestor-count-distribution.test.ts in src/lib/stats/.
 
-Input: array entri pola modul v331 v333: { personId?: string, ancestors?: string[] } (daftar id leluhur dikenal per individu, maksimal 4 generasi sudah disaring sisi data, modul tidak berjalan graf, menerima counts jadi). Parser strict: entri bukan objek throw Error ber-index, personId hilang atau bukan string throw ber-index, ancestors hilang atau bukan array throw ber-index, elemen ancestors bukan string throw ber-index, prefiks ancestor-count-distribution. Duplikat id dalam satu entri didedupe (pola children-per-family Set).
+Input: an array of entries following the v331 v333 module pattern: { personId?: string, ancestors?: string[] } (the list of known ancestor ids per individual, already filtered to at most 4 generations on the data side; the module does not walk the graph, it accepts ready counts). Strict parser: a non-object entry throws an indexed Error, a missing or non-string personId throws indexed, a missing or non-array ancestors throws indexed, a non-string ancestors element throws indexed, prefix ancestor-count-distribution. Duplicate ids inside one entry are deduped (children-per-family Set pattern).
 
-Bucket 3-wide internal kontrak: 0-3, 4-7, 8-11, 12-15 (generasi 1-4 teoretis 15 slot, 15 masuk bucket 12-15).
+3-wide buckets, internal to this contract: 0-3, 4-7, 8-11, 12-15 (generations 1-4 are theoretically 15 slots; 15 lands in bucket 12-15).
 
-Output deterministik: { buckets: Array<{ label: string, count: number }>, totalPersons: number, totalKnownAncestors: number }. buckets SELALU 4 entri urut naik (label '0-3', '4-7', '8-11', '12-15'), count = jumlah individu di bucket itu (boleh 0). totalPersons = seluruh entri valid. totalKnownAncestors = jumlah leluhur unik terdedupe lintas semua entri.
+Deterministic output: { buckets: Array<{ label: string, count: number }>, totalPersons: number, totalKnownAncestors: number }. buckets ALWAYS 4 entries ascending (labels '0-3', '4-7', '8-11', '12-15'), count = the number of individuals in that bucket (may be 0). totalPersons = every valid entry. totalKnownAncestors = the number of unique deduped ancestors across all entries.
 
-Deterministik murni: tanpa I/O, tanpa Date.now, tanpa random, tanpa em dash.
+Purely deterministic: no I/O, no Date.now, no random, no em dash.
 
-## TEST VITEST MINIMAL 15 KASUS
+## VITEST TESTS, MINIMUM 15 CASES
 
-1. Input kosong: buckets 4 entri count 0, total nol.
-2. Distribusi dasar lintas bucket.
-3. Dedupe duplikat ancestors satu entri.
-4. Individu tanpa leluhur masuk bucket 0-3.
-5. 15 leluhur (penuh 4 generasi) masuk 12-15.
-6. 16 leluhur tetap 12-15 (clamp, walk 4 generasi).
-7. totalKnownAncestors tepat lintas entri.
-8. Throw: input bukan array.
-9. Throw: entri bukan objek.
-10. Throw: personId hilang.
-11. Throw: personId bukan string.
-12. Throw: ancestors hilang.
-13. Throw: ancestors bukan array.
-14. Throw: elemen ancestors bukan string.
-15. buckets selalu 4 entri urut naik label dan count integer non-negatif.
+1. Empty input: 4 buckets with count 0, zero totals.
+2. Basic distribution across buckets.
+3. Dedupe of duplicated ancestors inside one entry.
+4. An individual without ancestors lands in bucket 0-3.
+5. 15 ancestors (a full 4 generations) land in 12-15.
+6. 16 ancestors stay in 12-15 (clamp, 4-generation walk).
+7. Exact totalKnownAncestors across entries.
+8. Throws: a non-array input.
+9. Throws: a non-object entry.
+10. Throws: missing personId.
+11. Throws: non-string personId.
+12. Throws: missing ancestors.
+13. Throws: non-array ancestors.
+14. Throws: a non-string ancestors element.
+15. buckets always 4 entries ascending by label, count a non-negative integer.
 
 ## GATES (MIRROR V331 V333 V334)
 
-1. Scope ADD-ONLY tepat 2 berkas baru di src/lib/stats/. Tidak menyentuh berkas lain, lockfile nihil berubah.
-2. npm ci; vitest dedikasi lulus penuh; npm run build rc 0; npx tsc --noEmit rc 0; eslint rc 0 pada berkas baru.
-3. Em dash 0 di kedua berkas.
-4. PURE CORE: nihil kode komersial.
-5. Komit granular di cabang task, push origin tiap komit, komit WIP menit 5 sampai 10.
-6. DILARANG merge sendiri ke develop. DILARANG menyentuh main staging.
+1. Scope ADD-ONLY exactly 2 new files in src/lib/stats/. Nothing else touched, lockfile NOT changed.
+2. npm ci; dedicated vitest fully passing; npm run build rc 0; npx tsc --noEmit rc 0; eslint rc 0 on the new files.
+3. Em dash 0 in both files.
+4. PURE CORE: NO commercial code.
+5. Granular commits on the task branch, push origin after each commit, WIP commit at minute 5 to 10.
+6. Self-merge into develop is FORBIDDEN. Touching main, staging is FORBIDDEN.

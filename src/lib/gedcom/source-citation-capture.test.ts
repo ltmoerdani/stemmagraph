@@ -1,23 +1,23 @@
-// Characterization tests untuk capture sitasi event-level GEDCOM 7 (v151-i/ii).
+// Characterization tests for event-level GEDCOM 7 citation capture (v151-i/ii).
 //
-// Kontrak yang didokumentasikan APA ADANYA sejak v151-ii (commit d2c632c):
-// jalur import importIndividuals/importFamilies menyimpan sitasi SOUR
-// event-level di citations[] (ParsedCitation dari citation.ts). Payload
-// diteruskan verbatim tanpa normalisasi, disiplin yang sama dengan RESN
-// dan noAssertions:
-//   - sourcePointer: '@<xref>@' untuk pointer terdaftar, '@VOID@' untuk
-//     pointer ke record tak terdaftar (vendor men-null-kan payload di
-//     fixPtrs), payload non-pointer diteruskan apa adanya.
-//   - page/quay/note: payload string sub-struktur PAGE/QUAY/NOTE di bawah
-//     SOUR masing-masing, verbatim; undefined bila absen. NOTE yang
-//     digantung langsung di bawah event (bukan di bawah SOUR) tidak
-//     masuk citations.
-//   - Urutan file dipertahankan per event, dan wiring menggabungkan BIRT
-//     lalu DEAT (MARR lalu DIV) pada satu record.
-//   - SOUR tanpa sub-struktur tetap masuk daftar, pointer saja.
+// Contract documented AS-IS since v151-ii (commit d2c632c):
+// the importIndividuals/importFamilies import path stores SOUR citations
+// event-level in citations[] (ParsedCitation from citation.ts). The payload
+// is passed through verbatim without normalization, the same discipline as RESN
+// and noAssertions:
+//   - sourcePointer: '@<xref>@' for a registered pointer, '@VOID@' for
+//     a pointer to an unregistered record (the vendor nulls the payload in
+//     fixPtrs), a non-pointer payload is passed through as-is.
+//   - page/quay/note: the payload string of the PAGE/QUAY/NOTE substructure under
+//     SOUR each, verbatim; undefined when absent. A NOTE hung
+//     directly under the event (not under SOUR) is not
+//     included in citations.
+//   - File order is preserved per event, and the wiring combines BIRT
+//     then DEAT (MARR then DIV) on one record.
+//   - A SOUR without sub-structures still makes the list, pointer only.
 //
-// Pola test: parser teks langsung ke fungsi pure, fixture inline string
-// GEDCOM 7. Purity: no DB, no env, no network, never throws.
+// Test pattern: text parser straight to the pure functions, inline GEDCOM 7
+// string fixtures. Purity: no DB, no env, no network, never throws.
 import { describe, it, expect } from 'vitest'
 import { importIndividuals } from './importIndividuals'
 import { importFamilies } from './importFamilies'
@@ -26,7 +26,7 @@ function ged(lines: string[]): string {
   return ['0 HEAD', '1 GEDC', '2 VERS 7.0', ...lines, '0 TRLR'].join('\n')
 }
 
-/** Key set hasil import INDI apa adanya sejak v151-ii: citations ikut. */
+/** Key set of the INDI import result as-is since v151-ii: citations included. */
 const INDI_KEYS = [
   'birthDate',
   'birthPlace',
@@ -40,7 +40,7 @@ const INDI_KEYS = [
   'xref',
 ]
 
-/** Key set hasil import FAM apa adanya sejak v151-ii: citations ikut. */
+/** Key set of the FAM import result as-is since v151-ii: citations included. */
 const FAM_KEYS = [
   'childLinks',
   'children',
@@ -56,7 +56,7 @@ const FAM_KEYS = [
 ]
 
 describe('source citation capture (v151-i)', () => {
-  it('2 SOUR di bawah 1 BIRT tersimpan verbatim di citations: PAGE dan QUAY ikut', () => {
+  it('2 SOUR under 1 BIRT are stored verbatim in citations: PAGE and QUAY included', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',
@@ -93,7 +93,7 @@ describe('source citation capture (v151-i)', () => {
     expect(Object.keys(indis[0]).sort()).toEqual(INDI_KEYS)
   })
 
-  it('NOTE di bawah SOUR DEAT masuk citations.note verbatim; NOTE event-level tidak ikut', () => {
+  it('a NOTE under SOUR DEAT enters citations.note verbatim; an event-level NOTE is not included', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',
@@ -113,19 +113,19 @@ describe('source citation capture (v151-i)', () => {
       originalDateString: '2 FEB 1950',
     })
     expect(indis[0].deathPlace).toBe('Jakarta')
-    // NOTE di bawah SOUR tersimpan verbatim; toEqual penuh mengunci bahwa
-    // NOTE yang digantung langsung di bawah DEAT tidak menyusup ke daftar.
+    // NOTE under SOUR is stored verbatim; the full toEqual locks that
+    // A NOTE hung directly under DEAT does not leak into the list.
     expect(indis[0].citations).toEqual([
       {
         sourcePointer: '@S1@',
         note: 'dimakamkan di tanah keluarga',
       },
     ])
-    // NOTE event-level bukan NO: jalur no-assertion tidak menyentuhnya.
+    // An event-level NOTE is not NO: the no-assertion path does not touch it.
     expect(indis[0].noAssertions).toEqual([])
   })
 
-  it('MARR level FAM: SOUR dengan PAGE, QUAY, dan NOTE tercapture di family.citations', () => {
+  it('FAM-level MARR: a SOUR with PAGE, QUAY, and NOTE is captured in family.citations', () => {
     const fams = importFamilies(
       ged([
         '0 @F1@ FAM',
@@ -163,7 +163,7 @@ describe('source citation capture (v151-i)', () => {
     expect(Object.keys(fams[0]).sort()).toEqual(FAM_KEYS)
   })
 
-  it('QUAY non-standar diteruskan apa adanya tanpa normalisasi', () => {
+  it('a non-standard QUAY is passed through as-is without normalization', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',
@@ -179,7 +179,7 @@ describe('source citation capture (v151-i)', () => {
     ])
   })
 
-  it('satu individu BIRT dan DEAT multi-SOUR: urutan file dipertahankan, BIRT dulu lalu DEAT', () => {
+  it('one individual with BIRT and DEAT multi-SOUR: file order preserved, BIRT first then DEAT', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',
@@ -201,7 +201,7 @@ describe('source citation capture (v151-i)', () => {
     ])
   })
 
-  it('SOUR tanpa sub-struktur tetap masuk daftar dengan pointer saja', () => {
+  it('a SOUR without sub-structures still makes the list with the pointer only', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',
@@ -216,7 +216,7 @@ describe('source citation capture (v151-i)', () => {
     expect(indis[0].citations).toEqual([{ sourcePointer: '@S1@' }])
   })
 
-  it('pointer ke record tak terdaftar menghasilkan @VOID@', () => {
+  it('a pointer to an unregistered record yields @VOID@', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',
@@ -226,14 +226,14 @@ describe('source citation capture (v151-i)', () => {
       ]),
     )
     expect(indis).toHaveLength(1)
-    // Vendor men-null-kan payload pointer yang gagal diresolusi; helper
-    // citation memetakannya ke '@VOID@'. Sub-struktur tetap ikut verbatim.
+    // The vendor nulls a pointer payload that fails to resolve; the helper
+    // citation maps it to '@VOID@'. Sub-structures still follow verbatim.
     expect(indis[0].citations).toEqual([
       { sourcePointer: '@VOID@', page: 'halaman hantu' },
     ])
   })
 
-  it('MARR dan DIV pada satu FAM: SOUR berbeda per event, MARR dulu lalu DIV', () => {
+  it('MARR and DIV on one FAM: different SOUR per event, MARR first then DIV', () => {
     const fams = importFamilies(
       ged([
         '0 @F1@ FAM',
@@ -262,7 +262,7 @@ describe('source citation capture (v151-i)', () => {
     ])
   })
 
-  it('kasus negative: event tanpa SOUR menghasilkan citations kosong dan serialized bersih token sitasi', () => {
+  it('negative case: an event without SOUR yields empty citations and serialized output with no citation tokens', () => {
     const indis = importIndividuals(
       ged([
         '0 @I1@ INDI',

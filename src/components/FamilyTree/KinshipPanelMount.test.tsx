@@ -1,15 +1,15 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v141-i: mount KinshipPanel ke store keluarga.
- * useFamilyStore di-mock via vi.mock dengan state fixture sehingga
- * komponen diuji sebagai pure bridge store ke panel. Pola render
- * mengikuti KinshipPanel.test.tsx: graph lewat buildKinshipGraph,
- * react-i18next di-mock minimal untuk memilih locale id/en.
+ * GOAL v141-i: mount KinshipPanel into the family store.
+ * useFamilyStore is mocked via vi.mock with fixture state so the
+ * component is tested as a pure store-to-panel bridge. The render pattern
+ * follows KinshipPanel.test.tsx: the graph goes through buildKinshipGraph,
+ * react-i18next is mocked minimally to pick the id/en locale.
  *
- * GOAL v143-ii: mount mendelegasikan pembangunan graph ke hook
- * useKinshipGraph. Kasus baru memverifikasi delegasi via override
- * hook (importOriginal) tanpa mengubah asersi perilaku render.
+ * GOAL v143-ii: the mount delegates graph building to the
+ * useKinshipGraph hook. The new cases verify the delegation via an override
+ * hook (importOriginal) without changing the render behavior assertions.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -57,9 +57,29 @@ vi.mock('../../hooks/useKinshipGraph', async (importOriginal) => {
   };
 });
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ i18n: { language: mockState.language } }),
-}));
+vi.mock('react-i18next', async () => {
+  const common = {
+    id: (await import('../../lib/i18n/locales/id/common.json')).default,
+    en: (await import('../../lib/i18n/locales/en/common.json')).default,
+  } as Record<string, Record<string, unknown>>;
+  const lookup = (lng: string, key: string): string => {
+    let node: unknown = common[lng.startsWith('en') ? 'en' : 'id'];
+    for (const part of key.split('.')) {
+      node = (node as Record<string, unknown> | undefined)?.[part];
+    }
+    return typeof node === 'string' ? node : key;
+  };
+  return {
+    useTranslation: () => ({
+      i18n: {
+        get language() {
+          return mockState.language;
+        },
+        getFixedT: (lng: string) => (key: string) => lookup(lng, key),
+      },
+    }),
+  };
+});
 
 function member(id: string, name: string): FamilyMember {
   return { id, name } as unknown as FamilyMember;
@@ -90,14 +110,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('KinshipPanelMount', () => {
-  it('render null tanpa selectedMember', () => {
+  it('renders null without selectedMember', () => {
     const A = member('A', 'Andi');
     setState([A], [], null);
     const { container } = render(<KinshipPanelMount />);
     expect(container.innerHTML).toBe('');
   });
 
-  it('render panel untuk selectedMember dengan label pasangan (id)', () => {
+  it('renders the panel for a selectedMember with the spouse label (id)', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     setState([A, B], [rel('r1', 'A', 'B', 'spouse')], A);
@@ -106,7 +126,7 @@ describe('KinshipPanelMount', () => {
     expect(screen.getByText(/^pasangan/)).toBeTruthy();
   });
 
-  it('spouse ganda tampil dua baris pasangan', () => {
+  it('a double spouse renders two spouse rows', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     const C = member('C', 'Citra');
@@ -120,7 +140,7 @@ describe('KinshipPanelMount', () => {
     expect(screen.getAllByText(/^pasangan/)).toHaveLength(2);
   });
 
-  it('rel parent: anak melihat label orang tua', () => {
+  it('parent rel: the child sees the parent label', () => {
     const P = member('P', 'Pak Botak');
     const C = member('C', 'Cici');
     setState([P, C], [rel('r1', 'P', 'C', 'parent')], C);
@@ -128,7 +148,7 @@ describe('KinshipPanelMount', () => {
     expect(screen.getByText(/^orang tua/)).toBeTruthy();
   });
 
-  it('rel parent: orang tua melihat label anak', () => {
+  it('parent rel: the parent sees the child label', () => {
     const P = member('P', 'Pak Botak');
     const C = member('C', 'Cici');
     setState([P, C], [rel('r1', 'P', 'C', 'parent')], P);
@@ -136,7 +156,7 @@ describe('KinshipPanelMount', () => {
     expect(screen.getByText(/^anak/)).toBeTruthy();
   });
 
-  it('getPersonName memakai nama member dari store', () => {
+  it('getPersonName uses the member name from the store', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi Santoso');
     setState([A, B], [rel('r1', 'A', 'B', 'spouse')], A);
@@ -144,14 +164,14 @@ describe('KinshipPanelMount', () => {
     expect(screen.getByText('Budi Santoso')).toBeTruthy();
   });
 
-  it('graph kosong tanpa relasi tidak crash', () => {
+  it('an empty graph without relations does not crash', () => {
     const X = member('X', 'Xena');
     setState([X], [], X);
     render(<KinshipPanelMount />);
     expect(screen.getByText('tidak ada hubungan lain')).toBeTruthy();
   });
 
-  it('locale en menghasilkan label english', () => {
+  it('locale en yields the english label', () => {
     mockState.language = 'en';
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
@@ -160,7 +180,7 @@ describe('KinshipPanelMount', () => {
     expect(screen.getByText(/^spouse/)).toBeTruthy();
   });
 
-  it('saudara tampil untuk anak yang berbagi orang tua', () => {
+  it('siblings render for children sharing a parent', () => {
     const P = member('P', 'Pak Botak');
     const C1 = member('C1', 'Cici');
     const C2 = member('C2', 'Coco');
@@ -174,7 +194,7 @@ describe('KinshipPanelMount', () => {
     expect(screen.getByText('Coco')).toBeTruthy();
   });
 
-  it('delegasi hook: graph dari useKinshipGraph dipakai panel (v143-ii)', () => {
+  it('hook delegation: the graph from useKinshipGraph is used by the panel (v143-ii)', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     const graph = buildKinshipGraph(
@@ -190,7 +210,7 @@ describe('KinshipPanelMount', () => {
     expect(screen.getByText(/^pasangan/)).toBeTruthy();
   });
 
-  it('delegasi hook: selectedMember dari hook jadi fromId panel (v143-ii)', () => {
+  it('hook delegation: selectedMember from the hook becomes the panel fromId (v143-ii)', () => {
     const A = member('A', 'Andi');
     const B = member('B', 'Budi');
     const graph = buildKinshipGraph(

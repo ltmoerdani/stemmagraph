@@ -1,23 +1,23 @@
 /**
- * Harness shadow-read parity (v384, GAP 0.6 fase cutover ADR 0011):
- * menjalankan compute legacy vs compute entity (compute*FromEvents)
- * atas data tree yang sama lalu menyusun laporan diff deterministik
- * ber-fingerprint. Menjadi alat bukti paritas berjalan: fingerprint
- * sha256 yang stabil dipakai sebagai penanda rekam jejak per tree
- * sesuai kontrak cutover di ADR 0011.
+ * Shadow-read parity harness (v384, GAP 0.6 cutover phase of ADR 0011): runs
+ * the legacy compute against the entity compute (compute*FromEvents) over the
+ * same tree data and then assembles a deterministic fingerprint-carrying diff
+ * report. It becomes the running parity evidence tool: a stable sha256
+ * fingerprint is used as the per-tree trace marker per the cutover contract
+ * in ADR 0011.
  *
- * Kontrak:
- *   - Input per modul: rekaman legacy (bentuk persis modul stats
- *     existing) dan baris LifeEvent ringkas EntityEventInput.
- *   - Perbandingan memakai compare*CenturyParity modul parity v380
- *     apa adanya; modul ini TIDAK mengubah signature modul mana pun.
- *   - Fingerprint per modul menutup input data DAN hasil perbandingan
- *     (match, diffs): dua pemeriksaan dengan data atau hasil berbeda
- *     tidak pernah berbagi fingerprint; pemeriksaan ulang data sama
- *     menghasilkan fingerprint identik.
- *   - Output: per modul (match, diffs, fingerprint) plus ringkasan
- *     allMatch dan fingerprint gabungan. Deterministik: nihil
- *     randomness, nihil jam sistem, nihil I/O (sha256 murni fungsi).
+ * Contract:
+ *   - Input per module: legacy records (exactly the shape of the existing
+ *   stats modules) and concise LifeEvent rows EntityEventInput.
+ *   - The comparison uses compare*CenturyParity from the v380 parity module
+ *   as is; this module does NOT change the signature of any module.
+ *   - The per-module fingerprint covers the input data AND the comparison
+ *   result (match, diffs): two checks with different data or results never
+ *   share a fingerprint; re-checking identical data yields an identical
+ *   fingerprint.
+ *   - Output: per module (match, diffs, fingerprint) plus an allMatch summary
+ *   and a combined fingerprint. Deterministic: no randomness, no system
+ *   clock, no I/O (sha256 is a pure function).
  */
 
 import { createHash } from 'node:crypto'
@@ -34,7 +34,7 @@ import type { DeathRecord } from './deaths-by-century'
 import type { WeddingRecord } from './weddings-by-century'
 import type { DivorceRecord } from './divorces-by-century'
 
-/** Laporan satu modul abad. */
+/** Report for one century module. */
 export interface ShadowReadModuleReport {
   module: string
   match: boolean
@@ -42,14 +42,14 @@ export interface ShadowReadModuleReport {
   fingerprint: string
 }
 
-/** Laporan shadow-read lengkap empat modul abad. */
+/** Full shadow-read report over the four century modules. */
 export interface ShadowReadReport {
   allMatch: boolean
   modules: ShadowReadModuleReport[]
   fingerprint: string
 }
 
-/** Input shadow-read: pasangan legacy vs entity per modul. */
+/** Shadow-read input: the legacy vs entity pair per module. */
 export interface ShadowReadInput {
   birthsLegacy: readonly BirthRecord[]
   birthsEntity: readonly EntityEventInput[]
@@ -81,10 +81,11 @@ function moduleReport(name: string, legacy: unknown, entity: unknown, result: Ce
 }
 
 /**
- * Jalankan perbandingan empat modul abad. Urutan modul kunun: births,
- * deaths, weddings, divorces; fingerprint gabungan dihitung atas
- * rangkaian fingerprint per modul sehingga stabil antar pemanggilan
- * dengan input sama dan selalu berubah saat input atau hasil berubah.
+ * Run the comparison for the four century modules. Module order is canonical:
+ * births, deaths, weddings, divorces; the combined fingerprint is computed
+ * over the sequence of per-module fingerprints so it is stable across calls
+ * with the same input and always changes when the input or the result
+ * changes.
  */
 export function runShadowReadParity(input: ShadowReadInput): ShadowReadReport {
   const modules = [

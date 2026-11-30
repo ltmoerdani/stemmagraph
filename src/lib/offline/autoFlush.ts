@@ -1,10 +1,10 @@
-// v112 slice 3 (bagian C): keputusan auto flush outbox saat koneksi kembali.
-// countOutbox dihitung dulu: tanpa entry, fungsi diam. Ada entry, user
-// dikonfirmasi lewat deps.confirm; setuju berarti flush dijalankan, gagal
-// atau sukses dilaporkan lewat onDone. Guard inFlight modul-level (pola
-// slice 1b reconnect) diambil sebelum confirm sehingga pemanggilan
-// bersamaan menghasilkan tepat satu confirm dan satu flush; pemanggil
-// kedua kembali tanpa efek. Guard dilepas di finally.
+// v112 slice 3 (part C): the auto flush outbox decision when the connection returns.
+// countOutbox is checked first: with no entries the function stays silent. With entries, the user
+// is asked via deps.confirm; agreeing runs the flush, and failure
+// or success is reported through onDone. The module-level inFlight guard (the
+// slice 1b reconnect pattern) is taken before confirm so that concurrent
+// calls yield exactly one confirm and one flush; the second caller
+// returns without effect. The guard is released in finally.
 
 export type AutoFlushDoneStatus = 'flushed' | 'failed' | 'declined';
 
@@ -15,18 +15,18 @@ export interface AutoFlushDeps {
   onDone?: (status: AutoFlushDoneStatus, remaining: number) => void;
 }
 
-// Guard modul-level: satu auto flush pada satu waktu untuk seluruh aplikasi.
+// Module-level guard: one auto flush at a time for the whole application.
 let inFlight = false;
 
 export async function maybeAutoFlush(deps: AutoFlushDeps): Promise<void> {
   const count = await deps.countOutbox();
 
-  // Outbox kosong: tanpa konfirmasi, tanpa laporan, tanpa sentuhan state.
+  // Empty outbox: no confirmation, no report, no state touched.
   if (count === 0) {
     return;
   }
 
-  // Pemanggil bersamaan saat siklus lain masih berjalan: langsung kembali.
+  // A concurrent caller while another cycle is still running: return immediately.
   if (inFlight) {
     return;
   }

@@ -1,16 +1,16 @@
 /**
- * v253xxxvii: characterization tests gelombang 19, tiga key alias kinship:
- * ananda (hor, anak, kind child, pola anak), biras (pertalian persaudaraan
- * karena kawin dengan dua orang bersaudara, kind property, gugus affine,
- * pola besan), mandeh (Minangkabau, mak; ibu, kind parent depth 1 qualifier
- * minangkabau, pola amak).
+ * v253xxxvii: characterization tests wave 19, three key alias kinship:
+ * ananda (hor, anak, kind child, pattern anak), biras (kinship tie
+ * because marriage between two siblings, kind property, group affine,
+ * pattern besan), mandeh (Minangkabau, mak; mother, kind parent depth 1 qualifier
+ * minangkabau, pattern amak).
  *
- * Guard kontrak:
- *   - ananda makna sapaan hormat TIDAK dipetakan sbg key lain.
- *   - biras makna umum mertua ipar TIDAK dipetakan.
- *   - mandeh TIDAK menimpa makde amak varian lain.
- * Anti-dup sudah diverifikasi PM: ketiga lemma nihil di map sebelum gelombang.
- * Guard global: 123 jadi 126.
+ * Guard contract:
+ *  - ananda sense honorific address not mapped as another key.
+ *  - biras sense general mertua ipar not mapped.
+ *  - mandeh does not overwrite makde amak variant other.
+ * Anti-dup already diverifikasi PM: third lemma absent from the map before wave.
+ * Guard global: 123 becomes 126.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -21,8 +21,8 @@ import { expandAliasQuery } from './search-filter';
 
 const GUARD_KEYS = 145;
 
-describe('kinship aliases: ananda (gelombang 19)', () => {
-    it('kasus 1: resolveAlias ananda positif kind child tanpa depth tanpa region, pola anak', () => {
+describe('kinship aliases: ananda (wave 19)', () => {
+    it('case 1: resolveAlias ananda positive kind child without depth without a region, pattern anak', () => {
         const r = resolveAlias('ananda');
         expect(r).not.toBeNull();
         expect(r!.kind).toBe('child');
@@ -30,28 +30,28 @@ describe('kinship aliases: ananda (gelombang 19)', () => {
         expect(r!.region).toBeUndefined();
     });
 
-    it('kasus 2: guard makna sapaan hormat ananda TIDAK dipetakan sbg key lain, ejaan ber titik nihil', () => {
+    it('case 2: guard sense honorific address ananda not mapped as another key, dotted spelling none', () => {
         expect(KINSHIP_ALIASES['ananda']!.kind).toBe('child');
         expect(KINSHIP_ALIASES['a.nan.da']).toBeUndefined();
         expect(resolveAlias('a.nan.da')).toBeNull();
     });
 
-    it('kasus 3: entri anak pembanding tetap utuh non-regresi blok A', () => {
+    it('case 3: entry anak comparison remains intact non-regression block A', () => {
         const r = resolveAlias('anak');
         expect(r).not.toBeNull();
         expect(r!.kind).toBe('child');
     });
 });
 
-describe('kinship aliases: biras (gelombang 19)', () => {
-    it('kasus 4: resolveAlias biras positif kind property tanpa depth, pola besan', () => {
+describe('kinship aliases: biras (wave 19)', () => {
+    it('case 4: resolveAlias biras positive kind property without depth, pattern besan', () => {
         const r = resolveAlias('biras');
         expect(r).not.toBeNull();
         expect(r!.kind).toBe('property');
         expect(r!.depth).toBeUndefined();
     });
 
-    it('kasus 5: guard makna umum mertua ipar TIDAK dipetakan lewat biras, mertua ipar tetap key sendiri', () => {
+    it('case 5: guard sense general mertua ipar not mapped via biras, mertua ipar remains its own key', () => {
         expect(KINSHIP_ALIASES['biras']!.kind).toBe('property');
         expect(resolveAlias('mertua')).not.toBeNull();
         expect(resolveAlias('ipar')).not.toBeNull();
@@ -59,15 +59,15 @@ describe('kinship aliases: biras (gelombang 19)', () => {
         expect(resolveAlias('bi.ras')).toBeNull();
     });
 
-    it('kasus 6: entri besan pembanding tetap utuh non-regresi gugus affine', () => {
+    it('case 6: entry besan comparison remains intact non-regression group affine', () => {
         const r = resolveAlias('besan');
         expect(r).not.toBeNull();
         expect(r!.kind).toBe('property');
     });
 });
 
-describe('kinship aliases: mandeh (gelombang 19)', () => {
-    it('kasus 7: resolveAlias mandeh positif kind parent depth 1 qualifier minangkabau region Minangkabau, pola amak', () => {
+describe('kinship aliases: mandeh (wave 19)', () => {
+    it('case 7: resolveAlias mandeh positive kind parent depth 1 qualifier minangkabau region Minangkabau, pattern amak', () => {
         const r = resolveAlias('mandeh');
         expect(r).not.toBeNull();
         expect(r!.kind).toBe('parent');
@@ -76,7 +76,7 @@ describe('kinship aliases: mandeh (gelombang 19)', () => {
         expect(r!.region).toBe('Minangkabau');
     });
 
-    it('kasus 8: guard mandeh TIDAK menimpa makde amak varian lain', () => {
+    it('case 8: guard mandeh does not overwrite makde amak variant other', () => {
         expect(KINSHIP_ALIASES['makde']).toBeUndefined();
         expect(resolveAlias('makde')).toBeNull();
         const amak = resolveAlias('amak');
@@ -88,12 +88,12 @@ describe('kinship aliases: mandeh (gelombang 19)', () => {
     });
 });
 
-describe('kinship aliases: guard global gelombang 19', () => {
-    it('kasus 9: guard jumlah key global PERSIS 126 pasca gelombang 19', () => {
+describe('kinship aliases: guard global wave 19', () => {
+    it('case 9: guard count global key exactly 126 after wave 19', () => {
         expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(GUARD_KEYS);
     });
 
-    it('kasus 10: posisi alfabetis anak ananda, besan biras mama, engku mandeh mang', () => {
+    it('case 10: alphabetical position anak ananda, besan biras mama, engku mandeh mang', () => {
         const keys = Object.keys(KINSHIP_ALIASES);
         const iAnak = keys.indexOf('anak');
         const iAnanda = keys.indexOf('ananda');
@@ -112,7 +112,7 @@ describe('kinship aliases: guard global gelombang 19', () => {
         expect(iMandeh).toBe(iMang - 1);
     });
 
-    it('kasus 11: determinisme resolveAlias tiga panggilan hasil identik', () => {
+    it('case 11: determinism resolveAlias three address term result identical', () => {
         const a1 = JSON.stringify(resolveAlias('ananda'));
         const a2 = JSON.stringify(resolveAlias('ananda'));
         const b1 = JSON.stringify(resolveAlias('biras'));
@@ -124,14 +124,14 @@ describe('kinship aliases: guard global gelombang 19', () => {
         expect(m1).toBe(m2);
     });
 
-    it('kasus 12: negasi guard typo nihil tetap null', () => {
+    it('case 12: negation guard typo none remains null', () => {
         expect(resolveAlias('anandax')).toBeNull();
         expect(resolveAlias('birass')).toBeNull();
         expect(resolveAlias('mandehh')).toBeNull();
         expect(resolveAlias('')).toBeNull();
     });
 
-    it('kasus 13: expandAliasQuery memuat ketiga lemma baru', () => {
+    it('case 13: expandAliasQuery contains third lemma new', () => {
         expect(expandAliasQuery('ananda')).toContain('ananda');
         expect(expandAliasQuery('biras')).toContain('biras');
         expect(expandAliasQuery('mandeh')).toContain('mandeh');

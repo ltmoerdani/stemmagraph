@@ -1,49 +1,49 @@
 /**
- * Gate charset byte-level untuk import GEDCOM 7 (STG v464 unit 1a).
+ * Byte-level charset gate for GEDCOM 7 import (STG v464 unit 1a).
  *
- * Spec GEDCOM 7.0 menetapkan satu byte berkas identik dengan satu
- * karakter: 0x09, 0x0A, 0x0D, dan 0x20 sampai 0x7E. C0 di luar tiga
- * EOL itu, DEL 0x7F, dan C1 0x80-0x9F terlarang. U+FFFE dan U+FFFF
- * adalah noncharacter yang juga ditolak. Gate ini fail-closed: satu
- * pelanggaran saja membuat berkas ditolak lewat daftar error
- * terstruktur yang menyebut offset byte pelanggaran.
+ * The GEDCOM 7.0 spec requires a UTF-8 encoded file, so every printable
+ * Unicode character is valid. Only C0 outside the three EOL bytes
+ * (09/0A/0D), DEL 0x7F, C1 0x80-0x9F, and the noncharacters U+FFFE/U+FFFF
+ * are forbidden. ASCII is not an upper bound: accented letters and CJK
+ * pass through. This gate is fail-closed: a single violation makes the
+ * file rejected through a structured error list naming the byte offset
+ * of the violation.
  *
- * BOM U+FEFF di awal berkas di-strip sebelum pemeriksaan karena
- * sifatnya opsional: penanda encoding, bukan data. Tag HEAD.CHAR
- * tidak dituntut karena tag CHAR dihapus di GEDCOM 7; berkas tanpa
- * BOM maupun dengan BOM sama-sama lolos selama byte-nya bersih.
+ * A leading U+FEFF BOM is stripped before the check because it is
+ * optional: an encoding marker, not data. The HEAD.CHAR tag is not
+ * required because the CHAR tag was removed in GEDCOM 7; files with or
+ * without a BOM both pass as long as their bytes are clean.
  *
- * Offset byte dihitung dengan lebar UTF-8 per code point (1 byte
- * ASCII, 2 byte U+0080-U+07FF, 4 byte astral) agar pesan error tetap
- * benar bila payload berasal dari dekode byte mentah.
+ * Byte offsets are computed with the UTF-8 width per code point (1 byte
+ * for ASCII, 2 bytes for U+0080-U+07FF, 4 bytes for astral) so error
+ * messages stay correct when the payload comes from raw byte decoding.
  *
- * Modul PURE: tanpa import server/, store/, UI, tanpa filesystem.
+ * PURE module: no imports of server/, store/, UI, no filesystem.
  */
 
-/** Kategori pelanggaran charset yang dikenali gate. */
+/** Charset violation category recognized by the gate. */
 export type CharsetGateErrorCode =
   | 'c0_control'
   | 'del'
   | 'c1_control'
-  | 'noncharacter'
-  | 'non_ascii';
+  | 'noncharacter';
 
-/** Satu pelanggaran charset: lokasi byte, kategori, dan pesan siap tampil. */
+/** A single charset violation: byte location, category, and ready-to-display message. */
 export interface CharsetGateError {
   code: CharsetGateErrorCode;
-  /** Offset byte (0-based, lebar UTF-8) posisi pelanggaran. */
+  /** Byte offset (0-based, UTF-8 width) of the violation position. */
   byteOffset: number;
-  /** Pesan manusiawi yang selalu menyebut offset byte. */
+  /** Human-readable message that always names the byte offset. */
   message: string;
 }
 
-/** Berkas bersih: payload tanpa BOM siap masuk pemrosesan lanjut. */
+/** Clean file: BOM-free payload ready for further processing. */
 export interface CharsetGateOk {
   ok: true;
   text: string;
 }
 
-/** Berkas ditolak: fail-closed, satu pelanggaran cukup. */
+/** Rejected file: fail-closed, one violation is enough. */
 export interface CharsetGateReject {
   ok: false;
   errors: CharsetGateError[];
@@ -63,38 +63,39 @@ function utf8Width(cp: number): number {
   return 4;
 }
 
-function classifyForbidden(cp: number): CharsetGateErrorCode {
+const ALLOWED_CONTROL_BYTES = new Set([0x09, 0x0a, 0x0d]);
+
+/**
+ * Classify a single code point; null means it passes the gate. GEDCOM 7
+ * requires UTF-8 so every printable Unicode character is valid:
+ * ASCII is not an upper bound. Only C0 outside 09/0A/0D, DEL 0x7F, C1
+ * 0x80-0x9F, and the noncharacters U+FFFE/U+FFFF are forbidden.
+ */
+function classifyForbidden(cp: number): CharsetGateErrorCode | null {
+  if (ALLOWED_CONTROL_BYTES.has(cp)) return null;
   if (cp >= 0x80 && cp <= 0x9f) return 'c1_control';
   if (cp === 0x7f) return 'del';
   if (cp === 0xfffe || cp === 0xffff) return 'noncharacter';
   if (cp < 0x20) return 'c0_control';
-  return 'non_ascii';
+  return null;
 }
 
 function categoryLabel(code: CharsetGateErrorCode): string {
   switch (code) {
     case 'c0_control':
-      return 'control C0 di luar 09/0A/0D';
+      return 'C0 control outside 09/0A/0D';
     case 'del':
       return 'DEL 0x7F';
     case 'c1_control':
       return 'control C1 0x80-0x9F';
     case 'noncharacter':
       return 'noncharacter U+FFFE/U+FFFF';
-    case 'non_ascii':
-      return 'byte di luar rentang ASCII spec';
   }
 }
 
-const ALLOWED_CONTROL_BYTES = new Set([0x09, 0x0a, 0x0d]);
-
-function isAllowed(cp: number): boolean {
-  return ALLOWED_CONTROL_BYTES.has(cp) || (cp >= 0x20 && cp <= 0x7e);
-}
-
 /**
- * Periksa payload byte-level spec GEDCOM 7, strip BOM awal bila ada,
- * lalu kembalikan payload bersih atau daftar error fail-closed.
+ * Check the payload byte-level against the GEDCOM 7 spec, strip a leading
+ * BOM when present, then return the clean payload or a fail-closed error list.
  */
 export function runCharsetGate(payload: string): CharsetGateResult {
   const withoutBom = payload.startsWith('\uFEFF') ? payload.slice(1) : payload;
@@ -102,12 +103,12 @@ export function runCharsetGate(payload: string): CharsetGateResult {
   let byteOffset = 0;
   for (const ch of withoutBom) {
     const cp = ch.codePointAt(0) as number;
-    if (!isAllowed(cp)) {
-      const code = classifyForbidden(cp);
+    const code = classifyForbidden(cp);
+    if (code !== null) {
       errors.push({
         code,
         byteOffset,
-        message: `${formatCodePoint(cp)} pada offset byte ${byteOffset} ditolak: ${categoryLabel(code)} terlarang spec GEDCOM 7.`,
+        message: `${formatCodePoint(cp)} at byte offset ${byteOffset} rejected: ${categoryLabel(code)} forbidden by the GEDCOM 7 spec.`,
       });
     }
     byteOffset += utf8Width(cp);

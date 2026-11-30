@@ -1,12 +1,12 @@
-// Flush outbox saat reconnect: kirim batch secara berurutan sesuai createdAt,
-// hapus batch dari outbox hanya setelah server mengonfirmasi sukses.
-// v113: kegagalan transport di-retry dalam satu siklus dengan backoff
-// eksponensial ber-jitter (computeBackoff), maksimal MAX_ATTEMPTS percobaan
-// per batch; jawaban kontrak server (400/422/409, nama error ContractError)
-// dianggap final dan tidak di-retry. Entry batch gagal diberi status failed
-// plus lastError. Entry failed berumur lebih dari 24 jam dibuang di awal
-// siklus agar antrean tidak mengendap selamanya.
-// Fungsi tidak pernah reject ke pemanggil.
+// Flush the outbox on reconnect: send batches in createdAt order,
+// and remove a batch from the outbox only after the server confirms success.
+// v113: transport failures are retried within one cycle with jittered
+// exponential backoff (computeBackoff), up to MAX_ATTEMPTS attempts
+// per batch; server contract answers (400/422/409, error name ContractError)
+// are considered final and are not retried. Failed batch entries get status failed
+// plus lastError. Failed entries older than 24 hours are dropped at the start of
+// the cycle so the queue does not sit there forever.
+// The function never rejects to the caller.
 import type { OutboxEntry } from './outbox';
 import { MAX_ATTEMPTS, computeBackoff } from './backoff';
 
@@ -17,23 +17,23 @@ export interface FlushDeps {
   sendBatch: (entries: OutboxEntry[], batchKey: string) => Promise<void>;
   clearBatch: (keys: string[]) => Promise<void>;
   onStatus?: (status: FlushStatus, remaining: number) => void;
-  /** Tunda sebelum percobaan berikutnya (default setTimeout, di-inject untuk test). */
+  /** Delay before the next attempt (default setTimeout, injected for tests). */
   delay?: (ms: number) => Promise<void>;
-  /** Percobaan transport maksimum per batch dalam satu siklus (default MAX_ATTEMPTS). */
+  /** Maximum transport attempts per batch within one cycle (default MAX_ATTEMPTS). */
   maxAttempts?: number;
-  /** Sumber waktu untuk purge retensi (default Date.now, di-inject untuk test). */
+  /** Time source for the retention purge (default Date.now, injected for tests). */
   now?: () => number;
-  /** Umur maksimum entry failed sebelum dibuang (default 24 jam). */
+  /** Maximum age of a failed entry before it is dropped (default 24 hours). */
   retentionMs?: number;
-  /** Sumber angka acak jitter (default Math.random, di-inject untuk test deterministik). */
+  /** Jitter random source (default Math.random, injected for deterministic tests). */
   rng?: () => number;
-  /** Hapus entry per id dari penyimpanan (purge retensi; opsional untuk test in-memory). */
+  /** Delete entries by id from storage (retention purge; optional for in-memory tests). */
   deleteEntries?: (ids: string[]) => Promise<void>;
-  /** Persist hasil penandaan satu entry (status failed + lastError) ke penyimpanan; opsional. */
+  /** Persist the marking result of one entry (status failed + lastError) to storage; optional. */
   persistEntry?: (entry: OutboxEntry) => Promise<void>;
 }
 
-/** Penanda error kontrak: batchAdapter melempar jawaban final server sehingga tidak boleh di-retry. */
+/** Contract error marker: batchAdapter throws a final server answer that must not be retried. */
 export const CONTRACT_ERROR_NAME = 'ContractError';
 
 function isContractError(error: unknown): boolean {
@@ -55,9 +55,9 @@ export async function flushOutbox(deps: FlushDeps): Promise<void> {
       return;
     }
 
-    // Purge retensi v113: entry failed lebih tua dari retentionMs dibuang
-    // dari siklus ini. Entry pending, entry failed muda, dan entry tanpa
-    // status dianggap pending (guard defensif) dan tetap aman.
+    // v113 retention purge: failed entries older than retentionMs are dropped
+    // from this cycle. Pending entries, young failed entries, and entries without a
+    // status count as pending (defensive guard) and stay safe.
     const nowMs = deps.now?.() ?? Date.now();
     const retentionMs = deps.retentionMs ?? 24 * 60 * 60 * 1000;
     const expiredIds = new Set(
@@ -84,7 +84,7 @@ export async function flushOutbox(deps: FlushDeps): Promise<void> {
       }
     }
 
-    // Grup entries per batchKey.
+    // Group entries by batchKey.
     const groups = new Map<string, OutboxEntry[]>();
     for (const entry of entries) {
       const group = groups.get(entry.batchKey);
@@ -95,8 +95,8 @@ export async function flushOutbox(deps: FlushDeps): Promise<void> {
       }
     }
 
-    // Urutan grup mengikuti createdAt terkecil tiap grup,
-    // entries dalam grup diurutkan berdasarkan createdAt.
+    // Group order follows the smallest createdAt of each group,
+    // and entries within a group are sorted by createdAt.
     const ordered = [...groups.entries()]
       .map(([batchKey, groupEntries]) => {
         const sorted = [...groupEntries].sort((a, b) => a.createdAt - b.createdAt);
@@ -113,9 +113,9 @@ export async function flushOutbox(deps: FlushDeps): Promise<void> {
       let attempt = 0;
       let sent = false;
       let contractFinal = false;
-      // Retry hanya untuk kegagalan transport. Error kontrak (nama
-      // ContractError) adalah jawaban final server: berhenti tanpa
-      // menaikkan attempt dan tanpa menunggu backoff.
+      // Retry only for transport failures. A contract error (name
+      // ContractError) is a final server answer: stop without
+      // incrementing attempt and without waiting for backoff.
       while (attempt < maxAttempts) {
         try {
           await deps.sendBatch(group.entries, group.batchKey);
@@ -139,22 +139,22 @@ export async function flushOutbox(deps: FlushDeps): Promise<void> {
         continue;
       }
 
-      // Batch gagal: tandai entry status failed + lastError singkat,
-      // hentikan siklus, batch ini dan semua batch setelahnya tetap di outbox
-      // (at-least-once tetap terjaga).
+      // Batch failed: mark entries with status failed + a brief lastError,
+      // stop the cycle, and keep this batch and every later batch in the outbox
+      // (at-least-once is preserved).
       const lastError = contractFinal
-        ? 'jawaban final server: kontrak ' + group.batchKey
-        : 'gagal ' + attempt + 'x transport: ' + group.batchKey;
+        ? 'final server answer: contract ' + group.batchKey
+        : 'failed ' + attempt + 'x transport: ' + group.batchKey;
       for (const entry of group.entries) {
         entry.status = 'failed';
         entry.lastError = lastError;
-        // Persist hasil penandaan ke penyimpanan (v113): tanpa ini status failed
-        // hanya in-memory dan purge retensi tidak pernah melihat entry tersebut.
-        // Gagal persist satu entry tidak menghentikan siklus penandaan.
+        // Persist the marking to storage (v113): without this, the failed status
+        // exists only in memory and the retention purge never sees that entry.
+        // Failing to persist one entry does not stop the marking cycle.
         try {
           await deps.persistEntry?.(entry);
         } catch {
-          // Abaikan: penandaan in-memory tetap berlaku untuk siklus ini.
+          // Ignore: the in-memory marking still applies for this cycle.
         }
       }
       deps.onStatus?.('failed', entries.length - clearedCount);
@@ -163,7 +163,7 @@ export async function flushOutbox(deps: FlushDeps): Promise<void> {
 
     deps.onStatus?.('flushed', 0);
   } catch {
-    // Fungsi ini tidak pernah reject ke pemanggil.
-    // Kegagalan listEntries dibiarkan tanpa status karena outbox belum terbaca.
+    // This function never rejects to the caller.
+    // A listEntries failure is left without a status because the outbox could not be read.
   }
 }

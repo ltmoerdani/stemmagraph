@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v148-i: mount DedupReviewPanel ke store keluarga.
- * useFamilyStore di-mock via vi.mock dengan state fixture sehingga
- * komponen diuji sebagai pure bridge store ke panel. Pola render
- * mengikuti DedupReviewPanel.test.tsx (fixture kandidat deterministik)
- * dan react-i18next di-mock minimal untuk memilih locale id/en.
+ * GOAL v148-i: mount DedupReviewPanel into the family store.
+ * useFamilyStore is mocked via vi.mock with fixture state so the
+ * component is tested as a pure store-to-panel bridge. The render pattern
+ * follows DedupReviewPanel.test.tsx (deterministic candidate fixtures)
+ * and react-i18next is mocked minimally to pick the id/en locale.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -23,11 +23,29 @@ vi.mock('../../../store/familyStore', () => ({
     selector(mockState),
 }));
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    i18n: { get language() { return setLanguage(); } },
-  }),
-}));
+vi.mock('react-i18next', async () => {
+  const common = {
+    id: (await import('../../../lib/i18n/locales/id/common.json')).default,
+    en: (await import('../../../lib/i18n/locales/en/common.json')).default,
+  } as Record<string, Record<string, unknown>>;
+  const lookup = (lng: string, key: string): string => {
+    let node: unknown = common[lng.startsWith('en') ? 'en' : 'id'];
+    for (const part of key.split('.')) {
+      node = (node as Record<string, unknown> | undefined)?.[part];
+    }
+    return typeof node === 'string' ? node : key;
+  };
+  return {
+    useTranslation: () => ({
+      i18n: {
+        get language() {
+          return setLanguage();
+        },
+        getFixedT: (lng: string) => (key: string) => lookup(lng, key),
+      },
+    }),
+  };
+});
 
 function member(partial: Partial<FamilyMember> & { id: string; name: string }): FamilyMember {
   return {
@@ -52,8 +70,8 @@ const B = 'member-b';
 const C = 'member-c';
 
 function seedStrongAndReview(): void {
-  // a+b: nama depan + belakang + tahun lahir sama => 100 (zona kuat)
-  // b+c: nama depan sama + tahun lahir sama => 65 (zona review)
+  // a+b: same first + last name + birth year => 100 (strong zone)
+  // b+c: same first name + same birth year => 65 (review zone)
   mockState.members = [
     member({ id: A, name: 'Budi Santoso', birthDate: '1970-01-01' }),
     member({ id: B, name: 'Budi Santoso', birthDate: '1970-06-15' }),
@@ -62,7 +80,7 @@ function seedStrongAndReview(): void {
 }
 
 describe('DedupReviewMount', () => {
-  it('kasus 1: menghitung kandidat dari members store dan merender panel dua zona', () => {
+  it('case 1: computes candidates from the members store and renders the two-zone panel', () => {
     seedStrongAndReview();
     render(<DedupReviewMount onDecision={decisionsSpy} />);
     expect(screen.getByTestId('dedup-summary').textContent).toBe('1 kuat, 2 tinjau');
@@ -71,7 +89,7 @@ describe('DedupReviewMount', () => {
     expect(screen.getByTestId(`dedup-pair-${A}::${C}`)).toBeTruthy();
   });
 
-  it('kasus 2: kandidat di bawah 60 tidak muncul (threshold REVIEW_MIN_SCORE)', () => {
+  it('case 2: candidates below 60 do not appear (REVIEW_MIN_SCORE threshold)', () => {
     mockState.members = [
       member({ id: A, name: 'Budi Santoso', birthDate: '1970-01-01' }),
       member({ id: C, name: 'Andi Wijaya', birthDate: '1985-03-03' }),
@@ -82,13 +100,13 @@ describe('DedupReviewMount', () => {
     expect(screen.queryByTestId(`dedup-pair-${A}::${C}`)).toBeNull();
   });
 
-  it('kasus 3: store kosong menghasilkan dua empty state tanpa error', () => {
+  it('case 3: an empty store produces two empty states without errors', () => {
     render(<DedupReviewMount onDecision={decisionsSpy} />);
     expect(screen.getByTestId('dedup-empty-strong')).toBeTruthy();
     expect(screen.getByTestId('dedup-empty-review')).toBeTruthy();
   });
 
-  it('kasus 4: onDecision diteruskan ke panel (klik tombol Terima)', async () => {
+  it('case 4: onDecision is forwarded to the panel (clicking the Accept button)', async () => {
     const { fireEvent } = await import('@testing-library/react');
     mockState.members = [
       member({ id: A, name: 'Budi Santoso', birthDate: '1970-01-01' }),
@@ -100,7 +118,7 @@ describe('DedupReviewMount', () => {
     expect(decisionsSpy).toHaveBeenCalledWith(`${A}::${B}`, 'ACCEPT');
   });
 
-  it('kasus 5: tiga tombol keputusan tersedia per pasangan', () => {
+  it('case 5: three decision buttons are available per pair', () => {
     mockState.members = [
       member({ id: A, name: 'Budi Santoso', birthDate: '1970-01-01' }),
       member({ id: B, name: 'Budi Santoso', birthDate: '1970-06-15' }),
@@ -111,7 +129,7 @@ describe('DedupReviewMount', () => {
     }
   });
 
-  it('kasus 6: locale en merender label bahasa Inggris', () => {
+  it('case 6: locale en renders English labels', () => {
     setLanguage.mockReturnValue('en-US');
     seedStrongAndReview();
     render(<DedupReviewMount onDecision={decisionsSpy} />);
@@ -119,10 +137,10 @@ describe('DedupReviewMount', () => {
     expect(screen.getByText('Strong similarity')).toBeTruthy();
   });
 
-  it('kasus 7: pemetaan nama dua kata memakai pola toDedupPerson (nama belakang gabungan)', () => {
-    // Dira + Budi: hanya nama depan sama + tahun lahir beda => 45, di bawah 60.
-    // Dira Santoso + Budi Santoso: nama depan beda + belakang sama => 35.
-    // Pasangan Dira 1970 / Dira 1970 dengan nama belakang sama = 100.
+  it('case 7: two-word name mapping follows the toDedupPerson pattern (combined last name)', () => {
+    // Dira + Budi: only the first name matches + different birth year => 45, below 60.
+    // Dira Santoso + Budi Santoso: different first name + same last name => 35.
+    // Dira 1970 / Dira 1970 pair with the same last name = 100.
     mockState.members = [
       member({ id: A, name: 'Dira Kusuma', birthDate: '1970-01-01' }),
       member({ id: B, name: 'Dira Kusuma', birthDate: '1970-07-07' }),
@@ -133,7 +151,7 @@ describe('DedupReviewMount', () => {
     expect(screen.getByTestId('dedup-summary').textContent).toBe('1 kuat, 0 tinjau');
   });
 
-  it('kasus 8: anggota tanpa nama tidak dipasangkan (hasAnyName)', () => {
+  it('case 8: members without a name are not paired (hasAnyName)', () => {
     mockState.members = [
       member({ id: A, name: '   ', birthDate: '1970-01-01' }),
       member({ id: B, name: '   ', birthDate: '1970-01-01' }),

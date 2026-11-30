@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { KINSHIP_ALIASES, KINSHIP_ALIASES_REGIONAL, resolveAlias } from './kinship-aliases'
 
-describe('kinship-aliases anak beru Karo (v225-i, kind pernikahan depth 1, resiprokal kalimbubu)', () => {
-  it('anak beru resolve ke pernikahan depth 1 region Karo', () => {
+describe('kinship-aliases anak beru Karo (v225-i, kind marriage depth 1, reciprocal kalimbubu)', () => {
+  it('anak beru resolve to marriage depth 1 region Karo', () => {
     const e = resolveAlias('anak beru', 'Karo')
     expect(e).not.toBeNull()
     expect(e?.kind).toBe('pernikahan')
@@ -10,35 +10,35 @@ describe('kinship-aliases anak beru Karo (v225-i, kind pernikahan depth 1, resip
     expect(e?.region).toBe('Karo')
   })
 
-  it('normalisasi case-insensitive dan trim', () => {
+  it('normalization case-insensitive and trim', () => {
     expect(resolveAlias('Anak Beru', 'Karo')).not.toBeNull()
     expect(resolveAlias(' Anak Beru ', 'Karo')).not.toBeNull()
   })
 
-  it('negatif arah reciprocity: note anak beru memuat arah pengambil perempuan, bukan pemberi (v222-i kalimbubu cabang terpisah)', () => {
+  it('negative direction reciprocity: note anak beru contains direction female taker, not giver (v222-i kalimbubu cabang separate)', () => {
     const ab = resolveAlias('anak beru', 'Karo')
     expect(ab).not.toBeNull()
     expect(ab?.note).toContain('pengambil perempuan')
     expect(ab?.note).toContain('resiprokal dengan kalimbubu')
   })
 
-  it('negatif arah reciprocity: note anak beru tidak mengklaim pemberi perempuan', () => {
+  it('negative direction reciprocity: note anak beru not claims female giver', () => {
     expect(resolveAlias('anak beru', 'Karo')?.note).not.toContain('anak beru adalah pemberi')
   })
 
-  it('negatif homonim: beru polos nihil, bukan lemma berdiri sendiri', () => {
+  it('negative homonym: beru bare none, not lemma berdiri own', () => {
     expect(resolveAlias('beru')).toBeNull()
   })
 
-  it('negatif homonim: anak polos nihil (anak adalah entri map utama beda makna, anakanak juga nihil sebagai string) tetap non-regresi', () => {
+  it('negative homonym: anak bare none (anak is entry main map different sense, anakanak also none as string) remains non-regression', () => {
     expect(resolveAlias('anakberu')).toBeNull()
   })
 
-  it('negatif: anak beru2 (varian fiktif) nihil', () => {
+  it('negative: anak beru2 (variant fictitious) none', () => {
     expect(resolveAlias('anak beru2')).toBeNull()
   })
 
-  it('note memuat empat sumber: Meiliana LITERA DOI, Wahyuni Puteri Hijau DOI, Woollams baris 220-224, Singarimbun DOI', () => {
+  it('note contains FOUR SOURCES: Meiliana LITERA DOI, Wahyuni Puteri Hijau DOI, Woollams line 220-224, Singarimbun DOI', () => {
     const note = resolveAlias('anak beru', 'Karo')?.note ?? ''
     expect(note).toContain('10.21831/ltr.v19i1.30478')
     expect(note).toContain('10.24114/ph.v8i2.47936')
@@ -47,14 +47,14 @@ describe('kinship-aliases anak beru Karo (v225-i, kind pernikahan depth 1, resip
     expect(note).toContain('hakim moral')
   })
 
-  it('note memuat arah reciprocity eksplisit: anak beru pengambil, kalimbubu pemberi', () => 
+  it('note contains direction reciprocity explicit: anak beru taker, kalimbubu giver', () => 
 {
     const note = resolveAlias('anak beru', 'Karo')?.note ?? ''
     expect(note).toContain('anak beru adalah pengambil')
     expect(note).toContain('kalimbubu adalah pemberi')
   })
 
-  it('non-regresi entri Karo existing: senina sembuyak eda lemirat kalimbubu tetap utuh', () => {
+  it('non-regression entry Karo existing: senina sembuyak eda lemirat kalimbubu remains intact', () => {
     expect(resolveAlias('senina', 'Karo')).not.toBeNull()
     expect(resolveAlias('sembuyak', 'Karo')).not.toBeNull()
     expect(resolveAlias('eda', 'Karo')).not.toBeNull()
@@ -64,17 +64,17 @@ describe('kinship-aliases anak beru Karo (v225-i, kind pernikahan depth 1, resip
     expect(resolveAlias('kaka', 'Karo')).not.toBeNull()
   })
 
-  it('non-regresi entri map utama: anak tetap child, tidak tertimpa alias anak beru', () => {
+  it('non-regression entry main map: anak remains child, not overwritten alias anak beru', () => {
     expect(resolveAlias('anak')?.kind).toBe('child')
     expect(KINSHIP_ALIASES).not.toHaveProperty('anak beru')
   })
 
-  it('key eksak satu, di map regional Karo, bukan map utama', () => {
+  it('exactly one key in the regional map for Karo, none in the main map', () => {
     const karoKeys = Object.keys(KINSHIP_ALIASES_REGIONAL.Karo).filter((k) => k.includes('anak'))
     expect(karoKeys).toEqual(['anak beru', 'anak beru menteri']) // v235-i +1 anak beru menteri
   })
 
-  it('struktur entri persis 4 field depth kind note region', () => {
+  it('structure entry exactly 4 field depth kind note region', () => {
     const e = resolveAlias('anak beru', 'Karo')
     expect(e).not.toBeNull()
     expect(Object.keys(e as object).sort()).toEqual(['depth', 'kind', 'note', 'region'])

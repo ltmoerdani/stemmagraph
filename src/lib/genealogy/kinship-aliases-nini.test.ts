@@ -4,27 +4,27 @@ import {
   resolveAlias,
 } from './kinship-aliases';
 
-describe('v191-i alias regional Karo: nini (panggilan nenek)', () => {
-  it('nini = grandparent di region Karo', () => {
+describe('v191-i alias regional Karo: nini (address term nenek)', () => {
+  it('nini = grandparent in region Karo', () => {
     const e = KINSHIP_ALIASES_REGIONAL.Karo.nini;
     expect(e).toBeDefined();
     expect(e.kind).toBe('grandparent');
     expect(e.region).toBe('Karo');
   });
 
-  it('nini ribu = grandparent di region Karo (submarga Perangin-angin)', () => {
+  it('nini ribu = grandparent in region Karo (submarga Perangin-angin)', () => {
     const e = KINSHIP_ALIASES_REGIONAL.Karo['nini ribu'];
     expect(e).toBeDefined();
     expect(e.kind).toBe('grandparent');
   });
 
-  it('nini bulang = grandparent di region Karo (Perangin-angin / Karo pinggil)', () => {
+  it('nini bulang = grandparent in region Karo (Perangin-angin / Karo pinggil)', () => {
     const e = KINSHIP_ALIASES_REGIONAL.Karo['nini bulang'];
     expect(e).toBeDefined();
     expect(e.kind).toBe('grandparent');
   });
 
-  it('struktur entri persis 4 field: kind depth region note', () => {
+  it('structure entry exactly 4 field: kind depth region note', () => {
     for (const key of ['nini', 'nini ribu', 'nini bulang']) {
       const e = KINSHIP_ALIASES_REGIONAL.Karo[key];
       expect(Object.keys(e).sort()).toEqual(['depth', 'kind', 'note', 'region']);
@@ -34,57 +34,57 @@ describe('v191-i alias regional Karo: nini (panggilan nenek)', () => {
     }
   });
 
-  it('resolveAlias menyelesaikan nini ke grandparent dengan region Karo', () => {
+  it('resolveAlias resolves nini to grandparent with region Karo', () => {
     const r = resolveAlias('nini', 'Karo');
     expect(r).not.toBeNull();
     expect(r?.kind).toBe('grandparent');
   });
 
-  it('resolveAlias menyelesaikan nini ribu dengan region Karo', () => { 
+  it('resolveAlias resolves nini ribu with region Karo', () => { 
     const r = resolveAlias('nini ribu', 'Karo');
     expect(r).not.toBeNull();
     expect(r?.kind).toBe('grandparent');
   });
 
-  it('resolveAlias menyelesaikan nini bulang dengan region Karo', () => {
+  it('resolveAlias resolves nini bulang with region Karo', () => {
     const r = resolveAlias('nini bulang', 'Karo');
     expect(r).not.toBeNull();
     expect(r?.kind).toBe('grandparent');
   });
 
-  it('tanpa region: nini tetap resolve ke entri map utama multi-region (bukan entri Karo)', () => {
+  it('without a region: nini still resolves to the entry main map multi-region (not entry Karo)', () => {
     const r = resolveAlias('nini');
     expect(r).not.toBeNull();
     expect(r?.kind).toBe('grandparent');
     expect(r?.note).not.toContain('EMPAT jangkar');
   });
 
-  it('negatif: tanpa region, nini ribu nihil', () => {
+  it('negative: without a region, nini ribu none', () => {
     const r = resolveAlias('nini ribu');
     expect(r).toBeNull();
   });
 
-  it('negatif: tanpa region, nini bulang nihil', () => {
+  it('negative: without a region, nini bulang none', () => {
     const r = resolveAlias('nini bulang');
     expect(r).toBeNull();
   });
 
-  it('negatif: nini tudung TIDAK menjadi entri (asimetri: tudung nihil makna kakek)', () => {
+  it('negative: nini tudung does not become entry (asimetri: tudung no sense kakek)', () => {
     expect(KINSHIP_ALIASES_REGIONAL.Karo['nini tudung']).toBeUndefined();
     expect(resolveAlias('nini tudung', 'Karo')).toBeNull();
   });
 
-  it('puang kalimbubu menjadi key terpisah sejak v226-i (balik keputusan v222-i), resolve penuh depth 2', () => {
+  it('puang kalimbubu becomes separate key since v226-i (balik decision v222-i), resolve full depth 2', () => {
     expect(KINSHIP_ALIASES_REGIONAL.Karo['puang kalimbubu']).toBeDefined();
     expect(resolveAlias('puang kalimbubu', 'Karo')).not.toBeNull();
     expect(resolveAlias('puang kalimbubu', 'Karo')?.depth).toBe(2);
   });
 
-  it('guard homonim topi tetap nihil di blok Karo', () => {
+  it('guard homonym topi remains absent in the block Karo', () => {
     expect(KINSHIP_ALIASES_REGIONAL.Karo.topi).toBeUndefined();
   });
 
-  it('entri lama blok Karo tetap utuh (kaka impal kempu bibi)', () => { 
+  it('old entry block Karo remains intact (kaka impal kempu bibi)', () => { 
     expect(KINSHIP_ALIASES_REGIONAL.Karo.kaka).toBeDefined();
     expect(KINSHIP_ALIASES_REGIONAL.Karo.impal).toBeDefined();
     expect(KINSHIP_ALIASES_REGIONAL.Karo.kempu).toBeDefined();

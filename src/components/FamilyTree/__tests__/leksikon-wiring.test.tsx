@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v249-i: wiring komponen UI (MemberCardGrid, FamilyTable) ke bridge
- * leksikon-search-bridge (searchMembersWithLeksikon menggantikan
- * searchWithAliases). Pola mock meniru search-wiring.test.tsx: state
- * fixture via vi.hoisted, GridMemberCard di-mock, react-i18next di-stub,
- * jsdom environment. Kasus bridge langsung mengunci kontrak ekspansi dan
- * dedup by id yang menjadi dasar wiring.
+ * GOAL v249-i: wiring the UI components (MemberCardGrid, FamilyTable) to the
+ * leksikon-search-bridge (searchMembersWithLeksikon replacing
+ * searchWithAliases). The mock pattern imitates search-wiring.test.tsx: fixture
+ * state via vi.hoisted, GridMemberCard mocked, react-i18next stubbed,
+ * jsdom environment. The direct bridge cases lock the expansion and
+ * dedup-by-id contract that the wiring is built on.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -82,23 +82,23 @@ afterEach(() => {
 });
 
 describe('leksikon wiring v249-i', () => {
-  it('kasus 1 (bridge): expandQueryWithLeksikon memuat query asli di indeks 0 lalu lemma dan alias entri', () => {
+  it('case 1 (bridge): expandQueryWithLeksikon puts the original query at index 0 then the entry lemma and aliases', () => {
     const terms = expandQueryWithLeksikon('eik simawangon');
     expect(terms[0]).toBe('eik simawangon');
     expect(terms).toContain('Kali Lumut');
     expect(terms.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('kasus 2 (bridge): query kosong menghasilkan ekspansi kosong', () => {
+  it('case 2 (bridge): an empty query produces an empty expansion', () => {
     expect(expandQueryWithLeksikon('')).toEqual([]);
     expect(expandQueryWithLeksikon('   ')).toEqual([]);
   });
 
-  it('kasus 3 (bridge): query tak dikenal hanya menghasilkan query asli', () => {
+  it('case 3 (bridge): an unrecognized query produces only the original query', () => {
     expect(expandQueryWithLeksikon('zzqq')).toEqual(['zzqq']);
   });
 
-  it('kasus 4 (bridge): dedup by id saat anggota cocok query asli dan bentuk lemma sekaligus', () => {
+  it('case 4 (bridge): dedup by id when a member matches both the original query and the lemma form', () => {
     const members = [
       searchMember({ id: 'a', name: 'Kali Lumut', birthPlace: 'Eik Simawangon' }),
       searchMember({ id: 'b', name: 'Andi' }),
@@ -107,7 +107,7 @@ describe('leksikon wiring v249-i', () => {
     expect(hasil.map((m) => m.id)).toEqual(['a']);
   });
 
-  it('kasus 5 (wiring grid): query alias leksikon menampilkan anggota bermata lemma', () => {
+  it('case 5 (grid wiring): a lexicon alias query shows the member with the lemma entry', () => {
     mockState.members = [
       member({ id: 'a', name: 'Kali Lumut' }),
       member({ id: 'b', name: 'Andi Wijaya' }),
@@ -118,7 +118,7 @@ describe('leksikon wiring v249-i', () => {
     expect(screen.queryByTestId('card-b')).toBeNull();
   });
 
-  it('kasus 6 (wiring grid): ejaan pra-1947 Loemoet tetap menemukan anggota lemma Kali Lumut', () => {
+  it('case 6 (grid wiring): the pre-1947 spelling Loemoet still finds the Kali Lumut lemma member', () => {
     mockState.members = [
       member({ id: 'a', name: 'Kali Lumut' }),
       member({ id: 'b', name: 'Budi Santoso' }),
@@ -129,7 +129,7 @@ describe('leksikon wiring v249-i', () => {
     expect(screen.queryByTestId('card-b')).toBeNull();
   });
 
-  it('kasus 7 (wiring grid): query tak dikenal kembali ke pencarian substring biasa', () => {
+  it('case 7 (grid wiring): an unrecognized query falls back to plain substring search', () => {
     mockState.members = [
       member({ id: 'a', name: 'Zulkarnain' }),
       member({ id: 'b', name: 'Andi Wijaya' }),
@@ -140,7 +140,7 @@ describe('leksikon wiring v249-i', () => {
     expect(screen.queryByTestId('card-b')).toBeNull();
   });
 
-  it('kasus 8 (wiring grid): query kosong menampilkan semua anggota', () => {
+  it('case 8 (grid wiring): an empty query shows every member', () => {
     mockState.members = [
       member({ id: 'a', name: 'Kali Lumut' }),
       member({ id: 'b', name: 'Andi Wijaya' }),
@@ -150,7 +150,7 @@ describe('leksikon wiring v249-i', () => {
     expect(screen.getByTestId('card-b')).toBeTruthy();
   });
 
-  it('kasus 9 (wiring grid): ekspansi leksikon tidak melewati filter showDeceased false', () => {
+  it('case 9 (grid wiring): lexicon expansion does not bypass the showDeceased false filter', () => {
     mockState.members = [
       member({ id: 'a', name: 'Kali Lumut' }),
       member({ id: 'b', name: 'Eik Simawangon', deathDate: '2020-01-01', isAlive: false }),
@@ -158,12 +158,12 @@ describe('leksikon wiring v249-i', () => {
     mockState.searchQuery = 'Eik Simawangon';
     mockState.viewMode = { showAlive: true, showDeceased: false, selectedGeneration: null };
     render(<MemberCardGrid />);
-    // a tampil lewat ekspansi alias ke lemma, b cocok query asli namun sudah meninggal.
+    // a shows up through alias expansion to the lemma, b matches the original query but is already deceased.
     expect(screen.getByTestId('card-a')).toBeTruthy();
     expect(screen.queryByTestId('card-b')).toBeNull();
   });
 
-  it('kasus 10 (wiring grid): anggota dengan lemma di nickname ditemukan lewat alias', () => {
+  it('case 10 (grid wiring): a member with the lemma in the nickname is found through the alias', () => {
     mockState.members = [
       member({ id: 'a', name: 'Budi Santoso', nickname: 'Kali Lumut' }),
       member({ id: 'b', name: 'Andi Wijaya' }),
@@ -174,7 +174,7 @@ describe('leksikon wiring v249-i', () => {
     expect(screen.queryByTestId('card-b')).toBeNull();
   });
 
-  it('kasus 11 (wiring tabel): query alias leksikon menampilkan baris lemma dan menyembunyikan lainnya', () => {
+  it('case 11 (table wiring): a lexicon alias query shows the lemma row and hides the others', () => {
     mockState.members = [
       member({ id: 'a', name: 'Kali Lumut' }),
       member({ id: 'b', name: 'Andi Wijaya' }),
@@ -185,7 +185,7 @@ describe('leksikon wiring v249-i', () => {
     expect(container.textContent).not.toContain('Andi Wijaya');
   });
 
-  it('kasus 12 (wiring tabel): query lemma empung menemukan anggota bernama Empung', () => {
+  it('case 12 (table wiring): the lemma query empung finds the member named Empung', () => {
     mockState.members = [
       member({ id: 'a', name: 'Empung Sitompul' }),
       member({ id: 'b', name: 'Andi Wijaya' }),
@@ -196,7 +196,7 @@ describe('leksikon wiring v249-i', () => {
     expect(container.textContent).not.toContain('Andi Wijaya');
   });
 
-  it('kasus 13 (wiring tabel): query kosong menampilkan semua baris', () => {
+  it('case 13 (table wiring): an empty query shows every row', () => {
     mockState.members = [
       member({ id: 'a', name: 'Kali Lumut' }),
       member({ id: 'b', name: 'Andi Wijaya' }),

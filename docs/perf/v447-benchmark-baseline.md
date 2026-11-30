@@ -1,36 +1,36 @@
-# Baseline Benchmark Render Canvas v447
+# Canvas Render Benchmark Baseline v447
 
-Tanggal: 14 Nov 2026. Branch: improve/stg-v447-benchmark-baseline (base develop 6bd33f8). Lingkup: harness + baseline saja, bukan audit.
+Date: 14 Nov 2026. Branch: improve/stg-v447-benchmark-baseline (base develop 6bd33f8). Scope: harness + baseline only, not an audit.
 
-## Metodologi
+## Methodology
 
-Harness: tests/perf/render-harness.ts. Tiap frame dibungkus performance.mark/measure (User Timing) di sekitar render callback. Timestamp frame dari requestAnimationFrame bila ada; environment node tidak punya rAF sehingga fallback performance.now() dan hasilnya dicatat ts=performance.now di log. Frame time yang dilaporkan adalah durasi measure entry, bukan delta antar rAF.
+Harness: tests/perf/render-harness.ts. Each frame is wrapped in performance.mark/measure (User Timing) around the render callback. The frame timestamp comes from requestAnimationFrame when available; the node environment has no rAF so it falls back to performance.now() and the result is recorded as ts=performance.now in the log. The reported frame time is the measure entry duration, not the delta between rAFs.
 
-Parameter run:
+Run parameters:
 
-- Warmup 3 frame per repetisi, tidak dihitung (meredam bias JIT: compile dan inline cache di frame awal proses).
-- 100 frame terukur per repetisi, 3 repetisi per ukuran fixture.
-- Long task: frame di atas 50 ms (konstanta LONG_TASK_THRESHOLD_MS).
-- Heap: sampleHeapMedianBytes menjalankan GC manual bila ada lalu membaca usedJSHeapSize 3 sampel dan mengambil median; fallback performance.measureMemory(); bila keduanya tak ada hasilnya null (heap=n/a).
-- Fixture: buildLargeGraph di benchmark-baseline.test.ts memakai buildPerfNode dan buildPerfEdge dari src/components/FamilyTree/__perf__/perf-graph-fixtures.ts (pola buildPerfMember). Struktur: tree bercabang tiga per generasi, edges = nodes - 1.
-- Render callback: pass transformasi murni atas data node dan edge (posisi, generasi, parentIds, panjang id source/target). Akumulator ditampung di variabel sink modul dan diasertsi positif pada guard test supaya tidak dioptimasi keluar.
+- 3 warmup frames per repetition, not counted (damping JIT bias: compile and inline cache in the first frames of the process).
+- 100 measured frames per repetition, 3 repetitions per fixture size.
+- Long task: frames above 50 ms (the LONG_TASK_THRESHOLD_MS constant).
+- Heap: sampleHeapMedianBytes runs a manual GC when available then reads usedJSHeapSize for 3 samples and takes the median; fallback performance.measureMemory(); if neither exists the result is null (heap=n/a).
+- Fixture: buildLargeGraph in benchmark-baseline.test.ts uses buildPerfNode and buildPerfEdge from src/components/FamilyTree/__perf__/perf-graph-fixtures.ts (the buildPerfMember pattern). Structure: a tree branching three ways per generation, edges = nodes - 1.
+- Render callback: a pure transformation pass over the node and edge data (position, generation, parentIds, source/target id length). The accumulator is held in a module sink variable and asserted positive in the guard test so it is not optimized away.
 
-Environment resmi run: node v20.19.6, vitest 4.1.11, environment test node (tanpa DOM), server Blazz.
+Official run environment: node v20.19.6, vitest 4.1.11, node test environment (no DOM), Blazz server.
 
-## Cara Rerun
+## How to Re-run
 
 ```sh
 cd /home/zeroclaw/projects/stemmagraph
 ./node_modules/.bin/vitest run --config tests/perf/vitest.perf.config.ts
 ```
 
-Angka baseline muncul di stdout dengan awalan [v447]. Self-check tsc karya perf: ./node_modules/.bin/tsc -p tests/perf/tsconfig.json --noEmit.
+The baseline figures appear on stdout with the [v447] prefix. Perf work tsc self-check: ./node_modules/.bin/tsc -p tests/perf/tsconfig.json --noEmit.
 
-## Angka Baseline (run resmi, 14 Nov 2026, 06:2x UTC+7)
+## Baseline Figures (official run, 14 Nov 2026, 06:2x UTC+7)
 
 ### 2000 node
 
-| Repetisi | avg (ms) | p95 (ms) | p99 (ms) | long task >50ms |
+| Repetition | avg (ms) | p95 (ms) | p99 (ms) | long task >50ms |
 | --- | --- | --- | --- | --- |
 | rep1 | 0.0799 | 0.5750 | 0.6069 | 0 |
 | rep2 | 0.0306 | 0.0432 | 0.0670 | 0 |
@@ -38,41 +38,41 @@ Angka baseline muncul di stdout dengan awalan [v447]. Self-check tsc karya perf:
 
 ### 5000 node
 
-| Repetisi | avg (ms) | p95 (ms) | p99 (ms) | long task >50ms |
+| Repetition | avg (ms) | p95 (ms) | p99 (ms) | long task >50ms |
 | --- | --- | --- | --- | --- |
 | rep1 | 0.8662 | 0.1355 | 0.7594 | 1 |
 | rep2 | 0.0930 | 0.1405 | 0.1586 | 0 |
 | rep3 | 0.1057 | 0.1467 | 0.1658 | 0 |
 
-Baseline steady state (median rep2 dan rep3): 2000 node sekitar 0.03 ms avg, p95 0.04 ms, p99 0.06 ms. 5000 node sekitar 0.10 ms avg, p95 0.14 ms, p99 0.16 ms.
+Steady-state baseline (median of rep2 and rep3): 2000 node about 0.03 ms avg, p95 0.04 ms, p99 0.06 ms. 5000 node about 0.10 ms avg, p95 0.14 ms, p99 0.16 ms.
 
-## Catatan Variance Antar Run
+## Cross-Run Variance Notes
 
-Tiga run penuh dicatat hari yang sama (dua run eksplorasi 100 frame plus run resmi di atas). Pola konsisten:
+Three full runs were recorded on the same day (two 100-frame exploration runs plus the official run above). Consistent pattern:
 
-1. rep1 selalu lebih lambat dari rep2 dan rep3 (avg bisa 2 sampai 20 kali lipat). Penyebab: proses vitest baru, JIT belum stabil untuk fixture tersebut. Angka rep1 jangan dipakai sebagai baseline.
-2. Outlier p99 sporadis: dua run sebelum run resmi mencatat p99 9.57 ms dan 76.76 ms di rep1 dengan long task 1 sampai 2 frame. Ini efek GC V8 di server shared, muncul acak, tidak diulang pada rep2 dan rep3.
-3. Skala antar ukuran stabil: 2.5 kali lipat node menghasilkan sekitar 3 kali lipat frame time steady state, mendekati linear.
+1. rep1 is always slower than rep2 and rep3 (avg can be 2 to 20 times higher). Cause: a fresh vitest process, JIT not yet stable for that fixture. Do not use rep1 figures as a baseline.
+2. Sporadic p99 outliers: the two runs before the official run recorded p99 9.57 ms and 76.76 ms in rep1 with 1 to 2 long task frames. This is a V8 GC effect on the shared server, appearing at random, not repeated in rep2 and rep3.
+3. Scaling across sizes is stable: 2.5 times the nodes produces about 3 times the steady-state frame time, close to linear.
 
-Rekomendasi pembacaan: pakai median rep2 dan rep3; bandingkan run antar hari hanya pada rep2 dan rep3.
+Reading recommendation: use the median of rep2 and rep3; compare runs across days only on rep2 and rep3.
 
-Catatan historis: run awal 40 frame tanpa warmup (sebelum perbaikan metodologi) menghasilkan avg 5.16 ms untuk 2000 node dan 0.17 ms untuk 5000 node dengan p99 hingga 97 ms. Angka ini bias JIT dan tidak lagi relevan; dipertahankan di sini hanya sebagai jejak mengapa warmup dan repetisi ditambahkan.
+Historical note: the initial 40-frame run without warmup (before the methodology fix) produced an avg of 5.16 ms for 2000 node and 0.17 ms for 5000 node with p99 up to 97 ms. These figures are JIT-biased and no longer relevant; they are kept here only as a trace of why warmup and repetitions were added.
 
 ## Heap (n/a)
 
-Semua run mencatat heap=n/a. Node v20 tanpa flag tidak menyediakan performance.memory maupun performance.measureMemory yang terbaca, dan globalThis.gc tidak ada tanpa --expose-gc. Jalur sampling sudah teruji lewat guard test (null diterima sebagai hasil sah). Pengukuran heap nyata menyusul di runner browser (pola artefak v442) bila diperlukan, karena Chrome menyediakan performance.memory.
+All runs recorded heap=n/a. Node v20 without flags provides neither a readable performance.memory nor performance.measureMemory, and globalThis.gc does not exist without --expose-gc. The sampling path is already exercised through the guard test (null is accepted as a valid result). Real heap measurement follows in the browser runner (the v442 artifact pattern) if needed, since Chrome provides performance.memory.
 
 ## Guard Test
 
-Test vitest di tests/perf/benchmark-baseline.test.ts memverifikasi:
+The vitest test in tests/perf/benchmark-baseline.test.ts verifies:
 
-- measureCount sama dengan jumlah frame (entri performance measure benar-benar terbentuk per frame).
-- Semua frame time finite dan non-negatif; total frame time positif.
-- Guard 15 node 5 frame: long task 0, timestamp source performance.now.
-- Kontrak User Timing langsung: satu entri measure terbaca via performance.getEntriesByName lalu dibersihkan.
-- Sink akumulasi render positif.
-- sampleHeapMedianBytes mengembalikan null atau angka finite positif.
+- measureCount equals the number of frames (a performance measure entry is actually created per frame).
+- All frame times are finite and non-negative; the total frame time is positive.
+- 15 node 5 frame guard: long task 0, timestamp source performance.now.
+- Direct User Timing contract: one measure entry is read via performance.getEntriesByName then cleared.
+- The render accumulation sink is positive.
+- sampleHeapMedianBytes returns null or a positive finite number.
 
-## Batasan
+## Limitations
 
-Baseline ini mengukur pass transformasi data murni, yang menjadi biaya dominan siap-render React Flow, tetapi tidak mencakup commit React dan paint DOM. Pengukuran render canvas sesungguhnya (FPS nyata di browser) ada di artefak v442 (Playwright) dan menjadi kelanjutan di luar lingkup v447 baseline.
+This baseline measures the pure data transformation pass, which is the dominant React Flow render-preparation cost, but does not cover the React commit and DOM paint. The real canvas render measurement (actual FPS in the browser) is in the v442 artifacts (Playwright) and is a continuation outside the scope of the v447 baseline.

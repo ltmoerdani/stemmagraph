@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * Generator tabel validasi struktur GEDCOM 7 (Stemmagraph fase i, v120).
+ * GEDCOM 7 structure validation table generator (Stemmagraph phase i, v120).
  *
- * Sumber resmi: repo FamilySearch/GEDCOM, tag v7.0.18, direktori extracted-files.
- * Unduhan dilakukan sekali; salinan input tersimpan di
- * src/lib/gedcom/schema/vendor-snapshot/ agar regenerasi bisa offline.
+ * Official source: FamilySearch/GEDCOM repo, tag v7.0.18, extracted-files directory.
+ * The download happens once; the input copy is stored in
+ * src/lib/gedcom/schema/vendor-snapshot/ so regeneration can work offline.
  *
  * Output: src/lib/gedcom/schema/gedcom7-structures.json
- *   - meta      : versi, sumber, jumlah entri
- *   - payloads  : URI struktur -> tipe payload (null bila tanpa payload)
- *   - substructures : URI superstruktur -> { TAG -> { uri, cardinality, payload } }
- *     Superstruktur root (dokumen) memakai kunci kosong "".
+ *   - meta      : version, source, entry count
+ *   - payloads  : structure URI -> payload type (null when there is no payload)
+ *   - substructures : superstructure URI -> { TAG -> { uri, cardinality, payload } }
+ *     The root superstructure (document) uses the empty key "".
  *
- * Pemakaian: node scripts/generate-gedcom-schema-tables.mjs
- * Tanpa argumen membaca snapshot lokal; dengan --fetch mengunduh ulang dari tag.
+ * Usage: node scripts/generate-gedcom-schema-tables.mjs
+ * Without arguments it reads the local snapshot; with --fetch it re-downloads from the tag.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -32,15 +32,15 @@ async function fetchInputs() {
   for (const name of INPUTS) {
     const res = await fetch(`${BASE_RAW}/${name}`);
     if (!res.ok) {
-      throw new Error(`unduh gagal ${name}: HTTP ${res.status}`);
+      throw new Error(`download failed ${name}: HTTP ${res.status}`);
     }
     const body = await res.text();
     writeFileSync(join(SNAPSHOT_DIR, name), body);
-    console.log(`unduh ${name}: ${body.length} byte`);
+    console.log(`downloaded ${name}: ${body.length} bytes`);
   }
 }
 
-/** Parse TSV sederhana: baris data (bukan komentar/kosong) dipisah tab. */
+/** Parse a simple TSV: data rows (not comments/blank) split by tab. */
 function parseTsv(text) {
   return text
     .split('\n')
@@ -52,7 +52,7 @@ function parseTsv(text) {
 function readSnapshot(name) {
   const path = join(SNAPSHOT_DIR, name);
   if (!existsSync(path)) {
-    throw new Error(`snapshot ${name} tidak ada; jalankan dengan --fetch`);
+    throw new Error(`snapshot ${name} missing; run with --fetch`);
   }
   return readFileSync(path, 'utf8');
 }
@@ -66,11 +66,11 @@ async function main() {
   const subsRows = parseTsv(readSnapshot('substructures.tsv'));
   const cardsRows = parseTsv(readSnapshot('cardinalities.tsv'));
 
-  // payloads.tsv: <structureURI> <payloadType?> ; kolom kosong = tanpa payload.
+  // payloads.tsv: <structureURI> <payloadType?> ; empty column = no payload.
   const payloads = {};
   for (const [uri, payloadType] of payloadsRows) {
     if (uri in payloads) {
-      throw new Error(`payload duplikat untuk ${uri}`);
+      throw new Error(`duplicate payload for ${uri}`);
     }
     payloads[uri] = payloadType === '' ? null : payloadType;
   }
@@ -81,9 +81,9 @@ async function main() {
     cardinality.set(`${superUri}\t${subUri}`, card);
   }
 
-  // substructures.tsv: <superURI?> <tag> <subURI> ; super kosong = root dokumen.
-  // Kardinalitas root dokumen tidak ada di cardinalities.tsv; ambil dari
-  // grammar.gedstruct resmi: Dataset := 0 <<HEADER>> {1:1}, 0 <<RECORD>> {0:M}, 0 TRLR {1:1}.
+  // substructures.tsv: <superURI?> <tag> <subURI> ; empty super = document root.
+  // The document root cardinality is not in cardinalities.tsv; take it from
+  // the official grammar.gedstruct: Dataset := 0 <<HEADER>> {1:1}, 0 <<RECORD>> {0:M}, 0 TRLR {1:1}.
   const ROOT_CARDINALITY = {
     HEAD: '{1:1}',
     TRLR: '{1:1}',
@@ -93,19 +93,19 @@ async function main() {
   const substructures = {};
   let entryCount = 0;
   for (const [superUri, tag, subUri] of subsRows) {
-    const superKey = superUri; // "" untuk root
+    const superKey = superUri; // "" for root
     if (!substructures[superKey]) {
       substructures[superKey] = {};
     }
     if (tag in substructures[superKey]) {
-      throw new Error(`substruktur duplikat ${superKey || '<root>'} + ${tag}`);
+      throw new Error(`duplicate substructure ${superKey || '<root>'} + ${tag}`);
     }
     const card = cardinality.get(`${superUri}\t${subUri}`) ?? rootCardinalityFallback(tag);
     if (card === undefined) {
-      throw new Error(`kardinalitas tidak ditemukan untuk ${superUri || '<root>'} + ${subUri}`);
+      throw new Error(`cardinality not found for ${superUri || '<root>'} + ${subUri}`);
     }
     if (!(subUri in payloads)) {
-      throw new Error(`payload tidak ditemukan untuk ${subUri}`);
+      throw new Error(`payload not found for ${subUri}`);
     }
     substructures[superKey][tag] = {
       uri: subUri,
@@ -134,9 +134,9 @@ async function main() {
   };
 
   writeFileSync(OUT_FILE, `${JSON.stringify(output, null, 2)}\n`);
-  console.log(`tulis ${OUT_FILE}`);
+  console.log(`wrote ${OUT_FILE}`);
   console.log(
-    `struktur: ${output.meta.counts.structures}, entri sub: ${entryCount}, root: ${rootTags.join(', ')}`,
+    `structures: ${output.meta.counts.structures}, sub entries: ${entryCount}, root: ${rootTags.join(', ')}`,
   );
 }
 

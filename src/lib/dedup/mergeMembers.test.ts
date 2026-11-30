@@ -1,7 +1,7 @@
 /**
- * Test modul pure mergeMembers (v390 fase 1).
- * Cakupan: cycle guard, rewire dua arah, dedup baris ganda, edge
- * internal primary<->duplicate, reassign facts passthrough.
+ * Unit tests for the pure mergeMembers module (v390 phase 1).
+ * Coverage: cycle guard, two-way rewire, double-row dedup, internal
+ * primary<->duplicate edge, passthrough fact reassign.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -12,20 +12,20 @@ import {
 
 describe('isParentChildConnected (guard cycle parent-child)', () => {
   const rels = [
-    { id: 'r1', memberId: 'A', relatedId: 'B', type: 'parent' }, // A orang tua B
-    { id: 'r2', memberId: 'C', relatedId: 'B', type: 'child' }, // C anak dari B
-    { id: 'r3', memberId: 'X', relatedId: 'Y', type: 'spouse' }, // tidak relevan
+    { id: 'r1', memberId: 'A', relatedId: 'B', type: 'parent' }, // A is the parent of B
+    { id: 'r2', memberId: 'C', relatedId: 'B', type: 'child' }, // C is a child of B
+    { id: 'r3', memberId: 'X', relatedId: 'Y', type: 'spouse' }, // not relevant
   ];
 
-  it('leluhur langsung terdeteksi', () => {
+  it('a direct ancestor is detected', () => {
     expect(isParentChildConnected('B', 'A', rels)).toBe(true);
   });
 
-  it('turunan langsung terdeteksi', () => {
+  it('a direct descendant is detected', () => {
     expect(isParentChildConnected('A', 'B', rels)).toBe(true);
   });
 
-  it('leluhur multi-hop terdeteksi (cucu)', () => {
+  it('a multi-hop ancestor is detected (grandchild)', () => {
     const chain = [
       { id: 'c1', memberId: 'G1', relatedId: 'G2', type: 'parent' },
       { id: 'c2', memberId: 'G2', relatedId: 'G3', type: 'parent' },
@@ -33,17 +33,17 @@ describe('isParentChildConnected (guard cycle parent-child)', () => {
     expect(isParentChildConnected('G1', 'G3', chain)).toBe(true);
   });
 
-  it('spouse saja tidak dianggap koneksi parent-child', () => {
+  it('spouse alone is not considered a parent-child connection', () => {
     expect(isParentChildConnected('X', 'Y', rels)).toBe(false);
   });
 
-  it('tanpa relasi sama sekali nihil koneksi', () => {
+  it('no relationships at all means no connection', () => {
     expect(isParentChildConnected('P', 'Q', [])).toBe(false);
   });
 });
 
 describe('planRelationshipRewire (v390)', () => {
-  it('rewire relasi dari sisi memberId duplikat', () => {
+  it('rewires a relationship from the duplicate memberId side', () => {
     const rels = [
       { id: 'r1', memberId: 'D', relatedId: 'W', type: 'spouse' },
     ];
@@ -52,7 +52,7 @@ describe('planRelationshipRewire (v390)', () => {
     expect(plan.delete).toEqual([]);
   });
 
-  it('rewire relasi dari sisi relatedId duplikat', () => {
+  it('rewires a relationship from the duplicate relatedId side', () => {
     const rels = [
       { id: 'r2', memberId: 'W', relatedId: 'D', type: 'parent' },
     ];
@@ -61,7 +61,7 @@ describe('planRelationshipRewire (v390)', () => {
     expect(plan.delete).toEqual([]);
   });
 
-  it('edge internal primary<->duplicate dihapus', () => {
+  it('the internal primary<->duplicate edge is deleted', () => {
     const rels = [
       { id: 'r3', memberId: 'P', relatedId: 'D', type: 'spouse' },
       { id: 'r4', memberId: 'D', relatedId: 'P', type: 'child' },
@@ -71,9 +71,9 @@ describe('planRelationshipRewire (v390)', () => {
     expect(plan.delete).toEqual(['r3', 'r4']);
   });
 
-  it('baris ganda pasca rewire dihapus (dedup)', () => {
-    // D->W spouse dan P->W spouse: setelah rewire, D->W jadi P->W yang
-    // identik dengan baris existing P->W, jadi baris rewire dihapus.
+  it('a duplicate row after rewire is deleted (dedup)', () => {
+    // D->W spouse and P->W spouse: after the rewire, D->W becomes P->W which is
+    // identical to the existing P->W row, so the rewired row is deleted.
     const rels = [
       { id: 'r5', memberId: 'D', relatedId: 'W', type: 'spouse' },
       { id: 'r6', memberId: 'P', relatedId: 'W', type: 'spouse' },
@@ -83,7 +83,7 @@ describe('planRelationshipRewire (v390)', () => {
     expect(plan.delete).toEqual(['r5']);
   });
 
-  it('dedup simetris: duplikat sisi relatedId menghasilkan kunci sama', () => {
+  it('symmetric dedup: the duplicate on the relatedId side yields the same key', () => {
     const rels = [
       { id: 'r7', memberId: 'W', relatedId: 'D', type: 'spouse' },
       { id: 'r8', memberId: 'W', relatedId: 'P', type: 'spouse' },
@@ -93,7 +93,7 @@ describe('planRelationshipRewire (v390)', () => {
     expect(plan.delete).toEqual(['r7']);
   });
 
-  it('tanpa relasi yang menyentuh duplikat nihil rencana', () => {
+  it('no relationship touching the duplicate gives an empty plan', () => {
     const rels = [
       { id: 'r9', memberId: 'A', relatedId: 'B', type: 'parent' },
     ];
@@ -102,12 +102,12 @@ describe('planRelationshipRewire (v390)', () => {
     expect(plan.delete).toEqual([]);
   });
 
-  it('beberapa relasi campuran konsisten', () => {
+  it('mixed relationships stay consistent', () => {
     const rels = [
       { id: 'a1', memberId: 'D', relatedId: 'W', type: 'spouse' },
       { id: 'a2', memberId: 'K', relatedId: 'D', type: 'parent' },
-      { id: 'a3', memberId: 'D', relatedId: 'K', type: 'child' }, // ganda pasca rewire a2
-      { id: 'a4', memberId: 'P', relatedId: 'W', type: 'spouse' }, // sudah ada, a1 ganda
+      { id: 'a3', memberId: 'D', relatedId: 'K', type: 'child' }, // duplicate after rewiring a2
+      { id: 'a4', memberId: 'P', relatedId: 'W', type: 'spouse' }, // already present, a1 duplicated
       { id: 'a5', memberId: 'P', relatedId: 'D', type: 'spouse' }, // edge internal
     ];
     const plan = planRelationshipRewire('D', 'P', rels);
@@ -117,7 +117,7 @@ describe('planRelationshipRewire (v390)', () => {
 });
 
 describe('planEventReassign (v390)', () => {
-  it('semua event duplikat dipindah tanpa penghapusan', () => {
+  it('all duplicate events are moved with no deletion', () => {
     const events = [
       { id: 'e1', memberId: 'D', type: 'BIRT' },
       { id: 'e2', memberId: 'D', type: 'MARR' },
@@ -125,7 +125,7 @@ describe('planEventReassign (v390)', () => {
     expect(planEventReassign(events)).toEqual(['e1', 'e2']);
   });
 
-  it('tanpa event nihil rencana', () => {
+  it('with no events the plan is empty', () => {
     expect(planEventReassign([])).toEqual([]);
   });
 });

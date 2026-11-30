@@ -1,38 +1,36 @@
 /**
- * Divorces by century (v347 fase i): modul PURE untuk distribusi
- * perceraian per abad, pilar statistik keluarga VISION-stemmagraph.
- * Jangkar: Statistic.php getDivorcesByCentury() baris 913 sampai 916,
- * delegasi DivorceRepository::divorcesByCentury(), distribusi keluarga
- * dengan perceraian per abad (tab Family). Simetris dengan modul
- * weddings-by-century v346 (centuryStart string). Rujukan pola, bukan
- * salinan kode. Tanpa import server/, tanpa prisma, tanpa fetch: murni
- * transformasi array menjadi angka.
+ * Divorces by century (v347 phase i): pure module for the divorce
+ * distribution per century, family statistics pillar of VISION-stemmagraph.
+ * Anchor: Statistic.php getDivorcesByCentury() lines 913 to 916, delegating
+ * to DivorceRepository::divorcesByCentury(), the distribution of families
+ * with a divorce per century (Family tab). Symmetric with the
+ * weddings-by-century v346 module (centuryStart string). Pattern reference,
+ * not a code copy. No server/ imports, no prisma, no fetch: a pure
+ * transformation of an array into numbers.
  *
- * Kontrak: computeDivorcesByCentury(records) menerima daftar entri
- * SATU per keluarga { familyId: string; divorceDate: string | null }.
- * divorceDate null berarti keluarga tanpa tanggal perceraian
- * terverifikasi: SAH, masuk penghitung undated, bukan error. Abad
- * dihitung floor(tahun/100)*100, label string '1500', '1600', dst.
+ * Contract: computeDivorcesByCentury(records) accepts a list with ONE entry
+ * per family { familyId: string; divorceDate: string | null }. A null
+ * divorceDate means a family without a verified divorce date: VALID, counted
+ * in undated, not an error. Century is computed as floor(year/100)*100, label
+ * string '1500', '1600', etc.
  * Output:
- *   centuries: array { century, count } urut ASC numerik centuryStart,
- *   hanya abad dengan count >= 1 yang muncul (kohort nihil tidak masuk
- *   output pola v328);
- *   total: jumlah count semua abad;
- *   undated: jumlah divorceDate null.
+ *   centuries: array { century, count } in ASC numeric order of centuryStart,
+ *   only centuries with count >= 1 appear (an empty cohort does not enter the
+ *   output, pattern v328);
+ *   total: sum of count across all centuries;
+ *   undated: count of null divorceDate.
  *
- * Parsing strict ber-index pola v339/v344/v346 (prefiks
- * divorces-by-century): records bukan array, entri bukan objek,
- * familyId bukan string, familyId string kosong, divorceDate tipe
- * salah, format bukan YYYY-MM-DD, bulan di luar 1 sampai 12 (termasuk
- * 00 dan 13), tanggal tidak valid kalender, atau 29 Feb non-kabisat
- * DILEMPAR Error ber-index, bukan difilter diam-diam. familyId
- * duplikat lintas entri TIDAK didedupe: semua entri tetap dihitung,
- * konsisten v344 v346.
+ * Strict indexed parsing pattern v339/v344/v346 (prefix divorces-by-century):
+ * records not an array, entry not an object, familyId not a string, familyId
+ * an empty string, divorceDate of the wrong type, format not YYYY-MM-DD,
+ * month outside 1 to 12 (including 00 and 13), an invalid calendar date, or
+ * 29 Feb in a non-leap year all THROW an indexed Error instead of being
+ * silently filtered. Duplicate familyId across entries is NOT deduped: every
+ * entry still counts, consistent with v344 v346.
  *
- * Deterministik: akumulasi count per centuryStart di Map lalu
- * diurut ASC numerik, sehingga urutan input tidak memengaruhi isi
- * output. Nihil randomness, nihil jam sistem, nihil I/O di jalur
- * data.
+ * Deterministic: count accumulates per centuryStart in a Map then sorts in
+ * ASC numeric order, so input order does not affect the output content. No
+ * randomness, no system clock, no I/O on the data path.
  */
 
 export interface DivorceRecord {
@@ -60,13 +58,13 @@ function daysInMonth(year: number, month: number): number {
 }
 
 function parseStrictIsoDateYear(raw: unknown, entryIndex: number): number {
-  const where = `entri index ${entryIndex}`
+  const where = `entry at index ${entryIndex}`
   if (typeof raw !== 'string') {
-    throw new Error(`${ERROR_PREFIX}: ${where} divorceDate harus string atau null`)
+    throw new Error(`${ERROR_PREFIX}: ${where} divorceDate must be a string or null`)
   }
   if (!DATE_PATTERN.test(raw)) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} divorceDate format bukan YYYY-MM-DD`,
+      `${ERROR_PREFIX}: ${where} divorceDate format is not YYYY-MM-DD`,
     )
   }
   const year = Number(raw.slice(0, 4))
@@ -74,12 +72,12 @@ function parseStrictIsoDateYear(raw: unknown, entryIndex: number): number {
   const day = Number(raw.slice(8, 10))
   if (month < 1 || month > 12) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} divorceDate bulan di luar 1 sampai 12`,
+      `${ERROR_PREFIX}: ${where} divorceDate month out of range 1..12`,
     )
   }
   if (day < 1 || day > daysInMonth(year, month)) {
     throw new Error(
-      `${ERROR_PREFIX}: ${where} divorceDate bukan tanggal kalender valid`,
+      `${ERROR_PREFIX}: ${where} divorceDate is not a valid calendar date`,
     )
   }
   return year
@@ -89,7 +87,7 @@ export function computeDivorcesByCentury(
   records: unknown,
 ): DivorcesByCenturyResult {
   if (!Array.isArray(records)) {
-    throw new Error(`${ERROR_PREFIX}: input records harus array`)
+    throw new Error(`${ERROR_PREFIX}: input records must be an array`)
   }
 
   const counts = new Map<number, number>()
@@ -97,17 +95,17 @@ export function computeDivorcesByCentury(
 
   records.forEach((entry, index) => {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`${ERROR_PREFIX}: entri index ${index} bukan objek`)
+      throw new Error(`${ERROR_PREFIX}: entry at index ${index} is not an object`)
     }
     const record = entry as Record<string, unknown>
     if (typeof record.familyId !== 'string') {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} familyId harus string`,
+        `${ERROR_PREFIX}: entry at index ${index} familyId must be a string`,
       )
     }
     if (record.familyId.length === 0) {
       throw new Error(
-        `${ERROR_PREFIX}: entri index ${index} familyId tidak boleh string kosong`,
+        `${ERROR_PREFIX}: entry at index ${index} familyId must not be an empty string`,
       )
     }
     if (record.divorceDate === null) {

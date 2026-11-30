@@ -1,15 +1,16 @@
 /**
- * Test dedikasi v424 fase 2a AC2 + AC3: semantik idempoten penarikan
- * consent di POST /api/v1/members/:memberId/consent dan jalur self.
+ * Dedicated v424 phase 2a AC2 + AC3 tests: idempotent consent withdrawal
+ * semantics on POST /api/v1/members/:memberId/consent and the self path.
  *
- * Kontrak: POST revoke atas state tanpa grant aktif (belum pernah grant
- * ATAU sudah revoked) = 200 sukses dengan bentuk respons utuh (record,
- * granted, privacyStatus), TANPA baris ledger baru dan TANPA perubahan
- * privacyStatus (ADR 0015, GDPR Art 7, RFC 9110 9.2.2).
+ * Contract: a POST revoke against a state with no active grant (never
+ * granted OR already revoked) = 200 success with the full response shape
+ * (record, granted, privacyStatus), WITHOUT a new ledger row and WITHOUT
+ * changing privacyStatus (ADR 0015, GDPR Art 7, RFC 9110 9.2.2).
  *
- * Pola persis consent-self-read-api.test.ts (v409): prisma di-mock penuh
- * lewat vi.hoisted, server express asli di port ephemeral, JWT dev secret,
- * fetch native. Kontrak AC3: toStrictEqual, structuredClone, deepFreeze.
+ * Mirrors consent-self-read-api.test.ts (v409): prisma is fully mocked via
+ * vi.hoisted, the real express server listens on an ephemeral port, with the
+ * dev JWT secret and native fetch. AC3 contract: toStrictEqual,
+ * structuredClone, deepFreeze.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -97,7 +98,7 @@ beforeAll(async () => {
   for (;;) {
     try { await fetch(`${BASE}/`); break; }
     catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -138,7 +139,7 @@ const REGRANT_ROW = {
   at: new Date('2026-10-03T00:00:00Z'),
 };
 
-describe('GET /api/v1/members/:memberId/consent: status menaati revocation (v424 AC2)', () => {
+describe('GET /api/v1/members/:memberId/consent: status honours revocation (v424 AC2)', () => {
   async function getConsent(): Promise<Res> {
     const res = await fetch(`${BASE}/api/v1/members/${MEMBER_ID}/consent`, {
       headers: { authorization: authHeader() },
@@ -146,7 +147,7 @@ describe('GET /api/v1/members/:memberId/consent: status menaati revocation (v424
     return { status: res.status, json: (await res.json()) as Record<string, unknown> };
   }
 
-  it('granted false pasca revoke (grant lalu revoke)', async () => {
+  it('granted false after revoke (grant then revoke)', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([GRANT_ROW, REVOKE_ROW]);
     const r = await getConsent();
     expect(r.status).toBe(200);
@@ -155,7 +156,7 @@ describe('GET /api/v1/members/:memberId/consent: status menaati revocation (v424
     expect(records.map((x) => x.action)).toStrictEqual(['grant', 'revoke']);
   });
 
-  it('revoke-then-regrant: granted kembali true', async () => {
+  it('revoke-then-regrant: granted becomes true again', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([GRANT_ROW, REVOKE_ROW, REGRANT_ROW]);
     const r = await getConsent();
     expect(r.status).toBe(200);
@@ -164,7 +165,7 @@ describe('GET /api/v1/members/:memberId/consent: status menaati revocation (v424
     expect(records.map((x) => x.action)).toStrictEqual(['grant', 'revoke', 'regrant']);
   });
 
-  it('ledger kosong: granted false dengan records kosong', async () => {
+  it('empty ledger: granted false with empty records', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([]);
     const r = await getConsent();
     expect(r.status).toBe(200);
@@ -172,8 +173,8 @@ describe('GET /api/v1/members/:memberId/consent: status menaati revocation (v424
   });
 });
 
-describe('POST /api/v1/members/:memberId/consent: no-op revoke idempoten (v424 AC2)', () => {
-  it('revoke atas ledger nihil: 200, record null, granted false, tanpa tulis ledger tanpa update member', async () => {
+describe('POST /api/v1/members/:memberId/consent: idempotent no-op revoke (v424 AC2)', () => {
+  it('revoke on an empty ledger: 200, record null, granted false, no ledger write and no member update', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([]);
     const r = await postConsent({ action: 'revoke', scope: 'share' });
     expect(r.status).toBe(200);
@@ -187,7 +188,7 @@ describe('POST /api/v1/members/:memberId/consent: no-op revoke idempoten (v424 A
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 
-  it('revoke atas state sudah revoked (revoke ulang): 200 sukses tanpa baris ledger baru, record terakhir dipertahankan', async () => {
+  it('revoke on an already revoked state (repeat revoke): 200 success with no new ledger row, the last record is kept', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([GRANT_ROW, REVOKE_ROW]);
     const r = await postConsent({ action: 'revoke', scope: 'share' });
     expect(r.status).toBe(200);
@@ -206,7 +207,7 @@ describe('POST /api/v1/members/:memberId/consent: no-op revoke idempoten (v424 A
     expect(prismaMock.familyMember.update).not.toHaveBeenCalled();
   });
 
-  it('revoke dua kali berturut: pertama 201 jalur normal, kedua 200 no-op sukses tanpa baris ledger baru', async () => {
+  it('two revokes in a row: the first is the normal 201 path, the second a 200 no-op success with no new ledger row', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([GRANT_ROW]);
     prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
@@ -220,8 +221,9 @@ describe('POST /api/v1/members/:memberId/consent: no-op revoke idempoten (v424 A
     const first = await postConsent({ action: 'revoke', scope: 'share' });
     expect(first.status).toBe(201);
     expect(first.json.granted).toBe(false);
-    // State kini revoked: revoke ulang = no-op sukses idempoten, respons
-    // semantik setara (granted false, privacyStatus private) tanpa tulis baru.
+    // The state is now revoked: a repeat revoke is an idempotent no-op
+    // success with equivalent response semantics (granted false, privacyStatus
+    // private) and no new write.
     prismaMock.consentRecord.findMany.mockResolvedValue([GRANT_ROW, REVOKE_ROW]);
     prismaMock.$transaction.mockClear();
     const second = await postConsent({ action: 'revoke', scope: 'share' });
@@ -232,7 +234,7 @@ describe('POST /api/v1/members/:memberId/consent: no-op revoke idempoten (v424 A
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 
-  it('revoke sukses tidak mengubah privacyStatus member (tetap private semula)', async () => {
+  it('a successful revoke does not change the member privacyStatus (stays at its original private)', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([GRANT_ROW, REVOKE_ROW]);
     const r = await postConsent({ action: 'revoke', scope: 'share' });
     expect(r.status).toBe(200);
@@ -240,7 +242,7 @@ describe('POST /api/v1/members/:memberId/consent: no-op revoke idempoten (v424 A
     expect(prismaMock.familyMember.update).not.toHaveBeenCalled();
   });
 
-  it('body invalid pada state no-op tetap 400 VALIDATION_ERROR (validasi createRecord berjalan sebelum cek no-op)', async () => {
+  it('an invalid body on a no-op state is still 400 VALIDATION_ERROR (createRecord validation runs before the no-op check)', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([]);
     const r = await postConsent({ action: 'revoke', scope: '   ' });
     expect(r.status).toBe(400);
@@ -248,7 +250,7 @@ describe('POST /api/v1/members/:memberId/consent: no-op revoke idempoten (v424 A
     expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();
   });
 
-  it('grant atas ledger nihil tetap jalur normal 201: cek no-op tidak mengubah aksi grant', async () => {
+  it('grant on an empty ledger still takes the normal 201 path: the no-op check does not change the grant action', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([]);
     prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
@@ -263,8 +265,8 @@ describe('POST /api/v1/members/:memberId/consent: no-op revoke idempoten (v424 A
   });
 });
 
-describe('kontrak beku AC3 (structuredClone plus deepFreeze)', () => {
-  it('ledger input beku: replay no-op tidak memutasi rows, respons toStrictEqual bentuk utuh', async () => {
+describe('frozen contract AC3 (structuredClone plus deepFreeze)', () => {
+  it('frozen input ledger: a no-op replay does not mutate rows and the response toStrictEqual matches the full shape', async () => {
     const rows = deepFreeze([
       structuredClone(GRANT_ROW),
       structuredClone(REVOKE_ROW),
@@ -292,7 +294,7 @@ describe('kontrak beku AC3 (structuredClone plus deepFreeze)', () => {
   });
 });
 
-describe('POST /api/v1/members/:memberId/consent/self: no-op revoke idempoten jalur self', () => {
+describe('POST /api/v1/members/:memberId/consent/self: idempotent no-op revoke on the self path', () => {
   async function postSelfConsent(body: unknown): Promise<Res> {
     const res = await fetch(`${BASE}/api/v1/members/${MEMBER_ID}/consent/self`, {
       method: 'POST',
@@ -303,7 +305,7 @@ describe('POST /api/v1/members/:memberId/consent/self: no-op revoke idempoten ja
   }
 
   beforeEach(() => {
-    // Jalur self: email viewer cocok dengan email member.
+    // Self path: the viewer email matches the member email.
     prismaMock.user.findUnique.mockResolvedValue({ id: USER_ID, email: 'self@keluarga.id' });
     prismaMock.familyMember.findUnique.mockResolvedValue({
       id: MEMBER_ID,
@@ -315,7 +317,7 @@ describe('POST /api/v1/members/:memberId/consent/self: no-op revoke idempoten ja
     });
   });
 
-  it('self revoke atas ledger nihil: 200 record null granted false, tanpa tulis ledger', async () => {
+  it('self revoke on an empty ledger: 200 record null granted false, no ledger write', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([]);
     const r = await postSelfConsent({ action: 'revoke', scope: 'share' });
     expect(r.status).toBe(200);
@@ -327,7 +329,7 @@ describe('POST /api/v1/members/:memberId/consent/self: no-op revoke idempoten ja
     expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();
   });
 
-  it('self revoke ulang atas state revoked: 200 sukses, semantik identik jalur owner', async () => {
+  it('self repeat revoke on a revoked state: 200 success, semantics identical to the owner path', async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([GRANT_ROW, REVOKE_ROW]);
     const r = await postSelfConsent({ action: 'revoke', scope: 'share' });
     expect(r.status).toBe(200);

@@ -3,23 +3,23 @@ import { KINSHIP_ALIASES, aliasKinds, resolveAlias } from './kinship-aliases'
 import { polisemiGuard } from './kinship-polisemi-guard'
 
 /**
- * Guard test lema orang tua asuh (gel35, kind parent baku nasional, test-only).
- * Dua sumber first-hand 15 Okt 2026: KBBI VI resmi
- * kbbi.kemendikdasmen.go.id/entri/orang%20tua%20asuh HTTP 200 (orang yang
- * membiayai sekolah dan sebagainya anak yang bukan anaknya sendiri atas dasar
- * kemanusiaan) plus Wiktionary ID pageid 118164 revid 1266105 blok bahasa
- * Indonesia nomina identik KBBI. Entri live di kinship-aliases.ts; test ini
- * mengunci kontrak gel35. Guard: asuh verba dan mengasuh TIDAK dipetakan;
- * anak asuh kini live pasca gel36 (koreksi transparan polaritas), kind child.
+ * Guard test for the lemma orang tua asuh (gel35, kind parent, national standard, test-only).
+ * Two first-hand sources 15 Oct 2026: Official KBBI VI
+ * kbbi.kemendikdasmen.go.id/entri/orang%20tua%20asuh HTTP 200 (a person who
+ * funds schooling and so on for a child who is not their own, on humanitarian
+ * grounds) plus Wiktionary ID pageid 118164 revid 1266105, Indonesian-language
+ * noun block identical to KBBI. Live entry in kinship-aliases.ts; this test
+ * locks contract gel35. Guard: asuh verb and foster not mapped;
+ * anak asuh is now live after gel36 (transparent polarity correction), kind child.
  */
 describe('kinship-aliases orang tua asuh (gel35)', () => {
-  it('1. positif: entri live kind parent', () => {
+  it('1. positive: live entry kind parent', () => {
     const e = KINSHIP_ALIASES['orang tua asuh']
     expect(e).toBeDefined()
     expect(e.kind).toBe('parent')
   })
 
-  it('2. tanpa region, tanpa register, tanpa depth, tanpa qualifier', () => {
+  it('2. without a region, without register, without depth, without a qualifier', () => {
     const e = KINSHIP_ALIASES['orang tua asuh']
     expect(e.region).toBeUndefined()
     expect(e.register).toBeUndefined()
@@ -27,39 +27,39 @@ describe('kinship-aliases orang tua asuh (gel35)', () => {
     expect(e.qualifier).toBeUndefined()
   })
 
-  it('3. negasi: asuh sendiri (verba) resolve null', () => {
+  it('3. negation: asuh own (verb) resolves to null', () => {
     expect(resolveAlias('asuh')).toBeNull()
   })
 
-  it('4. negasi: mengasuh null via polisemiGuard (blacklist 10)', () => {
+  it('4. negation: foster null via polisemiGuard (blacklist 10)', () => {
     expect(polisemiGuard('mengasuh')).toBeNull()
     expect(resolveAlias('mengasuh')).toBeNull()
   })
 
-  it('5. afirmasi: anak asuh kini live pasca gel36 (koreksi transparan polaritas gel35), kind child', () => {
+  it('5. affirmation: anak asuh now live after gel36 (correction transparent polarity gel35), kind child', () => {
     const e = KINSHIP_ALIASES['anak asuh']
     expect(e).toBeDefined()
     expect(e.kind).toBe('child')
     expect(resolveAlias('anak asuh')?.kind).toBe('child')
   })
 
-  it('6. negasi: orang tua tanpa modifier tetap nihil di map, resolve null', () => {
+  it('6. negation: parent without modifier remains absent from the map, resolves to null', () => {
     expect(KINSHIP_ALIASES['orang tua']).toBeUndefined()
     expect(resolveAlias('orang tua')).toBeNull()
   })
 
-  it('7. resolveAlias frasa persis dengan spasi berlebih ternormalisasi', () => {
+  it('7. resolveAlias phrases match exactly after excess-whitespace normalization', () => {
     const r = resolveAlias('  ORANG   TUA  asuh  ')
     expect(r).not.toBeNull()
     expect(r?.kind).toBe('parent')
   })
 
-  it('8. total map PERSIS 138 dan aliasKinds 138 pasca gel35 (bump dari 136)', () => {
+  it('8. total map exactly 138 and aliasKinds 138 after gel35 (bump from 136)', () => {
     expect(Object.keys(KINSHIP_ALIASES)).toHaveLength(145)
     expect(aliasKinds().length).toBe(145)
   })
 
-  it('9. note dual-source lengkap: KBBI VI resmi, pageid, revid, tanggal akses, guard', () => {
+  it('9. note dual-source complete: Official KBBI VI, pageid, revid, access date, guard', () => {
     const note = KINSHIP_ALIASES['orang tua asuh'].note ?? ''
     expect(note).toContain('kbbi.kemendikdasmen.go.id/entri/orang%20tua%20asuh')
     expect(note).toContain('pageid 118164')
@@ -69,7 +69,7 @@ describe('kinship-aliases orang tua asuh (gel35)', () => {
     expect(note).toContain('anak asuh')
   })
 
-  it('10. pengasuh dan pengasuhan tidak dipetakan, blacklist tetap 10 frasa', () => {
+  it('10. caregiver and fostering not mapped, blacklist remains 10 phrase', () => {
     expect(KINSHIP_ALIASES['pengasuh']).toBeUndefined()
     expect(KINSHIP_ALIASES['pengasuhan']).toBeUndefined()
     expect(resolveAlias('pengasuh')).toBeNull()

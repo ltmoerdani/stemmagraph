@@ -1,14 +1,14 @@
 /**
- * CalendarFeedPanel (v394 AC5): panel langganan kalender keluarga via ICS
- * di Dashboard. Hanya tree owner/editor yang punya tombol masuk (kontrak
- * server: viewer 403). Isi: buat/rotate token feed (token penuh tampil
- * tepat satu kali saat rotate, preseden invitation + Stripe), salin URL
- * subscribe, petunjuk singkat Google Calendar From URL dan Apple Calendar,
- * dan revoke.
+ * CalendarFeedPanel (v394 AC5): family calendar feed panel via ICS
+ * in the Dashboard. Only an owner/editor tree has the entry button (server
+ * contract: viewer 403). Contents: create/rotate the feed token (the full token is shown
+ * exactly once on rotate, following the invitation + Stripe precedent), copy the
+ * subscribe URL, brief Google Calendar From URL and Apple Calendar instructions,
+ * and revoke.
  *
- * Adapter tanpa server (getCalendarFeedApi null): tombol masuk tidak
- * dirender di Dashboard dan panel tidak pernah termount. Guard role ada
- * di server (owner/editor), panel hanya menampilkan hasil secara jujur.
+ * Adapter without a server (getCalendarFeedApi null): the entry button is not
+ * rendered in the Dashboard and the panel is never mounted. The role guard lives
+ * on the server (owner/editor); the panel only shows results honestly.
  */
 import React, { useState } from 'react';
 import { X, CalendarPlus } from 'lucide-react';
@@ -21,8 +21,8 @@ export const CalendarFeedPanel: React.FC<{ treeId: string; treeName: string; onC
   onClose,
 }) => {
   const { t } = useTranslation();
-  // Adapter diambil sekali (useState initializer) agar identitas stabil
-  // antar render, pola MergeApprovalsPanel.
+  // The adapter is taken once (useState initializer) so identity is stable
+  // across renders, following the MergeApprovalsPanel pattern.
   const [calendarApi] = useState(() => getCalendarFeedApi());
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

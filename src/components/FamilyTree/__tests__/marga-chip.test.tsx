@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * GOAL v252-iv: chip marga di hasil pencarian (salvase PM).
- * Chip tampil di sel nama FamilyTable dan wrapper kartu MemberCardGrid
- * bila matchesMargaTolerant(member.marga, searchQuery) true. Pola mock
- * meniru search-wiring.test.tsx (jangkar v150-ii).
+ * GOAL v252-iv: marga chip in search results (PM salvage).
+ * The chip renders in the FamilyTable name cell and the MemberCardGrid card wrapper
+ * when matchesMargaTolerant(member.marga, searchQuery) is true. The mock pattern
+ * imitates search-wiring.test.tsx (v150-ii anchor).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 describe('marga chip v252-iv', () => {
-  it('kasus 1: chip tampil di tabel saat query cocok marga eksak', () => {
+  it('case 1: the chip renders in the table when the query matches the marga exactly', () => {
     mockState.members = [member({ id: 'a', name: 'Budi', marga: 'Perangin-angin' })];
     mockState.searchQuery = 'perangin-angin';
     const { container } = render(<FamilyTable />);
@@ -77,14 +77,14 @@ describe('marga chip v252-iv', () => {
     expect(container.textContent).toContain('Budi');
   });
 
-  it('kasus 2: chip tampil saat query ber-spasi vs marga ber-hyfen (lapis kunci rapat)', () => {
+  it('case 2: the chip renders when the query has spaces vs a hyphenated marga (tight-key layer)', () => {
     mockState.members = [member({ id: 'a', name: 'Budi', marga: 'Perangin-angin' })];
     mockState.searchQuery = 'Perangin Angin';
     render(<FamilyTable />);
     expect(screen.getByTestId('marga-chip-a')).toBeTruthy();
   });
 
-  it('kasus 3: chip TIDAK tampil saat match hanya via nama', () => {
+  it('case 3: the chip does NOT render when the match is only via the name', () => {
     mockState.members = [member({ id: 'a', name: 'Budi Santoso', marga: 'Simanjuntak' })];
     mockState.searchQuery = 'budi';
     const { container } = render(<FamilyTable />);
@@ -92,14 +92,17 @@ describe('marga chip v252-iv', () => {
     expect(screen.queryByTestId('marga-chip-a')).toBeNull();
   });
 
-  it('kasus 4: chip TIDAK tampil bila marga null meski nama cocok', () => {
-    mockState.members = [member({ id: 'a', name: 'Budi', marga: null })];
+  it('case 4: the chip does NOT render when the marga is empty even if the name matches', () => {
+    // FamilyMember.marga is typed string | undefined; a DB null is
+    // normalized to undefined on hydration, so the fixture uses the
+    // contract shape (without marga), not null.
+    mockState.members = [member({ id: 'a', name: 'Budi' })];
     mockState.searchQuery = 'budi';
     render(<FamilyTable />);
     expect(screen.queryByTestId('marga-chip-a')).toBeNull();
   });
 
-  it('kasus 5: chip tampil di grid kartu saat query cocok marga', () => {
+  it('case 5: the chip renders in the card grid when the query matches the marga', () => {
     mockState.members = [member({ id: 'a', name: 'Budi', marga: 'Sembiring Meliala' })];
     mockState.searchQuery = 'sembiring';
     render(<MemberCardGrid />);
@@ -107,7 +110,7 @@ describe('marga chip v252-iv', () => {
     expect(screen.getByTestId('marga-chip-a')).toBeTruthy();
   });
 
-  it('kasus 6: i18n parity, key table.margaChipPrefix ada di canvas id dan en', () => {
+  it('case 6: i18n parity, the table.margaChipPrefix key exists in canvas id and en', () => {
     const cek = (obj: unknown): string => {
       const marga = (obj as Record<string, Record<string, string>>).table?.margaChipPrefix;
       expect(typeof marga).toBe('string');
@@ -118,7 +121,7 @@ describe('marga chip v252-iv', () => {
     expect(cek(idCanvas)).toBe(cek(enCanvas));
   });
 
-  it('kasus 7: tanpa query, marga terisi tidak memunculkan chip (regresi tampilan normal)', () => {
+  it('case 7: without a query, a filled marga does not produce a chip (normal display regression)', () => {
     mockState.members = [member({ id: 'a', name: 'Budi', marga: 'Perangin-angin' })];
     mockState.searchQuery = '';
     const { container } = render(<FamilyTable />);
@@ -126,11 +129,11 @@ describe('marga chip v252-iv', () => {
     expect(screen.queryByTestId('marga-chip-a')).toBeNull();
   });
 
-  it('kasus 8: kombinasi match marga dan nama tampil lengkap, chip hanya pada baris marga', () => {
+  it('case 8: combined marga and name matches render fully, the chip only on the marga rows', () => {
     mockState.members = [
       member({ id: 'c', name: 'Candra', marga: 'Ginting' }),
-      member({ id: 'a', name: 'Andi Ginting', marga: null }),
-      member({ id: 'b', name: 'Budi', marga: 'Sembiring Meliala' }),
+      member({ id: 'a', name: 'Andi Ginting' }),
+      member({ id: 'b', name: 'Bobby', marga: 'Sembiring Meliala' }),
     ];
     mockState.searchQuery = 'ginting';
     render(<FamilyTable />);
@@ -140,7 +143,7 @@ describe('marga chip v252-iv', () => {
     const semua = containerText();
     expect(semua).toContain('Candra');
     expect(semua).toContain('Andi Ginting');
-    expect(semua).not.toContain('Budi');
+    expect(semua).not.toContain('Bobby');
   });
 });
 

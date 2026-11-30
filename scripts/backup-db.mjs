@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import Database from 'better-sqlite3';
 import { register } from 'tsx/esm/api';
 
-// Wajib import dari sumber tunggal, dilarang duplikasi logika path.
+// Must import from the single source; duplicating path logic is forbidden.
 const unregister = register();
 const { buildBackupPath } = await import('../src/lib/server/backup-plan.ts');
 

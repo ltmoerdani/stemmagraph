@@ -1,26 +1,30 @@
 /**
- * Generation count (v282 fase i): modul PURE untuk komputasi jumlah generasi
- * dari daftar edge relasi orang tua anak, pilar 2 VISION-stemmagraph.
- * Tanpa import server/, tanpa prisma, tanpa fetch, tanpa jaringan.
+ * Generation count (v282 phase i): pure module for computing the number of
+ * generations from a list of parent-child relation edges, pillar 2 of
+ * VISION-stemmagraph. No server/ imports, no prisma, no fetch, no network.
  *
- * Semantik (kontrak kukuh v282, 18 Okt 2026):
- *   Founder tanpa orang tua depth 1.
- *   Depth anak = 1 + maksimum depth kedua orang tua (multi-parent ambil maks).
- *   generationCount = maksimum depth; 0 bila nihil edge.
- *   Komponen terpisah dihitung independen, hasil ambil maks global.
- *   Anggota terjangkau dua jalur ambil maksimum depth jalur terpanjang.
+ * Semantics (firm contract v282, 18 Oct 2026):
+ *   A founder without parents has depth 1.
+ *   Child depth = 1 + the maximum depth of both parents (multi-parent takes
+ *   the max).
+ *   generationCount = maximum depth; 0 when there are no edges.
+ *   Separate components are computed independently, the global result takes
+ *   the max.
+ *   A member reachable through two paths takes the maximum depth of the
+ *   longest path.
  *
- * Siklus: dideteksi DFS dan diputus deterministik. Urutan pemutusan
- * parentId ascending: dari semua edge yang berada pada siklus, edge dengan
- * parentId terkecil dihapus lebih dulu; tie dipecah childId ascending.
- * Setiap iterasi menghapus tepat satu edge sehingga loop berhingga,
- * nihil infinite loop. Input edge duplikat didedupe sebelum analisis.
+ * Cycles: detected by DFS and broken deterministically. Break order is
+ * parentId ascending: of all edges on a cycle, the edge with the smallest
+ * parentId is removed first; ties are broken by childId ascending. Every
+ * iteration removes exactly one edge so the loop terminates, with no infinite
+ * loop. Duplicate input edges are deduped before the analysis.
  *
- * Deterministik: edges dan node diurutkan id ascending sebelum diproses,
- * urutan input tidak mengubah hasil.
+ * Deterministic: edges and nodes are sorted by ascending id before
+ * processing, input order does not change the result.
  *
- * Param now? ada demi keseragaman tanda tangan modul stats (pola v278);
- * kedalaman generasi tidak bergantung waktu, jadi fase i tidak memakainya.
+ * The now? parameter exists for signature uniformity across stats modules
+ * (pattern v278); generation depth does not depend on time, so phase i does
+ * not use it.
  */
 
 export interface GenerationEdge {
@@ -33,7 +37,7 @@ export interface GenerationsResult {
   generationCount: number;
 }
 
-/** Urutan kanonik edge: childId asc lalu parentId asc. */
+/** Canonical edge order: childId asc then parentId asc. */
 function compareEdges(a: GenerationEdge, b: GenerationEdge): number {
   if (a.childId !== b.childId) {
     return a.childId < b.childId ? -1 : 1;
@@ -45,8 +49,8 @@ function compareEdges(a: GenerationEdge, b: GenerationEdge): number {
 }
 
 /**
- * Kumpulkan node unik dari edges, urut id ascending.
- * Edge duplikat didedupe lewat key childId + pemisah + parentId.
+ * Collect unique nodes from the edges, sorted by ascending id. Duplicate
+ * edges are deduped via the key childId + separator + parentId.
  */
 function normalizeEdges(edges: GenerationEdge[]): GenerationEdge[] {
   const seen = new Set<string>();
@@ -63,10 +67,10 @@ function normalizeEdges(edges: GenerationEdge[]): GenerationEdge[] {
 }
 
 /**
- * Deteksi satu siklus mana pun via DFS berwarna pada adjacency sorted.
- * Mengembalikan daftar edge yang berada pada siklus yang ditemukan;
- * array kosong bila graf acyclic. Traversal node dan tetangga selalu
- * urut id sehingga siklus yang ditemukan deterministik terhadap input.
+ * Detect any one cycle via a coloured DFS over the sorted adjacency. Returns
+ * the list of edges lying on the cycle found; an empty array when the graph
+ * is acyclic. Node and neighbour traversal is always in id order so the
+ * detected cycle is deterministic with respect to the input.
  */
 function findCycleEdges(edges: GenerationEdge[]): GenerationEdge[] {
   const childrenOf = new Map<string, string[]>();
@@ -94,7 +98,7 @@ function findCycleEdges(edges: GenerationEdge[]): GenerationEdge[] {
     color.set(n, WHITE);
   }
 
-  // Path edge dari root DFS ke posisi saat ini, untuk rekonstruksi siklus.
+  // Path edges from the DFS root to the current position, for cycle reconstruction.
   const pathEdges: GenerationEdge[] = [];
 
   const dfs = (id: string): GenerationEdge[] => {
@@ -104,7 +108,7 @@ function findCycleEdges(edges: GenerationEdge[]): GenerationEdge[] {
       const edge: GenerationEdge = { childId: child, parentId: id };
       const state = color.get(child) ?? WHITE;
       if (state === GRAY) {
-        // Back edge: rekonstruksi siklus dari path hingga child.
+        // Back edge: reconstruct the cycle from the path up to child.
         const cycle: GenerationEdge[] = [edge];
         for (let i = pathEdges.length - 1; i >= 0; i -= 1) {
           cycle.push(pathEdges[i]);
@@ -140,8 +144,8 @@ function findCycleEdges(edges: GenerationEdge[]): GenerationEdge[] {
 }
 
 /**
- * Urutan prioritas pemutusan siklus sesuai kontrak: parentId ascending,
- * tie dipecah childId ascending.
+ * Cycle break priority per the contract: parentId ascending, ties broken by
+ * childId ascending.
  */
 function compareBreakPriority(a: GenerationEdge, b: GenerationEdge): number {
   if (a.parentId !== b.parentId) {
@@ -154,9 +158,9 @@ function compareBreakPriority(a: GenerationEdge, b: GenerationEdge): number {
 }
 
 /**
- * Putus semua siklus secara deterministik: tiap iterasi pilih edge siklus
- * dengan parentId terkecil (tie childId terkecil) untuk dihapus.
- * Maksimal sebanyak jumlah edge iterasi, jadi berhingga.
+ * Break all cycles deterministically: each iteration picks the cycle edge
+ * with the smallest parentId (ties by smallest childId) to remove. There are
+ * at most as many iterations as edges, so it terminates.
  */
 function breakCycles(edges: GenerationEdge[]): GenerationEdge[] {
   let current = edges;
@@ -181,7 +185,7 @@ export function computeGenerations(
   edges: GenerationEdge[],
   now?: Date
 ): GenerationsResult {
-  void now; // compat signature, fase i tidak bergantung waktu
+  void now; // compat signature, phase i does not depend on time
 
   const normalized = breakCycles(normalizeEdges(edges));
   const nodes = new Set<string>();
@@ -193,7 +197,7 @@ export function computeGenerations(
     return { depthByMember: {}, generationCount: 0 };
   }
 
-  // parentOf: anak ke daftar orang tua (sorted ascending di normalizeEdges).
+  // parentOf: child to parent list (sorted ascending in normalizeEdges).
   const parentsOf = new Map<string, string[]>();
   for (const e of normalized) {
     const list = parentsOf.get(e.childId);
@@ -204,7 +208,7 @@ export function computeGenerations(
     }
   }
 
-  // Depth memoized, rekursi aman karena graf sudah acyclic.
+  // Memoized depth, recursion is safe because the graph is already acyclic.
   const depthMemo = new Map<string, number>();
   const depthOf = (id: string): number => {
     const cached = depthMemo.get(id);

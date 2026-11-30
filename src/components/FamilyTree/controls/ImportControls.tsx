@@ -72,7 +72,7 @@ const ImportControlsImpl: React.FC = () => {
   } | null>(null);
   const [isCsvImporting, setIsCsvImporting] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
-  // v461 unit 3 blok A: state alur import GEDCOM server-side.
+  // v461 unit 3 block A: server-side GEDCOM import flow state.
   const gedcomApiRef = useRef<GedcomImportApi | null>(null);
   const serverFileRef = useRef<File | null>(null);
   const [isServerPreviewing, setIsServerPreviewing] = useState(false);
@@ -99,7 +99,7 @@ const ImportControlsImpl: React.FC = () => {
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') {
-      // v461: jangan tutup panel saat alur server GEDCOM berjalan.
+      // v461: do not close the panel while the GEDCOM server flow is running.
       if (isServerPreviewing || isServerApplying || isServerUndoing) return;
       setShowPanel(false);
     }
@@ -161,11 +161,11 @@ const ImportControlsImpl: React.FC = () => {
 
       const adapter = getAdapter();
       const treeId = currentFamilyTreeId;
-      // Snapshot pra-import (v377): id anggota yang sudah ada di pohon
-      // sebelum applyImportPlan; dasar buildUndoPlan memisahkan karya
-      // import dari data lama. Gagal snapshot tidak memblokir import,
-      // hanya undo yang tidak ditawarkan (tanpa bukti pra-import,
-      // membalik import berisiko menyentuh data lama).
+      // Pre-import snapshot (v377): the ids of members already in the tree
+      // before applyImportPlan; the basis for buildUndoPlan to separate the import
+      // work from the old data. A failed snapshot does not block the import,
+      // only undo is not offered (without pre-import evidence,
+      // reversing the import risks touching old data).
       let existingIds: string[] | null = null;
       try {
         existingIds = (await adapter.listMembers(treeId)).map(
@@ -193,9 +193,9 @@ const ImportControlsImpl: React.FC = () => {
             .then(() => undefined),
       });
       setReport(applyReport);
-      // Rencana undo (v377): hanya karya import terakhir yang boleh
-      // dibalik; plan dipakai tombol undo di panel ringkasan. Tanpa
-      // snapshot pra-import, undo tidak ditawarkan sama sekali.
+      // Undo plan (v377): only the most recent import work may be
+      // reversed; the plan is used by the undo button in the summary panel. Without a
+      // pre-import snapshot, undo is not offered at all.
       if (existingIds !== null) {
         setUndoPlan(buildUndoPlan({ report: applyReport, existingIds }));
       }
@@ -206,9 +206,9 @@ const ImportControlsImpl: React.FC = () => {
       const citationApi = getCitationApi();
       let citationReport: CitationApplyReport | undefined;
       if (citationApi !== null) {
-        // Keys bare (strip @ dua sisi): xref dari parser sudah tanpa @,
-        // tapi payload SOUR bisa membawa bentuk @I1@; lookup resolver
-        // memakai bare, jadi build map harus konsisten bare juga.
+        // Bare keys (strip @ on both sides): xrefs from the parser have no @,
+        // but the SOUR payload can carry the @I1@ form; the resolver lookup
+        // uses bare keys, so the built map must be consistently bare too.
         const memberMap = new Map<string, string>();
         for (const m of applyReport.createdMembers) {
           if (m.xref !== undefined) {
@@ -217,9 +217,9 @@ const ImportControlsImpl: React.FC = () => {
         }
         const resolveMember = (xref: string) =>
           memberMap.get(xref.replace(/^@|@$/g, ''));
-        // FAM sitasi (MARR/DIV) membawa xref FAM; pasangan id DB diambil
-        // dari data families hasil parse (husband/wife) lalu dipetakan ke
-        // id DB lewat memberMap.
+        // FAM citations (MARR/DIV) carry the FAM xref; the DB id pair is taken
+        // from the parsed families data (husband/wife) then mapped to the
+        // DB id through memberMap.
         const famMap = new Map(
           families
             .filter((f) => f.xref !== undefined)
@@ -267,9 +267,9 @@ const ImportControlsImpl: React.FC = () => {
   ) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    // v461: adapter dengan server GEDCOM lewat alur server
-    // handleServerGedcomFile; selain itu alur import lokal lama
-    // persis seperti sebelumnya.
+    // v461: an adapter with a GEDCOM server goes through the server flow
+    // handleServerGedcomFile; otherwise the old local import flow
+    // exactly as before.
     if (getGedcomImportApi() === null) {
       void importFile(file);
       return;
@@ -277,8 +277,8 @@ const ImportControlsImpl: React.FC = () => {
     void handleServerGedcomFile(file);
   };
 
-  // v386 CSV: baca file, validasi murni, tampilkan preview. Import
-  // baru jalan setelah konfirmasi eksplisit pengguna (dua langkah).
+  // v386 CSV: read the file, validate purely, show the preview. The import
+  // only runs after an explicit user confirmation (two steps).
   const handleCsvChosen = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
@@ -289,9 +289,9 @@ const ImportControlsImpl: React.FC = () => {
     setCsvPreview(null);
     setCsvFileName(file.name);
     try {
-      // v397: file Excel .xlsx dideteksi lewat magic bytes ZIP (PK),
-      // konsisten dengan filosofi deteksi konten komponen ini; sisanya
-      // diperlakukan sebagai teks CSV. Kontrak preview identik.
+      // v397: an Excel .xlsx file is detected via the ZIP magic bytes (PK),
+      // consistent with this component's content-detection philosophy; the rest
+      // is treated as CSV text. The preview contract is identical.
       const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
       const isXlsx = head.length === 2 && head[0] === 0x50 && head[1] === 0x4b;
       const preview = isXlsx
@@ -310,9 +310,9 @@ const ImportControlsImpl: React.FC = () => {
     }
   };
 
-  // v386 CSV: konfirmasi preview menjadi create member per baris valid
-  // via adapter existing. Gagal per baris dihitung jujur; sisa baris
-  // tetap dicoba. Setelah selesai: refresh pohon.
+  // v386 CSV: confirm the preview into create member per valid row
+  // via the existing adapter. Per-row failures are counted honestly; the remaining rows
+  // are still attempted. When done: refresh the tree.
   const handleCsvConfirm = async () => {
     if (!currentFamilyTreeId || !csvPreview || isCsvImporting) return;
     setIsCsvImporting(true);
@@ -373,10 +373,10 @@ const ImportControlsImpl: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  // Undo import terakhir (v377): eksekusi plan lewat io adapter, lalu
-  // refresh tampilan. Tombol disabled saat berjalan (anti klik ganda).
-  // executeUndoPlan tidak pernah melempar; kegagalan per entri atau
-  // invalidInput dilaporkan jujur lewat undoSummary.
+  // Undo the last import (v377): execute the plan through the io adapter, then
+  // refresh the view. The button is disabled while running (anti double click).
+  // executeUndoPlan never throws; per-entry failures or
+  // invalidInput are reported honestly through undoSummary.
   const handleUndo = async () => {
     if (!currentFamilyTreeId || !undoPlan || !undoPlan.safe || isUndoing) {
       return;
@@ -386,9 +386,9 @@ const ImportControlsImpl: React.FC = () => {
       const adapter = getAdapter();
       const treeId = currentFamilyTreeId;
       const undoReport = await executeUndoPlan(undoPlan, treeId, {
-        listRelationships: (tid) => adapter.listRelationships(tid),
-        deleteRelationship: (id) => adapter.deleteRelationship(id),
-        deleteMember: (id) => adapter.deleteMember(id),
+        listRelationships: (tid: string) => adapter.listRelationships(tid),
+        deleteRelationship: (id: string) => adapter.deleteRelationship(id),
+        deleteMember: (id: string) => adapter.deleteMember(id),
       });
       setUndoSummary(undoReport);
       setUndoPlan(null);
@@ -401,9 +401,9 @@ const ImportControlsImpl: React.FC = () => {
     }
   };
 
-  // v461 unit 3 blok A: alur import GEDCOM server-side. Adapter
-  // tanpa server memberi null dari getGedcomImportApi sehingga alur
-  // ini tak pernah aktif di mock/supabase (pola getMergeApi).
+  // v461 unit 3 block A: the server-side GEDCOM import flow. An adapter
+  // without a server returns null from getGedcomImportApi so this flow
+  // is never active in mock/supabase (getMergeApi pattern).
   const serverGedcomErrorKey = (error: unknown): string => {
     if (error instanceof AdapterError) {
       return `import.gedcom.server.errors.${error.code}`;
@@ -555,9 +555,9 @@ const ImportControlsImpl: React.FC = () => {
               <span>{t('import.chooseFile')}</span>
             </button>
 
-            {/* v386 CSV import: pilih file, unduh template, preview,
-                konfirmasi. Dua langkah dengan preview agar pengguna
-                melihat valid/invalid sebelum data dibuat. */}
+            {/* v386 CSV import: pick a file, download the template, preview,
+                confirm. Two steps with a preview so the user
+                sees valid/invalid before data is created. */}
             <div className="mt-2 border-t border-gray-100 pt-2">
               <p className="text-xs font-semibold text-gray-700">
                 {t('import.csv.title')}
@@ -720,8 +720,8 @@ const ImportControlsImpl: React.FC = () => {
               </div>
             )}
 
-            {/* Undo import terakhir (v377): tombol hanya bila plan aman
-                dan ada karya untuk dibalik; tanpa karya tidak ada tombol. */}
+            {/* Undo the last import (v377): the button only when the plan is safe
+                and there is work to reverse; without work there is no button. */}
             {undoPlan &&
               undoPlan.safe &&
               (undoPlan.memberIdsToDelete.length > 0 ||
@@ -740,7 +740,7 @@ const ImportControlsImpl: React.FC = () => {
                 </button>
               )}
 
-            {/* Plan konflik existing-tree: tanpa tombol, pesan jujur. */}
+            {/* Existing-tree conflict plan: no button, honest message. */}
             {undoPlan && !undoPlan.safe && (
               <p
                 className="mt-2 text-xs text-amber-700"
@@ -753,8 +753,8 @@ const ImportControlsImpl: React.FC = () => {
               </p>
             )}
 
-            {/* Ringkasan undo: jumlah yang terhapus, plus pesan gagal
-                jujur bila ada kegagalan per entri atau invalidInput. */}
+            {/* Undo summary: the number deleted, plus an honest failure
+                message when there are per-entry or invalidInput failures. */}
             {undoSummary && (
               <div
                 className="mt-2 text-xs text-gray-700 space-y-1"
@@ -777,12 +777,12 @@ const ImportControlsImpl: React.FC = () => {
             )}
 
 
-            {/* v461 blok B: UI alur import GEDCOM server-side. Section
-                muncul hanya saat ada state server (preview, hasil apply,
-                hasil undo, atau error); adapter tanpa server tidak pernah
-                mengisi state ini sehingga UI lama tetap dipakai (pola
-                getMergeApi). Key label import.gedcom.server.* diisi di
-                locale pada blok C. */}
+            {/* v461 block B: server-side GEDCOM import flow UI. The section
+                appears only when there is server state (preview, apply result,
+                undo result, or error); an adapter without a server never
+                fills this state so the old UI stays in use (getMergeApi
+                pattern). The import.gedcom.server.* label keys are filled in
+                the locale in block C. */}
             {(serverPreview ||
               serverApplyResult ||
               serverUndoResult ||
@@ -959,7 +959,7 @@ const ImportControlsImpl: React.FC = () => {
   );
 };
 
-// v446 P-05: panel impor dibungkus memo agar tidak ikut re-render tiap
-// frame drag pada komponen pemilik state.
+// v446 P-05: the import panel is wrapped in memo so it does not re-render on every
+// drag frame of the state-owning component.
 export const ImportControls = memo(ImportControlsImpl);
 ImportControls.displayName = 'ImportControls';

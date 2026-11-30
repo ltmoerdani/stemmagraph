@@ -1,13 +1,13 @@
 /**
  * @vitest-environment jsdom
  *
- * Test UI v399: PlaceDistributionMap. Pola StatsSidebar.age-groups
- * (store family di-mock, i18next instance test membundel kedua locale
- * JSON aplikasi yang sama). Cakupan: adapter null tidak render, treeId
- * kosong tidak render, sukses render SVG dengan marker count (id dan
- * en), fallback daftar teks saat points kosong, fetch gagal tidak
- * render, dan tidak ada request tile/jaringan selain satu fetch
- * adapter (dipastikan getPlaceDistribution dipanggil satu kali).
+ * UI test v399: PlaceDistributionMap. The StatsSidebar.age-groups pattern
+ * (family store mocked, the test i18next instance bundles both application
+ * locale JSONs). Coverage: null adapter does not render, empty treeId
+ * does not render, success renders the SVG with marker count (id and
+ * en), text list fallback when points are empty, failed fetch does not
+ * render, and no tile/network request besides one adapter fetch
+ * (asserted by getPlaceDistribution being called once).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, waitFor } from '@testing-library/react';
@@ -65,21 +65,21 @@ afterEach(() => {
 });
 
 describe('PlaceDistributionMap', () => {
-  it('tidak merender sebelum data termuat', () => {
+  it('does not render before the data loads', () => {
     mockApi.getPlaceDistribution.mockReturnValue(new Promise(() => {}));
     renderMap();
     expect(screen.queryByTestId('place-distribution-map')).toBeNull();
     expect(mockApi.getPlaceDistribution).toHaveBeenCalledTimes(1);
   });
 
-  it('tidak merender saat adapter null (mock/supabase)', () => {
+  it('does not render when the adapter is null (mock/supabase)', () => {
     mockTreeId.value = null;
     renderMap();
     expect(screen.queryByTestId('place-distribution-map')).toBeNull();
     expect(mockApi.getPlaceDistribution).not.toHaveBeenCalled();
   });
 
-  it('merender SVG dengan marker sesuai payload id', async () => {
+  it('renders the SVG with markers per the id payload', async () => {
     mockApi.getPlaceDistribution.mockResolvedValue({
       points: [
         { lat: -6.21, lng: 106.85, count: 3 },
@@ -95,12 +95,12 @@ describe('PlaceDistributionMap', () => {
     const svg = screen.getByTestId('place-distribution-svg');
     const circles = svg.querySelectorAll('circle');
     expect(circles).toHaveLength(2);
-    // Marker terbesar punya count 3.
+    // The largest marker has count 3.
     const radii = [...circles].map((c) => Number(c.getAttribute('r')));
     expect(Math.max(...radii)).toBeCloseTo(10, 5);
   });
 
-  it('merender label en saat bahasa Inggris', async () => {
+  it('renders en labels in English', async () => {
     await testI18n.changeLanguage('en');
     mockApi.getPlaceDistribution.mockResolvedValue({
       points: [{ lat: 0, lng: 0, count: 2 }],
@@ -115,7 +115,7 @@ describe('PlaceDistributionMap', () => {
     expect(title?.textContent).toBe('2 places in this area');
   });
 
-  it('fallback daftar teks saat points kosong', async () => {
+  it('text list fallback when points are empty', async () => {
     mockApi.getPlaceDistribution.mockResolvedValue({
       points: [],
       totalPlaced: 0,
@@ -127,7 +127,7 @@ describe('PlaceDistributionMap', () => {
     expect(screen.queryByTestId('place-distribution-svg')).toBeNull();
   });
 
-  it('tidak merender saat fetch gagal', async () => {
+  it('does not render when the fetch fails', async () => {
     mockApi.getPlaceDistribution.mockRejectedValue(new Error('network down'));
     renderMap();
     await waitFor(() => expect(mockApi.getPlaceDistribution).toHaveBeenCalledTimes(1));

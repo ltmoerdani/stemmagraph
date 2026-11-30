@@ -32,6 +32,12 @@ export const useAuthStore = create<AuthState>()(
        * Initialize auth state on app start.
        * Tries to restore session from the configured adapter.
        * Call this once in App.tsx on mount.
+       *
+       * `isAuthenticated` is persisted too, so a reload can show the login
+       * shell even though the token is already dead. Only a session that is
+       * DEFINITELY invalid (adapter answers null) clears the cached identity;
+       * a transport error (server unreachable) keeps the identity so a network
+       * disruption does not force a logout.
        */
       initialize: async () => {
         if (get().isInitialized) return;
@@ -47,10 +53,19 @@ export const useAuthStore = create<AuthState>()(
               isInitialized: true,
             });
           } else {
-            set({ isLoading: false, isInitialized: true });
+            // Session definitely absent: discard the persisted identity so the
+            // next reload does not repeat the fake login shell.
+            set({
+              user: null,
+              isAuthenticated: false,
+              isLoading: false,
+              isInitialized: true,
+            });
           }
         } catch {
-          // Session restore failed — user stays logged out
+          // Transport disruption: keep the cached identity. isInitialized is
+          // still set so initialize does not loop forever; the next login or
+          // reload decides the validation outcome.
           set({ isLoading: false, isInitialized: true });
         }
       },

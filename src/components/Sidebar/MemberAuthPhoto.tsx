@@ -1,10 +1,10 @@
 /**
- * MemberAuthPhoto (v398 AC3): sajian foto berotorisasi di sidebar.
+ * MemberAuthPhoto (v398 AC3): authorized photo presentation in the sidebar.
  *
- * Elemen img tidak bisa membawa header Authorization, sehingga byte foto
- * dimuat via fetchMemberPhoto (Bearer) lalu dirender sebagai object URL
- * (di-revoke saat unmount/ganti). Gagal muat (401/403/404) jatuh jujur ke
- * inisial nama; foto tidak pernah tampil tanpa otorisasi yang sah.
+ * An img element cannot carry an Authorization header, so the photo bytes
+ * are loaded via fetchMemberPhoto (Bearer) then rendered as an object URL
+ * (revoked on unmount/change). A load failure (401/403/404) honestly falls back to
+ * the name initials; the photo is never shown without valid authorization.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { getMemberPhotoApi } from '../../lib/adapters';

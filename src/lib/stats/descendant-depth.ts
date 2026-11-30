@@ -1,33 +1,35 @@
 /**
- * Descendant depth (v357 fase i): modul PURE statistik kedalaman keturunan,
- * pilar 2 VISION-stemmagraph. Jangkar open-source magicsunday/webtrees-statistics
- * GenerationDepth.php (riset wake-120, diakses 22 Okt 2026): depth individu
- * dihitung sebagai jumlah generasi keturunan tercatat di bawahnya, leaf 0,
- * orang tua dari anak berdepth 1, dan seterusnya.
+ * Descendant depth (v357 phase i): pure module for descendant-depth
+ * statistics, pillar 2 of VISION-stemmagraph. Open-source anchor
+ * magicsunday/webtrees-statistics GenerationDepth.php (wake-120 research,
+ * accessed 22 Oct 2026): an individual's depth is the number of recorded
+ * descendant generations below it, leaf 0, the parent of a child of depth 1
+ * is depth 1, and so on.
  *
- * Tanpa import eksternal, tanpa I/O, tanpa Date.now, tanpa random: murni
- * transformasi array edge parentage menjadi histogram depth. Urutan input
- * tidak mengubah hasil: node diproses id byte-order naik dan anak tiap node
- * diurutkan id naik.
+ * No external imports, no I/O, no Date.now, no random: a pure transformation
+ * of a parentage edge array into a depth histogram. Input order does not
+ * change the result: nodes are processed by ascending id byte order and each
+ * node's children are sorted by ascending id.
  *
- * Semantik:
- *   depth(node) = 1 + maksimum depth semua anaknya; leaf = 0. Semua node
- *   yang muncul di graph (sebagai child atau parent) masuk histogram,
- *   termasuk node yang hanya berperan parent tanpa parent sendiri.
+ * Semantics:
+ *   depth(node) = 1 + the maximum depth of all its children; leaf = 0. Every
+ *   node that appears in the graph (as child or parent) enters the histogram,
+ *   including nodes that only act as a parent without a parent of their own.
  *
- *   Pedigree collapse (satu anak terjangkau dari beberapa jalur): memoisasi
- *   longest-path sehingga depth mengambil jalur TERPANJANG, setia jangkar.
+ *   Pedigree collapse (one child reachable through several paths): memoized
+ *   longest-path so depth takes the LONGEST path, faithful to the anchor.
  *
- *   Cap: bila depth suatu node menyentuh maxDepth (default 100), node
- *   di-clamp ke maxDepth dan flag capped = true (jangkar: depth === cap
- *   dihitung capped, termasuk rantai sah yang tepat menyentuh cap). Walk
- *   DFS dilindungi on-path set sehingga siklus berhingga; node pada siklus
- *   berujung clamp di cap dan capped true.
+ *   Cap: when a node's depth reaches maxDepth (default 100) the node is
+ *   clamped to maxDepth and the flag capped = true (anchor: depth === cap
+ *   counts as capped, including a legitimate chain that exactly reaches the
+ *   cap). The DFS walk is protected by an on-path set so cycles terminate; a
+ *   node on a cycle ends up clamped at the cap with capped true.
  *
- *   Parser strict ber-prefiks descendant-depth ber-index (pola v349-v351):
- *   edges bukan array, entri bukan objek, childId atau parentId bukan string
- *   atau string kosong, options.maxDepth ada tapi bukan integer >= 1:
- *   LEMPAR Error. Edge duplikat didedupe diam-diam sebelum analisis.
+ *   Strict indexed parser with prefix descendant-depth (pattern v349-v351):
+ *   edges not an array, entry not an object, childId or parentId not a string
+ *   or an empty string, options.maxDepth present but not an integer >= 1:
+ *   THROWS an Error. Duplicate edges are silently deduped before the
+ *   analysis.
  */
 
 export interface DescendantEdge {
@@ -42,19 +44,19 @@ export interface DescendantDepthResult {
   nodeCount: number
 }
 
-/** Cap default kedalaman keturunan (jangkar MAX_DEPTH). */
+/** Default descendant-depth cap (anchor MAX_DEPTH). */
 const DEFAULT_MAX_DEPTH = 100
 
 /**
- * Hitung histogram kedalaman keturunan untuk semua node pada graph
- * parentage. Deterministik terhadap urutan input edges.
+ * Compute the descendant-depth histogram for every node in the parentage
+ * graph. Deterministic with respect to the input edge order.
  */
 export function computeDescendantDepth(
   edges: DescendantEdge[],
   options?: { maxDepth?: number },
 ): DescendantDepthResult {
   if (!Array.isArray(edges)) {
-    throw new Error('descendant-depth[0]: input harus array edge')
+    throw new Error('descendant-depth[0]: input must be an array of edges')
   }
 
   const maxDepth = parseMaxDepth(options)
@@ -65,7 +67,7 @@ export function computeDescendantDepth(
   for (let i = 0; i < edges.length; i += 1) {
     const edge = edges[i] as unknown
     if (typeof edge !== 'object' || edge === null) {
-      throw new Error(`descendant-depth[${i}]: edge bukan objek`)
+      throw new Error(`descendant-depth[${i}]: edge is not an object`)
     }
     const candidate = edge as Partial<DescendantEdge>
     if (
@@ -74,7 +76,7 @@ export function computeDescendantDepth(
       candidate.childId.length === 0 ||
       candidate.parentId.length === 0
     ) {
-      throw new Error(`descendant-depth[${i}]: childId dan parentId wajib string tak kosong`)
+      throw new Error(`descendant-depth[${i}]: childId and parentId must be non-empty strings`)
     }
     const key = `${candidate.childId}\u0000${candidate.parentId}`
     if (seen.has(key)) continue
@@ -85,8 +87,8 @@ export function computeDescendantDepth(
 
   const nodes = Array.from(new Set([...childIds, ...parentIds])).sort()
   if (nodes.length === 0) {
-    // Graph nihil node: maksimum depth cache atas himpunan kosong = 0,
-    // distribution tetap satu entri depth 0 bercount 0 (setia jangkar).
+    // Graph with no nodes: the maximum depth over an empty cache set = 0,
+    // the distribution still has one depth-0 entry with count 0 (faithful to the anchor).
     return {
       maxDepth: 0,
       distribution: [{ depth: 0, count: 0 }],
@@ -122,8 +124,8 @@ export function computeDescendantDepth(
       return 0
     }
     if (onPath.has(node)) {
-      // Siklus pada jalur aktif: clamp di cap, walk tetap berhingga
-      // (setia jangkar: on-path set anti infinite loop).
+      // Cycle on the active path: clamp at the cap, the walk stays finite
+      // (faithful to the anchor: on-path set prevents an infinite loop).
       depthCache.set(node, maxDepth)
       return maxDepth
     }
@@ -174,12 +176,12 @@ export function computeDescendantDepth(
 function parseMaxDepth(options?: { maxDepth?: number }): number {
   if (options === undefined) return DEFAULT_MAX_DEPTH
   if (typeof options !== 'object' || options === null) {
-    throw new Error('descendant-depth[options]: options bukan objek')
+    throw new Error('descendant-depth[options]: options is not an object')
   }
   const raw = (options as { maxDepth?: unknown }).maxDepth
   if (raw === undefined) return DEFAULT_MAX_DEPTH
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) {
-    throw new Error('descendant-depth[options]: maxDepth wajib integer >= 1')
+    throw new Error('descendant-depth[options]: maxDepth must be an integer >= 1')
   }
   return raw
 }

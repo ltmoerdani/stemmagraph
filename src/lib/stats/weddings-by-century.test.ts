@@ -9,7 +9,7 @@ function rec(familyId: string, marriageDate: string | null): WeddingRecord {
 }
 
 describe('computeWeddingsByCentury', () => {
-  it('kasus dasar satu abad', () => {
+  it('basic case for a single century', () => {
     const result = computeWeddingsByCentury([
       rec('F1', '1540-05-10'),
       rec('F2', '1566-01-02'),
@@ -20,7 +20,7 @@ describe('computeWeddingsByCentury', () => {
     expect(result.undated).toBe(0)
   })
 
-  it('multi abad urut ASC numerik dari input acak', () => {
+  it('multiple centuries sorted ASC numerically from shuffled input', () => {
     const result = computeWeddingsByCentury([
       rec('F1', '1850-06-15'),
       rec('F2', '1720-03-01'),
@@ -37,7 +37,7 @@ describe('computeWeddingsByCentury', () => {
     expect(result.centuries.map((c) => c.count)).toEqual([1, 2, 1, 1])
   })
 
-  it('abad tanpa pernikahan tidak muncul di output', () => {
+  it('centuries without a marriage do not appear in the output', () => {
     const result = computeWeddingsByCentury([
       rec('F1', '1510-02-02'),
       rec('F2', '1730-08-09'),
@@ -48,7 +48,7 @@ describe('computeWeddingsByCentury', () => {
     ])
   })
 
-  it('marriageDate null masuk undated, bukan throw', () => {
+  it('marriageDate null enters undated, not a throw', () => {
     const result = computeWeddingsByCentury([
       rec('F1', null),
       rec('F2', '1622-09-30'),
@@ -58,7 +58,7 @@ describe('computeWeddingsByCentury', () => {
     expect(result.centuries).toEqual([{ century: '1600', count: 1 }])
   })
 
-  it('total tepat sebagai jumlah count semua abad', () => {
+  it('total exactly the sum of counts across all centuries', () => {
     const result = computeWeddingsByCentury([
       rec('F1', '1701-01-01'),
       rec('F2', '1750-06-06'),
@@ -68,7 +68,7 @@ describe('computeWeddingsByCentury', () => {
     expect(result.total).toBe(3)
   })
 
-  it('undated tepat untuk banyak null', () => {
+  it('undated exact for many nulls', () => {
     const result = computeWeddingsByCentury([
       rec('F1', null),
       rec('F2', null),
@@ -79,7 +79,7 @@ describe('computeWeddingsByCentury', () => {
     expect(result.total).toBe(1)
   })
 
-  it('familyId duplikat tetap semua dihitung', () => {
+  it('duplicate familyId, every entry still counted', () => {
     const result = computeWeddingsByCentury([
       rec('F1', '1550-01-01'),
       rec('F1', '1555-02-02'),
@@ -89,28 +89,28 @@ describe('computeWeddingsByCentury', () => {
     expect(result.total).toBe(3)
   })
 
-  it('label century adalah String(centuryStart)', () => {
+  it('century label is String(centuryStart)', () => {
     const result = computeWeddingsByCentury([rec('F1', '1234-04-05')])
     expect(result.centuries[0]?.century).toBe('1200')
     expect(typeof result.centuries[0]?.century).toBe('string')
   })
 
-  it('tahun 2000 masuk abad 2000', () => {
+  it('year 2000 enters century 2000', () => {
     const result = computeWeddingsByCentury([rec('F1', '2000-01-01')])
     expect(result.centuries).toEqual([{ century: '2000', count: 1 }])
   })
 
-  it('tahun 1999 masuk abad 1900', () => {
+  it('year 1999 enters century 1900', () => {
     const result = computeWeddingsByCentury([rec('F1', '1999-12-31')])
     expect(result.centuries).toEqual([{ century: '1900', count: 1 }])
   })
 
-  it('input kosong menghasilkan centuries kosong total 0 undated 0', () => {
+  it('empty input yields empty centuries, total 0, undated 0', () => {
     const result = computeWeddingsByCentury([])
     expect(result).toEqual({ centuries: [], total: 0, undated: 0 })
   })
 
-  it('urutan input acak menghasilkan output identik', () => {
+  it('shuffled input order yields identical output', () => {
     const base = [
       rec('F1', '1520-01-01'),
       rec('F2', '1888-08-08'),
@@ -130,7 +130,7 @@ describe('computeWeddingsByCentury', () => {
     )
   })
 
-  it('input bukan array throw dengan prefiks', () => {
+  it('non-array input throws with a prefix', () => {
     expect(() => computeWeddingsByCentury('bukan array')).toThrowError(
       /weddings-by-century/,
     )
@@ -142,10 +142,10 @@ describe('computeWeddingsByCentury', () => {
     )
   })
 
-  it('entri bukan objek throw ber-index', () => {
+  it('non-object entry throws with index', () => {
     const input = [rec('F1', '1500-01-01'), 42, rec('F2', '1501-01-01')]
     expect(() => computeWeddingsByCentury(input)).toThrowError(
-      /weddings-by-century: entri index 1 bukan objek/,
+      /weddings-by-century: entry at index 1 is not an object/,
     )
     expect(() => computeWeddingsByCentury([null])).toThrowError(
       /weddings-by-century/,
@@ -155,27 +155,27 @@ describe('computeWeddingsByCentury', () => {
     )
   })
 
-  it('familyId bukan string throw ber-index', () => {
+  it('a non-string familyId throws with index', () => {
     const input = [
       rec('F1', '1500-01-01'),
       { familyId: 7, marriageDate: null },
     ]
     expect(() => computeWeddingsByCentury(input)).toThrowError(
-      /weddings-by-century: entri index 1 familyId harus string/,
+      /weddings-by-century: entry at index 1 familyId must be a string/,
     )
   })
 
-  it('familyId string kosong throw ber-index', () => {
+  it('empty familyId string throws with index', () => {
     const input = [rec('', '1500-01-01')]
     expect(() => computeWeddingsByCentury(input)).toThrowError(
-      /weddings-by-century: entri index 0 familyId tidak boleh string kosong/,
+      /weddings-by-century: entry at index 0 familyId must not be an empty string/,
     )
   })
 
-  it('marriageDate tipe salah throw ber-index', () => {
+  it('a wrong-typed marriageDate throws with the index', () => {
     expect(() =>
       computeWeddingsByCentury([{ familyId: 'F1', marriageDate: 20200101 }]),
-    ).toThrowError(/weddings-by-century: entri index 0/)
+    ).toThrowError(/weddings-by-century: entry at index 0/)
     expect(() =>
       computeWeddingsByCentury([{ familyId: 'F1', marriageDate: {} }]),
     ).toThrowError(/weddings-by-century/)
@@ -184,34 +184,34 @@ describe('computeWeddingsByCentury', () => {
     ).toThrowError(/weddings-by-century/)
   })
 
-  it('format bukan YYYY-MM-DD throw', () => {
+  it('a format other than YYYY-MM-DD throws', () => {
     expect(() => computeWeddingsByCentury([rec('F1', '01-01-2020')])).toThrowError(
-      /weddings-by-century: entri index 0 marriageDate format bukan YYYY-MM-DD/,
+      /weddings-by-century: entry at index 0 marriageDate format is not YYYY-MM-DD/,
     )
     expect(() => computeWeddingsByCentury([rec('F1', '2020/01/01')])).toThrowError(
       /weddings-by-century/,
     )
   })
 
-  it('bulan 00 dan 13 throw', () => {
+  it('month 00 and 13 throw', () => {
     expect(() => computeWeddingsByCentury([rec('F1', '2020-00-10')])).toThrowError(
-      /weddings-by-century: entri index 0 marriageDate bulan di luar 1 sampai 12/,
+      /weddings-by-century: entry at index 0 marriageDate month out of range 1..12/,
     )
     expect(() => computeWeddingsByCentury([rec('F1', '2020-13-10')])).toThrowError(
-      /weddings-by-century: entri index 0 marriageDate bulan di luar 1 sampai 12/,
+      /weddings-by-century: entry at index 0 marriageDate month out of range 1..12/,
     )
   })
 
-  it('tanggal tidak valid kalender throw', () => {
+  it('an invalid calendar date throws', () => {
     expect(() => computeWeddingsByCentury([rec('F1', '2020-04-31')])).toThrowError(
-      /weddings-by-century: entri index 0 marriageDate bukan tanggal kalender valid/,
+      /weddings-by-century: entry at index 0 marriageDate is not a valid calendar date/,
     )
     expect(() => computeWeddingsByCentury([rec('F1', '2020-01-00')])).toThrowError(
       /weddings-by-century/,
     )
   })
 
-  it('29 Feb kabisat valid dan non-kabisat throw', () => {
+  it('29 Feb in a leap year valid, in a non leap year throws', () => {
     const ok = computeWeddingsByCentury([rec('F1', '2024-02-29')])
     expect(ok.centuries).toEqual([{ century: '2000', count: 1 }])
 
@@ -226,7 +226,7 @@ describe('computeWeddingsByCentury', () => {
     )
   })
 
-  it('pesan error selalu memuat prefiks weddings-by-century', () => {
+  it('error messages always carry the weddings-by-century prefix', () => {
     const samples = [
       () => computeWeddingsByCentury(123),
       () => computeWeddingsByCentury([true]),

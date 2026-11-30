@@ -1,17 +1,17 @@
 /**
- * v445 fase 2: resolusi visibilitas yang membaca pengaturan keluarga.
- * Wrapper di atas resolveRelationshipVisibility fase 1 TANPA mengubah
- * modul fase 1 mana pun: relationship-privacy.ts, member-redaction.ts,
- * exportPrivacyGate.ts tetap seperti semula.
+ * v445 phase 2: visibility resolution that reads the family settings.
+ * A wrapper over the phase 1 resolveRelationshipVisibility WITHOUT changing any
+ * phase 1 module: relationship-privacy.ts, member-redaction.ts and
+ * exportPrivacyGate.ts stay as they were.
  *
- * Tambahan fase 2:
- * - posthumous: anggota meninggal lewat N tahun sejak deathDate terbaca
- *   penuh. Di bawah batas, aturan living-rule fase 1 berlaku (full hanya
- *   bila privacyStatus shared). deathDate kosong = living-rule.
- * - mode name-only pada jalur di luar batas jarak diputuskan pemanggil
- *   route (payload), wrapper hanya menyediakan keputusan per anggota.
+ * Phase 2 additions:
+ * - posthumous: a deceased member past N years since deathDate reads in full.
+ *   Below the limit the phase 1 living-rule applies (full only when
+ *   privacyStatus is shared). An empty deathDate = living-rule.
+ * - name-only mode on paths beyond the distance limit is decided by the route
+ *   caller (payload); the wrapper only provides the per-member decision.
  *
- * PURE: tanpa import eksternal selain modul privacy, tanpa efek samping.
+ * PURE: no imports other than the privacy modules, no side effects.
  */
 
 import {
@@ -24,19 +24,19 @@ import { isPosthumouslyPublic, type FamilyPrivacySettingsValue } from './family-
 export interface VisibilityWithSettingsInput {
   viewerRelation: ViewerRelation
   privacyStatus?: 'shared' | 'private' | null
-  /** Kolom isAlive di DB: false berarti ada catatan kematian. */
+  /** The isAlive column in the DB: false means there is a death record. */
   isAlive: boolean
-  /** YYYY-MM-DD atau null; kosong berarti living-rule. */
+  /** YYYY-MM-DD or null; empty means living-rule. */
   deathDate?: string | null
 }
 
 /**
- * Keputusan visibilitas dengan pengaturan keluarga:
- * 1. self selalu full (aturan fase 1).
- * 2. Meninggal dan sudah lewat N tahun pasca-kematian => full.
- * 3. Meninggal di bawah batas (atau deathDate kosong) => living-rule
- *    fase 1 dievaluasi apa adanya (privacyStatus shared tetap full).
- * 4. Hidup => aturan fase 1 tanpa perubahan.
+ * Visibility decision with the family settings:
+ * 1. self is always full (phase 1 rule).
+ * 2. Deceased and already past N posthumous years => full.
+ * 3. Deceased below the limit (or empty deathDate) => the phase 1 living-rule
+ *    is evaluated as-is (a shared privacyStatus stays full).
+ * 4. Living => the phase 1 rules unchanged.
  */
 export function resolveVisibilityWithSettings(
   input: VisibilityWithSettingsInput,
@@ -46,8 +46,8 @@ export function resolveVisibilityWithSettings(
   if (input.viewerRelation === 'self') return 'full'
   if (!input.isAlive) {
     if (isPosthumouslyPublic(input.deathDate, settings.posthumousYears, now)) return 'full'
-    // Di bawah batas pasca-kematian: anggap living (privasi tetap terjaga
-    // pada masa berkabung), kecuali consent shared eksplisit.
+    // Below the posthumous limit: treat as living (privacy stays protected
+    // during mourning), except for explicit shared consent.
     if (input.privacyStatus === 'shared') return 'full'
     return input.viewerRelation === 'partner' ||
       input.viewerRelation === 'child' ||

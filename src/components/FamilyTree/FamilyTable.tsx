@@ -14,6 +14,8 @@ import {
 import { suggestMargaValues } from '../../lib/genealogy/leksikon-bank';
 import { searchMembersWithLeksikon } from '../../lib/genealogy/leksikon-search-bridge';
 import { aliasDisplay } from '../../lib/genealogy/kinship-alias-note';
+import { csvFileName, downloadCsv, toCsv } from './bulk-actions';
+import type { CsvRowInput } from './bulk-actions';
 import { 
   ChevronUp, 
   ChevronDown, 
@@ -24,7 +26,6 @@ import {
   Users,
   Filter,
   Download,
-  MessageSquare,
   Trash2,
   Settings,
   Search
@@ -110,7 +111,7 @@ const TableRow: React.FC<TableRowProps> = ({
   highlightText
 }) => {
   const { t, i18n } = useTranslation(['canvas', 'common']);
-  const age = calculateAge(member.birthDate, member.deathDate);
+  const age = calculateAge(member.birthDate ?? '', member.deathDate);
 
   return (
     <tr
@@ -197,7 +198,7 @@ const TableRow: React.FC<TableRowProps> = ({
       {visibleColumns.birth && (
         <td className="px-4 py-3">
           <div className="text-sm text-gray-700">
-            {formatDateWithLocale(member.birthDate, i18n.language)}
+            {formatDateWithLocale(member.birthDate ?? '', i18n.language)}
           </div>
         </td>
       )}
@@ -286,17 +287,21 @@ export const FamilyTable: React.FC = () => {
     viewMode, 
     searchQuery, 
     selectedMember, 
-    setSelectedMember 
+    setSelectedMember,
+    deleteMember,
   } = useFamilyStore();
-  const { t, i18n } = useTranslation('canvas');
+  const { t, i18n } = useTranslation(['canvas', 'common']);
   const locale: 'id' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'id';
 
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
   const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'name', direction: 'asc' });
   const [itemsPerPage, setItemsPerPage] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
+  // v479-bulk: bulk action status renders as an inline banner, not an alert.
+  const [bulkStatus, setBulkStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
-  // Filter marga lokal (v252-v): satu dimensi, nilai kosong berarti semua.
+  // Local marga filter (v252-v): a single dimension, empty value means all.
   const [margaFilter, setMargaFilter] = useState('');
   const [showColumnSettings, setShowColumnSettings] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState({
@@ -312,9 +317,9 @@ export const FamilyTable: React.FC = () => {
 
   const tableRef = useRef<HTMLDivElement>(null);
 
-  // Catatan alias untuk hasil pencarian (v179-ii): tambahan info di atas
-  // label baku bila query dikenali aliasDisplay. Guard homonim: null bila
-  // tidak dikenali, tidak mengubah baris hasil sama sekali.
+  // Alias note for search results (v179-ii): extra info above the standard
+  // label when the query is recognised by aliasDisplay. Homonym guard: null
+  // when unrecognised, leaving the result row untouched.
   const searchAlias = useMemo(
     () => aliasDisplay(searchQuery ?? '', locale),
     [searchQuery, locale],
@@ -323,21 +328,23 @@ export const FamilyTable: React.FC = () => {
     ? searchAlias.note ?? searchAlias.region ?? searchAlias.register
     : null;
 
-  // Saran marga dari bank leksikon (v252-v): dedup tolerant suggestMargaValues,
-  // deterministik (sort localeCompare di dalam bank). Nilai kosong tidak mungkin.
+  // Marga suggestions from the lexicon bank (v252-v): tolerant dedup of
+  // suggestMargaValues, deterministic (localeCompare sort inside the bank).
+  // Empty values are impossible.
   const margaOptions = useMemo(() => suggestMargaValues(), []);
 
-  // Pencarian leksikon-aware (v249-i) di-hoist jadi memo (v252-v) supaya
-  // lapis filter marga bisa dipasang di atasnya: kandidat query asli plus
-  // lemma dan alias bank leksikon bila query resolve satu entri, dedup by id.
+  // Lexicon-aware search (v249-i) hoisted into a memo (v252-v) so the marga
+  // filter layer can sit on top of it: the original query candidates plus the
+  // lemma and alias of the lexicon bank when the query resolves to one entry,
+  // deduplicated by id.
   const searched = useMemo(
     () => searchMembersWithLeksikon(members as unknown as SearchMember[], searchQuery ?? ''),
     [members, searchQuery],
   );
 
-  // Lapis filter marga (v252-v): diterapkan pada hasil pencarian sebelum
-  // sortir, konsisten untuk kedua jalur tampil (semua dan engine). Guard
-  // homonim kela tetap hidup: filter hanya menyentuh field marga anggota.
+  // Marga filter layer (v252-v): applied to the search results before sorting,
+  // consistent for both display paths (all and engine). The homonym guard
+  // stays alive: the filter only touches the member marga field.
   const margaFiltered = useMemo(() => {
     if (margaFilter.trim() === '') {
       return searched;
@@ -347,15 +354,16 @@ export const FamilyTable: React.FC = () => {
     );
   }, [searched, margaFilter]);
 
-  // Filter, pencarian, dan sortir via engine fase i (search-filter.ts).
-  // Filter kolom (columnFilters) tetap lokal karena engine tidak memuat fitur itu.
+  // Filter, search, and sort through the phase i engine (search-filter.ts).
+  // Column filters (columnFilters) stay local because the engine does not
+  // carry that feature.
   const filteredMembers = useMemo(() => {
-    // Adapter: FamilyMember kompatibel dengan SearchMember untuk kebutuhan tabel.
-    // Pencarian (searched) dan filter marga (margaFiltered) kini memo hoisted
-    // v252-v; blok ini memakai margaFiltered sebagai input tunggal.
+    // Adapter: FamilyMember is compatible with SearchMember for table needs.
+    // Search (searched) and marga filter (margaFiltered) are now hoisted memos
+    // from v252-v; this block uses margaFiltered as its single input.
     const searched = margaFiltered;
 
-    // Pemetaan sortBy tabel ke sortBy engine.
+    // Map the table sortBy onto the engine sortBy.
     const engineSortBy: SearchSortBy =
       sortConfig.field === 'age'
         ? 'birthDate'
@@ -384,8 +392,9 @@ export const FamilyTable: React.FC = () => {
       return true;
     };
 
-    // Tampilkan semua: kedua status aktif dan tanpa generasi terpilih.
-    // Filter viewMode tidak dipanggil, sortir manual dengan comparator tabel.
+    // Show all: both statuses active and no generation selected.
+    // The viewMode filter is not called; sorting is manual with the table
+    // comparator.
     if (viewMode.showAlive && viewMode.showDeceased && !viewMode.selectedGeneration) {
       const filtered = searched.filter(
         (member) => applyColumnFilters(member as unknown as FamilyMember),
@@ -444,8 +453,8 @@ export const FamilyTable: React.FC = () => {
     return engineResult.filter(
       (member) => applyColumnFilters(member as unknown as FamilyMember),
     );
-    // Kembalikan bentuk FamilyMember: elemen hasil tetap objek members asli,
-    // hanya tipenya yang dilebarkan kembali untuk konsumsi TableRow.
+    // Restore the FamilyMember shape: result elements are still the original
+    // members objects, only their type is widened back for TableRow.
   }, [margaFiltered, viewMode, columnFilters, sortConfig]) as unknown as FamilyMember[];
 
   // Pagination
@@ -485,6 +494,8 @@ export const FamilyTable: React.FC = () => {
       newSelected.add(memberId);
     }
     setSelectedRows(newSelected);
+    // The previous action report goes stale as soon as the selection changes.
+    setBulkStatus(null);
   };
 
   const handleSelectAll = () => {
@@ -493,6 +504,80 @@ export const FamilyTable: React.FC = () => {
     } else {
       setSelectedRows(new Set(currentMembers.map((m: FamilyMember) => m.id)));
     }
+    setBulkStatus(null);
+  };
+
+  // Selected rows are mapped to the original member objects (order follows
+  // members) for export consumption. One local cast: birthPlace really exists
+  // on the hydrateMembers result object even though it is not declared on the
+  // FamilyMember type.
+  const selectedRowsData = useMemo(
+    () => members.filter((member) => selectedRows.has(member.id)) as unknown as CsvRowInput[],
+    [members, selectedRows],
+  );
+
+  // Client-side CSV export (v479-bulk): the button is disabled with no
+  // selection, and a Blob creation failure is reported inline.
+  const handleExportSelected = () => {
+    if (selectedRowsData.length === 0) return;
+    try {
+      downloadCsv(toCsv(selectedRowsData), csvFileName());
+      setBulkStatus({
+        kind: 'success',
+        message: t('familyTable.exportDone', {
+          total: selectedRowsData.length,
+          defaultValue: 'Export complete: {{total}} members downloaded as CSV.',
+        }),
+      });
+    } catch {
+      setBulkStatus({
+        kind: 'error',
+        message: t('familyTable.exportFailed', {
+          defaultValue: 'Export failed: the CSV file could not be created in this browser.',
+        }),
+      });
+    }
+  };
+
+  // Bulk delete (v479-bulk): confirm first, then delete sequentially and
+  // collect the failures. The selection is always cleared in finally so rows
+  // that were already deleted do not linger as a stale selection.
+  const handleDeleteSelected = async () => {
+    const ids = Array.from(selectedRows);
+    if (ids.length === 0 || bulkBusy) return;
+
+    const confirmed = window.confirm(
+      t('familyTable.deleteConfirm', {
+        total: ids.length,
+        defaultValue: 'Delete {{total}} selected members? This action cannot be undone.',
+      }),
+    );
+    if (!confirmed) return;
+
+    setBulkBusy(true);
+    let deleted = 0;
+    let failed = 0;
+    try {
+      for (const id of ids) {
+        try {
+          await deleteMember(id);
+          deleted += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+    } finally {
+      setSelectedRows(new Set());
+      setBulkBusy(false);
+    }
+    setBulkStatus({
+      kind: failed > 0 ? 'error' : 'success',
+      message: t('familyTable.deleteResult', {
+        deleted,
+        failed,
+        defaultValue: '{{deleted}} deleted, {{failed}} failed.',
+      }),
+    });
   };
 
   const handleRowClick = (member: FamilyMember) => {
@@ -524,34 +609,69 @@ export const FamilyTable: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <span className="text-sm font-medium text-blue-900">
-                {selectedRows.size} anggota dipilih
+                {t('table.selected', { count: selectedRows.size })}
               </span>
               <div className="flex items-center space-x-2">
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors">
+                <button
+                  type="button"
+                  onClick={handleExportSelected}
+                  disabled={selectedRows.size === 0}
+                  aria-disabled={selectedRows.size === 0}
+                  data-testid="family-table-bulk-export"
+                  className="flex items-center space-x-1 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <Download className="w-4 h-4" />
-                  <span>Export</span>
+                  <span>{t('table.export')}</span>
                 </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-green-600 text-white text-sm rounded-md hover:bg-green-700 transition-colors">
-                  <MessageSquare className="w-4 h-4" />
-                  <span>Kirim Pesan</span>
-                </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-gray-600 text-white text-sm rounded-md hover:bg-gray-700 transition-colors">
-                  <Users className="w-4 h-4" />
-                  <span>Grup</span>
-                </button>
-                <button className="flex items-center space-x-1 px-3 py-1.5 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 transition-colors">
+                <button
+                  type="button"
+                  onClick={handleDeleteSelected}
+                  disabled={selectedRows.size === 0 || bulkBusy}
+                  aria-disabled={selectedRows.size === 0 || bulkBusy}
+                  aria-busy={bulkBusy}
+                  data-testid="family-table-bulk-delete"
+                  className="flex items-center space-x-1 px-3 py-1.5 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <Trash2 className="w-4 h-4" />
-                  <span>Delete</span>
+                  <span>{t('table.delete')}</span>
                 </button>
               </div>
             </div>
-            <button 
-              onClick={() => setSelectedRows(new Set())}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRows(new Set());
+                setBulkStatus(null);
+              }}
+              data-testid="family-table-bulk-clear"
               className="text-sm text-blue-600 hover:text-blue-800"
             >
-              Batal Pilih
+              {t('table.clearSelection')}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Bulk action report (v479-bulk): stays visible after the selection is cleared */}
+      {bulkStatus && (
+        <div
+          role="status"
+          data-testid="family-table-bulk-status"
+          className={`flex items-center justify-between px-6 py-2 border-b text-sm ${
+            bulkStatus.kind === 'success'
+              ? 'bg-green-50 border-green-200 text-green-800'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <span>{bulkStatus.message}</span>
+          <button
+            type="button"
+            onClick={() => setBulkStatus(null)}
+            aria-label={t('familyTable.dismissStatus', 'Dismiss status report')}
+            className="ml-4 text-xs underline hover:no-underline"
+          >
+            {t('common.close', 'Close')}
+          </button>
         </div>
       )}
 
@@ -658,7 +778,7 @@ export const FamilyTable: React.FC = () => {
               
               {visibleColumns.photo && (
                 <th className="px-4 py-3 w-16 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Foto
+                  {t('table.columns.photo')}
                 </th>
               )}
               
@@ -669,13 +789,13 @@ export const FamilyTable: React.FC = () => {
                   sortConfig={sortConfig}
                   onSort={handleSort}
                 >
-                  Nama
+                  {t('table.columns.name')}
                 </SortableHeader>
               )}
               
               {visibleColumns.relationship && (
                 <th className="px-4 py-3 w-40 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Hubungan
+                  {t('table.columns.relationship')}
                 </th>
               )}
               
@@ -686,7 +806,7 @@ export const FamilyTable: React.FC = () => {
                   sortConfig={sortConfig}
                   onSort={handleSort}
                 >
-                  Lahir
+                  {t('table.columns.birth')}
                 </SortableHeader>
               )}
               
@@ -697,13 +817,13 @@ export const FamilyTable: React.FC = () => {
                   sortConfig={sortConfig}
                   onSort={handleSort}
                 >
-                  Age
+                  {t('table.columns.age')}
                 </SortableHeader>
               )}
               
               {visibleColumns.status && (
                 <th className="px-4 py-3 w-24 text-center text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Status
+                  {t('table.columns.status')}
                 </th>
               )}
               
@@ -714,13 +834,13 @@ export const FamilyTable: React.FC = () => {
                   sortConfig={sortConfig}
                   onSort={handleSort}
                 >
-                  Lokasi
+                  {t('table.columns.location')}
                 </SortableHeader>
               )}
               
               {visibleColumns.contact && (
                 <th className="px-4 py-3 w-28 text-center text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Kontak
+                  {t('table.columns.contact')}
                 </th>
               )}
             </tr>
@@ -813,7 +933,11 @@ export const FamilyTable: React.FC = () => {
         <div className="bg-white border-t border-gray-200 px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="text-sm text-gray-700">
-              Showing {startIndex + 1}-{Math.min(endIndex, filteredMembers.length)} of {filteredMembers.length} members
+              {t('table.showing', {
+                from: startIndex + 1,
+                to: Math.min(endIndex, filteredMembers.length),
+                total: filteredMembers.length,
+              })}
             </div>
             
             <div className="flex items-center space-x-2">
@@ -822,7 +946,7 @@ export const FamilyTable: React.FC = () => {
                 disabled={currentPage === 1}
                 className="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Previous
+                {t('table.previous')}
               </button>
               
               <div className="flex items-center space-x-1">
@@ -849,7 +973,7 @@ export const FamilyTable: React.FC = () => {
                 disabled={currentPage === totalPages}
                 className="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Next
+                {t('table.next')}
               </button>
             </div>
           </div>

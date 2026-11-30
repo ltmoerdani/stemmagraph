@@ -1,43 +1,44 @@
 /**
- * Top oldest deceased (v368 fase i, modul PURE): peringkat anggota
- * meninggal dengan umur kematian tertua, Top-N.
+ * Top oldest deceased (v368 phase i, pure module): ranking of deceased
+ * members by age at death, oldest first, Top-N.
  *
- * Tanpa import eksternal, tanpa import dari src lain, tanpa side effect:
- * murni transformasi array input menjadi array terurut deterministik.
- * Tidak butuh parameter now karena rentang lahir-meninggal self-contained.
+ * No external imports, no import from other src modules, no side effects: a
+ * pure transformation of the input array into a deterministic sorted array.
+ * No now parameter is needed because the birth-death range is self-contained.
  *
- * Parser strict YYYY-MM-DD pola src/lib/stats/oldest-living.ts (mirror):
- * pola 4-2-2 digit, validasi kalender Gregorian termasuk tahun kabisat
- * (1900-02-29 ditolak, 2000-02-29 valid), trim di depan dan belakang,
- * tanpa fallback format lain.
+ * Strict YYYY-MM-DD parser pattern from src/lib/stats/oldest-living.ts
+ * (mirror): 4-2-2 digit pattern, Gregorian calendar validation including leap
+ * years (1900-02-29 rejected, 2000-02-29 valid), leading and trailing trim,
+ * no fallback to other formats.
  *
- * Kandidat: isAlive false DAN birthDate terparse valid DAN deathDate
- * terparse valid. Entri dengan tanggal null, format salah, atau tanggal
- * kalender invalid DIKECUALIKAN tanpa throw, konsisten pola v301.
+ * Candidates: isAlive false AND a valid parseable birthDate AND a valid
+ * parseable deathDate. Entries with a null date, a wrong format, or an
+ * invalid calendar date are EXCLUDED without throwing, consistent with
+ * pattern v301.
  *
- * Umur kematian = tahun penuh anniversary-aware antara lahir dan
- * meninggal: death.y minus birth.y, dikurangi 1 bila ulang tahun belum
- * tercapai pada tanggal kematian; ulang tahun tepat tanggal kematian
- * masuk usia baru. Komponen tanggal dibaca dari hasil parser lokal
- * (bukan Date), bebas zona waktu.
+ * Age at death = full years anniversary-aware between birth and death:
+ * death.y minus birth.y, minus 1 when the birthday has not been reached on
+ * the death date; a birthday exactly on the death date counts as the new age.
+ * Date components are read from the local parser result (not from Date), so
+ * there is no timezone dependency.
  *
- * Urutan: ageYears DESC, tie birthDate ASC (lebih tua lahir duluan),
- * lalu id ASC leksikograf. topN default 10; topN <= 0 menghasilkan array
- * kosong; topN memotong hasil. Wiring UI dan label i18n menyusul di FASE II.
+ * Order: ageYears DESC, tie birthDate ASC (older birth first), then
+ * lexicographic id ASC. topN defaults to 10; topN <= 0 yields an empty array;
+ * topN truncates the result. UI wiring and i18n labels follow in PHASE II.
  */
 
 export interface DeceasedMember {
   id: string
-  /** Tanggal lahir YYYY-MM-DD; null berarti tidak diketahui dan dikecualikan. */
+  /** Birth date YYYY-MM-DD; null means unknown and is excluded. */
   birthDate: string | null
-  /** Tanggal meninggal YYYY-MM-DD; null berarti tidak diketahui dan dikecualikan. */
+  /** Death date YYYY-MM-DD; null means unknown and is excluded. */
   deathDate: string | null
   isAlive: boolean
 }
 
 export interface OldestDeceasedEntry {
   id: string
-  /** Umur penuh tahun pada tanggal kematian (anniversary-aware). */
+  /** Full year age on the death date (anniversary-aware). */
   ageYears: number
 }
 
@@ -59,7 +60,7 @@ function daysInMonth(y: number, m: number): number {
   return lengths[m - 1]
 }
 
-/** Parser lokal strict: YYYY-MM-DD, tahun 4 digit, kalender Gregorian. */
+/** Strict local parser: YYYY-MM-DD, 4-digit year, Gregorian calendar. */
 function parseYmd(input: string | null | undefined): Ymd | null {
   if (input === null || input === undefined) return null
   const match = YMD_RE.exec(String(input).trim())
@@ -72,7 +73,7 @@ function parseYmd(input: string | null | undefined): Ymd | null {
   return { y, m, d }
 }
 
-/** Umur penuh tahun pada tanggal kematian; ulang tahun tepat hari = usia baru. */
+/** Full year age on the death date; a birthday on that exact day = new age. */
 function ageAtDeath(birth: Ymd, death: Ymd): number {
   let age = death.y - birth.y
   const birthdayPassed = birth.m < death.m || (birth.m === death.m && birth.d <= death.d)

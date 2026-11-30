@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * v290 fase iii b: wiring Family Size stats ke StatsSidebar.
- * Pola StatsSidebar.generations.test.tsx (v286): store family di-mock
- * vi.hoisted, getStatsApi di-mock vi.mock adapters index, i18n instance
- * test membundel kedua locale JSON aplikasi.
- * Data berasal dari endpoint server v288 via adapter, bukan store klien.
+ * v290 phase iii b: wiring Family Size stats into StatsSidebar.
+ * StatsSidebar.generations.test.tsx pattern (v286): family store mocked via
+ * vi.hoisted, getStatsApi mocked via vi.mock adapters index, test i18n instance
+ * bundles both application locale JSONs.
+ * The data comes from the v288 server endpoint via the adapter, not the client store.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, act } from '@testing-library/react';
@@ -105,13 +105,13 @@ function mockApiWith(
 } {
   return {
     getFamilySizeStats: vi.fn(impl),
-    // Stub diam: section oldest living tidak dirender pada test wiring
-    // family size; payload array kosong menjaga render tetap minimal.
+    // Silent stub: the oldest living section is not rendered in the family size
+    // wiring test; an empty array payload keeps the render minimal.
     getOldestLiving: vi.fn(() => Promise.resolve([])),
     getGenerationsCount: vi.fn(() => Promise.resolve({ generationCount: 1 })),
     listUpcomingAnniversaries: vi.fn(() => Promise.resolve([])),
-    // Stub diam (payload kosong): section lain tidak dirender pada test
-    // wiring family size; sekalian menutup utang stub v399.
+    // Silent stub (empty payload): other sections are not rendered in the
+    // family size wiring test; also closes the v399 stub debt.
     getPlaceDistribution: vi.fn(() => Promise.resolve({ points: [], totalPlaced: 0, excludedNoCoords: 0 })),
     getFamilyDistribution: vi.fn(() => Promise.resolve({ countries: [], totalWithPlace: 0, excludedNoPlace: 0 })),
   };
@@ -134,7 +134,7 @@ afterEach(() => {
 });
 
 describe('StatsSidebar Family Size wiring v290', () => {
-  it('sukses: average median max familyCount dirender dengan 1 desimal', async () => {
+  it('success: average median max familyCount render with 1 decimal', async () => {
     mockApi.value = mockApiWith(() => Promise.resolve(payloadFamilySize()));
     renderSidebar();
     expect(await screen.findByText('Ukuran Keluarga')).toBeTruthy();
@@ -148,7 +148,7 @@ describe('StatsSidebar Family Size wiring v290', () => {
     expect(screen.getByText('8')).toBeTruthy();
   });
 
-  it('4 bucket distribusi terlabel dan terisi dari dto.distribution', async () => {
+  it('4 distribution buckets labeled and filled from dto.distribution', async () => {
     mockApi.value = mockApiWith(() => Promise.resolve(payloadFamilySize()));
     renderSidebar();
     expect(await screen.findByText('Ukuran Keluarga')).toBeTruthy();
@@ -160,7 +160,7 @@ describe('StatsSidebar Family Size wiring v290', () => {
     expect(screen.getByText('5 anak atau lebih')).toBeTruthy();
   });
 
-  it('dto.average null: section tidak dirender walau fetch sukses', async () => {
+  it('dto.average null: the section does not render even if the fetch succeeds', async () => {
     mockApi.value = mockApiWith(() =>
       Promise.resolve(payloadFamilySize({ average: null, median: null })),
     );
@@ -169,14 +169,14 @@ describe('StatsSidebar Family Size wiring v290', () => {
     expect(screen.queryByText('Ukuran Keluarga')).toBeNull();
   });
 
-  it('api null (adapter mock nihil): section tidak dirender tanpa crash', async () => {
+  it('api null (null mock adapter): the section does not render and does not crash', async () => {
     mockApi.value = null;
     renderSidebar();
     await flush();
     expect(screen.queryByText('Ukuran Keluarga')).toBeNull();
   });
 
-  it('treeId kosong: api tak dipanggil dan section tidak dirender', async () => {
+  it('empty treeId: the api is not called and the section does not render', async () => {
     const spy = mockApiWith(() => Promise.resolve(payloadFamilySize()));
     mockApi.value = spy;
     mockTreeId.value = null;
@@ -187,14 +187,14 @@ describe('StatsSidebar Family Size wiring v290', () => {
     mockTreeId.value = 'tree-1';
   });
 
-  it('fetch reject: section tidak dirender tanpa crash', async () => {
+  it('fetch rejects: the section does not render and does not crash', async () => {
     mockApi.value = mockApiWith(() => Promise.reject(new Error('network down')));
     renderSidebar();
     await flush();
     expect(screen.queryByText('Ukuran Keluarga')).toBeNull();
   });
 
-  it('loading awal: section tidak dirender sebelum promise resolved', async () => {
+  it('initial loading: the section does not render before the promise resolves', async () => {
     let resolveFn: (v: FamilySizeRow) => void = () => undefined;
     const pending = new Promise<FamilySizeRow>((resolve) => {
       resolveFn = resolve;
@@ -209,7 +209,7 @@ describe('StatsSidebar Family Size wiring v290', () => {
     expect(await screen.findByText('Ukuran Keluarga')).toBeTruthy();
   });
 
-  it('locale id dan en: label berbeda sesuai locale', async () => {
+  it('locale id and en: labels differ per locale', async () => {
     await testI18n.changeLanguage('id');
     mockApi.value = mockApiWith(() => Promise.resolve(payloadFamilySize()));
     renderSidebar();
@@ -233,7 +233,7 @@ describe('StatsSidebar Family Size wiring v290', () => {
     await testI18n.changeLanguage('id');
   });
 
-  it('excludedCount positif: tidak merusak render', async () => {
+  it('positive excludedCount: does not break the render', async () => {
     mockApi.value = mockApiWith(() => Promise.resolve(payloadFamilySize({ excludedCount: 7 })));
     renderSidebar();
     expect(await screen.findByText('Ukuran Keluarga')).toBeTruthy();
@@ -241,7 +241,7 @@ describe('StatsSidebar Family Size wiring v290', () => {
     expect(screen.getByText('8')).toBeTruthy();
   });
 
-  it('payload kontrak v288 lengkap: seluruh nilai dirender utuh', async () => {
+  it('complete v288 contract payload: every value renders in full', async () => {
     mockApi.value = mockApiWith(() =>
       Promise.resolve(
         payloadFamilySize({
@@ -266,7 +266,7 @@ describe('StatsSidebar Family Size wiring v290', () => {
     expect(screen.getByText('5 anak atau lebih')).toBeTruthy();
   });
 
-  it('perubahan treeId memicu panggilan baru dengan id terbaru', async () => {
+  it('a treeId change triggers a new call with the latest id', async () => {
     const spy = mockApiWith((treeId) =>
       Promise.resolve(payloadFamilySize({ max: treeId === 'tree-2' ? 20 : 12 })),
     );
@@ -283,7 +283,7 @@ describe('StatsSidebar Family Size wiring v290', () => {
     expect(screen.getByText('20')).toBeTruthy();
   });
 
-  it('unmount saat promise pending: resolved value tidak memicu update state', async () => {
+  it('unmount while the promise is pending: the resolved value does not trigger a state update', async () => {
     let resolveFn: (v: FamilySizeRow) => void = () => undefined;
     const pending = new Promise<FamilySizeRow>((resolve) => {
       resolveFn = resolve;

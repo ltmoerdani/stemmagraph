@@ -1,11 +1,11 @@
 /**
- * v397 XLSX Import Fase 1: test suite (AC5).
- * Fixture .xlsx dibangun deterministik via fflate zipSync, nihil file
- * binari di repo. Kasus mencakup: konversi serial tanggal (termasuk
- * serial 60 fiktif), parser XML mini, pembuka XLSX (sharedStrings,
- * inlineStr, angka, multi-sheet, namespace, tanpa rels, bukan zip),
- * dan end-to-end previewXlsxImport (header salah, baris invalid,
- * sel kosong) identik dengan kontrak pipeline v386.
+ * v397 XLSX Import Phase 1: test suite (AC5).
+ * The .xlsx fixture is built deterministically via fflate zipSync, with no binary files
+ * in the repo. Cases covered: date serial conversion (including the fictional
+ * serial 60), the mini XML parser, the XLSX opener (sharedStrings,
+ * inlineStr, numbers, multi-sheet, namespaces, no rels, not a zip),
+ * and end-to-end previewXlsxImport (wrong header, invalid rows,
+ * empty cells) identical to the v386 pipeline contract.
  */
 import { describe, it, expect } from 'vitest';
 import { excelSerialToIsoDate } from './date';
@@ -33,44 +33,44 @@ function row2(cells: FixtureCell[]): FixtureCell[] {
 }
 
 describe('v397 excelSerialToIsoDate (AC2)', () => {
-  it('serial 1 sampai 59 memakai anchor 1899-12-31', () => {
+  it('serials 1 to 59 use the 1899-12-31 anchor', () => {
     expect(excelSerialToIsoDate(1)).toBe('1900-01-01');
     expect(excelSerialToIsoDate(59)).toBe('1900-02-28');
   });
 
-  it('serial 60 fiktif 1900-02-29 ditolak null', () => {
+  it('the fictional serial 60 (1900-02-29) is rejected with null', () => {
     expect(excelSerialToIsoDate(60)).toBeNull();
   });
 
-  it('serial 61 ke atas memakai anchor 1899-12-30 melompati hari fiktif', () => {
+  it('serials 61 and above use the 1899-12-30 anchor, skipping the fictional day', () => {
     expect(excelSerialToIsoDate(61)).toBe('1900-03-01');
-    // serial 44197 dikenal sebagai 2021-01-01 di Excel modern
+    // serial 44197 is known as 2021-01-01 in modern Excel
     expect(excelSerialToIsoDate(44197)).toBe('2021-01-01');
   });
 
-  it('input tidak sah: non-finite, nol, negatif', () => {
+  it('invalid input: non-finite, zero, negative', () => {
     expect(excelSerialToIsoDate(0)).toBeNull();
     expect(excelSerialToIsoDate(-5)).toBeNull();
     expect(excelSerialToIsoDate(Number.NaN)).toBeNull();
     expect(excelSerialToIsoDate(Number.POSITIVE_INFINITY)).toBeNull();
   });
 
-  it('pecahan waktu dibuang via floor tanpa mengubah tanggal', () => {
+  it('time fractions are dropped via floor without changing the date', () => {
     expect(excelSerialToIsoDate(44197.5)).toBe('2021-01-01');
   });
 });
 
 describe('v397 parser XML mini (AC1)', () => {
-  it('decode entity bernama dan numerik', () => {
+  it('decodes named and numeric entities', () => {
     expect(decodeXmlEntities('A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&#65;')).toBe('A & B <C> "D" \'EA');
   });
 
-  it('localName membuang prefix namespace', () => {
+  it('localName strips the namespace prefix', () => {
     expect(localName('x:worksheet')).toBe('worksheet');
     expect(localName('row')).toBe('row');
   });
 
-  it('tag sarang, self-closing simetris, komentar dan declaration dilewati', () => {
+  it('nested tags, symmetric self-closing tags, and skipped comments and declarations', () => {
     const seen: string[] = [];
     parseMiniXml(
       '<?xml version="1.0"?><!-- note --><root a="1" b=\'dua\'><leaf/><leaf>teks</leaf></root>',
@@ -93,7 +93,7 @@ describe('v397 parser XML mini (AC1)', () => {
     ]);
   });
 
-  it('markup terpotong melempar error jujur', () => {
+  it('truncated markup throws an honest error', () => {
     expect(() =>
       parseMiniXml('<a><b></a>', { onStartTag() {}, onEndTag() {}, onText() {} }),
     ).toThrow();
@@ -101,7 +101,7 @@ describe('v397 parser XML mini (AC1)', () => {
 });
 
 describe('v397 colRefToIndex', () => {
-  it('decode huruf kolom Excel', () => {
+  it('decodes Excel column letters', () => {
     expect(colRefToIndex('A')).toBe(0);
     expect(colRefToIndex('Z')).toBe(25);
     expect(colRefToIndex('AA')).toBe(26);
@@ -110,7 +110,7 @@ describe('v397 colRefToIndex', () => {
 });
 
 describe('v397 openXlsxFirstSheet (AC1)', () => {
-  it('sharedStrings, inlineStr, dan angka terbaca pada grid rapat', () => {
+  it('sharedStrings, inlineStr, and numbers are read into a dense grid', () => {
     const cells = row2([
       { ref: 'A2', kind: 'shared', value: 'Andi' },
       { ref: 'D2', value: 'M' },
@@ -123,24 +123,24 @@ describe('v397 openXlsxFirstSheet (AC1)', () => {
     expect(sheet.rows[1][3]).toBe('M');
     expect(sheet.rows[1][4]).toBe('44197');
     expect(sheet.rows[1][7]).toBe('true');
-    // sel kosong B2, C2, F2, G2, I2, J2 jadi string kosong, bukan undefined
+    // empty cells B2, C2, F2, G2, I2, J2 become empty strings, not undefined
     expect(sheet.rows[1][1]).toBe('');
     expect(sheet.rows[1][5]).toBe('');
   });
 
-  it('inline string dengan entity ter-decode', () => {
+  it('inline string with decoded entities', () => {
     const cells = row2([{ ref: 'A2', kind: 'inline', value: 'Situmorang & Sons <Toba>' }]);
     const sheet = openXlsxFirstSheet(buildXlsx(cells, 2, { includeSharedStrings: false }));
     expect(sheet.rows[1][0]).toBe('Situmorang & Sons <Toba>');
   });
 
-  it('multi-sheet: sheet pertama yang diambil', () => {
+  it('multi-sheet: the first sheet is taken', () => {
     const cells = row2([{ ref: 'A2', value: 'X' }]);
     const sheet = openXlsxFirstSheet(buildXlsx(cells, 2, { extraSheets: ['Lain'] }));
     expect(sheet.name).toBe('Data');
   });
 
-  it('toleransi prefix namespace x:', () => {
+  it('tolerates the x: namespace prefix', () => {
     const cells = row2([{ ref: 'A2', kind: 'shared', value: 'Nala' }]);
     const sheet = openXlsxFirstSheet(
       buildXlsx(cells, 2, { namespaced: true, includeSharedStrings: true }),
@@ -148,19 +148,19 @@ describe('v397 openXlsxFirstSheet (AC1)', () => {
     expect(sheet.rows[1][0]).toBe('Nala');
   });
 
-  it('bukan zip sah melempar XlsxReadError', () => {
+  it('a non-zip input throws XlsxReadError', () => {
     const bogus = new Uint8Array([1, 2, 3, 4, 5]);
     expect(() => openXlsxFirstSheet(bogus)).toThrow(XlsxReadError);
   });
 
-  it('zip tanpa workbook.xml melempar XlsxReadError', () => {
-    const noWb = zipSync({ 'readme.txt': strToU8('bukan xlsx') });
+  it('a zip without workbook.xml throws XlsxReadError', () => {
+    const noWb = zipSync({ 'readme.txt': strToU8('not an xlsx') });
     expect(() => openXlsxFirstSheet(noWb)).toThrow(XlsxReadError);
   });
 });
 
 describe('v397 normalizeXlsxGrid (AC3)', () => {
-  it('serial di kolom tanggal dikonversi, header tetap literal', () => {
+  it('serials in the date columns are converted, the header stays literal', () => {
     const grid = [
       ['name', 'nickname', 'marga', 'gender', 'birthDate', 'deathDate', 'birthPlace', 'isAlive', 'generation', 'maritalStatus'],
       ['Budi', '', '', 'M', '44197', '', '', 'true', '', ''],
@@ -169,11 +169,11 @@ describe('v397 normalizeXlsxGrid (AC3)', () => {
     const out = normalizeXlsxGrid({ name: 'Data', rows: grid });
     expect(out[0][4]).toBe('birthDate');
     expect(out[1][4]).toBe('2021-01-01');
-    // serial 60 palsu: string asli diteruskan, nanti ditolak validasi v386
+    // fake serial 60: the original string is forwarded and later rejected by v386 validation
     expect(out[2][4]).toBe('1900-02-29');
   });
 
-  it('string tanggal non-serial diteruskan apa adanya', () => {
+  it('a non-serial date string is forwarded as-is', () => {
     const out = normalizeXlsxGrid({
       name: 'Data',
       rows: [
@@ -186,7 +186,7 @@ describe('v397 normalizeXlsxGrid (AC3)', () => {
 });
 
 describe('v397 previewXlsxImport end-to-end (AC3/AC5)', () => {
-  it('baris valid jadi CsvMemberDraft lengkap dengan serial tanggal', () => {
+  it('a valid row becomes a complete CsvMemberDraft with the date serial', () => {
     const cells = row2([
       { ref: 'A2', kind: 'shared', value: 'Andi Situmorang' },
       { ref: 'D2', value: 'M' },
@@ -200,7 +200,7 @@ describe('v397 previewXlsxImport end-to-end (AC3/AC5)', () => {
     expect(preview.invalid).toHaveLength(0);
   });
 
-  it('header salah ditolak seluruhnya sesuai kontrak v386', () => {
+  it('a wrong header is rejected entirely per the v386 contract', () => {
     const cells: FixtureCell[] = [
       { ref: 'A1', value: 'nama' },
       { ref: 'A2', value: 'Andi' },
@@ -210,7 +210,7 @@ describe('v397 previewXlsxImport end-to-end (AC3/AC5)', () => {
     expect(preview.invalid.length).toBeGreaterThan(0);
   });
 
-  it('baris invalid (gender asing) masuk daftar penolakan dengan nomor baris', () => {
+  it('an invalid row (unknown gender) enters the rejection list with its row number', () => {
     const cells = row2([
       { ref: 'A2', value: 'Budi' },
       { ref: 'D2', value: 'Z' },
@@ -219,11 +219,11 @@ describe('v397 previewXlsxImport end-to-end (AC3/AC5)', () => {
     ]);
     const preview = previewXlsxImport(buildXlsx(cells, 2, {}));
     expect(preview.valid).toHaveLength(0);
-    // kontrak v386: nomor baris dihitung atas baris data, baris data pertama = 1
+    // v386 contract: row numbers count data rows, the first data row = 1
     expect(preview.invalid[0].row).toBe(1);
   });
 
-  it('sel tanggal kosong diterima sebagai optional sesuai v386', () => {
+  it('an empty date cell is accepted as optional per v386', () => {
     const cells = row2([
       { ref: 'A2', value: 'Citra' },
       { ref: 'D2', value: 'F' },

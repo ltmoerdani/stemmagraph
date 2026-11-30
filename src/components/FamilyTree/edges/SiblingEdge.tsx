@@ -1,12 +1,12 @@
-import React, { memo } from 'react';
+import { memo } from 'react';
 import { EdgeProps } from '@xyflow/react';
 
 /**
  * SiblingEdge component renders a bracket-style connection between siblings
  * Uses dashed lines to distinguish from parent-child relationships
  *
- * S-04 pilar canvas kinerja: dibungkus React.memo agar drag satu node tidak
- * memicu re-render seluruh bracket sibling di canvas.
+ * S-04 canvas performance pillar: wrapped in React.memo so dragging one node does not
+ * trigger a re-render of every sibling bracket in the canvas.
  *
  * @param props - EdgeProps containing connection coordinates and styling
  * @returns JSX element representing the sibling connection

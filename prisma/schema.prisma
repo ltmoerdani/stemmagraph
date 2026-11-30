@@ -101,20 +101,21 @@ model FamilyTree {
   // Public read links (ADR 0010). Relation side only: no FamilyTree
   // column changes, the FK lives on the TreeShareLink row.
   shareLinks      TreeShareLink[]
-  // v392 approval workflow merge berisiko (relation side only, FK di
-  // baris MergeApproval). Additive only.
+  // v392 risky merge approval workflow (relation side only, the FK lives on
+  // the MergeApproval row). Additive only.
   mergeApprovals  MergeApproval[]
-  // v445 fase 2: pengaturan relasi-privasi per keluarga (1:1, additive only).
+  // v445 phase 2: per-family relationship-privacy settings (1:1, additive only).
   privacySettings FamilyPrivacySettings?
-  // v394 ICS feed kalender keluarga (fase 1): token subscribe pribadi tree.
-  // Null = feed mati (belum dibuat atau sudah di-revoke). Diisi token acak
-  // base64url dari CSPRNG, di-rotate dan di-revoke lewat route khusus.
+  // v394 family calendar ICS feed (phase 1): personal tree subscribe token.
+  // Null = feed off (not created yet or already revoked). Filled with a random
+  // base64url token from a CSPRNG, rotated and revoked through a dedicated route.
   icsFeedToken    String?  @unique
-  // v400 rotasi otomatis token feed: saat rotasi, token aktif lama turun
-  // ke sini agar URL lama masih hidup selama masa grace 7 hari (transisi
-  // subscriber kalender), lalu mati sendiri. icsFeedRotatedAt mencatat
-  // momen rotasi terakhir dan menjadi pemangkal umur token untuk
-  // rotasi otomatis 90 hari (fallback createdAt bila null). Additive only.
+  // v400 automatic feed token rotation: on rotation, the previous active token
+  // moves here so the old URL stays alive during the 7 day grace period
+  // (calendar subscriber transition) and then dies on its own. icsFeedRotatedAt
+  // records the last rotation moment and anchors the token age gate for
+  // automatic rotation every 90 days (falls back to createdAt when null).
+  // Additive only.
   icsFeedTokenPrev String?
   icsFeedRotatedAt DateTime?
 }
@@ -129,10 +130,10 @@ model FamilyMember {
   marga           String?
   birthDate       DateTime   @default(now())
   deathDate       String?
-  // v393 Override Tanggal Haul Manual fase 2 reminder, additive only.
-  // Tanggal haul (peringatan wafat tahunan) yang ditetapkan keluarga;
-  // banyak tradisi haul tidak jatuh tepat pada tanggal wafat. Format
-  // YYYY-MM-DD. NULL = fallback ke deathDate.
+  // v393 Manual Haul Date Override, phase 2 reminder, additive only.
+  // The haul date (annual death anniversary) is set by the family; many
+  // haul traditions do not fall exactly on the death date. Format
+  // YYYY-MM-DD. NULL = fallback to deathDate.
   haulOverrideDate String?
   // GEDCOM-aligned optional columns (v116-ii). JSON of GenealogicalDate
   // (src/lib/genealogy/genealogical-date.ts), see migration-map.ts.
@@ -142,43 +143,43 @@ model FamilyMember {
   currentLocation String?
   profession      String?
   education       String?
-  // gender bebas nilai: klien menulis null (server/index.ts) dan GEDCOM
-  // membawa nilai di luar tiga nilai lazim. Bentuk @enum([...]) di sini
-  // tidak valid untuk Prisma 7 dan membuat prisma generate gagal sejak
-  // 3b589cd; perbaikan v431 mengembalikan bentuk nullable tanpa mengubah
-  // tipe yang dihasilkan client (string | null, sesuai client existing).
+  // gender is free-form: the client writes null (server/index.ts) and GEDCOM
+  // carries values outside the three common ones. The @enum([...]) shape here
+  // is not valid for Prisma 7 and made prisma generate fail since
+  // 3b589cd; the v431 fix restored the nullable shape without changing
+  // the client-generated type (string | null, matching the existing client).
   gender          String?
-  // GEDCOM 7 SEX verbatim M/F/X/U atau nilai non-enum, v262
+  // GEDCOM 7 SEX verbatim M/F/X/U or a non-enum value, v262
   sexGed          String?
-  // v405 ASSO asosiasi antar individu fase 1, additive only. JSON array
-  // ParsedAssociation hasil capture import GEDCOM: { xref: string|null
+  // v405 ASSO associations between individuals, phase 1, additive only. JSON
+  // array of ParsedAssociation captured from GEDCOM import: { xref: string|null
   // (null = @VOID@), role: string verbatim, roleResolved, phrase? }.
-  // NULL = member tanpa asosiasi. Sifatnya arsip round-trip: ditulis
-  // saat import, ditulis kembali saat export, belum ada UI normal.
+  // NULL = member without associations. It is a round-trip archive: written
+  // on import, written back on export, no normal UI yet.
   associations    Json?
   photoUrl        String?
   email           String?
   phone           String?
   isAlive         Boolean  @default(true)
-  // v390 Merge Anggota Terpandu fase 1, additive only. Baris yang sudah
-  // digabung TIDAK dihapus: mergedIntoId menunjuk anggota primary,
-  // mergedAt mencatat waktu merge (jejak audit). NULL = belum di-merge.
+  // v390 Guided Member Merge phase 1, additive only. Rows that are already
+  // merged are NOT deleted: mergedIntoId points at the primary member,
+  // mergedAt records the merge time (audit trail). NULL = not merged yet.
   mergedIntoId    String?
   mergedAt        DateTime?
-  // v391 Un-Merge via Jurnal Merge fase 1, additive only. Snapshot
-  // lengkap yang ditulis ATOMIK bersama merge (transaksi yang sama):
-  // daftar rewire per sisi asal, relasi terhapus dengan data penuh,
-  // id genealogyEvent dan lifeEvent yang pindah, id dan nama primary,
-  // timestamp. NULL = merge pra-v391 (tanpa jurnal, unmerge ditolak).
+  // v391 Un-Merge via Merge Journal phase 1, additive only. Full snapshot
+  // written ATOMICALLY together with the merge (same transaction):
+  // per-side rewire list, deleted relations with full data,
+  // moved genealogyEvent and lifeEvent ids, primary id and name,
+  // timestamp. NULL = pre-v391 merge (no journal, unmerge rejected).
   mergeJournal    Json?
   // Per-individual sharing consent (S-06 Wave 1). Application domain
   // values: "shared" | "private". NULL means not yet recorded; the
   // export privacy gate treats NULL living members as redact.
   privacyStatus   String?
-  // GOAL v423 AC2: payload RESN verbatim dari import GEDCOM (bisa multi
-  // nilai, mis. "CONFIDENTIAL, LOCKED"). NULL berarti tidak ada RESN
-  // tercatat. Enforcement baca/mutasi membaca kolom ini lewat modul pure
-  // src/lib/privacy/resn-enforcement; ekspor tetap lewat gerbang existing.
+  // GOAL v423 AC2: verbatim RESN payload from GEDCOM import (can be multiple
+  // values, e.g. "CONFIDENTIAL, LOCKED"). NULL means no RESN
+  // recorded. Read/mutation enforcement reads this column through the pure module
+  // src/lib/privacy/resn-enforcement; export still goes through the existing gate.
   resnVerbatim    String?
   generation      Int      @default(1)
   maritalStatus   String   @default("single")
@@ -190,26 +191,26 @@ model FamilyMember {
   relationshipsFrom FamilyRelationship[] @relation("MemberFrom")
   relationshipsTo   FamilyRelationship[] @relation("MemberTo")
   consentRecords    ConsentRecord[]
-  // v431 Consent Fase 2c audit trail, additive only: jejak append-only
-  // semua keputusan consent member ini (lihat model ConsentAuditEvent).
+  // v431 Consent Phase 2c audit trail, additive only: append-only trail of
+  // all consent decisions for this member (see the ConsentAuditEvent model).
   consentAuditEvents ConsentAuditEvent[]
-  // v116-iii-b, additive only: event genealogis dan tautan anak-parent
-  // yang menempel pada member ini.
+  // v116-iii-b, additive only: genealogical events and child-parent links
+  // attached to this member.
   events            GenealogyEvent[]
   childLinks        FamilyLink[]         @relation("FamilyLinkChild")
   parentLinks       FamilyLink[]         @relation("FamilyLinkParent")
-  // v415 Komentar Profil Fase 1, additive only: diskusi keluarga pada
-  // profil anggota. Komentar mengikuti anggota saat anggota dihapus.
+  // v415 Profile Comments Phase 1, additive only: family discussion on the
+  // member profile. Comments follow the member when the member is deleted.
   comments          Comment[]
 
   @@index([treeId])
   @@index([generation])
 }
 
-// ─── Comment (v415, Pilar 2 kolaborasi keluarga) ─────────
-// Komentar pada profil FamilyMember. Penulis adalah User pohon
-// (onDelete Cascade mengikuti akun). Panjang body dibatasi 2000
-// karakter di lapisan route, bukan di schema.
+// ─── Comment (v415, Pillar 2 family collaboration) ─────────
+// Comments on a FamilyMember profile. The author is the tree User
+// (onDelete Cascade follows the account). Body length is capped at 2000
+// characters in the route layer, not in the schema.
 model Comment {
   id        String   @id @default(uuid())
   treeId    String
@@ -263,14 +264,14 @@ model TreeMember {
 }
 
 // ─── Merge Approval (v392, additive only) ────────────────
-// Satu baris = satu permintaan persetujuan merge berisiko tinggi.
-// Dibuat route merge saat assessMergeRisk menyatakan NEEDS_APPROVAL;
-// merge baru dieksekusi setelah role owner/editor lain (decider
-// berbeda dari requester) menyetujui. status: PENDING | APPROVED |
-// REJECTED | EXPIRED | EXECUTED. planStats menyimpan hitungan plan
-// saat request; mismatch saat execute berarti data berubah sejak
-// approve dan eksekusi ditolak. reasons berisi daftar alasan threshold
-// dari assessMergeRisk.
+// One row = one high-risk merge approval request.
+// Created by the merge route when assessMergeRisk reports NEEDS_APPROVAL;
+// the merge is only executed after another owner/editor role (decider
+// different from the requester) approves. status: PENDING | APPROVED |
+// REJECTED | EXPIRED | EXECUTED. planStats stores the plan counts
+// at request time; a mismatch at execute time means the data changed since
+// approval and the execution is rejected. reasons holds the threshold reason list
+// from assessMergeRisk.
 
 model MergeApproval {
   id          String    @id @default(uuid())
@@ -479,7 +480,7 @@ model Citation {
 
   source             Source              @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   lifeEvents         LifeEvent[]
-  // v380 (ADR 0011 lanjutan): rujukan join multi-nilai dari life event.
+  // v380 (ADR 0011 follow-up): multi-value citation join reference from a life event.
   lifeEventCitations LifeEventCitation[]
 
   @@index([sourceId])
@@ -515,20 +516,20 @@ model LifeEvent {
   place    Place?       @relation(fields: [placeId], references: [id])
   citation Citation?    @relation(fields: [citationId], references: [id])
 
-  // v380 (ADR 0011 lanjutan): tabel join citation multi-nilai. Kolom
-  // citationId tunggal di atas DIPERTAHANKAN apa adanya sampai
-  // cutover (AC1 v380); keduanya boleh terisi selama fase dual-read.
+  // v380 (ADR 0011 follow-up): multi-value citation join table. The single
+  // citationId column above is KEPT as is until
+  // cutover (AC1 v380); both may be filled during the dual-read phase.
   citations LifeEventCitation[]
 
   @@index([treeId, memberId])
   @@index([eventType])
 }
 
-// Tabel join LifeEvent <-> Citation (v380, ADR 0011 decision 4,
-// fase dual-read). Additive only: satu baris adalah satu rujukan
-// citation pada satu life event; order menjaga urutan pembacaan
-// rujukan (0, 1, 2, ...). Drop kolom citationId tunggal di LifeEvent
-// menunggu cutover (AC6 v380), di luar goal ini.
+// LifeEvent <-> Citation join table (v380, ADR 0011 decision 4,
+// dual-read phase). Additive only: one row is one citation
+// reference on one life event; order preserves reference read
+// order (0, 1, 2, ...). Dropping the single citationId column on LifeEvent
+// waits for cutover (AC6 v380), out of scope for this goal.
 model LifeEventCitation {
   id          String @id @default(uuid())
   lifeEventId String
@@ -562,17 +563,17 @@ model ConsentRecord {
   @@index([memberId])
 }
 
-// v431 Consent Fase 2c audit trail, additive only. Satu baris = satu
-// keputusan consent pada satu member: aksi (grant | revoke | regrant |
-// scope_change), scope, versi policy yang berlaku saat keputusan, sumber
-// tulis (ui | api), flag noop untuk revoke tanpa efek ledger (ADR 0015),
-// dan waktu keputusan UTC. Append-only di domain aplikasi: tulis hanya
-// lewat appendAuditEvent di server/events.ts (single write gate, pola
-// P2-2 AC-3), TANPA helper update atau delete. Status efektif consent
-// direkonstruksi dari log saja lewat pure function
-// reconstructEffectiveConsent di src/lib/consent/audit.ts, tanpa kolom
-// mutable. Dasar: GDPR Art 7(1) bukti persetujuan, Art 5(2)
-// akuntabilitas, Art 15(3) hak salinan.
+// v431 Consent Phase 2c audit trail, additive only. One row = one
+// consent decision on one member: action (grant | revoke | regrant |
+// scope_change), scope, policy version in force at decision time, write
+// source (ui | api), noop flag for a revoke with no ledger effect (ADR 0015),
+// and the UTC decision time. Append-only in the application domain: writes only
+// through appendAuditEvent in server/events.ts (single write gate, P2-2 AC-3
+// pattern), with NO update or delete helper. Effective consent status
+// is reconstructed from the log alone through the pure function
+// reconstructEffectiveConsent in src/lib/consent/audit.ts, with no mutable
+// column. Basis: GDPR Art 7(1) proof of consent, Art 5(2)
+// accountability, Art 15(3) right to a copy.
 model ConsentAuditEvent {
   id            String   @id @default(cuid())
   memberId      String
@@ -629,16 +630,16 @@ model FamilyLink {
   @@index([parentId])
 }
 
-// ─── Relationship Privacy Settings (v445 fase 2, additive only) ───
-// Satu baris per keluarga (1:1 FamilyTree). Menyimpan pengaturan
-// relasi-privasi per keluarga: N langkah jarak kekerabatan (1..12,
-// default 2) dan mode redaksi ("redact-full" = sembunyikan seluruh
-// detail di luar jangkauan, ATAU "name-only" = nama saja), plus N tahun
-// pasca-kematian (0..100, default 30) yang memisahkan anggota meninggal
-// dari aturan living-rule setelah lewat batas tahun sejak deathDate.
-// Tidak ada baris = semua default berlaku (getFamilyPrivacySettings
-// mengembalikan default tanpa perlu baris). Kolom teks pola resn:
-// tanpa enum DB, validasi di application layer (family-privacy-settings.ts).
+// ─── Relationship Privacy Settings (v445 phase 2, additive only) ───
+// One row per family (1:1 FamilyTree). Stores the per-family
+// relationship-privacy settings: N steps of kinship distance (1..12,
+// default 2) and the redaction mode ("redact-full" = hide all
+// detail outside the reach, OR "name-only" = name only), plus N years
+// post-death (0..100, default 30) that separate deceased members
+// from the living-rule after the year limit since deathDate is passed.
+// No row = all defaults apply (getFamilyPrivacySettings
+// returns the defaults without needing a row). resn-pattern text columns:
+// no DB enum, validation at the application layer (family-privacy-settings.ts).
 model FamilyPrivacySettings {
   id                    String     @id @default(uuid())
   treeId                String     @unique

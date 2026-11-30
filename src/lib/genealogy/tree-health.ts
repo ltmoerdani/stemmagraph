@@ -1,25 +1,25 @@
 /**
- * Pure tree-health module untuk GOAL v292 fase i.
+ * Pure tree-health module for GOAL v292 phase i.
  *
- * Tanpa import apa pun kecuali tipe dari family-graph (yang juga
- * pure). Metrik:
- * 1. computeGenerationDepth: kedalaman generasi leluhur (ancestral)
- *    dan keturunan (descendant) dari root, BFS dua arah lewat edge
- *    ortu-anak, guard visited set (preseden findloop Gramps).
- * 2. computePedigreeCompleteness: kelengkapan pedigree per
- *    generasi. total generasi g adalah 2^g (slot teoretis), known
- *    = jumlah leluhur berdarah unik yang terisi di generasi itu
- *    (pedi adopted/foster tidak diikuti), fraction = known/total.
+ * No imports except types from family-graph (which is also
+ * pure). Metrics:
+ * 1. computeGenerationDepth: ancestral and descendant generation
+ *    depth from the root, bidirectional BFS through parent-child
+ *    edges, guarded by a visited set (Gramps findloop precedent).
+ * 2. computePedigreeCompleteness: pedigree completeness per
+ *    generation. total for generation g is 2^g (theoretical slots), known
+ *    = the number of unique blood ancestors filled at that generation
+ *    (adopted/foster pedi are not followed), fraction = known/total.
  *
- * Jangkar istilah (addendum kontrak v292): "pedigree completeness"
- * terverifikasi sebagai nama metrik tab Tree health di README
- * MagicSunday/webtrees-statistics. Istilah "complete individual"
- * TIDAK diklaim sebagai istilah standar; definisi di sini eksplisit
- * internal: individu dengan slot leluhur terisi pada generasi
- * terkait. Formula rasio 0 sampai 1 konsisten konvensi literatur
- * Pedigree Completeness Index (preseden metodologis, addendum 6),
- * formula eksak adalah definisi internal [inferensi].
- * Jangkar GEDCOM 7: gedcom.io/terms/v7/INDI-NAME.
+ * Term anchor (v292 contract addendum): "pedigree completeness"
+ * is verified as the metric name of the Tree health tab in the
+ * MagicSunday/webtrees-statistics README. The term "complete individual"
+ * is NOT claimed as a standard term; the definition here is explicitly
+ * internal: an individual with a filled ancestor slot at the relevant
+ * generation. The 0-to-1 ratio formula follows the convention of the
+ * Pedigree Completeness Index literature (methodological precedent, addendum 6),
+ * the exact formula is the internal definition [inference].
+ * GEDCOM 7 anchor: gedcom.io/terms/v7/INDI-NAME.
  */
 
 import type { FamilyGraph, ParentEdge } from './family-graph';
@@ -68,11 +68,11 @@ function childrenByParent(graph: FamilyGraph): Map<string, string[]> {
 }
 
 /**
- * Kedalaman generasi dua arah dari root. Node tunggal menghasilkan
- * { ancestral: 0, descendant: 0 }. Siklus A-B-A berhenti lewat
- * visited set tanpa hangus. Depth bersifat struktural: seluruh
- * edge ortu-anak dihitung, termasuk adopsi; pemisahan darah hanya
- * berlaku untuk computePedigreeCompleteness.
+ * Bidirectional generation depth from the root. A single node yields
+ * { ancestral: 0, descendant: 0 }. An A-B-A cycle stops via the
+ * visited set without hanging. Depth is structural: every
+ * parent-child edge is counted, including adoption; blood separation only
+ * applies to computePedigreeCompleteness.
  */
 export function computeGenerationDepth(
   graph: FamilyGraph,
@@ -107,17 +107,16 @@ export function computeGenerationDepth(
 }
 
 /**
- * Kelengkapan pedigree per generasi, generasi 1 = orang tua.
- * total = 2^generation. known = jumlah individu unik yang dicapai
- * root dengan tepat `generation` langkah ke atas lewat edge darah
- * (pedi undefined atau birth). Pedigree collapse membuat satu
- * individu mengisi lebih dari satu slot, sehingga known dihitung
- * per individu unik, bukan per slot terisi (kasus 13 kontrak:
- * anak dua sepupu pertama, generasi 3 known 6 dari total 8).
- * Frontier TIDAK memakai visited lintas generasi karena individu
- * boleh muncul di beberapa generasi (DAG collapse); batas atas
- * maxGenerations menjaga traversal tetap berhenti.
- * maxGenerations 0 menghasilkan array kosong.
+ * Pedigree completeness per generation, generation 1 = parents.
+ * total = 2^generation. known = the number of unique individuals reached
+ * by the root in exactly `generation` steps upward through blood edges
+ * (pedi undefined or birth). Pedigree collapse makes one individual
+ * fill more than one slot, so known counts unique individuals, not filled
+ * slots (contract case 13: a child of two first cousins, generation 3 known 6 of total 8).
+ * The frontier does NOT use a cross-generation visited set because an individual
+ * may appear at several generations (DAG collapse); the maxGenerations
+ * bound keeps traversal from running forever.
+ * maxGenerations 0 yields an empty array.
  */
 export function computePedigreeCompleteness(
   graph: FamilyGraph,

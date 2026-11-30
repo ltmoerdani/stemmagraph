@@ -13,7 +13,7 @@ function rangeChildren(prefix: string, count: number, parentIds: string[]): Pare
 }
 
 describe('mostChildrenPerPerson', () => {
-  it('kasus 1: agregasi lintas FAMS, orang A menang 5+4+3=12 dari 3 keluarga', () => {
+  it('case 1: aggregation across FAMS, person A wins 5+4+3=12 from 3 families', () => {
     const input: ParentChildInput[] = [
       ...rangeChildren('f1c', 5, ['A']),
       ...rangeChildren('f2c', 4, ['A']),
@@ -27,7 +27,7 @@ describe('mostChildrenPerPerson', () => {
     ]);
   });
 
-  it('kasus 2: tie childCount dipecah parentId ASC leksikografis', () => {
+  it('case 2: childCount ties broken by lexicographic parentId ASC', () => {
     const input: ParentChildInput[] = [
       { childId: 'x1', parentIds: ['X'] },
       { childId: 'x2', parentIds: ['X'] },
@@ -43,7 +43,7 @@ describe('mostChildrenPerPerson', () => {
     ]);
   });
 
-  it('kasus 3: dedup pasangan (parentId, childId), baris ganda dan parentIds ganda dihitung sekali', () => {
+  it('case 3: pair dedupe (parentId, childId), duplicate rows and duplicate parentIds counted once', () => {
     const input: ParentChildInput[] = [
       { childId: 'c1', parentIds: ['P'] },
       { childId: 'c1', parentIds: ['P'] },
@@ -56,7 +56,7 @@ describe('mostChildrenPerPerson', () => {
     ]);
   });
 
-  it('kasus 4: ortu tunggal satu anak masuk, anak tanpa ortu nihil efek', () => {
+  it('case 4: a single parent with one child counts, a child without parents has no effect', () => {
     const input: ParentChildInput[] = [
       { childId: 'c1', parentIds: ['P'] },
       { childId: 'c2', parentIds: [] },
@@ -67,7 +67,7 @@ describe('mostChildrenPerPerson', () => {
     ]);
   });
 
-  it('kasus 5: anak dua ortu menghitung untuk kedua ortu', () => {
+  it('case 5: a child of two parents counts for both parents', () => {
     const input: ParentChildInput[] = [
       { childId: 'c1', parentIds: ['M', 'F'] },
     ];
@@ -78,7 +78,7 @@ describe('mostChildrenPerPerson', () => {
     ]);
   });
 
-  it('kasus 6: topN default 10 memotong, topN melebihi jumlah ortu mengembalikan semua', () => {
+  it('case 6: default topN 10 truncates, a topN above the parent count returns all', () => {
     const input: ParentChildInput[] = [];
     for (let i = 1; i <= 12; i += 1) {
       input.push(...rangeChildren(`p${i}c`, 1, [`p${String(i).padStart(2, '0')}`]));
@@ -88,14 +88,14 @@ describe('mostChildrenPerPerson', () => {
     expect(mostChildrenPerPerson(input, 20)).toHaveLength(12);
   });
 
-  it('kasus 7: topN 0 dan negatif menghasilkan array kosong', () => {
+  it('case 7: topN 0 and negative yield an empty array', () => {
     const input: ParentChildInput[] = [{ childId: 'c1', parentIds: ['P'] }];
 
     expect(mostChildrenPerPerson(input, 0)).toEqual([]);
     expect(mostChildrenPerPerson(input, -3)).toEqual([]);
   });
 
-  it('kasus 8: nilai ekstrem 44 dan 69 anak utuh tanpa overflow', () => {
+  it('case 8: extreme values of 44 and 69 children intact without overflow', () => {
     const input: ParentChildInput[] = [
       ...rangeChildren('n', 44, ['nabatanzi']),
       ...rangeChildren('v', 69, ['vassilyev']),
@@ -107,12 +107,12 @@ describe('mostChildrenPerPerson', () => {
     ]);
   });
 
-  it('kasus 9: input kosong menghasilkan array kosong', () => {
+  it('case 9: empty input yields an empty array', () => {
     expect(mostChildrenPerPerson([])).toEqual([]);
     expect(mostChildrenPerPerson([], 5)).toEqual([]);
   });
 
-  it('kasus 10: determinisme, input diacak urutannya output identik', () => {
+  it('case 10: determinism, shuffled input order yields identical output', () => {
     const input: ParentChildInput[] = [
       ...rangeChildren('a', 3, ['P1']),
       ...rangeChildren('b', 5, ['P2']),
@@ -129,7 +129,7 @@ describe('mostChildrenPerPerson', () => {
     expect(mostChildrenPerPerson(shuffled, 5)).toEqual(baseline);
   });
 
-  it('kasus 11: childCount terurut DESC ketat di seluruh hasil', () => {
+  it('case 11: childCount strictly DESC across the whole result', () => {
     const input: ParentChildInput[] = [
       ...rangeChildren('a', 4, ['PA']),
       ...rangeChildren('b', 7, ['PB']),
@@ -144,7 +144,7 @@ describe('mostChildrenPerPerson', () => {
     expect(result[0].childCount).toBe(7);
   });
 
-  it('kasus 12: orang yang hanya muncul sebagai anak tidak menghasilkan entri childCount 0', () => {
+  it('case 12: a person appearing only as a child produces no childCount 0 entry', () => {
     const input: ParentChildInput[] = [
       { childId: 'K1', parentIds: ['P1'] },
       { childId: 'c2', parentIds: ['P1', 'P2'] },

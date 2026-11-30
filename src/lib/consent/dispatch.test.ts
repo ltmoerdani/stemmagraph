@@ -12,7 +12,7 @@ const T1 = '2026-09-16T01:00:00.000Z';
 const T2 = '2026-09-16T02:00:00.000Z';
 
 describe('parseConsentBody', () => {
-  it('body valid grant dengan note diterima', () => {
+  it('a valid grant body with note is accepted', () => {
     const r = parseConsentBody({ action: 'grant', scope: 'research', note: 'ok' });
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -22,7 +22,7 @@ describe('parseConsentBody', () => {
     }
   });
 
-  it('body valid revoke tanpa note diterima', () => {
+  it('a valid revoke body without note is accepted', () => {
     const r = parseConsentBody({ action: 'revoke', scope: 'research' });
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -31,19 +31,19 @@ describe('parseConsentBody', () => {
     }
   });
 
-  it('action tidak dikenal ditolak', () => {
+  it('an unknown action is rejected', () => {
     const r = parseConsentBody({ action: 'delete', scope: 'research' });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.code).toBe('CONSENT_ACTION_INVALID');
   });
 
-  it('scope kosong ditolak', () => {
+  it('an empty scope is rejected', () => {
     const r = parseConsentBody({ action: 'grant', scope: '  ' });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.code).toBe('CONSENT_SCOPE_REQUIRED');
   });
 
-  it('note non-string ditolak', () => {
+  it('a non-string note is rejected', () => {
     const r = parseConsentBody({ action: 'grant', scope: 'research', note: 42 });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.code).toBe('CONSENT_NOTE_INVALID');
@@ -51,22 +51,22 @@ describe('parseConsentBody', () => {
 });
 
 describe('targetPrivacyStatus', () => {
-  it('revoke memetakan ke private', () => {
+  it('revoke maps to private', () => {
     expect(targetPrivacyStatus('revoke')).toBe('private');
   });
 
-  it('grant dan regrant memetakan ke shared', () => {
+  it('grant and regrant map to shared', () => {
     expect(targetPrivacyStatus('grant')).toBe('shared');
     expect(targetPrivacyStatus('regrant')).toBe('shared');
   });
 });
 
-describe('isIdempotentNoOpRevoke (v424 fase 2a)', () => {
-  it('revoke atas ledger tanpa riwayat apa pun = no-op idempoten', () => {
+describe('isIdempotentNoOpRevoke (v424 phase 2a)', () => {
+  it('revoke over a ledger with no history at all = idempotent no-op', () => {
     expect(isIdempotentNoOpRevoke('revoke', initState())).toBe(true);
   });
 
-  it('revoke atas sudah-revoked = no-op idempoten', () => {
+  it('revoke over an already revoked state = idempotent no-op', () => {
     const revoked = applyRecord(
       applyRecord(initState(), createRecord('m1', 'grant', 'research', T0)),
       createRecord('m1', 'revoke', 'research', T1),
@@ -75,12 +75,12 @@ describe('isIdempotentNoOpRevoke (v424 fase 2a)', () => {
     expect(isIdempotentNoOpRevoke('revoke', revoked)).toBe(true);
   });
 
-  it('revoke atas grant aktif BUKAN no-op (harus menulis baris ledger)', () => {
+  it('revoke over an active grant is NOT a no-op (must write a ledger row)', () => {
     const granted = applyRecord(initState(), createRecord('m1', 'grant', 'research', T0));
     expect(isIdempotentNoOpRevoke('revoke', granted)).toBe(false);
   });
 
-  it('regrant atas revoked BUKAN no-op', () => {
+  it('regrant over revoked is NOT a no-op', () => {
     const revoked = applyRecord(
       applyRecord(initState(), createRecord('m1', 'grant', 'research', T0)),
       createRecord('m1', 'revoke', 'research', T1),
@@ -88,7 +88,7 @@ describe('isIdempotentNoOpRevoke (v424 fase 2a)', () => {
     expect(isIdempotentNoOpRevoke('regrant', revoked)).toBe(false);
   });
 
-  it('revoke setelah regrant (granted true lagi) BUKAN no-op', () => {
+  it('revoke after regrant (granted true again) is NOT a no-op', () => {
     const regranted = applyRecord(
       applyRecord(
         applyRecord(initState(), createRecord('m1', 'grant', 'research', T0)),
@@ -102,7 +102,7 @@ describe('isIdempotentNoOpRevoke (v424 fase 2a)', () => {
 });
 
 describe('replayConsentState', () => {
-  it('replay ledger grant lalu revoke menghasilkan granted false', () => {
+  it('replaying a grant then revoke ledger yields granted false', () => {
     const state = replayConsentState([
       { id: 'rec_1', memberId: 'm1', action: 'grant', scope: 'research', note: null, at: new Date(T0) },
       { id: 'rec_2', memberId: 'm1', action: 'revoke', scope: 'research', note: null, at: new Date(T1) },
@@ -111,7 +111,7 @@ describe('replayConsentState', () => {
     expect(state.records).toHaveLength(2);
   });
 
-  it('ledger korup (revoke tanpa grant) melempar Error', () => {
+  it('a corrupt ledger (revoke without grant) throws an Error', () => {
     expect(() =>
       replayConsentState([
         { id: 'rec_1', memberId: 'm1', action: 'revoke', scope: 'research', note: null, at: new Date(T0) },
@@ -119,7 +119,7 @@ describe('replayConsentState', () => {
     ).toThrow(Error);
   });
 
-  it('replay konsisten dengan reducer langsung (grant revoke regrant)', () => {
+  it('replay is consistent with the reducer used directly (grant revoke regrant)', () => {
     const direct = applyRecord(applyRecord(applyRecord(initState(), createRecord('m1', 'grant', 'research', T0)), createRecord('m1', 'revoke', 'research', T1)), createRecord('m1', 'regrant', 'research', T2));
     const replayed = replayConsentState([
       { id: 'rec_1', memberId: 'm1', action: 'grant', scope: 'research', note: null, at: new Date(T0) },

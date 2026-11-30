@@ -1,37 +1,39 @@
 /**
- * Oldest living (v301 fase i, modul PURE): peringkat anggota hidup
- * tertua berdasarkan umur penuh tahun anniversary-aware.
+ * Oldest living (v301 phase i, pure module): ranking of the oldest living
+ * members by full year age, anniversary-aware.
  *
- * Tanpa import eksternal, tanpa import dari src lain, tanpa side effect:
- * murni transformasi array input menjadi array terurut deterministik.
- * Waktu query diinjeksi lewat parameter now (default new Date() dievaluasi
- * satu kali di awal pemanggilan) demi determinisme test.
+ * No external imports, no import from other src modules, no side effects: a
+ * pure transformation of the input array into a deterministic sorted array.
+ * The query time is injected via the now parameter (the default new Date() is
+ * evaluated once at the start of the call) for test determinism.
  *
- * Parser strict YYYY-MM-DD pola src/lib/stats/living-stats.ts: pola 4-2-2
- * digit, validasi kalender Gregorian termasuk tahun kabisat (2026-02-30
- * ditolak), trim di depan dan belakang, tanpa fallback format lain.
+ * Strict YYYY-MM-DD parser pattern from src/lib/stats/living-stats.ts: 4-2-2
+ * digit pattern, Gregorian calendar validation including leap years
+ * (2026-02-30 rejected), leading and trailing trim, no fallback to other
+ * formats.
  *
- * Kandidat: isAlive true DAN birthDate terparse valid. Umur = tahun penuh:
- * year(now) minus year(lahir), dikurangi 1 bila ulang tahun belum lewat
- * pada tahun query (perbandingan bulan lalu hari). Ulang tahun tepat hari
- * query masuk usia baru. Komponen now diekstrak dengan accessor UTC agar
- * bebas offset zona waktu, konsisten dengan modul statistik lain di sini.
+ * Candidates: isAlive true AND a valid parseable birthDate. Age = full years:
+ * year(now) minus year(birth), minus 1 when the birthday has not passed in
+ * the query year (compare month then day). A birthday exactly on the query
+ * day counts as the new age. The now components are extracted with UTC
+ * accessors so there is no timezone offset, consistent with the other
+ * statistics modules here.
  *
- * Urutan: ageYears DESC, tie birthDate ASC (lebih tua lahir duluan),
- * lalu id ASC leksikograf. topN default 10; topN <= 0 menghasilkan array
- * kosong; topN memotong hasil. Wiring UI dan label i18n menyusul di FASE II.
+ * Order: ageYears DESC, tie birthDate ASC (older birth first), then
+ * lexicographic id ASC. topN defaults to 10; topN <= 0 yields an empty array;
+ * topN truncates the result. UI wiring and i18n labels follow in PHASE II.
  */
 
 export interface OldestLivingMember {
   id: string
-  /** Tanggal lahir YYYY-MM-DD; null berarti tidak diketahui dan dikecualikan. */
+  /** Birth date YYYY-MM-DD; null means unknown and is excluded. */
   birthDate: string | null
   isAlive: boolean
 }
 
 export interface OldestLivingEntry {
   id: string
-  /** Umur penuh tahun pada tanggal query (anniversary-aware). */
+  /** Full year age at the query date (anniversary-aware). */
   ageYears: number
 }
 
@@ -53,7 +55,7 @@ function daysInMonth(y: number, m: number): number {
   return lengths[m - 1]
 }
 
-/** Parser lokal strict: YYYY-MM-DD, tahun 4 digit, kalender Gregorian. */
+/** Strict local parser: YYYY-MM-DD, 4-digit year, Gregorian calendar. */
 function parseBirthYmd(input: string | null | undefined): Ymd | null {
   if (input === null || input === undefined) return null
   const match = YMD_RE.exec(String(input).trim())
@@ -66,7 +68,7 @@ function parseBirthYmd(input: string | null | undefined): Ymd | null {
   return { y, m, d }
 }
 
-/** Umur penuh tahun pada hari query; ulang tahun tepat hari = usia baru. */
+/** Full year age at the query day; a birthday on that exact day = new age. */
 function ageOn(birth: Ymd, now: Ymd): number {
   let age = now.y - birth.y
   const birthdayPassed = birth.m < now.m || (birth.m === now.m && birth.d <= now.d)

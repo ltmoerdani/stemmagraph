@@ -1,30 +1,29 @@
 /**
- * Family status (v354 fase i): modul PURE untuk breakdown marital
- * status living individuals sebagai empat slice donut chart, pilar
- * statistik pohon VISION-stemmagraph. Jangkar: wt_statistic.php
- * getFamilyStatusData (baris 267) yang mendelegasikan
- * familyRepository::classifyLivingIndividuals. Rujukan pola, bukan
- * salinan kode. Tanpa import apa pun, tanpa I/O, tanpa Date.now,
- * tanpa random: murni transformasi array entri.
+ * Family status (v354 phase i): pure module for the marital status breakdown
+ * of living individuals as four donut chart slices, tree statistics pillar of
+ * VISION-stemmagraph. Anchor: wt_statistic.php getFamilyStatusData (line 267)
+ * delegating to familyRepository::classifyLivingIndividuals. Pattern
+ * reference, not a code copy. No imports at all, no I/O, no Date.now, no
+ * random: a pure transformation of an entry array.
  *
- * Kontrak:
- *   computeFamilyStatus(entries) menghitung distribusi marital status
- *   dari entri yang sudah membawa maritalStatus hasil klasifikasi
- *   upstream (precedence jangkar webtrees: current > divorced >
- *   widowed > single). Output SELALU tepat empat entri dengan urutan
- *   tetap Married, Single, Widowed, Divorced, tanpa clamping, dan
- *   total penjumlahan value empat entri tersebut. Array kosong
- *   menghasilkan total 0 dengan empat entri bernilai 0.
+ * Contract:
+ *   computeFamilyStatus(entries) counts the marital status distribution from
+ *   entries that already carry the maritalStatus produced by the upstream
+ *   classification (webtrees anchor precedence: current > divorced > widowed
+ *   > single). The output ALWAYS has exactly four entries in the fixed order
+ *   Married, Single, Widowed, Divorced, without clamping, and total is the
+ *   sum of the four values. An empty array yields total 0 with four entries
+ *   valued 0.
  *
- * Keputusan desain PM: properti class PHP jangkar tidak direplikasi
- * karena terikat presentasi, diganti kind TypeScript padanan
- * semantiknya (konsisten keputusan v353).
+ * PM design decision: the anchor PHP class property is not replicated because
+ * it is bound to presentation; it is replaced by a TypeScript kind with the
+ * same semantics (consistent with decision v353).
  *
- * Parsing strict pola v338-v353 (prefiks family-status): input bukan
- * array, entri bukan objek ber-index, maritalStatus bukan string,
- * atau nilai tidak termasuk empat kanonik (married, single, widowed,
- * divorced) setelah trim dan lowercase DILEMPAR Error ber-prefiks,
- * bukan difilter diam-diam.
+ * Strict parsing pattern v338-v353 (prefix family-status): input not an
+ * array, an entry that is not an object at some index, maritalStatus not a
+ * string, or a value that is not one of the four canonical ones (married,
+ * single, widowed, divorced) after trim and lowercase all THROW a prefixed
+ * Error instead of being silently filtered.
  */
 
 export type FamilyStatusKind = 'married' | 'single' | 'widowed' | 'divorced'
@@ -36,8 +35,10 @@ export interface FamilyStatusResult {
 
 const ERROR_PREFIX = 'family-status:'
 
-/** Urutan output tetap, mirror jangkar webtrees yang memancarkan
- * empat bucket dengan ?? 0. */
+/**
+ * Fixed output order, mirroring the webtrees anchor that emits
+ * four buckets with ?? 0.
+ */
 const CANONICAL_ORDER: Array<{ kind: FamilyStatusKind; label: string }> = [
   { kind: 'married', label: 'Married' },
   { kind: 'single', label: 'Single' },
@@ -50,8 +51,8 @@ function isIndexableObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Normalisasi nilai kanonik: trim lalu lowercase. Mengembalikan null
- * bila nilai bukan salah satu dari empat kind resmi.
+ * Canonical value normalization: trim then lowercase. Returns null when the
+ * value is not one of the four official kinds.
  */
 function toKind(normalized: string): FamilyStatusKind | null {
   switch (normalized) {
@@ -69,13 +70,13 @@ function toKind(normalized: string): FamilyStatusKind | null {
 }
 
 /**
- * Hitung breakdown marital status living individuals untuk donut
- * chart. Pure dan deterministik: tidak ada mutasi input, tidak ada
- * akses jaringan atau waktu.
+ * Compute the marital status breakdown of living individuals for the donut
+ * chart. Pure and deterministic: no input mutation, no network or time
+ * access.
  */
 export function computeFamilyStatus(entries: unknown): FamilyStatusResult {
   if (!Array.isArray(entries)) {
-    throw new Error(`${ERROR_PREFIX} input harus array entri`)
+    throw new Error(`${ERROR_PREFIX} input must be an array of entries`)
   }
 
   const counts: Record<FamilyStatusKind, number> = {
@@ -87,15 +88,15 @@ export function computeFamilyStatus(entries: unknown): FamilyStatusResult {
 
   for (const raw of entries) {
     if (!isIndexableObject(raw)) {
-      throw new Error(`${ERROR_PREFIX} entri harus objek ber-index`)
+      throw new Error(`${ERROR_PREFIX} entry must be an object at an index`)
     }
     const status = raw['maritalStatus']
     if (typeof status !== 'string') {
-      throw new Error(`${ERROR_PREFIX} field maritalStatus harus string`)
+      throw new Error(`${ERROR_PREFIX} field maritalStatus must be a string`)
     }
     const kind = toKind(status.trim().toLowerCase())
     if (kind === null) {
-      throw new Error(`${ERROR_PREFIX} nilai maritalStatus tidak kanonik: ${status}`)
+      throw new Error(`${ERROR_PREFIX} maritalStatus value is not canonical: ${status}`)
     }
     counts[kind] += 1
   }

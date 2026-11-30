@@ -1,27 +1,27 @@
 /**
- * Pembangun payload change proposal tipe merge_person (pure, tanpa I/O).
- * GOAL v149-i STG merge proposal, pilar 3 dedup engine, gap 1.11 VISION.
+ * merge_person change-proposal payload builder (pure, no I/O).
+ * GOAL v149-i STG merge proposal, pillar 3 dedup engine, gap 1.11 VISION.
  *
- * Pola mengikuti analisis merge FamilySearch: satu record dipilih sebagai
- * survivor, record duplikat menjadi sumber salinan. Constraint per pasangan:
- * hasil merge wajib punya tepat satu kelahiran dan relasi tanpa ganda,
- * jadi resourcePlan mengunci arah salinan dari duplicate ke survivor.
+ * Pattern follows the FamilySearch merge analysis: one record is chosen as the
+ * survivor, the duplicate record becomes the copy source. Per-pair constraint:
+ * the merge result must have exactly one birth and no duplicate relationships,
+ * so resourcePlan locks the copy direction from duplicate to survivor.
  *
- * Payload mengikuti kontrak change proposal (src/lib/changes):
- * targetType 'member', free text hanya reasonNote lewat validateReasonNote.
- * Jejak keputusan reviewer opsional divalidasi ulang lewat
- * applyReviewerDecision agar tidak ada keputusan di luar ACCEPT/REJECT/SKIP.
+ * The payload follows the change-proposal contract (src/lib/changes):
+ * targetType 'member', free text only in reasonNote via validateReasonNote.
+ * An optional reviewer decision trail is re-validated via
+ * applyReviewerDecision so no decision outside ACCEPT/REJECT/SKIP slips in.
  */
 
 import { validateReasonNote } from '../changes';
 import { applyReviewerDecision, type ReviewerDecisionRecord } from './dedup-review-list';
 
-/** Tipe proposal khusus merge dua orang. */
+/** Proposal type specific to merging two people. */
 export const MERGE_PROPOSAL_TYPE = 'merge_person' as const;
 
 /**
- * Constraint resource per pasangan merge.
- * source selalu duplicate, target selalu survivor: salinan satu arah.
+ * Resource constraint per merge pair.
+ * source is always duplicate, target is always survivor: a one-way copy.
  */
 export const MERGE_RESOURCE_CONSTRAINT = {
   BIRTH_SINGLE: 'KEEP_SINGLE_BIRTH',
@@ -40,13 +40,13 @@ export interface MergeResourcePlan {
 }
 
 export interface MergeProposalInput {
-  /** Record yang dipertahankan setelah merge. */
+  /** Record kept after the merge. */
   survivorId: string;
-  /** Record duplikat yang isinya disalin lalu digantungkan. */
+  /** Duplicate record whose content is copied and then set aside. */
   duplicateId: string;
-  /** Alasan merge, bebas teks maksimal 500 karakter (validateReasonNote). */
+  /** Merge reason, free text up to 500 characters (validateReasonNote). */
   reason: string;
-  /** Jejak keputusan reviewer yang mendasari merge ini, opsional. */
+  /** Reviewer decision trail underlying this merge, optional. */
   decisions?: readonly ReviewerDecisionRecord[];
 }
 
@@ -59,7 +59,7 @@ export interface MergeProposalFields {
 export interface MergeProposalPayload {
   type: typeof MERGE_PROPOSAL_TYPE;
   targetType: 'member';
-  /** Proposal menunjuk record survivor; duplicate ikut di dalam fields. */
+  /** The proposal points at the survivor record; duplicate is carried in fields. */
   targetId: string;
   fields: MergeProposalFields;
   reasonNote: string;
@@ -67,8 +67,8 @@ export interface MergeProposalPayload {
 }
 
 /**
- * Rencana sumber daya default: kelahiran tunggal dan relasi unik,
- * keduanya menyalin dari duplicate ke survivor. Deterministik, tanpa input.
+ * Default resource plan: single birth and unique relationships,
+ * both copying from duplicate to survivor. Deterministic, no input.
  */
 export function defaultMergeResourcePlan(): MergeResourcePlan {
   return {
@@ -87,25 +87,25 @@ export function defaultMergeResourcePlan(): MergeResourcePlan {
 
 function requireId(value: string, label: string): string {
   if (typeof value !== 'string') {
-    throw new Error(`${label} harus string`);
+    throw new Error(`${label} must be a string`);
   }
   const trimmed = value.trim();
   if (trimmed === '') {
-    throw new Error(`${label} tidak boleh kosong`);
+    throw new Error(`${label} must not be empty`);
   }
   return trimmed;
 }
 
 /**
- * Membangun payload change proposal merge_person dari satu pasangan
- * duplikat. Pure: tanpa efek samping, hasil deterministik, melempar Error
- * dengan pesan validator bila input melanggar kontrak.
+ * Build a merge_person change-proposal payload from one duplicate pair.
+ * Pure: no side effects, deterministic result, throws an Error
+ * with a validator message when the input violates the contract.
  */
 export function buildMergeProposal(input: MergeProposalInput): MergeProposalPayload {
   const survivorId = requireId(input.survivorId, 'survivorId');
   const duplicateId = requireId(input.duplicateId, 'duplicateId');
   if (survivorId === duplicateId) {
-    throw new Error('survivorId dan duplicateId harus berbeda');
+    throw new Error('survivorId and duplicateId must differ');
   }
 
   const reason = validateReasonNote(input.reason);
@@ -113,8 +113,8 @@ export function buildMergeProposal(input: MergeProposalInput): MergeProposalPayl
     throw new Error(reason.reason);
   }
 
-  // Validasi ulang tiap record lewat kontrak review agar keputusan liar
-  // (di luar ACCEPT/REJECT/SKIP) tertolak sejak pembangunan payload.
+  // Re-validate each record through the review contract so a stray decision
+  // (outside ACCEPT/REJECT/SKIP) is rejected already at payload build time.
   const decisions = (input.decisions ?? []).map((record) =>
     applyReviewerDecision(record.pairId, record.decision),
   );

@@ -1,40 +1,40 @@
 /**
- * Pure known-ancestors distribution module untuk GOAL v296.
+ * Pure known-ancestors distribution module for GOAL v296.
  *
- * Tanpa import apa pun kecuali tipe dari family-graph (yang juga
- * pure). Metrik: computeKnownAncestorsDistribution menghitung
- * distribusi leluhur known per generasi dari satu root. Tiap
- * generasi g memiliki total slot 2^g dan known adalah leluhur
- * unik tercapai pada generasi itu. Jangkar tab Tree health README
- * MagicSunday/webtrees-statistics (riset 079, terverifikasi 18 Okt).
+ * No imports except types from family-graph (which is also
+ * pure). Metric: computeKnownAncestorsDistribution computes the
+ * per-generation known-ancestor distribution from one root. Each
+ * generation g has 2^g total slots and known is the unique
+ * ancestors reached at that generation. Tree health tab anchor
+ * MagicSunday/webtrees-statistics (research 079, verified 18 Oct).
  *
- * Traversal BFS dari rootId melalui ParentEdge (anak ke ortu)
- * dengan visited set GLOBAL first-touch, pola v292/v294: leluhur
- * sama tercapai lewat beberapa jalur (pedigree collapse) dihitung
- * SEKALI pada generasi jarak BFS terpendek. Ortu unknown di luar
- * personIds tetap mengonsumsi slot (total 2^g) namun tidak
- * diperluas, sehingga slot tetap terhitung walau orangnya nihil
- * (tetap dihitung known karena tercapai lewat edge, tanpa edge
- * lanjutan untuk diperluas). Generasi yang frontier-nya kosong
- * tidak masuk output dan traversal berhenti; begitu satu generasi
- * nihil, generasi sesudahnya pasti nihil juga pada BFS first-touch.
+ * BFS traversal from rootId through ParentEdge (child to parent)
+ * with a GLOBAL first-touch visited set, pattern v292/v294: the same
+ * ancestor reached through several paths (pedigree collapse) is counted
+ * ONCE at the shortest BFS distance generation. Unknown parents outside
+ * personIds still consume a slot (total 2^g) but are not expanded,
+ * so the slot is still counted even when the person does not exist
+ * (still counted as known because reached via an edge, with no
+ * downstream edge to expand). A generation whose frontier is empty
+ * is not included in the output and traversal stops; once one generation
+ * is empty, every later generation is also empty under BFS first-touch.
  *
- * Fraction = known dibagi total slot, 4 desimal [inferensi,
- * warisan draft Sena]. rootId wajib terdaftar di personIds,
- * error VALIDATION bila nihil. maxGenerations default 8, rentang
- * 1 sampai 20, di luar rentang error VALIDATION (warisan v293).
+ * Fraction = known divided by total slots, 4 decimals [inference,
+ * inherited from the Sena draft]. rootId must be registered in
+ * personIds, a VALIDATION error when absent. maxGenerations default 8,
+ * range 1 to 20, outside the range a VALIDATION error (inherited from v293).
  */
 
 import type { FamilyGraph } from './family-graph';
 
 export interface KnownAncestorGeneration {
-  /** Nomor generasi, mulai 1 (ortu root). */
+  /** Generation number, starting at 1 (the root's parents). */
   generation: number;
-  /** Leluhur unik tercapai pada generasi ini (visited global). */
+  /** Unique ancestors reached at this generation (global visited set). */
   known: number;
-  /** Total slot generasi ini, 2^generation. */
+  /** Total slots for this generation, 2^generation. */
   total: number;
-  /** known dibagi total, 4 desimal. */
+  /** known divided by total, 4 decimals. */
   fraction: number;
 }
 
@@ -54,10 +54,10 @@ function round4(value: number): number {
 }
 
 /**
- * Distribusi leluhur known per generasi dari rootId. Hasil
- * deterministik: BFS memakai antrean FIFO dan anak-anak diproses
- * mengikuti urutan ParentEdge di graph, sehingga dua pemanggilan
- * pada graph sama menghasilkan struktur sama persis.
+ * Per-generation known-ancestor distribution from rootId. Deterministic
+ * result: BFS uses a FIFO queue and children are processed in the order
+ * of ParentEdge in the graph, so two calls on the same graph produce
+ * exactly the same structure.
  */
 export function computeKnownAncestorsDistribution(
   graph: FamilyGraph,
@@ -66,15 +66,15 @@ export function computeKnownAncestorsDistribution(
 ): KnownAncestorsDistribution {
   if (!Number.isInteger(maxGenerations) || maxGenerations < MIN_MAX_GENERATIONS || maxGenerations > MAX_MAX_GENERATIONS) {
     throw new Error(
-      `maxGenerations VALIDATION: harus integer antara ${MIN_MAX_GENERATIONS} dan ${MAX_MAX_GENERATIONS}, dapat ${maxGenerations}`,
+      `maxGenerations VALIDATION: must be an integer between ${MIN_MAX_GENERATIONS} and ${MAX_MAX_GENERATIONS}, got ${maxGenerations}`,
     );
   }
   if (!graph.personIds.includes(rootId)) {
-    throw new Error(`rootId VALIDATION: ${rootId} tidak ada di personIds`);
+    throw new Error(`rootId VALIDATION: ${rootId} is not in personIds`);
   }
 
-  // Peta anak ke ortu, urutan mengikuti ParentEdge di graph agar
-  // deterministik terhadap urutan input.
+  // Child-to-parent map, ordered by ParentEdge in the graph so it is
+  // deterministic against input order.
   const parentsOf = new Map<string, string[]>();
   for (const edge of graph.parentEdges) {
     const existing = parentsOf.get(edge.child) ?? [];

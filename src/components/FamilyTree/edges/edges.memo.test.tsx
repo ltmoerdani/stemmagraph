@@ -1,13 +1,13 @@
 /**
  * @vitest-environment jsdom
  *
- * S-04 pilar canvas kinerja: kontrak memoization komponen canvas.
+ * S-04 canvas performance pillar: memoization contract for the canvas components.
  *
- * Latar: laporan A/B v177-ii (docs/perf/canvas-ab-report.md) membuktikan
- * culling onlyRenderVisibleElements tidak menaikkan FPS; biaya render
- * justru datang dari re-render edge saat node didrag. FamilyMemberNode
- * sudah memo sejak S-09; ketiga komponen edge wajib mengikuti supaya
- * drag satu node tidak merender ulang seluruh bracket/garis di canvas.
+ * Background: the v177-ii A/B report (docs/perf/canvas-ab-report.md) proves that
+ * the onlyRenderVisibleElements culling does not raise FPS; the render cost
+ * actually comes from edge re-renders while a node is dragged. FamilyMemberNode
+ * has been memoized since S-09; the three edge components must follow so that
+ * dragging one node does not re-render every bracket/line in the canvas.
  */
 import { render } from '@testing-library/react';
 import { Position, type EdgeProps } from '@xyflow/react';
@@ -28,30 +28,30 @@ const baseProps: EdgeProps = {
   targetPosition: Position.Top,
 };
 
-describe('S-04 memoization komponen canvas', () => {
-  it('ketiga komponen edge terbungkus React.memo', () => {
+describe('S-04 canvas component memoization', () => {
+  it('all three edge components are wrapped in React.memo', () => {
     expect(Object.getOwnPropertyNames(MarriageEdge)).toContain('$$typeof');
     expect(Object.getOwnPropertyNames(ParentChildEdge)).toContain('$$typeof');
     expect(Object.getOwnPropertyNames(SiblingEdge)).toContain('$$typeof');
   });
 
-  it('ketiga komponen edge memiliki displayName', () => {
+  it('all three edge components have a displayName', () => {
     expect(MarriageEdge.displayName).toBe('MarriageEdge');
     expect(ParentChildEdge.displayName).toBe('ParentChildEdge');
     expect(SiblingEdge.displayName).toBe('SiblingEdge');
   });
 
-  it('render dasar MarriageEdge tanpa crash', () => {
+  it('basic MarriageEdge render without crashing', () => {
     const { container } = render(<MarriageEdge {...baseProps} />);
     expect(container.querySelector('path')).not.toBeNull();
   });
 
-  it('render dasar ParentChildEdge tanpa crash', () => {
+  it('basic ParentChildEdge render without crashing', () => {
     const { container } = render(<ParentChildEdge {...baseProps} />);
     expect(container.querySelector('path')).not.toBeNull();
   });
 
-  it('render dasar SiblingEdge tanpa crash', () => {
+  it('basic SiblingEdge render without crashing', () => {
     const { container } = render(<SiblingEdge {...baseProps} />);
     expect(container.querySelector('path')).not.toBeNull();
   });

@@ -19,16 +19,16 @@ type SortOption = 'name' | 'age' | 'location' | 'generation';
 type SortDirection = 'asc' | 'desc';
 
 export const MemberCardGrid: React.FC = () => {
-  const { members, viewMode, searchQuery, selectedMember } = useFamilyStore();
+  const { members, viewMode, searchQuery, selectedMember, setSelectedMember } = useFamilyStore();
   const { i18n, t } = useTranslation(['canvas', 'common']);
   const locale: 'id' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'id';
   const [sortBy, setSortBy] = useState<SortOption>('name');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [showSortMenu, setShowSortMenu] = useState(false);
 
-  // Catatan alias untuk hasil pencarian (v179-ii): tambahan info di atas
-  // label baku bila query dikenali aliasDisplay. Guard homonim: null bila
-  // tidak dikenali, tidak mengubah kartu hasil sama sekali.
+  // Alias note for search results (v179-ii): extra info above the
+  // standard label when the query is recognized as an aliasDisplay. Homonym guard: null when
+  // not recognized, leaving the result card unchanged.
   const searchAlias = useMemo(
     () => aliasDisplay(searchQuery ?? '', locale),
     [searchQuery, locale],
@@ -37,17 +37,17 @@ export const MemberCardGrid: React.FC = () => {
     ? searchAlias.note ?? searchAlias.region ?? searchAlias.register
     : null;
 
-  // Filter, pencarian, dan sortir via engine fase i (search-filter.ts).
+  // Filter, search, and sort via the phase i engine (search-filter.ts).
   const filteredMembers = useMemo(() => {
-    // Adapter: FamilyMember kompatibel dengan SearchMember untuk kebutuhan
-    // kanvas ini (engine hanya membaca gender saat opsi gender dipakai).
+    // Adapter: FamilyMember is compatible with SearchMember for this canvas's
+    // needs (the engine only reads gender when the gender option is used).
     const searchMembers = members as unknown as SearchMember[];
 
-    // Pencarian leksikon-aware (v249-i): kandidat query asli plus lemma dan
-    // alias bank leksikon bila query resolve satu entri, dedup by id.
+    // Lexicon-aware search (v249-i): the original query candidate plus lemma and
+    // lexicon-bank aliases when the query resolves to one entry, deduped by id.
     const searched = searchMembersWithLeksikon(searchMembers, searchQuery);
 
-    // Pemetaan sortBy komponen ke sortBy engine.
+    // Mapping of the component sortBy to the engine sortBy.
     const engineSortBy: SearchSortBy =
       sortBy === 'age'
         ? 'birthDate'
@@ -55,8 +55,8 @@ export const MemberCardGrid: React.FC = () => {
           ? 'currentLocation'
           : sortBy;
 
-    // Tampilkan semua: kedua status aktif dan tanpa generasi terpilih.
-    // Filter viewMode tidak dipanggil, sortir manual dengan comparator komponen.
+    // Show all: both active statuses and no generation selected.
+    // The viewMode filter is not called, manual sort with the component comparator.
     if (viewMode.showAlive && viewMode.showDeceased && !viewMode.selectedGeneration) {
       const sorted = [...searched];
       sorted.sort((a, b) => {
@@ -100,8 +100,8 @@ export const MemberCardGrid: React.FC = () => {
       sortBy: engineSortBy,
       sortDirection,
     });
-// Kembalikan bentuk FamilyMember: elemen hasil tetap objek members asli,
-    // hanya tipenya yang dilebarkan kembali untuk konsumsi GridMemberCard.
+// Return the FamilyMember shape: result elements stay the original members objects,
+    // only their type is widened back for GridMemberCard consumption.
     }, [members, viewMode, searchQuery, sortBy, sortDirection]) as unknown as FamilyMember[];
 
   const handleSort = (option: SortOption) => {
@@ -216,8 +216,8 @@ export const MemberCardGrid: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 lg:gap-6">
           {filteredMembers.map((member) => (
             <div key={member.id} className="relative">
-              {/* v261-ii fase ii: payload name-only dari redaksi server (v261-i)
-                  render kartu read-only khusus, perilaku kartu penuh nihil perubahan. */}
+              {/* v261-ii phase ii: name-only payload from server redaction (v261-i)
+                  renders a dedicated read-only card, full-card behavior unchanged. */}
               {isNameOnlyMember(member as never) ? (
                 <RedactedMemberCard
                   id={member.id}
@@ -227,7 +227,7 @@ export const MemberCardGrid: React.FC = () => {
                   gender={(member as { gender?: string | null }).gender ?? null}
                   onSelect={(id) => {
                     const rec = members.find((m) => m.id === id);
-                    if (rec) setSelectedMemberFromStore(rec);
+                    if (rec) setSelectedMember(rec);
                   }}
                 />
               ) : (

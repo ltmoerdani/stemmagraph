@@ -1,69 +1,69 @@
 /**
- * Penilaian risiko merge anggota duplikat, logika keputusan pure
- * (v392 Approval Workflow Merge Berisiko fase 1).
+ * Risk assessment for merging duplicate members, pure decision logic
+ * (v392 Risky-Merge Approval Workflow, phase 1).
  *
- * Modul ini TIDAK menyentuh database dan TIDAK punya dependency: fungsi
- * assessMergeRisk menerima hitungan hasil perencana merge
- * (planRelationshipRewire, planEventReassign di mergeMembers.ts) berupa
- * angka polos plus satu indikator koneksi generasi, lalu memutuskan
- * apakah merge boleh langsung dieksekusi atau wajib menunggu persetujuan
- * owner/editor (NEEDS_APPROVAL).
+ * This module does NOT touch the database and has NO dependencies: the
+ * assessMergeRisk function takes counts produced by the merge planners
+ * (planRelationshipRewire, planEventReassign in mergeMembers.ts) as plain
+ * numbers plus one generation-connection indicator, then decides whether the
+ * merge may run immediately or must wait for owner/editor approval
+ * (NEEDS_APPROVAL).
  *
- * Threshold (salah satu cukup untuk NEEDS_APPROVAL):
- * - relasi yang di-rewire >= MERGE_APPROVAL_REWIRE_THRESHOLD;
- * - relasi internal yang dihapus >= MERGE_APPROVAL_DELETE_THRESHOLD;
- * - facts yang dipindah >= MERGE_APPROVAL_FACTS_THRESHOLD;
- * - primary dan duplikat keduanya terhubung graf generasi
- *   (penggabungan dua cabang keluarga yang hidup).
+ * Thresholds (any one is enough for NEEDS_APPROVAL):
+ * - rewired relationships >= MERGE_APPROVAL_REWIRE_THRESHOLD;
+ * - internal relationships deleted >= MERGE_APPROVAL_DELETE_THRESHOLD;
+ * - facts moved >= MERGE_APPROVAL_FACTS_THRESHOLD;
+ * - primary and duplicate are both connected to the generation graph
+ *   (merging two living branches of a family).
  *
- * Deterministik: urutan reasons selalu mengikuti urutan konstanta
- * (rewire, delete, facts, generasi), tanpa pengaruh waktu atau acak.
+ * Deterministic: the reasons order always follows the constant order
+ * (rewire, delete, facts, generation), with no influence from time or randomness.
  */
 
-/** Batas rewire: mulai angka ini merge dianggap berisiko. */
+/** Rewire limit: from this count on the merge is considered risky. */
 export const MERGE_APPROVAL_REWIRE_THRESHOLD = 4;
 
-/** Batas relasi internal terhapus: satu saja sudah berisiko. */
+/** Deleted-internal-relationship limit: even one is already risky. */
 export const MERGE_APPROVAL_DELETE_THRESHOLD = 1;
 
-/** Batas facts pindah: mulai angka ini merge dianggap berisiko. */
+/** Moved-facts limit: from this count on the merge is considered risky. */
 export const MERGE_APPROVAL_FACTS_THRESHOLD = 6;
 
-/** Kode alasan kenapa merge masuk daftar butuh persetujuan. */
+/** Reason code for why the merge is queued for approval. */
 export type MergeRiskReasonCode =
   | 'RELATION_REWIRE'
   | 'RELATION_DELETE'
   | 'FACTS_MOVED'
   | 'GENERATION_BOTH_CONNECTED';
 
-/** Satu alasan berisiko: kode + angka pemicu (untuk audit dan UI). */
+/** One risky reason: code + triggering number (for audit and UI). */
 export interface MergeRiskReason {
   code: MergeRiskReasonCode;
-  /** Nilai terukur dari plan yang memicu alasan ini. */
+  /** Measured value from the plan that triggered this reason. */
   actual: number;
-  /** Threshold yang dilanggar (1 untuk indikator boolean). */
+  /** Threshold that was violated (1 for boolean indicators). */
   threshold: number;
 }
 
 export interface AssessMergeRiskInput {
-  /** Jumlah relasi yang akan di-rewire (planRelationshipRewire.rewire). */
+  /** Number of relationships to rewire (planRelationshipRewire.rewire). */
   rewireCount: number;
-  /** Jumlah relasi internal yang dihapus (planRelationshipRewire.delete). */
+  /** Number of internal relationships deleted (planRelationshipRewire.delete). */
   deleteCount: number;
-  /** Jumlah facts yang dipindah (planEventReassign + lifeEvent duplikat). */
+  /** Number of facts moved (planEventReassign + duplicate lifeEvent). */
   movedFactCount: number;
-  /** True bila primary DAN duplikat keduanya terhubung graf generasi. */
+  /** True when BOTH the primary and the duplicate are connected to the generation graph. */
   bothGenerationsConnected: boolean;
 }
 
 export interface MergeRiskAssessment {
-  /** True = merge TIDAK dieksekusi, wajib lewat approval owner/editor. */
+  /** True = the merge is NOT executed and must go through owner/editor approval. */
   needsApproval: boolean;
-  /** Kode keputusan; NEEDS_APPROVAL satu-satunya nilai berisiko. */
+  /** Decision code; NEEDS_APPROVAL is the only risky value. */
   risk: 'NEEDS_APPROVAL' | 'LOW';
-  /** Daftar alasan terurut deterministik (urutan konstanta threshold). */
+  /** Deterministically ordered reason list (threshold constant order). */
   reasons: MergeRiskReason[];
-  /** Hitungan plan yang dinilai, ikut disimpan untuk audit. */
+  /** The plan counts that were assessed, kept for audit. */
   stats: {
     rewireCount: number;
     deleteCount: number;
@@ -73,8 +73,8 @@ export interface MergeRiskAssessment {
 }
 
 /**
- * Nilai merge berdasarkan hitungan plan. Tanpa I/O, tanpa Date, tanpa
- * Math.random: input sama selalu menghasilkan output sama.
+ * Assess a merge from the plan counts. No I/O, no Date, no Math.random:
+ * the same input always produces the same output.
  */
 export function assessMergeRisk(input: AssessMergeRiskInput): MergeRiskAssessment {
   const reasons: MergeRiskReason[] = [];
@@ -117,10 +117,10 @@ export function assessMergeRisk(input: AssessMergeRiskInput): MergeRiskAssessmen
 }
 
 /**
- * Indikator koneksi generasi: true bila anggota muncul di minimal satu
- * relasi parent-child tree (dia orang tua atau anak dari seseorang).
- * Bukan ukuran kedalaman; cukup untuk menandai bahwa anggota itu hidup
- * di dalam graf generasi, bukan entri lepas.
+ * Generation-connection indicator: true when the member appears in at least one
+ * parent-child relationship of the tree (they are someone's parent or child).
+ * Not a depth measure; enough to mark that the member lives inside the
+ * generation graph rather than being a detached entry.
  */
 export function isGenerationConnected(memberId: string, rels: MergeApprovalRelRow[]): boolean {
   return rels.some(
@@ -130,7 +130,7 @@ export function isGenerationConnected(memberId: string, rels: MergeApprovalRelRo
   );
 }
 
-/** Bentuk baris relasi minimal untuk indikator koneksi generasi. */
+/** Minimal relationship row shape for the generation-connection indicator. */
 export interface MergeApprovalRelRow {
   id: string;
   memberId: string;

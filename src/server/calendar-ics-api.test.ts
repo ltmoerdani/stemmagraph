@@ -1,19 +1,19 @@
 /**
- * Test dedikasi v394 AC3: feed ICS GET /api/v1/trees/:treeId/calendar.ics.
+ * Dedicated v394 AC3 tests: ICS feed GET /api/v1/trees/:treeId/calendar.ics.
  *
- * Cakupan:
- * (a) auth token: tanpa token 404, token kosong 404, token salah 404
- *     (bukan 401), token benar 200 text/calendar.
- * (b) kontrak token milik tree: query prisma by treeId + icsFeedToken.
- * (c) isi feed: VCALENDAR, VEVENT per kind, horizon dua tahun (event
- *     ~207 hari di depan masuk, bukan window 30 hari), prioritas
- *     haulOverrideDate, X-WR-CALNAME nama tree.
- * (d) cache: Cache-Control private no-cache, ETag weak, 304 revalidasi.
+ * Coverage:
+ * (a) auth token: no token 404, empty token 404, wrong token 404 (not
+ *     401), correct token 200 text/calendar.
+ * (b) token belongs to the tree: prisma query by treeId + icsFeedToken.
+ * (c) feed contents: VCALENDAR, one VEVENT per kind, two-year horizon
+ *     (an event ~207 days ahead is included, not a 30-day window),
+ *     haulOverrideDate precedence, X-WR-CALNAME holds the tree name.
+ * (d) cache: Cache-Control private no-cache, weak ETag, 304 revalidation.
  *
- * Pola persis src/server/haul-override-api.test.ts (v393): prisma
- * di-mock penuh lewat vi.hoisted, server express asli dilisten di port
- * ephemeral lalu diakses via fetch native. Port dasar 38400 supaya tidak
- * berbenturan dengan file test server lain saat paralel.
+ * Mirrors src/server/haul-override-api.test.ts (v393): prisma is fully
+ * mocked via vi.hoisted, the real express server listens on an ephemeral
+ * port and is reached through native fetch. Base port 38400 so parallel
+ * server test files do not collide.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -81,7 +81,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -110,33 +110,33 @@ function authHeader(userId: string): string {
 }
 
 describe('GET calendar.ics auth token (v394 AC3)', () => {
-  it('tanpa query token: 404 text/plain, tanpa menyentuh prisma', async () => {
+  it('no token query: 404 text/plain, without touching prisma', async () => {
     const r = await getFeed('/api/v1/trees/tree-1/calendar.ics');
     expect(r.status).toBe(404);
     expect(r.contentType).toContain('text/plain');
     expect(prismaMock.familyTree.findFirst).not.toHaveBeenCalled();
   });
 
-  it('token kosong: 404', async () => {
+  it('empty token: 404', async () => {
     const r = await getFeed('/api/v1/trees/tree-1/calendar.ics?token=');
     expect(r.status).toBe(404);
     expect(prismaMock.familyTree.findFirst).not.toHaveBeenCalled();
   });
 
-  it('token salah: 404 bukan 401', async () => {
+  it('wrong token: 404, not 401', async () => {
     mockTreeDenganToken();
     const r = await getFeed('/api/v1/trees/tree-1/calendar.ics?token=tok-ngawur');
     expect(r.status).toBe(404);
     expect(r.contentType).toContain('text/plain');
   });
 
-  it('tree tanpa feed aktif (token null): 404', async () => {
+  it('tree without an active feed (token null): 404', async () => {
     prismaMock.familyTree.findFirst.mockResolvedValue(null);
     const r = await getFeed('/api/v1/trees/tree-1/calendar.ics?token=apa-saja');
     expect(r.status).toBe(404);
   });
 
-  it('token benar: 200 text/calendar charset utf-8, body VCALENDAR', async () => {
+  it('correct token: 200 text/calendar charset utf-8, VCALENDAR body', async () => {
     mockTreeDenganToken();
     mockDataTree();
     const r = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${TOKEN}`);
@@ -148,7 +148,7 @@ describe('GET calendar.ics auth token (v394 AC3)', () => {
     expect(r.text).toContain('UID:stg-haul-m-2@stemmagraph');
   });
 
-  it('kontrak token milik tree: query by treeId dan icsFeedToken bersama', async () => {
+  it('token-ownership contract: queried by treeId and icsFeedToken together', async () => {
     mockTreeDenganToken();
     mockDataTree();
     await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${TOKEN}`);
@@ -158,15 +158,15 @@ describe('GET calendar.ics auth token (v394 AC3)', () => {
     expect(args.where.icsFeedToken).toBe(TOKEN);
   });
 
-  it('kontrak lintas tree: token benar tapi treeId beda tetap 404', async () => {
+  it('cross-tree contract: a valid token for another treeId still returns 404', async () => {
     mockTreeDenganToken();
     const r = await getFeed(`/api/v1/trees/tree-lain/calendar.ics?token=${TOKEN}`);
     expect(r.status).toBe(404);
   });
 });
 
-describe('GET calendar.ics isi feed (v394 AC3)', () => {
-  it('horizon dua tahun: event 207 hari di depan masuk feed (bukan window 30 hari)', async () => {
+describe('GET calendar.ics feed contents (v394 AC3)', () => {
+  it('two-year horizon: an event 207 days ahead enters the feed (not a 30-day window)', async () => {
     mockTreeDenganToken();
     mockDataTree();
     const r = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${TOKEN}`);
@@ -181,7 +181,7 @@ describe('GET calendar.ics isi feed (v394 AC3)', () => {
     expect(r.text).toContain(`DTSTART;VALUE=DATE:${ymd}`);
   });
 
-  it('haul memakai haulOverrideDate, bukan deathDate', async () => {
+  it('haul uses haulOverrideDate, not deathDate', async () => {
     mockTreeDenganToken();
     mockDataTree();
     const r = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${TOKEN}`);
@@ -195,7 +195,7 @@ describe('GET calendar.ics isi feed (v394 AC3)', () => {
     expect(r.text).not.toContain(`DTSTART;VALUE=DATE:19900310`);
   });
 
-  it('X-WR-CALNAME memuat nama tree, SUMMARY memakai label kind', async () => {
+  it('X-WR-CALNAME carries the tree name, SUMMARY uses the kind label', async () => {
     mockTreeDenganToken();
     mockDataTree();
     const r = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${TOKEN}`);
@@ -206,7 +206,7 @@ describe('GET calendar.ics isi feed (v394 AC3)', () => {
 });
 
 describe('GET calendar.ics cache (v394 AC3)', () => {
-  it('Cache-Control private no-cache, ETag weak, revalidasi If-None-Match 304', async () => {
+  it('Cache-Control private no-cache, weak ETag, If-None-Match revalidation 304', async () => {
     mockTreeDenganToken();
     mockDataTree();
     const first = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${TOKEN}`);
@@ -217,7 +217,7 @@ describe('GET calendar.ics cache (v394 AC3)', () => {
     expect(second.text).toHaveLength(0);
   });
 
-  it('feed tetap terbit tanpa header Authorization (tanpa login JWT)', async () => {
+  it('the feed still publishes without an Authorization header (no JWT login)', async () => {
     mockTreeDenganToken();
     mockDataTree();
     const res = await fetch(`${BASE}/api/v1/trees/tree-1/calendar.ics?token=${TOKEN}`, { headers: { authorization: authHeader('user-1') } });
@@ -225,7 +225,7 @@ describe('GET calendar.ics cache (v394 AC3)', () => {
   });
 });
 
-describe('Manajemen token feed (v394 AC4)', () => {
+describe('Feed token management (v394 AC4)', () => {
   const OWNER = { id: 'user-owner', status: 'ACTIVE', role: 'user' };
   const EDITOR = { id: 'user-editor', status: 'ACTIVE', role: 'user' };
   const VIEWER = { id: 'user-viewer', status: 'ACTIVE', role: 'user' };
@@ -245,14 +245,14 @@ describe('Manajemen token feed (v394 AC4)', () => {
     prismaMock.familyTree.update.mockResolvedValue({ id: 'tree-1' });
   }
 
-  it('tanpa login: 401 di rotate dan revoke', async () => {
+  it('without login: 401 on rotate and revoke', async () => {
     const r1 = await fetch(`${BASE}/api/v1/trees/tree-1/calendar-token/rotate`, { method: 'POST' });
     expect(r1.status).toBe(401);
     const r2 = await fetch(`${BASE}/api/v1/trees/tree-1/calendar-token`, { method: 'DELETE' });
     expect(r2.status).toBe(401);
   });
 
-  it('viewer: 403 di rotate dan revoke, prisma.update tidak dipanggil', async () => {
+  it('viewer: 403 on rotate and revoke, prisma.update is not called', async () => {
     mockUser(VIEWER);
     mockMembership(VIEWER.id, 'viewer');
     mockTreeExists(true);
@@ -264,7 +264,7 @@ describe('Manajemen token feed (v394 AC4)', () => {
     expect(prismaMock.familyTree.update).not.toHaveBeenCalled();
   });
 
-  it('non-anggota: 403 di rotate', async () => {
+  it('non-member: 403 on rotate', async () => {
     mockUser(OWNER);
     mockMembership(OWNER.id, null);
     mockTreeExists(true);
@@ -272,7 +272,7 @@ describe('Manajemen token feed (v394 AC4)', () => {
     expect(r.status).toBe(403);
   });
 
-  it('tree tidak ada: 404 di rotate', async () => {
+  it('missing tree: 404 on rotate', async () => {
     mockUser(OWNER);
     mockMembership(OWNER.id, 'owner');
     mockTreeExists(false);
@@ -280,18 +280,18 @@ describe('Manajemen token feed (v394 AC4)', () => {
     expect(r.status).toBe(404);
   });
 
-  it('owner rotate: 200 token baru unguessable, token lama mati (feed 404 token lama, 200 token baru)', async () => {
+  it('owner rotate: 200 with a new unguessable token, the old token dies (feed 404 for the old token, 200 for the new one)', async () => {
     mockUser(OWNER);
     mockMembership(OWNER.id, 'owner');
     mockTreeExists(true);
     const OLD = 'tok-lama';
-    let current = OLD;
+    let current: string | null = OLD;
     prismaMock.familyTree.update.mockImplementation(async (args: { data: { icsFeedToken: string | null } }) => {
       current = args.data.icsFeedToken;
       return { id: 'tree-1' };
     });
     prismaMock.familyTree.findFirst.mockImplementation(async (args: { where: { id: string; icsFeedToken: string } }) =>
-      args.where.id === 'tree-1' && args.where.icsFeedToken === current ? { id: 'tree-1', name: 'Keluarga Uji' } : null,
+      current !== null && args.where.id === 'tree-1' && args.where.icsFeedToken === current ? { id: 'tree-1', name: 'Keluarga Uji' } : null,
     );
     prismaMock.familyMember.findMany.mockResolvedValue([]);
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
@@ -306,7 +306,7 @@ describe('Manajemen token feed (v394 AC4)', () => {
     expect(feedBaru.status).toBe(200);
   });
 
-  it('editor rotate: 200 (owner/editor boleh mengelola token feed)', async () => {
+  it('editor rotate: 200 (owner/editor may manage the feed token)', async () => {
     mockUser(EDITOR);
     mockMembership(EDITOR.id, 'editor');
     mockTreeExists(true);
@@ -316,7 +316,7 @@ describe('Manajemen token feed (v394 AC4)', () => {
     expect(typeof body.token).toBe('string');
   });
 
-  it('revoke: 200, kolom null, feed menjawab 404', async () => {
+  it('revoke: 200, column null, the feed answers 404', async () => {
     mockUser(OWNER);
     mockMembership(OWNER.id, 'owner');
     mockTreeExists(true);
@@ -343,9 +343,9 @@ describe('Manajemen token feed (v394 AC4)', () => {
 
 // --- Referrer-Policy no-referrer (v396 AC1) ---
 //
-// Header diset baris pertama di ketiga handler ICS sehingga semua exit
-// path yang lewat handler membawa header. Kasus diuji: feed 200 dan 404,
-// rotate 200 dan 403, revoke 200.
+// The header is set on the first line of all three ICS handlers so every
+// exit path through a handler carries it. Cases covered: feed 200 and 404,
+// rotate 200 and 403, revoke 200.
 describe('Referrer-Policy no-referrer (v396 AC1)', () => {
   const OWNER = { id: 'user-owner-rp', status: 'ACTIVE', role: 'user' };
 
@@ -376,7 +376,7 @@ describe('Referrer-Policy no-referrer (v396 AC1)', () => {
     expect(r.policy).toBe('no-referrer');
   });
 
-  it('feed 404 token salah dan tanpa token: header tetap no-referrer', async () => {
+  it('feed 404 for a wrong token and for no token: the header stays no-referrer', async () => {
     mockTreeDenganToken();
     const salah = await referrerPolicyOf('/api/v1/trees/tree-1/calendar.ics?token=tok-ngawur');
     expect(salah.status).toBe(404);
@@ -386,7 +386,7 @@ describe('Referrer-Policy no-referrer (v396 AC1)', () => {
     expect(kosong.policy).toBe('no-referrer');
   });
 
-  it('rotate 200 owner dan 403 viewer: header no-referrer', async () => {
+  it('rotate 200 for owner and 403 for viewer: no-referrer header', async () => {
     mockOwnerMampuKelolaToken();
     const ok = await referrerPolicyOf('/api/v1/trees/tree-1/calendar-token/rotate', { method: 'POST', headers: authOwner() });
     expect(ok.status).toBe(200);
@@ -406,14 +406,14 @@ describe('Referrer-Policy no-referrer (v396 AC1)', () => {
   });
 });
 
-// --- Rotasi token dengan grace period (v400) ---
+// --- Token rotation with grace period (v400) ---
 //
-// Rotate menurunkan token aktif lama ke icsFeedTokenPrev beserta
-// icsFeedRotatedAt; URL lama masih 200 selama grace 7 hari sejak
-// rotasi, sesudahnya 404. Revoke membersihkan token aktif DAN prev
-// sekaligus sehingga feed mati total. Kontrak respons feed dan route
-// tidak berubah dari v394.
-describe('Rotasi token dengan grace period (v400)', () => {
+// Rotate demotes the old active token to icsFeedTokenPrev along with
+// icsFeedRotatedAt; the old URL still answers 200 during the 7-day grace
+// period after rotation and 404 afterwards. Revoke clears both the active
+// and the prev token at once, so the feed dies completely. The feed and
+// route response contracts are unchanged from v394.
+describe('Token rotation with grace period (v400)', () => {
   const OWNER = { id: 'user-owner-v400', status: 'ACTIVE', role: 'user' };
   const AKTIF = 'tok-aktif-v400';
   const PREV = 'tok-prev-v400';
@@ -439,7 +439,7 @@ describe('Rotasi token dengan grace period (v400)', () => {
     prismaMock.lifeEvent.findMany.mockResolvedValue([]);
   }
 
-  it('rotate menyimpan prev + timestamp: token lama turun ke icsFeedTokenPrev, icsFeedRotatedAt terisi', async () => {
+  it('rotate stores prev + timestamp: the old token moves to icsFeedTokenPrev, icsFeedRotatedAt is set', async () => {
     mockOwner();
     const r = await fetch(`${BASE}/api/v1/trees/tree-1/calendar-token/rotate`, { method: 'POST', headers: { authorization: authHeader(OWNER.id) } });
     expect(r.status).toBe(200);
@@ -452,34 +452,34 @@ describe('Rotasi token dengan grace period (v400)', () => {
     expect(args.data.icsFeedRotatedAt).toBeInstanceOf(Date);
   });
 
-  it('feed token aktif: 200, kontrak respons tidak berubah', async () => {
+  it('feed with the active token: 200, response contract unchanged', async () => {
     mockFeedDenganPrev(new Date());
     const r = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${AKTIF}`);
     expect(r.status).toBe(200);
     expect(r.text.startsWith('BEGIN:VCALENDAR')).toBe(true);
   });
 
-  it('feed token prev dalam grace (2 hari sejak rotasi): 200', async () => {
+  it('feed with the prev token inside the grace period (2 days after rotation): 200', async () => {
     mockFeedDenganPrev(new Date(Date.now() - 2 * DAY_MS));
     const r = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${PREV}`);
     expect(r.status).toBe(200);
     expect(r.text.startsWith('BEGIN:VCALENDAR')).toBe(true);
   });
 
-  it('feed token prev lewat grace (8 hari sejak rotasi): 404', async () => {
+  it('feed with the prev token past the grace period (8 days after rotation): 404', async () => {
     mockFeedDenganPrev(new Date(Date.now() - 8 * DAY_MS));
     const r = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${PREV}`);
     expect(r.status).toBe(404);
     expect(r.contentType).toContain('text/plain');
   });
 
-  it('feed token prev tanpa timestamp (icsFeedRotatedAt null): 404 fail closed', async () => {
+  it('feed with the prev token and no timestamp (icsFeedRotatedAt null): 404 fail closed', async () => {
     mockFeedDenganPrev(null);
     const r = await getFeed(`/api/v1/trees/tree-1/calendar.ics?token=${PREV}`);
     expect(r.status).toBe(404);
   });
 
-  it('revoke membersihkan kedua token sekaligus: kedua URL 404 setelahnya', async () => {
+  it('revoke clears both tokens at once: both URLs answer 404 afterwards', async () => {
     mockOwner();
     let revoked = false;
     prismaMock.familyTree.update.mockImplementation(async (args: { data: { icsFeedToken: string | null } }) => {

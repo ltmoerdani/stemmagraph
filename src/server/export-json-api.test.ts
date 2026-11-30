@@ -1,16 +1,16 @@
 /**
- * Test dedikasi route export JSON v402 AC3
+ * Dedicated export JSON route tests v402 AC3
  * (GET /api/v1/trees/:treeId/export/json).
  *
- * Pola merge-approval-api.test.ts (v392): prisma di-mock penuh lewat
- * vi.hoisted, server express asli di-listen port ephemeral, fetch
- * native. Port digeser ke 39400 agar tidak bentrok file test server
- * lain saat paralel.
+ * Mirrors merge-approval-api.test.ts (v392): prisma is fully mocked via
+ * vi.hoisted, the real express server listens on an ephemeral port, and
+ * requests go through native fetch. Port shifted to 39400 so parallel server
+ * test files do not collide.
  *
- * Kasus: 401 tanpa auth, 404 tree nihil, 200 clean default
- * (schemaVersion, attachment, redaksi [Living]), mode full owner 200
- * tanpa redaksi, mode full non-owner 403, mode invalid 422, filename
- * disanitasi.
+ * Cases: 401 without auth, 404 for an empty tree, 200 clean by default
+ * (schemaVersion, attachment, [Living] redaction), 200 full mode as owner
+ * with no redaction, 403 full mode as a non-owner, 422 invalid mode, and a
+ * sanitised filename.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -65,7 +65,7 @@ const RELS = [
   { id: 'r-1', treeId: 'tree-1', memberId: 'm-1', relatedId: 'm-2', type: 'spouse' },
 ];
 
-/** Guard view_tree lolos: user aktif, tree ada, role tertentu. */
+/** Passing view_tree guard: active user, tree exists, given role. */
 function mockGuard(role: 'viewer' | 'editor' | 'owner'): void {
   prismaMock.user.findUnique.mockResolvedValue(USER);
   prismaMock.familyTree.findUnique.mockResolvedValue(TREE);
@@ -116,7 +116,7 @@ beforeAll(async () => {
       await fetch(`${BASE}/`);
       break;
     } catch {
-      if (Date.now() > deadline) throw new Error('server test tidak siap dalam 8 detik');
+      if (Date.now() > deadline) throw new Error('server test not ready within 8 seconds');
       await new Promise((r) => setTimeout(r, 100));
     }
   }
@@ -130,21 +130,21 @@ afterAll(async () => {
 });
 
 describe('GET /api/v1/trees/:treeId/export/json (v402)', () => {
-  it('401 tanpa Authorization header', async () => {
+  it('401 without an Authorization header', async () => {
     const r = await get(PATH);
     expect(r.status).toBe(401);
     const body = JSON.parse(r.text) as { code: string };
     expect(body.code).toBe('UNAUTHORIZED');
   });
 
-  it('404 ketika tree tidak ada', async () => {
+  it('404 when the tree does not exist', async () => {
     prismaMock.user.findUnique.mockResolvedValue(USER);
     prismaMock.familyTree.findUnique.mockResolvedValue(null);
     const r = await get(PATH, { authorization: authHeader('user-1') });
     expect(r.status).toBe(404);
   });
 
-  it('200 clean default: schemaVersion, attachment, redaksi [Living] untuk anggota hidup private', async () => {
+  it('200 clean by default: schemaVersion, attachment, [Living] redaction for living private members', async () => {
     mockGuard('viewer');
     const r = await get(PATH, { authorization: authHeader('user-1') });
     expect(r.status).toBe(200);
@@ -167,7 +167,7 @@ describe('GET /api/v1/trees/:treeId/export/json (v402)', () => {
     expect(doc.relationships).toHaveLength(1);
   });
 
-  it('200 mode full owner: tanpa redaksi', async () => {
+  it('200 full mode as owner: no redaction', async () => {
     mockGuard('owner');
     const r = await get(`${PATH}?mode=full`, { authorization: authHeader('user-1') });
     expect(r.status).toBe(200);
@@ -198,7 +198,7 @@ describe('GET /api/v1/trees/:treeId/export/json (v402)', () => {
     expect(body.code).toBe('INVALID_MODE');
   });
 
-  it('filename disanitasi: nama tree dengan karakter khusus menjadi aman', async () => {
+  it('sanitised filename: a tree name with special characters becomes safe', async () => {
     mockGuard('viewer');
     prismaMock.familyTree.findUnique.mockResolvedValue({ id: 'tree-1', name: 'Keluarga / Besar <Gedung> "A"' });
     const r = await get(PATH, { authorization: authHeader('user-1') });

@@ -1,7 +1,7 @@
 /**
- * Test dedikasi v269: computeAgeGroupsPBB (src/lib/stats/age-groups.ts).
- * Test-only, pure: nihil DB, nihil jaringan. Semua kasus memakai now
- * terinjeksi (2026-06-15 UTC) agar hasil deterministik penuh.
+ * Dedicated test v269: computeAgeGroupsPBB (src/lib/stats/age-groups.ts).
+ * Test-only, pure: no DB, no network. All cases use a fixed now
+ * injected (2026-06-15 UTC) so the result is fully deterministic.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -24,49 +24,49 @@ function expectEmpty(r: Record<AgeGroupKey, number>) {
   expect(r).toEqual({ 'children-0-14': 0, 'adults-15-64': 0, 'seniors-65+': 0 })
 }
 
-describe('computeAgeGroupsPBB (v269 fase i)', () => {
-  it('array kosong menghasilkan semua kelompok nol', () => {
+describe('computeAgeGroupsPBB (v269 phase i)', () => {
+  it('empty array yields all groups zero', () => {
     expectEmpty(groups([]))
   })
 
-  it('kunci kelompok eksak sesuai AGE_GROUPS_PBB', () => {
+  it('group keys are exactly per AGE_GROUPS_PBB', () => {
     expect(Object.keys(groups([])).sort()).toEqual([...AGE_GROUPS_PBB].sort())
   })
 
-  it('partisi isAlive: hanya living terhitung, deceased nihil', () => {
+  it('isAlive partition: only living counted, no deceased', () => {
     const r = groups([member('1980-01-01', true), member('1980-01-01', false)])
     expect(r).toEqual({ 'children-0-14': 0, 'adults-15-64': 1, 'seniors-65+': 0 })
   })
 
-  it('boundary eksak 14/15: umur 14 children, umur 15 adults', () => {
+  it('exact boundary 14/15: age 14 children, age 15 adults', () => {
     const r = groups([member('2011-06-16'), member('2011-06-15')])
     expect(r['children-0-14']).toBe(1)
     expect(r['adults-15-64']).toBe(1)
     expect(r['seniors-65+']).toBe(0)
   })
-  it('boundary eksak 64/65: umur 64 adults, umur 65 seniors', () => {
+  it('exact boundary 64/65: age 64 adults, age 65 seniors', () => {
     const r = groups([member('1962-06-15'), member('1961-06-14')])
     expect(r['children-0-14']).toBe(0)
     expect(r['adults-15-64']).toBe(1)
     expect(r['seniors-65+']).toBe(1)
   })
 
-  it('anak berumur tepat 10 tahun masuk children', () => {
+  it('a child aged exactly 10 enters children', () => {
     const r = groups([member('2016-06-15')])
     expect(r['children-0-14']).toBe(1)
     expect(r['adults-15-64']).toBe(0)
   })
 
-  it('kabisat sah: lahir 2024-02-29 terparse dan masuk children', () => {
+  it('valid leap day: born 2024-02-29 parses and enters children', () => {
     const r = groups([member('2024-02-29')])
     expect(r['children-0-14']).toBe(1)
   })
 
-  it('kabisat tolak: lahir 2023-02-29 gagal parse, keluar semua kelompok', () => {
+  it('leap-day rejection: birth 2023-02-29 fails to parse, falls out of every group', () => {
     expectEmpty(groups([member('2023-02-29')]))
   })
 
-  it('anniversary rule: ulang tahun belum lewat kurang 1 tahun, tepat hari tercapai', () => {
+  it('anniversary rule: birthday not yet reached is one year less, exact day reached', () => {
     const r = groups([member('2011-06-16')])
     expect(r['children-0-14']).toBe(1)
     const r2 = groups([member('2011-06-15')])
@@ -75,15 +75,15 @@ describe('computeAgeGroupsPBB (v269 fase i)', () => {
     expect(r3['adults-15-64']).toBe(1)
   })
 
-  it('birth masa depan keluar semua kelompok, bukan children', () => {
+  it('future birth falls out of every group, not children', () => {
     expectEmpty(groups([member('2027-01-01')]))
   })
 
-  it('deceased dengan birthDate sah tidak masuk kelompok mana pun', () => {
+  it('deceased with a valid birthDate enters no group at all', () => {
     expectEmpty(groups([member('1940-01-01', false)]))
   })
 
-  it('birthDate bentuk rusak dan kosong keluar semua kelompok', () => {
+  it('malformed and empty birthDate falls out of every group', () => {
     expectEmpty(
       groups([
         member(''),
@@ -98,19 +98,19 @@ describe('computeAgeGroupsPBB (v269 fase i)', () => {
     )
   })
 
-  it('determinisme: injeksi now sama menghasilkan hasil identik', () => {
+  it('determinism: the same injected now yields an identical result', () => {
     const members = [member('2011-06-15'), member('1962-06-15'), member('1961-06-14')]
     expect(groups(members)).toEqual(groups(members))
     expect(groups(members, new Date('2026-06-15T23:59:59Z'))).toEqual(groups(members))
   })
 
-  it('invarian urutan input: hasil tidak bergantung urutan', () => {
+  it('input order invariant: the result does not depend on order', () => {
     const a = [member('2011-06-15'), member('1962-06-15'), member('1961-06-14')]
     const b = [member('1961-06-14'), member('2011-06-15'), member('1962-06-15')]
     expect(groups(a)).toEqual(groups(b))
   })
 
-  it('agregat campur: tiga kelompok terisi sekaligus benar', () => {
+  it('mixed aggregate: three groups filled at once correctly', () => {
     const r = groups([
       member('2020-01-01'),
       member('1990-03-10'),
@@ -122,7 +122,7 @@ describe('computeAgeGroupsPBB (v269 fase i)', () => {
     expect(r).toEqual({ 'children-0-14': 1, 'adults-15-64': 2, 'seniors-65+': 3 })
   })
 
-  it('invarian non-negatif: nilai semua kelompok selalu >= 0', () => {
+  it('non-negative invariant: every group value is always >= 0', () => {
     const r = groups([member('2027-01-01'), member(''), member('1980-01-01')])
     for (const key of AGE_GROUPS_PBB) {
       expect(r[key]).toBeGreaterThanOrEqual(0)

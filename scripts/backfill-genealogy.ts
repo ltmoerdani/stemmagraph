@@ -1,19 +1,19 @@
-// Skrip backfill genealogi idempoten add-only (ADR 0011 fase 2, S1F2-B).
+// Idempotent add-only genealogy backfill script (ADR 0011 phase 2, S1F2-B).
 //
-// Sumber: FamilyMember.birthDate / deathDate (teks legacy).
-// Tujuan : PartialDate (originalDateString VERBATIM, tidak pernah ditimpa)
-//          + LifeEvent eventType BIRTH/DEATH yang terhubung ke member.
+// Source: FamilyMember.birthDate / deathDate (legacy text).
+// Goal  : PartialDate (originalDateString VERBATIM, never overwritten)
+//         + LifeEvent eventType BIRTH/DEATH linked to the member.
 //
-// Jalan pakai:
+// Usage:
 //   DATABASE_URL="file:./prisma/dev.db" npx tsx scripts/backfill-genealogy.ts --dry-run
 //   DATABASE_URL="file:./prisma/dev.db" npx tsx scripts/backfill-genealogy.ts
 //
-// Idempoten: sebelum menulis, skrip membaca LifeEvent BIRTH/DEATH yang sudah
-// ada; member yang sudah punya event terkait di-skip (reason already-exists),
-// jadi dijalankan ulang sebanyak apa pun hasilnya tetap sama (add-only,
-// tidak ada update atau delete). Perencanaan murni ada di
+// Idempotent: before writing, the script reads existing BIRTH/DEATH
+// LifeEvents; members that already have a related event are skipped
+// (reason already-exists), so re-running it any number of times yields the
+// same result (add-only, no update or delete). Pure planning lives in
 // src/lib/gedcom/backfillPlan.ts (buildBackfillPlan, toPartialDateColumns);
-// file ini hanya I/O database dan pelaporan.
+// this file only does database I/O and reporting.
 
 import { prisma } from '../server/db'
 import {
@@ -23,10 +23,10 @@ import {
 } from '../src/lib/gedcom/backfillPlan'
 import type { ParsedEventDate } from '../src/lib/gedcom/parseEventDate'
 
-/** Ringkas hasil parse untuk contoh di laporan dry-run. */
+/** Condensed parse result for the dry-run report examples. */
 function describeParse(date: ParsedEventDate): string {
   if (date.dateKind === 'RANGE') {
-    return `RANGE ${date.from.year ?? '?'} s.d. ${date.to.year ?? '?'}`
+    return `RANGE ${date.from.year ?? '?'} to ${date.to.year ?? '?'}`
   }
   const y = 'year' in date && date.year !== undefined ? date.year : '?'
   const m = 'month' in date && date.month !== undefined ? `-${String(date.month).padStart(2, '0')}` : ''
@@ -68,17 +68,17 @@ async function main(): Promise<void> {
   const skipExists = plan.skips.filter((s) => s.reason === 'already-exists').length
   const skipEmpty = plan.skips.length - skipExists
 
-  console.log(`Member dibaca           : ${members.length}`)
-  console.log(`Rencana buat LifeEvent  : ${plan.actions.length} (BIRTH ${birthActions}, DEATH ${deathActions})`)
-  console.log(`Skip sudah ada (idem)   : ${skipExists}`)
-  console.log(`Skip sumber kosong      : ${skipEmpty}`)
-  console.log('Contoh hasil parse (maks 5):')
+  console.log(`Members read              : ${members.length}`)
+  console.log(`Planned LifeEvent creation : ${plan.actions.length} (BIRTH ${birthActions}, DEATH ${deathActions})`)
+  console.log(`Skip already present (idempotent): ${skipExists}`)
+  console.log(`Skip empty source         : ${skipEmpty}`)
+  console.log('Parse result examples (max 5):')
   for (const action of plan.actions.slice(0, 5)) {
     console.log(`  ${action.memberName} | ${action.eventType} | "${action.date.originalDateString}" -> ${describeParse(action.date)}`)
   }
 
   if (dryRun) {
-    console.log('Dry-run: tidak ada data yang ditulis ke database.')
+    console.log('Dry-run: nothing written to the database.')
     return
   }
 
@@ -94,10 +94,10 @@ async function main(): Promise<void> {
     })
     created += 1
   }
-  console.log(`Selesai: ${created} PartialDate + ${created} LifeEvent dibuat. Tidak ada data lama yang diubah.`)
+  console.log(`Done: ${created} PartialDate + ${created} LifeEvent created. No existing data was modified.`)
 }
 
 main().catch((error: unknown) => {
-  console.error('Backfill gagal:', error)
+  console.error('Backfill failed:', error)
   process.exit(1)
 })
